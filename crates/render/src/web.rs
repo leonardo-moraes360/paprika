@@ -175,7 +175,12 @@ async fn init_gpu(canvas: &HtmlCanvasElement, allow_software: bool) -> Result<Gp
     };
     surface.configure(&device, &config);
     let (target_tex, target) = target_view(&device, w, h);
-    let blitter = wgpu::util::TextureBlitter::new(&device, format);
+    let blitter = match crate::present::present_blend(config.alpha_mode) {
+        Some(blend) => wgpu::util::TextureBlitterBuilder::new(&device, format)
+            .blend_state(blend)
+            .build(),
+        None => wgpu::util::TextureBlitter::new(&device, format),
+    };
     Ok(Gpu {
         device,
         queue,
