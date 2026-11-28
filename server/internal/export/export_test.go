@@ -67,8 +67,8 @@ func TestExportAVIF(t *testing.T) {
 
 func TestEncodeAVIFOfAPhoneFrameIsInteractive(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 390, 845))
-	for y := 0; y < 845; y++ {
-		for x := 0; x < 390; x++ {
+	for y := range 845 {
+		for x := range 390 {
 			img.Set(x, y, color.RGBA{uint8(x), uint8(y), uint8(x ^ y), 255})
 		}
 	}
