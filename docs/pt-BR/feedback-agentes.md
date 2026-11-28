@@ -1213,3 +1213,14 @@ Tarefa: desenhar o diálogo de exportar com os seis formatos de imagem e os oito
 | 259 | Ler o id do que uma ferramenta criou | `create_page` devolve `{page}`, `create_nodes` devolve `created` como lista de objetos, `create_instance` outro formato; cada um pede um tratamento no script | Um formato único para ids criados em todas as ferramentas (`created: string[]`) | P3 |
 
 - Funcionou bem: `create_nodes` com `instanceOf`, `propValues` e `overrides` de partes (texto, `visible`) numa árvore só, então um diálogo inteiro de instâncias do guia é uma chamada; as props de variante (`formato`, `tipo`, `linguagem`) trocam os componentes do guia exatamente como o guia mostra; `lint_design` sem erros; `paprika import` do export do guia com outro id deixa o original intacto.
+
+## 2026-11-28 · Prancha de página carregando do PAP-A-071 (sessão na nuvem)
+
+Tarefa: desenhar o estado "página carregando" (linha da página e canvas, escuro e claro) com `docs/en-US/design/draw-page-loading.mjs` num `paprika serve` novo, em container da nuvem (porta 4799).
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 260 | `render_screenshot` com o Chromium do container | Recusado: "Chromium build 1243 is installed, but Playwright expects build 1255", mesmo com `PAPRIKA_CHROMIUM` apontando o binário, porque a checagem lê a revisão do caminho. Um symlink num caminho sem a revisão resolveu | Com `PAPRIKA_CHROMIUM` definido, confiar nele e pular a checagem de revisão (ou virar aviso) | P2 |
+| 261 | Desenhar o spinner do app | Não há primitiva de arco: desenhei como `path` com comando `A` de SVG e traço, funciona mas não é óbvio | Citar arcos nos exemplos de `path` do guia | P3 |
+
+- Funcionou bem: o mesmo formato de script do `draw-links.mjs` (`create_workspace`, `create_page {ensure}`, um `create_nodes` por tema), `lint_design` limpo de primeira, `paprika export --doc`.

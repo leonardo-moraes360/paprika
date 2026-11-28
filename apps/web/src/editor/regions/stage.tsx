@@ -3,14 +3,45 @@ import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Toolbar, type ToolbarTool } from "@/components/frontends/toolbar";
 import { ZoomBar, type ZoomRenderer } from "@/components/frontends/zoom-bar";
+import { NoticeCard } from "@/components/ui/notice-card";
+import { Spinner } from "@/components/ui/spinner";
 import { useLive, useLiveActions } from "@/data/live";
+import { resolvePageId } from "@/adapters/pages";
 import { RegionProfiler } from "@/perf";
 import { hasWebGpu, writeRendererPreference } from "../renderer-preference";
 import { editorTools, MAX_ZOOM, MIN_ZOOM, useEditor, useEditorActions, type EditorRenderer, type EditorTool } from "../editor-store";
 import { toolHotkeys, useEditorShortcuts } from "../shortcuts";
 import { useHistoryActions } from "../use-history-actions";
 import { wasmAvailable } from "../wasm-module";
+import { useActivePageReady } from "../use-active-page";
 import { CanvasRegion } from "./canvas";
+
+/** The page in view is on its way from the server (ADR 0008): the strip of the design (`PAP-A-071`), over an empty canvas. */
+const PageLoading = memo(function PageLoading() {
+  const { t } = useTranslation();
+  const ready = useActivePageReady();
+  const chosen = useEditor((s) => s.pageId);
+  const name = useLive((s) => {
+    const id = resolvePageId(s.doc, chosen);
+    const page = id ? s.doc?.nodes[id] : undefined;
+    return page?.type === "page" ? page.name || page.id : "";
+  });
+  if (ready) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-6 z-10 flex justify-center px-4">
+      <NoticeCard
+        variant="band"
+        status="neutral"
+        role="status"
+        aria-live="polite"
+        leading={<Spinner className="size-4.5 border-[2.5px]" />}
+        title={t("app.pageLoading.title", { name })}
+        className="max-w-[520px] py-2.5 [&>div:first-of-type]:font-bold"
+        actions={<span className="text-sm font-normal text-muted">{t("app.pageLoading.description")}</span>}
+      />
+    </div>
+  );
+});
 
 const hotkeyOf = (tool: EditorTool) => Object.entries(toolHotkeys).find(([, id]) => id === tool)?.[0];
 
@@ -148,6 +179,7 @@ export function Stage() {
           <CanvasRegion />
         </RegionProfiler>
       </div>
+      <PageLoading />
       <StageToolbar />
       <StageZoom />
     </div>

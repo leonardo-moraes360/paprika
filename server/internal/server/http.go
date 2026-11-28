@@ -187,11 +187,19 @@ var clientMessage = z.DiscriminatedUnion("type",
 	z.Option("view", z.Object(
 		z.Field{Name: "type", Schema: z.Literal("view")},
 		z.Field{Name: "workspaceId", Schema: z.Optional(z.String().Max(64))},
+		z.Field{Name: "pageId", Schema: z.Optional(z.String().Max(64))},
 		z.Field{Name: "reqId", Schema: z.Optional(z.String())},
 	)),
 	z.Option("hello", z.Object(
 		z.Field{Name: "type", Schema: z.Literal("hello")},
-		z.Field{Name: "renderer", Schema: z.Enum("dom", "wasm")},
+		z.Field{Name: "renderer", Schema: z.Optional(z.Enum("dom", "wasm"))},
+		z.Field{Name: "pages", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "reqId", Schema: z.Optional(z.String())},
+	)),
+	z.Option("page", z.Object(
+		z.Field{Name: "type", Schema: z.Literal("page")},
+		z.Field{Name: "pageId", Schema: z.Optional(z.String().Max(64))},
+		z.Field{Name: "nodeId", Schema: z.Optional(z.String().Max(64))},
 		z.Field{Name: "reqId", Schema: z.Optional(z.String())},
 	)),
 )
@@ -982,10 +990,33 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 		}
 	}
 	var viewing atomic.Bool
+	pushSnapshot := func(doc *core.Document, version int64, cu, cr bool, pageID string) {
+		pv := out.pages.Load()
+		if pv == nil {
+			out.pushDoc(docMessage(doc, version, "server", "", "reload", cu, cr), doc.Str("id"), version)
+			return
+		}
+		pv.mu.Lock()
+		defer pv.mu.Unlock()
+		c := computeClosure(doc, pv.wantFor(doc, pageID))
+		if out.pushDoc(partialDocMessage(doc, c, version, "server", "", "reload", cu, cr), doc.Str("id"), version) {
+			pv.docID = doc.Str("id")
+			pv.commitLocked(c)
+		}
+	}
+	covers := func(id, pageID string) bool {
+		pv := out.pages.Load()
+		if pv == nil {
+			return true
+		}
+		pv.mu.Lock()
+		defer pv.mu.Unlock()
+		return pv.docID == id && (pageID == "" || slices.Contains(pv.loaded, pageID))
+	}
 	sendInitial := func() {
 		if out.docEmpty() {
 			doc, version, cu, cr := store.Snapshot()
-			out.pushDoc(docMessage(doc, version, "server", "", "reload", cu, cr), doc.Str("id"), version)
+			pushSnapshot(doc, version, cu, cr, "")
 		}
 	}
 	initial := time.AfterFunc(wsInitialWait, func() {
@@ -1041,11 +1072,22 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 		case "hello":
 			mode := msg.Str("renderer")
 			hub.mu.Lock()
-			if _, ok := hub.conns[conn]; ok {
+			if _, ok := hub.conns[conn]; ok && mode != "" {
 				hub.renderer[conn] = mode
+			} else if ok {
+				mode = hub.renderer[conn]
 			}
 			hub.mu.Unlock()
-			hello := jsonv.NewObject("type", "hello", "renderer", mode)
+			hello := jsonv.NewObject("type", "hello")
+			if mode != "" {
+				hello.Set("renderer", mode)
+			}
+			if msg.Bool("pages") {
+				if out.pages.Load() == nil {
+					out.pages.CompareAndSwap(nil, &pageView{})
+				}
+				hello.Set("pages", true)
+			}
 			if hasReq {
 				hello.Set("reqId", reqID)
 			}
@@ -1087,13 +1129,32 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 			} else {
 				d, cu, cr = head.Doc, head.CanUndo, head.CanRedo
 			}
-			if !(firstView && out.hasDoc(d.Str("id"), head.Version)) {
-				out.pushDoc(docMessage(d, head.Version, "server", "", "reload", cu, cr), d.Str("id"), head.Version)
+			pageID := msg.Str("pageId")
+			if !(firstView && out.hasDoc(d.Str("id"), head.Version) && covers(d.Str("id"), pageID)) {
+				pushSnapshot(d, head.Version, cu, cr, pageID)
 			}
 			firstView = false
 			out.release()
 			if hasReq {
 				reply(jsonv.NewObject("type", "ack", "reqId", reqID, "version", float64(head.Version)))
+			}
+			continue
+		case "page":
+			pv := out.pages.Load()
+			if pv == nil {
+				fail(`page needs "pages": true in hello`)
+				continue
+			}
+			hub.mu.Lock()
+			view := hub.view[conn]
+			hub.mu.Unlock()
+			res, err := loadPage(store, pv, out, view, msg.Str("pageId"), msg.Str("nodeId"))
+			if err != nil {
+				fail(err.Error())
+				continue
+			}
+			if hasReq {
+				reply(jsonv.NewObject("type", "ack", "reqId", reqID, "version", float64(res.version), "pageId", res.pageID))
 			}
 			continue
 		case "ops", "undo", "redo":

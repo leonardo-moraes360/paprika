@@ -600,22 +600,23 @@ describe("requests (reqId, ack, error)", () => {
   it("does not repeat a hello for the mode already reported", async () => {
     const rig = createLiveRig();
     const socket = await rig.connect();
+    const withRenderer = () => socket.sentOf("hello").filter((m) => "renderer" in m);
     rig.client.actions.setRenderer("dom");
     rig.client.actions.setRenderer("dom");
-    expect(socket.sentOf("hello")).toHaveLength(1);
+    expect(withRenderer()).toHaveLength(1);
     rig.client.actions.setRenderer("wasm");
-    expect(socket.sentOf("hello")).toHaveLength(2);
+    expect(withRenderer()).toHaveLength(2);
   });
 
   it("reports the renderer again after a reconnection", async () => {
     const rig = createLiveRig();
     const first = await rig.connect();
     rig.client.actions.setRenderer("wasm");
-    expect(first.sentOf("hello")).toHaveLength(1);
+    expect(first.sentOf("hello").filter((m) => "renderer" in m)).toHaveLength(1);
     act(() => first.drop());
     await act(async () => void vi.advanceTimersByTime(1000));
     act(() => rig.sockets.last.open());
-    expect(rig.sockets.last.sentOf("hello")[0]).toMatchObject({ renderer: "wasm" });
+    expect(rig.sockets.last.sentOf("hello")[0]).toMatchObject({ renderer: "wasm", pages: true });
   });
 });
 
@@ -870,5 +871,111 @@ describe("useLive", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() => render(<Probe id="x" onRender={() => {}} />)).toThrow(/LiveProvider/);
     spy.mockRestore();
+  });
+});
+
+describe("pages (ADR 0008)", () => {
+  const paged = () => ({
+    format: "paprika/1",
+    id: "w1",
+    name: "W",
+    tokens: {},
+    rootIds: ["p1", "p2"],
+    nodes: {
+      p1: { id: "p1", type: "page", name: "One", parentId: null, children: ["r1"] },
+      p2: { id: "p2", type: "page", name: "Two", parentId: null, children: ["r2"] },
+      r1: { id: "r1", type: "rect", name: "R1", parentId: "p1" },
+    },
+  });
+  const partialDoc = (version: number, loaded: string[], extra: Record<string, unknown> = {}) => ({ ...docMessage(paged() as never, version), partial: { loaded }, ...extra });
+
+  it("announces pages in hello on open, before any view, and names the page in view", async () => {
+    const rig = createLiveRig();
+    const socket = await rig.connect();
+    expect(socket.sent[0]).toEqual({ type: "hello", pages: true, reqId: expect.any(String) });
+    rig.client.showPage("p2");
+    void rig.client.view("w1");
+    expect(socket.sentOf("view").at(-1)).toMatchObject({ workspaceId: "w1", pageId: "p2" });
+  });
+
+  it("a tab that opts out sends no hello until the renderer is known and no pageId", async () => {
+    const rig = createLiveRig({ pages: false });
+    const socket = await rig.connect();
+    expect(socket.sentOf("hello")).toHaveLength(0);
+    rig.client.showPage("p2");
+    void rig.client.view("w1");
+    expect(socket.sentOf("view").at(-1)).toEqual({ type: "view", workspaceId: "w1", reqId: expect.any(String) });
+  });
+
+  it("asks once for a page that is a stub, marks it loading and merges the nodes when they arrive", async () => {
+    const rig = createLiveRig();
+    const socket = await rig.connect();
+    rig.deliver(partialDoc(3, ["p1"]));
+    expect(rig.client.store.state.loadedPages).toEqual(["p1"]);
+    rig.client.showPage("p1");
+    expect(socket.sentOf("page")).toHaveLength(0);
+    rig.client.showPage("p2");
+    rig.client.showPage("p2");
+    expect(socket.sentOf("page")).toEqual([{ type: "page", pageId: "p2", reqId: expect.any(String) }]);
+    expect(rig.client.store.state.loadingPages).toEqual(["p2"]);
+    rig.deliver({ type: "nodes", id: "w1", version: 3, pageId: "p2", loaded: ["p1", "p2"], nodes: { r2: { id: "r2", type: "rect", name: "R2", parentId: "p2" } as never }, assets: { logo: "data:image/png;base64,AA" } });
+    const state = rig.client.store.state;
+    expect(state.loadingPages).toEqual([]);
+    expect(state.loadedPages).toEqual(["p1", "p2"]);
+    expect(state.doc?.nodes.r2).toBeDefined();
+    expect(state.doc?.nodes.r1).toBeDefined();
+    expect(state.doc?.assets).toEqual({ logo: "data:image/png;base64,AA" });
+    expect(state.version).toBe(3);
+  });
+
+  it("a whole document means every page is loaded and nothing is asked", async () => {
+    const rig = createLiveRig();
+    const socket = await rig.connect();
+    rig.deliver(docMessage(paged() as never, 1));
+    rig.client.showPage("p2");
+    expect(rig.client.store.state.loadedPages).toBeNull();
+    expect(socket.sentOf("page")).toHaveLength(0);
+  });
+
+  it("a snapshot of the same version with other pages loaded replaces the document", async () => {
+    const rig = createLiveRig();
+    await rig.connect();
+    rig.deliver(partialDoc(4, ["p1"]));
+    const withP2 = paged();
+    (withP2.nodes as Record<string, unknown>).r2 = { id: "r2", type: "rect", name: "R2", parentId: "p2" };
+    rig.deliver({ ...docMessage(withP2 as never, 4), partial: { loaded: ["p1", "p2"] } });
+    expect(rig.client.store.state.loadedPages).toEqual(["p1", "p2"]);
+    expect(rig.client.store.state.doc?.nodes.r2).toBeDefined();
+  });
+
+  it("a delta that changes the loaded pages updates them", async () => {
+    const rig = createLiveRig();
+    await rig.connect();
+    rig.deliver(partialDoc(1, ["p1", "p2"]));
+    rig.deliver(deltaMessage(paged() as never, 2, { nodes: { del: ["p1", "r1"] }, rootIds: ["p2"], loaded: ["p2"] }));
+    expect(rig.client.store.state.loadedPages).toEqual(["p2"]);
+    expect(rig.client.store.state.doc?.nodes.r1).toBeUndefined();
+  });
+
+  it("loadPageOf asks the server for the page of a node the tab does not hold", async () => {
+    const rig = createLiveRig();
+    const socket = await rig.connect();
+    rig.deliver(partialDoc(1, ["p1"]));
+    await expect(rig.client.loadPageOf("r1")).resolves.toBeNull();
+    const found = rig.client.loadPageOf("r2");
+    const sent = socket.sentOf("page").at(-1);
+    expect(sent).toMatchObject({ nodeId: "r2" });
+    act(() => socket.ack(sent?.reqId, 1, { pageId: "p2" }));
+    await expect(found).resolves.toBe("p2");
+  });
+
+  it("forgets the pages in flight when the connection drops", async () => {
+    const rig = createLiveRig();
+    const socket = await rig.connect();
+    rig.deliver(partialDoc(1, ["p1"]));
+    rig.client.showPage("p2");
+    expect(rig.client.store.state.loadingPages).toEqual(["p2"]);
+    act(() => socket.drop());
+    expect(rig.client.store.state.loadingPages).toEqual([]);
   });
 });

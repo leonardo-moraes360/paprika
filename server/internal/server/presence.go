@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"sync"
 	"time"
 
@@ -22,6 +23,7 @@ type Presence struct {
 	Actor string
 	Tool  string
 	Nodes []string
+	Pages []string
 	Idle  time.Duration
 }
 
@@ -30,8 +32,26 @@ func (p Presence) Message() string {
 	for i, n := range p.Nodes {
 		nodes[i] = n
 	}
-	return jsonv.Stringify(jsonv.NewObject("type", "presence", "agent", p.Agent, "actor", p.Actor, "tool", p.Tool,
-		"nodes", nodes, "idle", float64(p.Idle.Milliseconds())), "")
+	o := jsonv.NewObject("type", "presence", "agent", p.Agent, "actor", p.Actor, "tool", p.Tool,
+		"nodes", nodes, "idle", float64(p.Idle.Milliseconds()))
+	if len(p.Pages) > 0 {
+		pages := make([]any, len(p.Pages))
+		for i, pg := range p.Pages {
+			pages[i] = pg
+		}
+		o.Set("pages", pages)
+	}
+	return jsonv.Stringify(o, "")
+}
+
+func PresencePages(doc *core.Document, nodes []string) []string {
+	var out []string
+	for _, id := range nodes {
+		if pg := pageOfNode(doc, id); pg != "" && !slices.Contains(out, pg) {
+			out = append(out, pg)
+		}
+	}
+	return out
 }
 
 func PresenceKey(sessionID, actor string) string {
@@ -131,7 +151,11 @@ func NewPresenceHub(now func() time.Time) *PresenceHub {
 }
 
 func (h *PresenceHub) Report(agent, actor, tool string, nodes []string) {
-	p := Presence{Agent: agent, Actor: actor, Tool: tool, Nodes: nodes}
+	h.ReportOn(agent, actor, tool, nodes, nil)
+}
+
+func (h *PresenceHub) ReportOn(agent, actor, tool string, nodes, pages []string) {
+	p := Presence{Agent: agent, Actor: actor, Tool: tool, Nodes: nodes, Pages: pages}
 	h.mu.Lock()
 	for i, a := range h.order {
 		if a == agent {

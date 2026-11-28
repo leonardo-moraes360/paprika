@@ -1,12 +1,34 @@
 import { useEffect } from "react";
 import { resolvePageId } from "@/adapters/pages";
-import { useLive, useLiveClient } from "@/data/live";
+import { isPageLoaded, useLive, useLiveClient } from "@/data/live";
 import { useEditor, useEditorStore } from "./editor-store";
 
 /** The page in view: the editor's choice while that page exists, else the first page (`null` for a document without pages). */
 export function useActivePageId(): string | null {
   const chosen = useEditor((s) => s.pageId);
   return useLive((s) => resolvePageId(s.doc, chosen));
+}
+
+/** Whether the page in view has arrived (always, for a whole document): false while its content is on its way (ADR 0008). */
+export function useActivePageReady(): boolean {
+  const chosen = useEditor((s) => s.pageId);
+  return useLive((s) => isPageLoaded(s, resolvePageId(s.doc, chosen)));
+}
+
+/** Tells the live client which page is in view, so a page the document holds only as a stub is asked for. */
+export function useShowActivePage() {
+  const client = useLiveClient();
+  const editor = useEditorStore();
+  useEffect(() => {
+    const show = () => client.showPage(resolvePageId(client.store.state.doc, editor.state.pageId));
+    show();
+    const live = client.store.subscribe(show);
+    const own = editor.subscribe(show);
+    return () => {
+      live.unsubscribe();
+      own.unsubscribe();
+    };
+  }, [client, editor]);
 }
 
 /**

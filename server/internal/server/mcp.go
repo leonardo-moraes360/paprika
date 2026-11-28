@@ -2596,7 +2596,9 @@ func (m *MCP) CallTool(ctx context.Context, name string, rawArgs any, present bo
 		structured = res.Obj("structuredContent")
 	}
 	actor := m.actorName()
-	m.store.Presence.Report(PresenceKey(m.session, actor), actor, name, PresenceTargets(args, structured, m.store.Doc()))
+	doc := m.store.Doc()
+	targets := PresenceTargets(args, structured, doc)
+	m.store.Presence.ReportOn(PresenceKey(m.session, actor), actor, name, targets, PresencePages(doc, targets))
 	if err != nil {
 		return errorResult(err.Error())
 	}

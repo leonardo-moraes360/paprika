@@ -47,6 +47,8 @@ export type LayerContextItem = {
 
 export type LayersPanelProps = {
   rows: readonly LayerRowData[];
+  /** What the panel says when there are no rows (default: the empty-page hint). */
+  emptyLabel?: string;
   /**
    * The ids the person asked for. The tree is controlled by `rows`: answer `false` when the selection stays as it is (a click on
    * the only selected layer, say) so the panel tells the tree the change did not happen; anything else (nothing, `true`) means it was taken.

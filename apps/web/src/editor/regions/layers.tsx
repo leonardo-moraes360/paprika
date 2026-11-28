@@ -7,7 +7,7 @@ import { centerPlan, convertToPathPlan, groupPlan, sceneNodes, ungroupPlan, wrap
 import { useLiveClient } from "@/data/live";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 import { useActiveAgents } from "../use-active-agents";
-import { useActivePageId, useCorrectSelection } from "../use-active-page";
+import { useActivePageId, useCorrectSelection, useActivePageReady } from "../use-active-page";
 import { useAfterFirstPaint } from "../use-after-paint";
 import { useApplyOps } from "../use-apply";
 import { useSelectionActions } from "../use-selection-actions";
@@ -59,6 +59,7 @@ function LayersBody() {
   const touched = useActiveAgents((a) => a.nodes);
   useCorrectSelection();
   const rows = useLayerRows(pageId, selection, touched);
+  const ready = useActivePageReady();
 
   const onSelect = useCallback(
     (ids: string[], mode: LayerSelectMode) => {
@@ -142,6 +143,7 @@ function LayersBody() {
   return (
     <LayersPanel
       rows={rows}
+      emptyLabel={ready ? undefined : t("app.pageLoading.layers")}
       onSelect={onSelect}
       onRename={onRename}
       onMove={onMove}

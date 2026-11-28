@@ -42,7 +42,15 @@ function HistoryOpen() {
       if (!doc) return;
       const hit = pageOfNodes(doc.nodes, nodeIds);
       if (hit.ids.length === 0) {
-        showStatusToast({ status: "info", title: t("app.shell.history.nodesGone") });
+        // The nodes may be on a page this tab holds only as a stub (ADR 0008): the server says which page, and loads it.
+        void Promise.all(nodeIds.slice(0, 1).map((id) => client.loadPageOf(id))).then(([pageId]) => {
+          if (!pageId) {
+            showStatusToast({ status: "info", title: t("app.shell.history.nodesGone") });
+            return;
+          }
+          editor.setPage(pageId);
+          editor.select(nodeIds);
+        });
         return;
       }
       if (hit.pageId && hit.pageId !== resolvePageId(doc, store.state.pageId)) editor.setPage(hit.pageId);

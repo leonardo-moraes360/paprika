@@ -78,6 +78,7 @@ export const en = {
       renamePage: "Page name",
       deletePage: "Delete page {{name}}",
       agentsOnPage_one: "{{count}} active agent on this page",
+      loadingPage: "Loading page {{name}}",
       agentsOnPage_other: "{{count}} active agents on this page",
       deleteTitle: "Delete page “{{name}}”?",
       deleteDescription: "The page and everything on it will be removed.",

@@ -1210,3 +1210,14 @@ Task: draw the export dialog with the six image formats and the eight code forma
 | 259 | Read the id of what a tool created | `create_page` returns `{page}`, `create_nodes` returns `created` as a list of objects, `create_instance` another shape; each needs its own lookup in a script | One shape for created ids across tools (`created: string[]`) | P3 |
 
 - Fine: `create_nodes` with `instanceOf`, `propValues` and part `overrides` (text, `visible`) in one tree, so a whole dialog of guide instances is one call; variant props (`formato`, `tipo`, `linguagem`) switch the guide components exactly as the guide shows them; `lint_design` with no errors; `paprika import` of the guide export under another id leaves the original untouched.
+
+## 2026-11-28 · PAP-A-071 page loading board (cloud session)
+
+Task: draw the "page loading" state (page row and canvas, dark and light) with `docs/en-US/design/draw-page-loading.mjs` on a fresh `paprika serve` in a cloud container (port 4799).
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 260 | `render_screenshot` with the container's Chromium | Refused: "Chromium build 1243 is installed, but Playwright expects build 1255", even with `PAPRIKA_CHROMIUM` set to that binary, because the revision check reads the number from the path. A symlink under a path without the revision made it work | When `PAPRIKA_CHROMIUM` is set, trust it and skip the revision check (or turn it into a warning) | P2 |
+| 261 | Draw the app's spinner | No arc primitive: drew it as a `path` with an SVG arc `A` command and a stroke, which works but is not obvious | Mention arcs in `path` examples of the guide | P3 |
+
+- Fine: the same script shape as `draw-links.mjs` (`create_workspace`, `create_page {ensure}`, one `create_nodes` per theme), `lint_design` clean on the first run, `paprika export --doc`.

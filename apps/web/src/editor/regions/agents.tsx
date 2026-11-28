@@ -58,6 +58,8 @@ export const AgentsRoster = memo(function AgentsRoster() {
       const [page] = agentPages(doc, [presence]);
       if (page) setPage(page.pageId);
       const nodes = presence.nodes.filter((node) => doc.nodes[node]);
+      // On a page still on its way, the nodes are selected now and appear with it.
+      if (nodes.length === 0 && page) select([...presence.nodes]);
       if (nodes.length > 0) {
         select(nodes);
         focus({ nodes });
