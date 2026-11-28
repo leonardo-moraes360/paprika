@@ -7,16 +7,15 @@
 // O workspace de destino precisa ter a página Componentes do guia (ids p7d-* e p7l-*): por exemplo, uma cópia do
 // export do guia importada com outro id (`paprika import`).
 //
-// Uso (--guide e --out dentro da pasta atual ou da pasta temporária do sistema):
-//   node docs/en-US/design/draw-export-formats.mjs --url http://127.0.0.1:4777/mcp --workspace <id> \
-//     --guide <export do guia .paprika.json> [--out <pasta dos PNGs>]
+// Uso (o export do guia vem do ambiente; com --png sim, os PNGs vão para docs/en-US/assets/boards/PAP-A-093/):
+//   PAPRIKA_GUIDE_EXPORT=<export do guia .paprika.json> \
+//     node docs/en-US/design/draw-export-formats.mjs --url http://127.0.0.1:4777/mcp --workspace <id> [--png sim]
 //
 // Escreve só no workspace indicado; nunca troca o workspace ativo. Redesenhar apaga a página da prancha e a refaz.
 import { createRequire } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const args = {};
@@ -29,27 +28,11 @@ for (let i = 2; i < process.argv.length; i += 2) {
   }
   args[k.slice(2)] = v;
 }
-if (!args.url || !args.workspace || !args.guide) {
-  console.error("uso: draw-export-formats.mjs --url <http://host:porta/mcp> --workspace <id> --guide <export do guia> [--out <pasta>]");
+const guidePath = process.env.PAPRIKA_GUIDE_EXPORT;
+if (!args.url || !args.workspace || !guidePath) {
+  console.error("uso: PAPRIKA_GUIDE_EXPORT=<export do guia .paprika.json> draw-export-formats.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
   process.exit(2);
 }
-
-// Arquivos só dentro da pasta atual ou da pasta temporária do sistema (recusa caminhos que saem delas).
-function insideAllowed(p, what) {
-  const full = resolve(p);
-  const ok = [process.cwd(), tmpdir()].map((b) => resolve(b)).some((b) => full === b || full.startsWith(b + sep));
-  if (!ok) {
-    console.error(`recusado: ${what} precisa ficar dentro da pasta atual ou de ${tmpdir()}`);
-    process.exit(2);
-  }
-  return full;
-}
-const guidePath = insideAllowed(args.guide, "--guide");
-if (!basename(guidePath).endsWith(".paprika.json")) {
-  console.error("recusado: --guide precisa ser um export .paprika.json");
-  process.exit(2);
-}
-const outDir = args.out ? insideAllowed(args.out, "--out") : null;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../..");
@@ -229,6 +212,8 @@ for (const key of ["dark", "light"]) {
 
 const lint = textOf(await call("lint_design", { rootId: roots[0].id }));
 console.log(lint.slice(0, 1500));
+// Os PNGs vão sempre para a pasta da prancha no repositório (sem caminho vindo da linha de comando).
+const outDir = args.png === "sim" ? resolve(dirname(fileURLToPath(import.meta.url)), "../assets/boards/PAP-A-093") : null;
 if (outDir) {
   await mkdir(outDir, { recursive: true });
   for (const r of roots) {
