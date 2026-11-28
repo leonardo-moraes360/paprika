@@ -80,7 +80,7 @@ func nodeRefs(n *jsonv.Object, add func(string)) {
 		add(v)
 	}
 	if v := n.Str("sourceId"); v != "" {
-		for _, part := range strings.Split(v, "/") {
+		for part := range strings.SplitSeq(v, "/") {
 			add(part)
 		}
 	}
