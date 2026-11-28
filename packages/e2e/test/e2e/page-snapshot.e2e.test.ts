@@ -11,7 +11,7 @@ const root = resolve(import.meta.dirname, "../../../..");
 const webRoot = join(root, "apps/web/dist/client");
 const POLL = { timeout: 10_000 };
 
-type Frame = { type: string; doc?: { nodes: Record<string, unknown> }; partial?: { loaded: string[] }; nodes?: Record<string, unknown>; pageId?: string };
+type Frame = { type: string; doc?: { id: string; nodes: Record<string, unknown> }; partial?: { loaded: string[] }; nodes?: Record<string, unknown>; pageId?: string };
 
 describe.skipIf(!existsSync(webRoot))("E2E: abrir o workspace por página (ADR 0008)", () => {
   let external: ExternalServer;
@@ -67,7 +67,8 @@ describe.skipIf(!existsSync(webRoot))("E2E: abrir o workspace por página (ADR 0
     const { page, frames, sent } = await open();
     await page.waitForSelector('[data-paprika-id="f-um"]', POLL);
     expect(sent.find((m) => m.type === "hello")).toMatchObject({ pages: true });
-    const snapshot = frames.find((f) => f.type === "doc" && f.partial);
+    // The server may first send the active workspace (its short wait before a view): the snapshot that counts is this workspace's.
+    const snapshot = frames.find((f) => f.type === "doc" && f.partial && f.doc?.id === ws);
     expect(snapshot?.partial?.loaded).toEqual(["pg-um"]);
     expect(snapshot?.doc?.nodes["f-dois"]).toBeUndefined();
     expect(snapshot?.doc?.nodes["pg-dois"]).toBeDefined();
