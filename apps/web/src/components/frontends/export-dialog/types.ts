@@ -14,6 +14,12 @@ export type ExportCodeFormat = ExportOption & {
   extension?: string;
 };
 
+/** One file of a code export that writes several (CSS Modules, Angular), or the one file whose name the exporter chose. */
+export type ExportCodeFile = {
+  name: string;
+  text: string;
+};
+
 export type ExportSize = {
   width: number;
   height: number;
@@ -34,7 +40,8 @@ export type ExportRequest =
 export type ExportDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onRequestExport: (request: ExportRequest) => Promise<Blob | string>;
+  /** Image: the file. Code: the text (named after `fileName` and the format's extension), or the files it writes. */
+  onRequestExport: (request: ExportRequest) => Promise<Blob | string | readonly ExportCodeFile[]>;
   fileName: string;
   mode?: ExportMode;
   defaultMode?: ExportMode;

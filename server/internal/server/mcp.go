@@ -2863,11 +2863,15 @@ type scaledShooter interface {
 }
 
 func (m *MCP) exportImage(ctx context.Context, d *core.Document, rootID, format string, scale float64) (export.Result, error) {
+	return exportImage(ctx, m.shot, d, rootID, format, scale)
+}
+
+func exportImage(ctx context.Context, shot Screenshotter, d *core.Document, rootID, format string, scale float64) (export.Result, error) {
 	format = strings.ToLower(strings.TrimSpace(format))
 	if scale <= 0 {
 		scale = 1
 	}
-	if m.shot == nil || format == export.FormatPDF || scale < 0.1 || scale > 4 {
+	if shot == nil || format == export.FormatPDF || scale < 0.1 || scale > 4 {
 		out, err := export.Export(d, rootID, format, scale)
 		out.Scale = scale
 		return out, err
@@ -2875,10 +2879,10 @@ func (m *MCP) exportImage(ctx context.Context, d *core.Document, rootID, format 
 	var png []byte
 	used := scale
 	var err error
-	if sc, ok := m.shot.(scaledShooter); ok {
+	if sc, ok := shot.(scaledShooter); ok {
 		png, _, _, used, err = sc.ScreenshotScaled(ctx, d, rootID, scale, "")
 	} else {
-		png, _, _, err = m.shot.ScreenshotMode(ctx, d, rootID, scale, "")
+		png, _, _, err = shot.ScreenshotMode(ctx, d, rootID, scale, "")
 	}
 	if err == nil {
 		var out export.Result

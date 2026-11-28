@@ -35,7 +35,7 @@ func EncodeImage(img image.Image, format string) ([]byte, string, error) {
 		}
 		return buf.Bytes(), "image/webp", nil
 	case FormatAVIF:
-		if err := avif.Encode(&buf, img, avif.Options{Quality: 60, QualityAlpha: 60}); err != nil {
+		if err := avif.Encode(&buf, img, avif.Options{Quality: 60, QualityAlpha: 60, Speed: 8}); err != nil {
 			return nil, "", err
 		}
 		return buf.Bytes(), "image/avif", nil

@@ -10,6 +10,8 @@ export type ExportCodeOption = { value: string; label: string };
 
 export type ExportCodeLabels = {
   format: string;
+  /** Label of the file picker, shown only when `files` has more than one file. */
+  file?: string;
   tokens: string;
   code: string;
   copy: string;
@@ -24,15 +26,22 @@ export type ExportCodeProps = Omit<ComponentProps<"div">, "children"> & {
   tokens: boolean;
   onTokensChange: (tokens: boolean) => void;
   code: string;
+  /** The files of a format that writes several (CSS Modules, Angular): the picker chooses which one the code, Copy and Download are. */
+  files?: readonly ExportCodeOption[];
+  file?: string;
+  onFileChange?: (file: string) => void;
   onCopy: () => unknown;
   onDownload: () => unknown;
   labels: ExportCodeLabels;
 };
 
-export function ExportCode({ formats, format, onFormatChange, tokens, onTokensChange, code, onCopy, onDownload, labels, className, ...props }: ExportCodeProps) {
+export function ExportCode({ formats, format, onFormatChange, tokens, onTokensChange, code, files, file, onFileChange, onCopy, onDownload, labels, className, ...props }: ExportCodeProps) {
   return (
     <div className={cn("flex w-70 flex-col gap-2", className)} {...props}>
       <Select label={labels.format} options={[...formats]} value={format} onValueChange={(next) => next && onFormatChange(next)} />
+      {files && files.length > 1 ? (
+        <Select label={labels.file} options={[...files]} value={file ?? files[0]?.value} onValueChange={(next) => next && onFileChange?.(next)} />
+      ) : null}
       <Checkbox label={labels.tokens} checked={tokens} onCheckedChange={(next) => onTokensChange(next === true)} />
       <ScrollArea label={labels.code} viewportClassName="rounded-md focus-visible:-outline-offset-2" className="h-37.5 rounded-md bg-code forced-colors:border forced-colors:bg-[Canvas]">
         <pre className="px-3 py-2.5 font-mono text-xs leading-normal text-code-ink forced-colors:text-[CanvasText]">

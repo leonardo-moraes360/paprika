@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveRig, type LiveRig } from "@/test/live-harness";
 import { LiveProvider } from "../live";
-import { fetchPng } from "./export";
+import { fetchImage } from "./export";
 import { pinsKey, useOpenPinCount, usePinActions, usePins, usePinsLiveSync, type ServerPin } from "./pins";
 import { teamCommands } from "./team";
 
@@ -157,42 +157,28 @@ describe("team commands", () => {
 });
 
 describe("image export", () => {
-  it("asks for the PNG only when the workspace in view is the one the server has open, and never opens one", async () => {
-    const calls = fakeServer({ "GET /api/health": () => json({ ok: true, docId: "other" }) });
-    await expect(fetchPng("w1", "f1", 1)).rejects.toMatchObject({ code: "http", status: 409, message: expect.stringContaining("PNG needs this workspace") });
-    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(["GET /api/health"]);
-  });
-
-  it("returns the PNG as a blob, with the root and scale in the query", async () => {
-    const calls = fakeServer({ "GET /api/health": () => json({ docId: "w1" }), "GET /api/screenshot": () => reply(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } }) });
-    const blob = await fetchPng("w1", "f 1", 2);
+  it("asks /api/image for the workspace by its id, with the format, scale and root, and never asks which one is open", async () => {
+    const calls = fakeServer({ "GET /api/image": () => reply(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), { headers: { "content-type": "image/jpeg" } }) });
+    const blob = await fetchImage("w1", "f 1", "jpeg", 2);
     expect(blob.size).toBe(4);
-    // The workspace is checked again once the PNG is in: the active one may have changed while Chromium drew it.
-    expect(calls.map((call) => call.url)).toEqual(["/api/health", "/api/screenshot?root=f%201&scale=2", "/api/health"]);
+    expect(blob.type).toBe("image/jpeg");
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(["GET /api/image?workspaceId=w1&format=jpeg&scale=2&root=f+1"]);
   });
 
-  it("rejects a PNG when the server's open workspace changed while it was drawn (it may be another workspace's)", async () => {
-    let health = 0;
-    fakeServer({
-      "GET /api/health": () => json({ docId: ++health === 1 ? "w1" : "other" }),
-      "GET /api/screenshot": () => reply(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } }),
-    });
-    await expect(fetchPng("w1", null, 1)).rejects.toMatchObject({ code: "http", status: 409, message: expect.stringContaining("PNG needs this workspace") });
+  it("leaves the root out for the whole canvas and takes a PDF as a file", async () => {
+    const calls = fakeServer({ "GET /api/image": () => reply("%PDF-1.3", { headers: { "content-type": "application/pdf" } }) });
+    const blob = await fetchImage("w1", null, "pdf", 1);
+    expect(await blob.text()).toBe("%PDF-1.3");
+    expect(calls.map((call) => call.url)).toEqual(["/api/image?workspaceId=w1&format=pdf&scale=1"]);
   });
 
-  it("does not check the workspace again after a screenshot that failed", async () => {
-    const calls = fakeServer({ "GET /api/health": () => json({ docId: "w1" }), "GET /api/screenshot": () => json({ error: "no chromium" }, 500) });
-    await expect(fetchPng("w1", null, 1)).rejects.toMatchObject({ status: 500 });
-    expect(calls.map((call) => call.url)).toEqual(["/api/health", "/api/screenshot?scale=1"]);
+  it("shows the server's error when it cannot make the image", async () => {
+    fakeServer({ "GET /api/image": () => json({ error: "screenshot unavailable: Chromium not found" }, 500) });
+    await expect(fetchImage("w1", null, "png", 1)).rejects.toMatchObject({ code: "http", status: 500, message: "screenshot unavailable: Chromium not found" });
   });
 
-  it("shows the server's error when it cannot take the screenshot", async () => {
-    fakeServer({ "GET /api/health": () => json({ docId: "w1" }), "GET /api/screenshot": () => json({ error: "screenshot unavailable: Chromium not found" }, 500) });
-    await expect(fetchPng("w1", null, 1)).rejects.toMatchObject({ code: "http", status: 500, message: "screenshot unavailable: Chromium not found" });
-  });
-
-  it("does not take a 200 that is not a PNG for one", async () => {
-    fakeServer({ "GET /api/health": () => json({ docId: "w1" }), "GET /api/screenshot": () => reply("<html>", { headers: { "content-type": "text/html" } }) });
-    await expect(fetchPng("w1", null, 1)).rejects.toMatchObject({ code: "http" });
+  it("does not take a 200 that is not an image or a PDF for one", async () => {
+    fakeServer({ "GET /api/image": () => reply("<html>", { headers: { "content-type": "text/html" } }) });
+    await expect(fetchImage("w1", null, "png", 1)).rejects.toMatchObject({ code: "http" });
   });
 });

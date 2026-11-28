@@ -1,15 +1,15 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ExportDialog, type ExportRequest } from "@/components/frontends/export-dialog";
-import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportScales, exportSize, exportSvgText, hasExportSelection } from "@/adapters/export";
+import { ExportDialog, type ExportCodeFile, type ExportRequest } from "@/components/frontends/export-dialog";
+import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportScales, exportSize, exportSvgText, hasExportSelection, serverImageFormats } from "@/adapters/export";
 import { ApiError } from "@/data/api";
 import { useLiveClient } from "@/data/live";
-import { fetchPng } from "@/data/queries/export";
+import { fetchImage } from "@/data/queries/export";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 
 /**
  * The dialog is made while it is open, from what the editor holds at that moment (the selection, the page and the
- * document), so a delta never re-renders it. SVG and code are made here with `@paprika/core`; the PNG is the server's screenshot and only when the workspace in view is the one the server has open (export never opens a workspace).
+ * document), so a delta never re-renders it. SVG and code are made here with `@paprika/core`; PNG, JPEG, WebP, AVIF and PDF come from the server, which reads this workspace by its id (export never opens a workspace).
  */
 function ExportContainer() {
   const { t } = useTranslation();
@@ -31,21 +31,22 @@ function ExportContainer() {
   const fileName = doc ? exportFileName(doc, exportRootId(doc, selected ? "selection" : "page", selection, pageId)) : "paprika";
   const onOpenChange = useCallback((next: boolean) => !next && closeDialog("export"), [closeDialog]);
   const onRequestExport = useCallback(
-    async (request: ExportRequest): Promise<Blob | string> => {
+    async (request: ExportRequest): Promise<Blob | string | ExportCodeFile[]> => {
       const current = client.store.state.doc;
       if (!current) throw new Error(t("app.offline"));
       if (request.kind === "code") {
         const root = codeRootId(current, selection, pageId);
         if (!root) throw new Error(t("app.collab.export.noFrame"));
-        return exportCode(current, root, request.tokens);
+        return exportCode(current, root, request.format, request.tokens);
       }
       const root = exportRootId(current, request.scope, selection, pageId);
-      if (request.format === "svg") return exportSvgText(current, root);
+      if (!serverImageFormats.has(request.format)) return exportSvgText(current, root);
       try {
-        return await fetchPng(current.id, root, request.scale);
+        return await fetchImage(current.id, root, request.format, request.scale);
       } catch (error) {
-        // The server's sentence is English and has no code: the app says it in its language and keeps that sentence as the detail. The 409 and the connection errors already have app texts.
-        if (error instanceof ApiError && error.code === "http" && error.status !== 409) throw new Error(t("app.collab.export.pngFailed", { reason: error.message }));
+        // The server's sentence is English and has no code: the app says it in its language and keeps that sentence as the detail. The connection errors already have app texts.
+        const label = exportImageFormats.find((f) => f.value === request.format)?.label ?? request.format.toUpperCase();
+        if (error instanceof ApiError && error.code === "http") throw new Error(t("app.collab.export.imageFailed", { format: label, reason: error.message }));
         throw error;
       }
     },
