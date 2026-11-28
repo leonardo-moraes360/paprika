@@ -1,0 +1,3445 @@
+{
+ "dpr": 1,
+ "tolerance": 40,
+ "limit": 0.005,
+ "gpuLimit": 0.0005,
+ "adapter": {
+  "vendor": "nvidia",
+  "architecture": "blackwell",
+  "isFallbackAdapter": false
+ },
+ "rows": [
+  {
+   "scene": "scene:shapes",
+   "covers": "solid rect, ellipse and path fills, nested frames",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.004866917307296635,
+    "soft": 0.000207620223332024,
+    "strict": 0.014404354413332585,
+    "maxDelta": 137,
+    "outOfRange": 0.003153582851691824
+   },
+   "domCpu": {
+    "hard": 0.002762658287039635,
+    "soft": 0.00018143388885771467,
+    "strict": 0.013375605558984718,
+    "maxDelta": 137,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0.002094906757944747,
+    "soft": 0,
+    "strict": 0.0035650823934309708,
+    "maxDelta": 52,
+    "outOfRange": 0.0031423601369171203
+   },
+   "wasmEligible": 9,
+   "nodes": 9,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_shapes__light_100__dom.png",
+    "cpu": "scene_shapes__light_100__cpu.png",
+    "gpu": "scene_shapes__light_100__gpu.png",
+    "domGpu": "scene_shapes__light_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_shapes__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:shapes",
+   "covers": "solid rect, ellipse and path fills, nested frames",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.008100929614873837,
+    "soft": 0.0035351551540317603,
+    "strict": 0.024819033724257897,
+    "maxDelta": 193,
+    "outOfRange": 0.005347623590146456
+   },
+   "domCpu": {
+    "hard": 0.008155172736284907,
+    "soft": 0.003626807324691843,
+    "strict": 0.020810654097226117,
+    "maxDelta": 192,
+    "outOfRange": 4.676131156126667e-05
+   },
+   "cpuGpu": {
+    "hard": 5.424312141106934e-05,
+    "soft": 0,
+    "strict": 0.006641976694162318,
+    "maxDelta": 45,
+    "outOfRange": 0.005293380468735387
+   },
+   "wasmEligible": 9,
+   "nodes": 9,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_shapes__light_195__dom.png",
+    "cpu": "scene_shapes__light_195__cpu.png",
+    "gpu": "scene_shapes__light_195__gpu.png",
+    "domGpu": "scene_shapes__light_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_shapes__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:shapes",
+   "covers": "solid rect, ellipse and path fills, nested frames",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0048594354974468325,
+    "soft": 0.003349980360249144,
+    "strict": 0.016841553971905805,
+    "maxDelta": 201,
+    "outOfRange": 0.0021042590202570003
+   },
+   "domCpu": {
+    "hard": 0.004846342330209677,
+    "soft": 0.00018143388885771467,
+    "strict": 0.01581654602248284,
+    "maxDelta": 137,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0.0031423601369171203,
+    "soft": 0.0031348783270673175,
+    "strict": 0.0035650823934309708,
+    "maxDelta": 136,
+    "outOfRange": 0.0010455829265099228
+   },
+   "wasmEligible": 9,
+   "nodes": 9,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_shapes__dark_100__dom.png",
+    "cpu": "scene_shapes__dark_100__cpu.png",
+    "gpu": "scene_shapes__dark_100__gpu.png",
+    "domGpu": "scene_shapes__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_shapes__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:shapes",
+   "covers": "solid rect, ellipse and path fills, nested frames",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.013368123749134916,
+    "soft": 0.008860333314628809,
+    "strict": 0.02474234517329742,
+    "maxDelta": 193,
+    "outOfRange": 0.0013785234648261415
+   },
+   "domCpu": {
+    "hard": 0.009443914482913417,
+    "soft": 0.0036380300394665468,
+    "strict": 0.02471428838636066,
+    "maxDelta": 192,
+    "outOfRange": 4.676131156126667e-05
+   },
+   "cpuGpu": {
+    "hard": 0.001329891700802424,
+    "soft": 0.00398406374501992,
+    "strict": 0.006641976694162318,
+    "maxDelta": 126,
+    "outOfRange": 0.0013280212483399733
+   },
+   "wasmEligible": 9,
+   "nodes": 9,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_shapes__dark_195__dom.png",
+    "cpu": "scene_shapes__dark_195__cpu.png",
+    "gpu": "scene_shapes__dark_195__gpu.png",
+    "domGpu": "scene_shapes__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_shapes__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:strokes",
+   "covers": "inside solid strokes 1/2/6 px, center and dashed strokes (DOM fallback), path stroke",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.01192226399566055,
+    "soft": 0.0015618278061463068,
+    "strict": 0.026319136599143332,
+    "maxDelta": 208,
+    "outOfRange": 0.0038325570955614163
+   },
+   "domCpu": {
+    "hard": 0.009857284477115013,
+    "soft": 0.001595495950470419,
+    "strict": 0.02530348091203262,
+    "maxDelta": 209,
+    "outOfRange": 0.000684585601256944
+   },
+   "cpuGpu": {
+    "hard": 0.002106129472719451,
+    "soft": 0,
+    "strict": 0.0038045003086246564,
+    "maxDelta": 54,
+    "outOfRange": 0.0031423601369171203
+   },
+   "wasmEligible": 8,
+   "nodes": 10,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_strokes__light_100__dom.png",
+    "cpu": "scene_strokes__light_100__cpu.png",
+    "gpu": "scene_strokes__light_100__gpu.png",
+    "domGpu": "scene_strokes__light_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_strokes__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:strokes",
+   "covers": "inside solid strokes 1/2/6 px, center and dashed strokes (DOM fallback), path stroke",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.016742419991395918,
+    "soft": 0.009073564895348185,
+    "strict": 0.03473804313263378,
+    "maxDelta": 215,
+    "outOfRange": 0.0065559358808895875
+   },
+   "domCpu": {
+    "hard": 0.01674429044385837,
+    "soft": 0.008996876344387707,
+    "strict": 0.03077081345977592,
+    "maxDelta": 215,
+    "outOfRange": 0.0012588145072292987
+   },
+   "cpuGpu": {
+    "hard": 6.1724931260872e-05,
+    "soft": 0,
+    "strict": 0.006374501992031873,
+    "maxDelta": 45,
+    "outOfRange": 0.005293380468735387
+   },
+   "wasmEligible": 8,
+   "nodes": 10,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_strokes__light_195__dom.png",
+    "cpu": "scene_strokes__light_195__cpu.png",
+    "gpu": "scene_strokes__light_195__gpu.png",
+    "domGpu": "scene_strokes__light_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_strokes__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:strokes",
+   "covers": "inside solid strokes 1/2/6 px, center and dashed strokes (DOM fallback), path stroke",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.011914782185810747,
+    "soft": 0.004704187943063427,
+    "strict": 0.028756336157716552,
+    "maxDelta": 208,
+    "outOfRange": 0.002783233264126592
+   },
+   "domCpu": {
+    "hard": 0.011940968520285058,
+    "soft": 0.001595495950470419,
+    "strict": 0.02774442137553074,
+    "maxDelta": 209,
+    "outOfRange": 0.000684585601256944
+   },
+   "cpuGpu": {
+    "hard": 0.003153582851691824,
+    "soft": 0.0031348783270673175,
+    "strict": 0.0038045003086246564,
+    "maxDelta": 136,
+    "outOfRange": 0.0010455829265099228
+   },
+   "wasmEligible": 8,
+   "nodes": 10,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_strokes__dark_100__dom.png",
+    "cpu": "scene_strokes__dark_100__cpu.png",
+    "gpu": "scene_strokes__dark_100__gpu.png",
+    "domGpu": "scene_strokes__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_strokes__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:strokes",
+   "covers": "inside solid strokes 1/2/6 px, center and dashed strokes (DOM fallback), path stroke",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.023135626508052298,
+    "soft": 0.014344499934534164,
+    "strict": 0.03509904045788676,
+    "maxDelta": 215,
+    "outOfRange": 0.002594317565419075
+   },
+   "domCpu": {
+    "hard": 0.01915904457288218,
+    "soft": 0.008966949104988497,
+    "strict": 0.035115874530048816,
+    "maxDelta": 215,
+    "outOfRange": 0.0012700372220040028
+   },
+   "cpuGpu": {
+    "hard": 0.0013373735106522269,
+    "soft": 0.00398406374501992,
+    "strict": 0.006372631539569422,
+    "maxDelta": 126,
+    "outOfRange": 0.0013280212483399733
+   },
+   "wasmEligible": 8,
+   "nodes": 10,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_strokes__dark_195__dom.png",
+    "cpu": "scene_strokes__dark_195__cpu.png",
+    "gpu": "scene_strokes__dark_195__gpu.png",
+    "domGpu": "scene_strokes__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_strokes__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:corners",
+   "covers": "uniform radius, pill, per-corner radii (DOM fallback) and a rounded frame that clips",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.004988496717355928,
+    "soft": 0.00022071339056917868,
+    "strict": 0.015029085535791109,
+    "maxDelta": 122,
+    "outOfRange": 0.003437891625984326
+   },
+   "domCpu": {
+    "hard": 0.0028935899594111814,
+    "soft": 0.00021510203318182667,
+    "strict": 0.013966668537119128,
+    "maxDelta": 120,
+    "outOfRange": 0.0002955314890672054
+   },
+   "cpuGpu": {
+    "hard": 0.0020967772104071975,
+    "soft": 0,
+    "strict": 0.003609973252529787,
+    "maxDelta": 52,
+    "outOfRange": 0.0031423601369171203
+   },
+   "wasmEligible": 8,
+   "nodes": 9,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_corners__light_100__dom.png",
+    "cpu": "scene_corners__light_100__cpu.png",
+    "gpu": "scene_corners__light_100__gpu.png",
+    "domGpu": "scene_corners__light_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_corners__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:corners",
+   "covers": "uniform radius, pill, per-corner radii (DOM fallback) and a rounded frame that clips",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.007315339580644558,
+    "soft": 0.003250846379739259,
+    "strict": 0.021700989469352637,
+    "maxDelta": 202,
+    "outOfRange": 0.005598264220114846
+   },
+   "domCpu": {
+    "hard": 0.00729289415109515,
+    "soft": 0.0031348783270673175,
+    "strict": 0.017677646222621253,
+    "maxDelta": 188,
+    "outOfRange": 0.00012157941005929335
+   },
+   "cpuGpu": {
+    "hard": 5.237266894861867e-05,
+    "soft": 0,
+    "strict": 0.006374501992031873,
+    "maxDelta": 45,
+    "outOfRange": 0.005293380468735387
+   },
+   "wasmEligible": 8,
+   "nodes": 9,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_corners__light_195__dom.png",
+    "cpu": "scene_corners__light_195__cpu.png",
+    "gpu": "scene_corners__light_195__gpu.png",
+    "domGpu": "scene_corners__light_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_corners__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:corners",
+   "covers": "uniform radius, pill, per-corner radii (DOM fallback) and a rounded frame that clips",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0049810149075061256,
+    "soft": 0.003363073527486299,
+    "strict": 0.017466285094364327,
+    "maxDelta": 201,
+    "outOfRange": 0.0023885677945495016
+   },
+   "domCpu": {
+    "hard": 0.004977274002581225,
+    "soft": 0.00021510203318182667,
+    "strict": 0.01640760900061725,
+    "maxDelta": 120,
+    "outOfRange": 0.0002955314890672054
+   },
+   "cpuGpu": {
+    "hard": 0.003144230589379571,
+    "soft": 0.0031348783270673175,
+    "strict": 0.003609973252529787,
+    "maxDelta": 136,
+    "outOfRange": 0.0010455829265099228
+   },
+   "wasmEligible": 8,
+   "nodes": 9,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_corners__dark_100__dom.png",
+    "cpu": "scene_corners__dark_100__cpu.png",
+    "gpu": "scene_corners__dark_100__gpu.png",
+    "domGpu": "scene_corners__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_corners__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:corners",
+   "covers": "uniform radius, pill, per-corner radii (DOM fallback) and a rounded frame that clips",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.012500233806557806,
+    "soft": 0.00858163589772366,
+    "strict": 0.021661709967641173,
+    "maxDelta": 202,
+    "outOfRange": 0.0016291640947945307
+   },
+   "domCpu": {
+    "hard": 0.00849933598937583,
+    "soft": 0.0031517123992293736,
+    "strict": 0.02161868956100481,
+    "maxDelta": 188,
+    "outOfRange": 0.00012157941005929335
+   },
+   "cpuGpu": {
+    "hard": 0.0013280212483399733,
+    "soft": 0.00398406374501992,
+    "strict": 0.006374501992031873,
+    "maxDelta": 126,
+    "outOfRange": 0.0013280212483399733
+   },
+   "wasmEligible": 8,
+   "nodes": 9,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_corners__dark_195__dom.png",
+    "cpu": "scene_corners__dark_195__cpu.png",
+    "gpu": "scene_corners__dark_195__gpu.png",
+    "domGpu": "scene_corners__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_corners__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:shadows",
+   "covers": "one outer shadow (WASM), spread, several shadows and inner shadow (DOM fallback)",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0034416325309092268,
+    "soft": 0.0005760993584348053,
+    "strict": 0.008381497484241439,
+    "maxDelta": 192,
+    "outOfRange": 0.0018816751772253709
+   },
+   "domCpu": {
+    "hard": 0.001071769260984232,
+    "soft": 1.870452462450667e-06,
+    "strict": 0.007984961562201897,
+    "maxDelta": 145,
+    "outOfRange": 0.000634083384770776
+   },
+   "cpuGpu": {
+    "hard": 0.000387183659727288,
+    "soft": 4.8631764023717335e-05,
+    "strict": 0.003458466603071283,
+    "maxDelta": 175,
+    "outOfRange": 0.0010474533789723735
+   },
+   "wasmEligible": 4,
+   "nodes": 6,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_shadows__light_100__dom.png",
+    "cpu": "scene_shadows__light_100__cpu.png",
+    "gpu": "scene_shadows__light_100__gpu.png",
+    "domGpu": "scene_shadows__light_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_shadows__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:shadows",
+   "covers": "one outer shadow (WASM), spread, several shadows and inner shadow (DOM fallback)",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0025550380637076107,
+    "soft": 0.004071975010755102,
+    "strict": 0.01602416624581486,
+    "maxDelta": 214,
+    "outOfRange": 0.0032265304977274
+   },
+   "domCpu": {
+    "hard": 0.002420365486411163,
+    "soft": 0.0039485251482333575,
+    "strict": 0.011443428165273179,
+    "maxDelta": 207,
+    "outOfRange": 0.0018199502459644989
+   },
+   "cpuGpu": {
+    "hard": 6.733628864822401e-05,
+    "soft": 1.1222714774704001e-05,
+    "strict": 0.004666778893814414,
+    "maxDelta": 178,
+    "outOfRange": 0.0013280212483399733
+   },
+   "wasmEligible": 4,
+   "nodes": 6,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_shadows__light_195__dom.png",
+    "cpu": "scene_shadows__light_195__cpu.png",
+    "gpu": "scene_shadows__light_195__gpu.png",
+    "domGpu": "scene_shadows__light_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_shadows__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:shadows",
+   "covers": "one outer shadow (WASM), spread, several shadows and inner shadow (DOM fallback)",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0034341507210594244,
+    "soft": 0.0037184594953519256,
+    "strict": 0.010149075061257317,
+    "maxDelta": 200,
+    "outOfRange": 0.0018816751772253709
+   },
+   "domCpu": {
+    "hard": 0.003155453304154275,
+    "soft": 1.870452462450667e-06,
+    "strict": 0.009752539139217777,
+    "maxDelta": 145,
+    "outOfRange": 0.000634083384770776
+   },
+   "cpuGpu": {
+    "hard": 0.00342292800628472,
+    "soft": 0.003183510091091035,
+    "strict": 0.003458466603071283,
+    "maxDelta": 175,
+    "outOfRange": 0
+   },
+   "wasmEligible": 4,
+   "nodes": 6,
+   "verdict": "ok",
+   "files": {
+    "dom": "scene_shadows__dark_100__dom.png",
+    "cpu": "scene_shadows__dark_100__cpu.png",
+    "gpu": "scene_shadows__dark_100__gpu.png",
+    "domGpu": "scene_shadows__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_shadows__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:shadows",
+   "covers": "one outer shadow (WASM), spread, several shadows and inner shadow (DOM fallback)",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.008991264987000355,
+    "soft": 0.009466359912462825,
+    "strict": 0.01618876606251052,
+    "maxDelta": 214,
+    "outOfRange": 0.0019172137740119334
+   },
+   "domCpu": {
+    "hard": 0.004941735405794662,
+    "soft": 0.004032695509043637,
+    "strict": 0.015586480369601407,
+    "maxDelta": 207,
+    "outOfRange": 0.0018199502459644989
+   },
+   "cpuGpu": {
+    "hard": 0.0013953575369881975,
+    "soft": 0.003901763836672091,
+    "strict": 0.005964872902755177,
+    "maxDelta": 178,
+    "outOfRange": 0
+   },
+   "wasmEligible": 4,
+   "nodes": 6,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_shadows__dark_195__dom.png",
+    "cpu": "scene_shadows__dark_195__cpu.png",
+    "gpu": "scene_shadows__dark_195__gpu.png",
+    "domGpu": "scene_shadows__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_shadows__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:gradients",
+   "covers": "linear, radial and conic gradients (DOM) over and under WASM shapes",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.002818771860913155,
+    "soft": 0,
+    "strict": 0.013199783027514355,
+    "maxDelta": 98,
+    "outOfRange": 0.003153582851691824
+   },
+   "domCpu": {
+    "hard": 0.0007238651029684081,
+    "soft": 0,
+    "strict": 0.01214671829115463,
+    "maxDelta": 98,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0.002094906757944747,
+    "soft": 0,
+    "strict": 0.003144230589379571,
+    "maxDelta": 52,
+    "outOfRange": 0.0031423601369171203
+   },
+   "wasmEligible": 3,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_gradients__light_100__dom.png",
+    "cpu": "scene_gradients__light_100__cpu.png",
+    "gpu": "scene_gradients__light_100__gpu.png",
+    "domGpu": "scene_gradients__light_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_gradients__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:gradients",
+   "covers": "linear, radial and conic gradients (DOM) over and under WASM shapes",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 8.229990834782935e-05,
+    "soft": 0,
+    "strict": 0.006200549913023961,
+    "maxDelta": 98,
+    "outOfRange": 0.005297121373660289
+   },
+   "domCpu": {
+    "hard": 7.8559003422928e-05,
+    "soft": 0,
+    "strict": 0.002218356620466491,
+    "maxDelta": 98,
+    "outOfRange": 0
+   },
+   "cpuGpu": {
+    "hard": 5.237266894861867e-05,
+    "soft": 0,
+    "strict": 0.005312084993359893,
+    "maxDelta": 45,
+    "outOfRange": 0.005293380468735387
+   },
+   "wasmEligible": 3,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_gradients__light_195__dom.png",
+    "cpu": "scene_gradients__light_195__cpu.png",
+    "gpu": "scene_gradients__light_195__gpu.png",
+    "domGpu": "scene_gradients__light_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_gradients__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:gradients",
+   "covers": "linear, radial and conic gradients (DOM) over and under WASM shapes",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.002811290051063352,
+    "soft": 0.0031423601369171203,
+    "strict": 0.015636982586087575,
+    "maxDelta": 201,
+    "outOfRange": 0.0021042590202570003
+   },
+   "domCpu": {
+    "hard": 0.002807549146138451,
+    "soft": 0,
+    "strict": 0.01458765875465275,
+    "maxDelta": 77,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0.0031423601369171203,
+    "soft": 0.0031348783270673175,
+    "strict": 0.003144230589379571,
+    "maxDelta": 136,
+    "outOfRange": 0.0010455829265099228
+   },
+   "wasmEligible": 3,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_gradients__dark_100__dom.png",
+    "cpu": "scene_gradients__dark_100__cpu.png",
+    "gpu": "scene_gradients__dark_100__gpu.png",
+    "domGpu": "scene_gradients__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_gradients__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:gradients",
+   "covers": "linear, radial and conic gradients (DOM) over and under WASM shapes",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.006574640405514094,
+    "soft": 0.005317696350747246,
+    "strict": 0.0073770645119054295,
+    "maxDelta": 130,
+    "outOfRange": 0.0020612386136206347
+   },
+   "domCpu": {
+    "hard": 0.0025924471129566244,
+    "soft": 3.740904924901334e-06,
+    "strict": 0.007375194059442979,
+    "maxDelta": 77,
+    "outOfRange": 0.0007332173652806614
+   },
+   "cpuGpu": {
+    "hard": 0.0013280212483399733,
+    "soft": 0.00398406374501992,
+    "strict": 0.005312084993359893,
+    "maxDelta": 126,
+    "outOfRange": 0.0013280212483399733
+   },
+   "wasmEligible": 3,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_gradients__dark_195__dom.png",
+    "cpu": "scene_gradients__dark_195__cpu.png",
+    "gpu": "scene_gradients__dark_195__gpu.png",
+    "domGpu": "scene_gradients__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_gradients__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:opacity",
+   "covers": "node opacity, nested opacity, alpha in fill and stroke colours",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0026747470213044537,
+    "soft": 0.00035912687279052803,
+    "strict": 0.044447561865215195,
+    "maxDelta": 98,
+    "outOfRange": 0.028256925350242223
+   },
+   "domCpu": {
+    "hard": 0.000577969810897256,
+    "soft": 0.0003572564203280774,
+    "strict": 0.04400239417915194,
+    "maxDelta": 98,
+    "outOfRange": 0.027201990161420046
+   },
+   "cpuGpu": {
+    "hard": 0.00010661579035968801,
+    "soft": 0,
+    "strict": 0.003153582851691824,
+    "maxDelta": 53,
+    "outOfRange": 0.0010474533789723735
+   },
+   "wasmEligible": 7,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_opacity__light_100__dom.png",
+    "cpu": "scene_opacity__light_100__cpu.png",
+    "gpu": "scene_opacity__light_100__gpu.png",
+    "domGpu": "scene_opacity__light_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_opacity__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:opacity",
+   "covers": "node opacity, nested opacity, alpha in fill and stroke colours",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.006926285468454819,
+    "soft": 0.005121298842189926,
+    "strict": 0.09870003553859678,
+    "maxDelta": 135,
+    "outOfRange": 0.06988945625946917
+   },
+   "domCpu": {
+    "hard": 0.006868301442118849,
+    "soft": 0.005115687484802574,
+    "strict": 0.09437929035033575,
+    "maxDelta": 135,
+    "outOfRange": 0.06859323270299085
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.00406636365336775,
+    "maxDelta": 36,
+    "outOfRange": 0.0013280212483399733
+   },
+   "wasmEligible": 7,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_opacity__light_195__dom.png",
+    "cpu": "scene_opacity__light_195__cpu.png",
+    "gpu": "scene_opacity__light_195__gpu.png",
+    "domGpu": "scene_opacity__light_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_opacity__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:opacity",
+   "covers": "node opacity, nested opacity, alpha in fill and stroke colours",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0026691356639171014,
+    "soft": 0.0034996165572451976,
+    "strict": 0.04606737369769747,
+    "maxDelta": 200,
+    "outOfRange": 0.028256925350242223
+   },
+   "domCpu": {
+    "hard": 0.0026635243065297495,
+    "soft": 0.0003572564203280774,
+    "strict": 0.04562220601163421,
+    "maxDelta": 77,
+    "outOfRange": 0.027201990161420046
+   },
+   "cpuGpu": {
+    "hard": 0.0031423601369171203,
+    "soft": 0.0031348783270673175,
+    "strict": 0.003153582851691824,
+    "maxDelta": 131,
+    "outOfRange": 0
+   },
+   "wasmEligible": 7,
+   "nodes": 7,
+   "verdict": "ok",
+   "files": {
+    "dom": "scene_opacity__dark_100__dom.png",
+    "cpu": "scene_opacity__dark_100__cpu.png",
+    "gpu": "scene_opacity__dark_100__gpu.png",
+    "domGpu": "scene_opacity__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_opacity__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:opacity",
+   "covers": "node opacity, nested opacity, alpha in fill and stroke colours",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.01315302171595309,
+    "soft": 0.01043712474047472,
+    "strict": 0.09828292463947029,
+    "maxDelta": 135,
+    "outOfRange": 0.0687353870901371
+   },
+   "domCpu": {
+    "hard": 0.00917269887585807,
+    "soft": 0.005119428389727475,
+    "strict": 0.09794063183884182,
+    "maxDelta": 135,
+    "outOfRange": 0.0687503507098367
+   },
+   "cpuGpu": {
+    "hard": 0.0013280212483399733,
+    "soft": 0.003890541121897387,
+    "strict": 0.005364457662308512,
+    "maxDelta": 121,
+    "outOfRange": 0
+   },
+   "wasmEligible": 7,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_opacity__dark_195__dom.png",
+    "cpu": "scene_opacity__dark_195__cpu.png",
+    "gpu": "scene_opacity__dark_195__gpu.png",
+    "domGpu": "scene_opacity__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_opacity__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:rotation",
+   "covers": "rotated rect and ellipse (WASM), rotated frame with children (DOM fallback)",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.004620017582253147,
+    "soft": 0.000471354020537568,
+    "strict": 0.010588631389933224,
+    "maxDelta": 145,
+    "outOfRange": 0.003153582851691824
+   },
+   "domCpu": {
+    "hard": 0.002586835755569272,
+    "soft": 0.00047883583038737073,
+    "strict": 0.009544918915885752,
+    "maxDelta": 144,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0.002094906757944747,
+    "soft": 0,
+    "strict": 0.003464077960458635,
+    "maxDelta": 52,
+    "outOfRange": 0.0031423601369171203
+   },
+   "wasmEligible": 5,
+   "nodes": 6,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_rotation__light_100__dom.png",
+    "cpu": "scene_rotation__light_100__cpu.png",
+    "gpu": "scene_rotation__light_100__gpu.png",
+    "domGpu": "scene_rotation__light_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_rotation__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:rotation",
+   "covers": "rotated rect and ellipse (WASM), rotated frame with children (DOM fallback)",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.005970484260142529,
+    "soft": 0.0057460299646484485,
+    "strict": 0.017200680844696333,
+    "maxDelta": 184,
+    "outOfRange": 0.0053251781605970485
+   },
+   "domCpu": {
+    "hard": 0.005933075210893515,
+    "soft": 0.005682434580925126,
+    "strict": 0.013235321624300918,
+    "maxDelta": 185,
+    "outOfRange": 2.6186334474309336e-05
+   },
+   "cpuGpu": {
+    "hard": 6.1724931260872e-05,
+    "soft": 0,
+    "strict": 0.005927463853506163,
+    "maxDelta": 48,
+    "outOfRange": 0.005293380468735387
+   },
+   "wasmEligible": 5,
+   "nodes": 6,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_rotation__light_195__dom.png",
+    "cpu": "scene_rotation__light_195__cpu.png",
+    "gpu": "scene_rotation__light_195__gpu.png",
+    "domGpu": "scene_rotation__light_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_rotation__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:rotation",
+   "covers": "rotated rect and ellipse (WASM), rotated frame with children (DOM fallback)",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0046125357724033445,
+    "soft": 0.0036137141574546883,
+    "strict": 0.013025830948506444,
+    "maxDelta": 201,
+    "outOfRange": 0.0021042590202570003
+   },
+   "domCpu": {
+    "hard": 0.004670519798739315,
+    "soft": 0.00047883583038737073,
+    "strict": 0.011985859379383873,
+    "maxDelta": 144,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0.0031423601369171203,
+    "soft": 0.0031348783270673175,
+    "strict": 0.003464077960458635,
+    "maxDelta": 136,
+    "outOfRange": 0.0010455829265099228
+   },
+   "wasmEligible": 5,
+   "nodes": 6,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_rotation__dark_100__dom.png",
+    "cpu": "scene_rotation__dark_100__cpu.png",
+    "gpu": "scene_rotation__dark_100__gpu.png",
+    "domGpu": "scene_rotation__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_rotation__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:rotation",
+   "covers": "rotated rect and ellipse (WASM), rotated frame with children (DOM fallback)",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.011843704992237622,
+    "soft": 0.011067467220320596,
+    "strict": 0.01741578287787816,
+    "maxDelta": 184,
+    "outOfRange": 0.0013560780352767335
+   },
+   "domCpu": {
+    "hard": 0.00782784355535604,
+    "soft": 0.005689916390774929,
+    "strict": 0.017430746497577764,
+    "maxDelta": 185,
+    "outOfRange": 2.6186334474309336e-05
+   },
+   "cpuGpu": {
+    "hard": 0.0013373735106522269,
+    "soft": 0.00398406374501992,
+    "strict": 0.005927463853506163,
+    "maxDelta": 126,
+    "outOfRange": 0.0013280212483399733
+   },
+   "wasmEligible": 5,
+   "nodes": 6,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_rotation__dark_195__dom.png",
+    "cpu": "scene_rotation__dark_195__cpu.png",
+    "gpu": "scene_rotation__dark_195__gpu.png",
+    "domGpu": "scene_rotation__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_rotation__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:text",
+   "covers": "text over WASM shapes and shapes over text (paint order), weights and sizes",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.011559396217945122,
+    "soft": 1.870452462450667e-06,
+    "strict": 0.02336569216093373,
+    "maxDelta": 117,
+    "outOfRange": 0.0034416325309092268
+   },
+   "domCpu": {
+    "hard": 0.00945326674522567,
+    "soft": 0,
+    "strict": 0.022316368329498907,
+    "maxDelta": 100,
+    "outOfRange": 0.0002992723939921067
+   },
+   "cpuGpu": {
+    "hard": 0.002094906757944747,
+    "soft": 0,
+    "strict": 0.0032414941174270058,
+    "maxDelta": 52,
+    "outOfRange": 0.0031423601369171203
+   },
+   "wasmEligible": 4,
+   "nodes": 8,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_text__light_100__dom.png",
+    "cpu": "scene_text__light_100__cpu.png",
+    "gpu": "scene_text__light_100__gpu.png",
+    "domGpu": "scene_text__light_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_text__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:text",
+   "covers": "text over WASM shapes and shapes over text (paint order), weights and sizes",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.008488113274601127,
+    "soft": 3.740904924901334e-06,
+    "strict": 0.024667527074799394,
+    "maxDelta": 100,
+    "outOfRange": 0.005405607616482427
+   },
+   "domCpu": {
+    "hard": 0.008484372369676224,
+    "soft": 3.740904924901334e-06,
+    "strict": 0.020685333782241924,
+    "maxDelta": 100,
+    "outOfRange": 0.00010848624282213868
+   },
+   "cpuGpu": {
+    "hard": 5.237266894861867e-05,
+    "soft": 0,
+    "strict": 0.005312084993359893,
+    "maxDelta": 45,
+    "outOfRange": 0.005293380468735387
+   },
+   "wasmEligible": 4,
+   "nodes": 8,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_text__light_195__dom.png",
+    "cpu": "scene_text__light_195__cpu.png",
+    "gpu": "scene_text__light_195__gpu.png",
+    "domGpu": "scene_text__light_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_text__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:text",
+   "covers": "text over WASM shapes and shapes over text (paint order), weights and sizes",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.011551914408095318,
+    "soft": 0.003144230589379571,
+    "strict": 0.02580289171950695,
+    "maxDelta": 201,
+    "outOfRange": 0.002392308699474403
+   },
+   "domCpu": {
+    "hard": 0.011536950788395712,
+    "soft": 0,
+    "strict": 0.024757308792997024,
+    "maxDelta": 100,
+    "outOfRange": 0.0002992723939921067
+   },
+   "cpuGpu": {
+    "hard": 0.0031423601369171203,
+    "soft": 0.0031348783270673175,
+    "strict": 0.0032414941174270058,
+    "maxDelta": 136,
+    "outOfRange": 0.0010455829265099228
+   },
+   "wasmEligible": 4,
+   "nodes": 8,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_text__dark_100__dom.png",
+    "cpu": "scene_text__dark_100__cpu.png",
+    "gpu": "scene_text__dark_100__gpu.png",
+    "domGpu": "scene_text__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_text__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:text",
+   "covers": "text over WASM shapes and shapes over text (paint order), weights and sizes",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.014159325140751548,
+    "soft": 0.005340141780296654,
+    "strict": 0.024669397527261844,
+    "maxDelta": 130,
+    "outOfRange": 0.0013766530123636908
+   },
+   "domCpu": {
+    "hard": 0.010177131848194078,
+    "soft": 2.6186334474309336e-05,
+    "strict": 0.024667527074799394,
+    "maxDelta": 100,
+    "outOfRange": 4.8631764023717335e-05
+   },
+   "cpuGpu": {
+    "hard": 0.0013280212483399733,
+    "soft": 0.00398406374501992,
+    "strict": 0.005312084993359893,
+    "maxDelta": 126,
+    "outOfRange": 0.0013280212483399733
+   },
+   "wasmEligible": 4,
+   "nodes": 8,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_text__dark_195__dom.png",
+    "cpu": "scene_text__dark_195__cpu.png",
+    "gpu": "scene_text__dark_195__gpu.png",
+    "domGpu": "scene_text__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_text__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:images",
+   "covers": "image fit cover, contain and fill, with radius, between WASM shapes",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0075229598039765816,
+    "soft": 0,
+    "strict": 0.01786469146886632,
+    "maxDelta": 99,
+    "outOfRange": 0.003153582851691824
+   },
+   "domCpu": {
+    "hard": 0.005428053046031835,
+    "soft": 0,
+    "strict": 0.016811626732506593,
+    "maxDelta": 99,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0.002094906757944747,
+    "soft": 0,
+    "strict": 0.003144230589379571,
+    "maxDelta": 52,
+    "outOfRange": 0.0031423601369171203
+   },
+   "wasmEligible": 3,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_images__light_100__dom.png",
+    "cpu": "scene_images__light_100__cpu.png",
+    "gpu": "scene_images__light_100__gpu.png",
+    "domGpu": "scene_images__light_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_images__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:images",
+   "covers": "image fit cover, contain and fill, with radius, between WASM shapes",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.002884237697098928,
+    "soft": 0.0027514355722649307,
+    "strict": 0.012191609150253446,
+    "maxDelta": 125,
+    "outOfRange": 0.005802143538521968
+   },
+   "domCpu": {
+    "hard": 0.002880496792174027,
+    "soft": 0.0027495651198024803,
+    "strict": 0.008209415857695976,
+    "maxDelta": 124,
+    "outOfRange": 0.00050502216486168
+   },
+   "cpuGpu": {
+    "hard": 5.237266894861867e-05,
+    "soft": 0,
+    "strict": 0.005312084993359893,
+    "maxDelta": 45,
+    "outOfRange": 0.005293380468735387
+   },
+   "wasmEligible": 3,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_images__light_195__dom.png",
+    "cpu": "scene_images__light_195__cpu.png",
+    "gpu": "scene_images__light_195__gpu.png",
+    "domGpu": "scene_images__light_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_images__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:images",
+   "covers": "image fit cover, contain and fill, with radius, between WASM shapes",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.00751547799412678,
+    "soft": 0.0031423601369171203,
+    "strict": 0.02030189102743954,
+    "maxDelta": 201,
+    "outOfRange": 0.0021042590202570003
+   },
+   "domCpu": {
+    "hard": 0.007511737089201878,
+    "soft": 0,
+    "strict": 0.019252567196004714,
+    "maxDelta": 99,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0.0031423601369171203,
+    "soft": 0.0031348783270673175,
+    "strict": 0.003144230589379571,
+    "maxDelta": 136,
+    "outOfRange": 0.0010455829265099228
+   },
+   "wasmEligible": 3,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_images__dark_100__dom.png",
+    "cpu": "scene_images__dark_100__cpu.png",
+    "gpu": "scene_images__dark_100__gpu.png",
+    "domGpu": "scene_images__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_images__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:images",
+   "covers": "image fit cover, contain and fill, with radius, between WASM shapes",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.008677028973308644,
+    "soft": 0.008057909208237473,
+    "strict": 0.012169163720704038,
+    "maxDelta": 130,
+    "outOfRange": 0.0017993752688775415
+   },
+   "domCpu": {
+    "hard": 0.004694835680751174,
+    "soft": 0.0027420833099526774,
+    "strict": 0.012167293268241588,
+    "maxDelta": 124,
+    "outOfRange": 0.000471354020537568
+   },
+   "cpuGpu": {
+    "hard": 0.0013280212483399733,
+    "soft": 0.00398406374501992,
+    "strict": 0.005312084993359893,
+    "maxDelta": 126,
+    "outOfRange": 0.0013280212483399733
+   },
+   "wasmEligible": 3,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_images__dark_195__dom.png",
+    "cpu": "scene_images__dark_195__cpu.png",
+    "gpu": "scene_images__dark_195__gpu.png",
+    "domGpu": "scene_images__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_images__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:connectors",
+   "covers": "diagram shapes and connectors (DOM) beside WASM shapes",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0030058171071582216,
+    "soft": 0,
+    "strict": 0.005465462095280848,
+    "maxDelta": 98,
+    "outOfRange": 0.0010736397134466827
+   },
+   "domCpu": {
+    "hard": 0.0009109103492134748,
+    "soft": 0,
+    "strict": 0.005459850737893497,
+    "maxDelta": 98,
+    "outOfRange": 2.6186334474309336e-05
+   },
+   "cpuGpu": {
+    "hard": 0.0011503282644071602,
+    "soft": 0,
+    "strict": 0.003144230589379571,
+    "maxDelta": 47,
+    "outOfRange": 0.0010474533789723735
+   },
+   "wasmEligible": 2,
+   "nodes": 8,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_connectors__light_100__dom.png",
+    "cpu": "scene_connectors__light_100__cpu.png",
+    "gpu": "scene_connectors__light_100__gpu.png",
+    "domGpu": "scene_connectors__light_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_connectors__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:connectors",
+   "covers": "diagram shapes and connectors (DOM) beside WASM shapes",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0014458597534743654,
+    "soft": 0,
+    "strict": 0.010313674877952976,
+    "maxDelta": 98,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "domCpu": {
+    "hard": 0.0014458597534743654,
+    "soft": 0,
+    "strict": 0.007655761928810579,
+    "maxDelta": 98,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.005312084993359893,
+    "maxDelta": 38,
+    "outOfRange": 0.0013280212483399733
+   },
+   "wasmEligible": 2,
+   "nodes": 8,
+   "verdict": "divergent",
+   "files": {
+    "dom": "scene_connectors__light_195__dom.png",
+    "cpu": "scene_connectors__light_195__cpu.png",
+    "gpu": "scene_connectors__light_195__gpu.png",
+    "domGpu": "scene_connectors__light_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_connectors__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:connectors",
+   "covers": "diagram shapes and connectors (DOM) beside WASM shapes",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0029983352973084187,
+    "soft": 0.0031404896844546694,
+    "strict": 0.007233039672296729,
+    "maxDelta": 180,
+    "outOfRange": 7.668855096047734e-05
+   },
+   "domCpu": {
+    "hard": 0.0019508819183360455,
+    "soft": 0,
+    "strict": 0.00827488169388175,
+    "maxDelta": 93,
+    "outOfRange": 2.6186334474309336e-05
+   },
+   "cpuGpu": {
+    "hard": 0.002094906757944747,
+    "soft": 0.0031348783270673175,
+    "strict": 0.003144230589379571,
+    "maxDelta": 127,
+    "outOfRange": 0
+   },
+   "wasmEligible": 2,
+   "nodes": 8,
+   "verdict": "ok",
+   "files": {
+    "dom": "scene_connectors__dark_100__dom.png",
+    "cpu": "scene_connectors__dark_100__cpu.png",
+    "gpu": "scene_connectors__dark_100__gpu.png",
+    "domGpu": "scene_connectors__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "scene_connectors__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "scene:connectors",
+   "covers": "diagram shapes and connectors (DOM) beside WASM shapes",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0065877335727512485,
+    "soft": 1.4963619699605335e-05,
+    "strict": 0.01054935188822176,
+    "maxDelta": 94,
+    "outOfRange": 0.0002431588201185867
+   },
+   "domCpu": {
+    "hard": 0.005257841871948825,
+    "soft": 7.481809849802668e-06,
+    "strict": 0.009223201092344238,
+    "maxDelta": 92,
+    "outOfRange": 0.0002431588201185867
+   },
+   "cpuGpu": {
+    "hard": 0.0013280212483399733,
+    "soft": 0.0026560424966799467,
+    "strict": 0.005312084993359893,
+    "maxDelta": 110,
+    "outOfRange": 0
+   },
+   "wasmEligible": 2,
+   "nodes": 8,
+   "verdict": "aa-only",
+   "files": {
+    "dom": "scene_connectors__dark_195__dom.png",
+    "cpu": "scene_connectors__dark_195__cpu.png",
+    "gpu": "scene_connectors__dark_195__gpu.png",
+    "domGpu": "scene_connectors__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "scene_connectors__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:bezier",
+   "covers": "packages/e2e/fixtures/bezier.paprika.json",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.005175541963600995,
+    "soft": 0.0018592297476759628,
+    "strict": 0.010317415782877879,
+    "maxDelta": 173,
+    "outOfRange": 6.733628864822401e-05
+   },
+   "domCpu": {
+    "hard": 0.005214821465312459,
+    "soft": 0.0019471410134111443,
+    "strict": 0.011226455679628902,
+    "maxDelta": 176,
+    "outOfRange": 6.733628864822401e-05
+   },
+   "cpuGpu": {
+    "hard": 5.6113573873520005e-06,
+    "soft": 0,
+    "strict": 0.002296915623889419,
+    "maxDelta": 46,
+    "outOfRange": 0
+   },
+   "wasmEligible": 8,
+   "nodes": 8,
+   "verdict": "aa-only",
+   "files": {
+    "dom": "fixture_bezier__light_100__dom.png",
+    "cpu": "fixture_bezier__light_100__cpu.png",
+    "gpu": "fixture_bezier__light_100__gpu.png",
+    "domGpu": "fixture_bezier__light_100__diff-dom-gpu.png",
+    "cpuGpu": "fixture_bezier__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:bezier",
+   "covers": "packages/e2e/fixtures/bezier.paprika.json",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.009890952621439126,
+    "soft": 0.007655761928810579,
+    "strict": 0.021556964629743935,
+    "maxDelta": 202,
+    "outOfRange": 0.0005648766436601014
+   },
+   "domCpu": {
+    "hard": 0.0100967023923087,
+    "soft": 0.007784823148719675,
+    "strict": 0.021588762321605597,
+    "maxDelta": 203,
+    "outOfRange": 0.0007388287226680134
+   },
+   "cpuGpu": {
+    "hard": 1.1222714774704001e-05,
+    "soft": 0,
+    "strict": 0.0044105269064586726,
+    "maxDelta": 45,
+    "outOfRange": 0
+   },
+   "wasmEligible": 8,
+   "nodes": 8,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_bezier__light_195__dom.png",
+    "cpu": "fixture_bezier__light_195__cpu.png",
+    "gpu": "fixture_bezier__light_195__gpu.png",
+    "domGpu": "fixture_bezier__light_195__diff-dom-gpu.png",
+    "cpuGpu": "fixture_bezier__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:bezier",
+   "covers": "packages/e2e/fixtures/bezier.paprika.json",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0027720105493518883,
+    "soft": 0.001857359295213512,
+    "strict": 0.009758150496605129,
+    "maxDelta": 173,
+    "outOfRange": 0.0009651534706245441
+   },
+   "domCpu": {
+    "hard": 0.0028094195986009016,
+    "soft": 0.0019452705609486936,
+    "strict": 0.007973738847427192,
+    "maxDelta": 176,
+    "outOfRange": 6.920674111067467e-05
+   },
+   "cpuGpu": {
+    "hard": 5.6113573873520005e-06,
+    "soft": 0,
+    "strict": 0.002296915623889419,
+    "maxDelta": 46,
+    "outOfRange": 0.0008959467295138695
+   },
+   "wasmEligible": 8,
+   "nodes": 8,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_bezier__dark_100__dom.png",
+    "cpu": "fixture_bezier__dark_100__cpu.png",
+    "gpu": "fixture_bezier__dark_100__gpu.png",
+    "domGpu": "fixture_bezier__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "fixture_bezier__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:bezier",
+   "covers": "packages/e2e/fixtures/bezier.paprika.json",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.00723865102968408,
+    "soft": 0.007652021023885678,
+    "strict": 0.015882011858668613,
+    "maxDelta": 202,
+    "outOfRange": 0.0018554888427510614
+   },
+   "domCpu": {
+    "hard": 0.007442530348091204,
+    "soft": 0.007779211791332323,
+    "strict": 0.01458765875465275,
+    "maxDelta": 203,
+    "outOfRange": 0.0007388287226680134
+   },
+   "cpuGpu": {
+    "hard": 1.1222714774704001e-05,
+    "soft": 0,
+    "strict": 0.0044105269064586726,
+    "maxDelta": 45,
+    "outOfRange": 0.0013018349138656641
+   },
+   "wasmEligible": 8,
+   "nodes": 8,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_bezier__dark_195__dom.png",
+    "cpu": "fixture_bezier__dark_195__cpu.png",
+    "gpu": "fixture_bezier__dark_195__gpu.png",
+    "domGpu": "fixture_bezier__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "fixture_bezier__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-layers",
+   "covers": "packages/e2e/fixtures/wasm-layers.paprika.json",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0025700016834072164,
+    "soft": 1.870452462450667e-06,
+    "strict": 0.006355797467407366,
+    "maxDelta": 98,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "domCpu": {
+    "hard": 0.0025700016834072164,
+    "soft": 1.870452462450667e-06,
+    "strict": 0.006357667919869817,
+    "maxDelta": 98,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.00089781718197632,
+    "maxDelta": 23,
+    "outOfRange": 0
+   },
+   "wasmEligible": 6,
+   "nodes": 9,
+   "verdict": "ok",
+   "files": {
+    "dom": "fixture_wasm-layers__light_100__dom.png",
+    "cpu": "fixture_wasm-layers__light_100__cpu.png",
+    "gpu": "fixture_wasm-layers__light_100__gpu.png",
+    "domGpu": "fixture_wasm-layers__light_100__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-layers__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-layers",
+   "covers": "packages/e2e/fixtures/wasm-layers.paprika.json",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.003480912032620691,
+    "soft": 0,
+    "strict": 0.00978620728354189,
+    "maxDelta": 76,
+    "outOfRange": 0.00031797691861661337
+   },
+   "domCpu": {
+    "hard": 0.003475300675233339,
+    "soft": 0,
+    "strict": 0.011114228531881862,
+    "maxDelta": 76,
+    "outOfRange": 0.00031797691861661337
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.0026560424966799467,
+    "maxDelta": 20,
+    "outOfRange": 0
+   },
+   "wasmEligible": 6,
+   "nodes": 9,
+   "verdict": "ok",
+   "files": {
+    "dom": "fixture_wasm-layers__light_195__dom.png",
+    "cpu": "fixture_wasm-layers__light_195__cpu.png",
+    "gpu": "fixture_wasm-layers__light_195__gpu.png",
+    "domGpu": "fixture_wasm-layers__light_195__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-layers__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-layers",
+   "covers": "packages/e2e/fixtures/wasm-layers.paprika.json",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0011035669528458934,
+    "soft": 0,
+    "strict": 0.0058713502796326434,
+    "maxDelta": 77,
+    "outOfRange": 0.0016703140489684454
+   },
+   "domCpu": {
+    "hard": 0.0011035669528458934,
+    "soft": 0,
+    "strict": 0.004073845463217552,
+    "maxDelta": 77,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.00089781718197632,
+    "maxDelta": 23,
+    "outOfRange": 0.0008959467295138695
+   },
+   "wasmEligible": 6,
+   "nodes": 9,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_wasm-layers__dark_100__dom.png",
+    "cpu": "fixture_wasm-layers__dark_100__cpu.png",
+    "gpu": "fixture_wasm-layers__dark_100__gpu.png",
+    "domGpu": "fixture_wasm-layers__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-layers__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-layers",
+   "covers": "packages/e2e/fixtures/wasm-layers.paprika.json",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0015244187568972934,
+    "soft": 0,
+    "strict": 0.009604773394684175,
+    "maxDelta": 74,
+    "outOfRange": 0.0012980940089407627
+   },
+   "domCpu": {
+    "hard": 0.0015244187568972934,
+    "soft": 0,
+    "strict": 0.005622580102126704,
+    "maxDelta": 74,
+    "outOfRange": 0
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.0026560424966799467,
+    "maxDelta": 20,
+    "outOfRange": 0.0013055758187905655
+   },
+   "wasmEligible": 6,
+   "nodes": 9,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_wasm-layers__dark_195__dom.png",
+    "cpu": "fixture_wasm-layers__dark_195__cpu.png",
+    "gpu": "fixture_wasm-layers__dark_195__gpu.png",
+    "domGpu": "fixture_wasm-layers__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-layers__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-gpu-blank",
+   "covers": "packages/e2e/fixtures/wasm-gpu-blank.paprika.json",
+   "theme": "light",
+   "zoom": 0.491667,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.003248975927276808,
+    "soft": 2.805678693676e-05,
+    "strict": 0.009471971269850176,
+    "maxDelta": 148,
+    "outOfRange": 0.0033256644782372856
+   },
+   "domCpu": {
+    "hard": 0.0010193965920356133,
+    "soft": 2.2445429549408002e-05,
+    "strict": 0.008360922507154481,
+    "maxDelta": 144,
+    "outOfRange": 5.611357387352e-05
+   },
+   "cpuGpu": {
+    "hard": 0.002210874810616688,
+    "soft": 0,
+    "strict": 0.004548940388680022,
+    "maxDelta": 58,
+    "outOfRange": 0.003263939546976414
+   },
+   "wasmEligible": 13,
+   "nodes": 14,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_wasm-gpu-blank__light_49__dom.png",
+    "cpu": "fixture_wasm-gpu-blank__light_49__cpu.png",
+    "gpu": "fixture_wasm-gpu-blank__light_49__gpu.png",
+    "domGpu": "fixture_wasm-gpu-blank__light_49__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-gpu-blank__light_49__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-gpu-blank",
+   "covers": "packages/e2e/fixtures/wasm-gpu-blank.paprika.json",
+   "theme": "light",
+   "zoom": 0.960286,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.003032003441632531,
+    "soft": 0.0004451676860632587,
+    "strict": 0.007079662570375774,
+    "maxDelta": 179,
+    "outOfRange": 0.0013280212483399733
+   },
+   "domCpu": {
+    "hard": 0.0030132989170080244,
+    "soft": 0.00043768587621345606,
+    "strict": 0.0070815330228382245,
+    "maxDelta": 180,
+    "outOfRange": 0.0013280212483399733
+   },
+   "cpuGpu": {
+    "hard": 1.3093167237154668e-05,
+    "soft": 0,
+    "strict": 0.00026934515459289604,
+    "maxDelta": 49,
+    "outOfRange": 0
+   },
+   "wasmEligible": 13,
+   "nodes": 14,
+   "verdict": "ok",
+   "files": {
+    "dom": "fixture_wasm-gpu-blank__light_96__dom.png",
+    "cpu": "fixture_wasm-gpu-blank__light_96__cpu.png",
+    "gpu": "fixture_wasm-gpu-blank__light_96__gpu.png",
+    "domGpu": "fixture_wasm-gpu-blank__light_96__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-gpu-blank__light_96__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-gpu-blank",
+   "covers": "packages/e2e/fixtures/wasm-gpu-blank.paprika.json",
+   "theme": "dark",
+   "zoom": 0.491667,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.004326356545648393,
+    "soft": 0.006634494884312515,
+    "strict": 0.009541178010960851,
+    "maxDelta": 161,
+    "outOfRange": 0.0011933486710435253
+   },
+   "domCpu": {
+    "hard": 0.0021136112825692536,
+    "soft": 2.2445429549408002e-05,
+    "strict": 0.008430129248265155,
+    "maxDelta": 144,
+    "outOfRange": 5.611357387352e-05
+   },
+   "cpuGpu": {
+    "hard": 0.0022127452630791387,
+    "soft": 0.0033107008585376804,
+    "strict": 0.004548940388680022,
+    "maxDelta": 191,
+    "outOfRange": 0.0011372350971700054
+   },
+   "wasmEligible": 13,
+   "nodes": 14,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_wasm-gpu-blank__dark_49__dom.png",
+    "cpu": "fixture_wasm-gpu-blank__dark_49__cpu.png",
+    "gpu": "fixture_wasm-gpu-blank__dark_49__gpu.png",
+    "domGpu": "fixture_wasm-gpu-blank__dark_49__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-gpu-blank__dark_49__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-gpu-blank",
+   "covers": "packages/e2e/fixtures/wasm-gpu-blank.paprika.json",
+   "theme": "dark",
+   "zoom": 0.960286,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.002992723939921067,
+    "soft": 0.001773188934403232,
+    "strict": 0.0069842694947907895,
+    "maxDelta": 179,
+    "outOfRange": 0.0013280212483399733
+   },
+   "domCpu": {
+    "hard": 0.0029740194152965602,
+    "soft": 0.0017657071245534295,
+    "strict": 0.006988010399715691,
+    "maxDelta": 180,
+    "outOfRange": 0.0013280212483399733
+   },
+   "cpuGpu": {
+    "hard": 1.3093167237154668e-05,
+    "soft": 0,
+    "strict": 0.00026934515459289604,
+    "maxDelta": 49,
+    "outOfRange": 0
+   },
+   "wasmEligible": 13,
+   "nodes": 14,
+   "verdict": "ok",
+   "files": {
+    "dom": "fixture_wasm-gpu-blank__dark_96__dom.png",
+    "cpu": "fixture_wasm-gpu-blank__dark_96__cpu.png",
+    "gpu": "fixture_wasm-gpu-blank__dark_96__gpu.png",
+    "domGpu": "fixture_wasm-gpu-blank__dark_96__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-gpu-blank__dark_96__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-nested-borders",
+   "covers": "packages/e2e/fixtures/wasm-nested-borders.paprika.json",
+   "theme": "light",
+   "zoom": 0.921875,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.017322260254755625,
+    "soft": 0.0025681312309447655,
+    "strict": 0.05963750631277706,
+    "maxDelta": 171,
+    "outOfRange": 0.004230963470063408
+   },
+   "domCpu": {
+    "hard": 0.01733722387445523,
+    "soft": 0.0025681312309447655,
+    "strict": 0.059616931335690106,
+    "maxDelta": 171,
+    "outOfRange": 0.004232833922525859
+   },
+   "cpuGpu": {
+    "hard": 0.0010979555954585415,
+    "soft": 0,
+    "strict": 0.0012214054579802855,
+    "maxDelta": 47,
+    "outOfRange": 1.870452462450667e-06
+   },
+   "wasmEligible": 19,
+   "nodes": 23,
+   "verdict": "aa-only",
+   "files": {
+    "dom": "fixture_wasm-nested-borders__light_92__dom.png",
+    "cpu": "fixture_wasm-nested-borders__light_92__cpu.png",
+    "gpu": "fixture_wasm-nested-borders__light_92__gpu.png",
+    "domGpu": "fixture_wasm-nested-borders__light_92__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-nested-borders__light_92__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-nested-borders",
+   "covers": "packages/e2e/fixtures/wasm-nested-borders.paprika.json",
+   "theme": "light",
+   "zoom": 1.80054,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.02148775788863326,
+    "soft": 0.00892205824588968,
+    "strict": 0.04764977648093074,
+    "maxDelta": 198,
+    "outOfRange": 0.0035295437966444084
+   },
+   "domCpu": {
+    "hard": 0.02148588743617081,
+    "soft": 0.008903353721265174,
+    "strict": 0.04765351738585564,
+    "maxDelta": 198,
+    "outOfRange": 0.003402353029197763
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.00022445429549408,
+    "maxDelta": 39,
+    "outOfRange": 0
+   },
+   "wasmEligible": 19,
+   "nodes": 23,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_wasm-nested-borders__light_180__dom.png",
+    "cpu": "fixture_wasm-nested-borders__light_180__cpu.png",
+    "gpu": "fixture_wasm-nested-borders__light_180__gpu.png",
+    "domGpu": "fixture_wasm-nested-borders__light_180__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-nested-borders__light_180__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-nested-borders",
+   "covers": "packages/e2e/fixtures/wasm-nested-borders.paprika.json",
+   "theme": "dark",
+   "zoom": 0.921875,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.018470718066700333,
+    "soft": 0.00476778332678675,
+    "strict": 0.05898097749845688,
+    "maxDelta": 171,
+    "outOfRange": 0.004225352112676056
+   },
+   "domCpu": {
+    "hard": 0.01848755213886239,
+    "soft": 0.00476778332678675,
+    "strict": 0.05896414342629482,
+    "maxDelta": 171,
+    "outOfRange": 0.004225352112676056
+   },
+   "cpuGpu": {
+    "hard": 0.0010979555954585415,
+    "soft": 0,
+    "strict": 0.0012195350055178348,
+    "maxDelta": 49,
+    "outOfRange": 0
+   },
+   "wasmEligible": 19,
+   "nodes": 23,
+   "verdict": "aa-only",
+   "files": {
+    "dom": "fixture_wasm-nested-borders__dark_92__dom.png",
+    "cpu": "fixture_wasm-nested-borders__dark_92__cpu.png",
+    "gpu": "fixture_wasm-nested-borders__dark_92__gpu.png",
+    "domGpu": "fixture_wasm-nested-borders__dark_92__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-nested-borders__dark_92__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-nested-borders",
+   "covers": "packages/e2e/fixtures/wasm-nested-borders.paprika.json",
+   "theme": "dark",
+   "zoom": 1.80054,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.020157866187830838,
+    "soft": 0.007584684735237454,
+    "strict": 0.045281783663468196,
+    "maxDelta": 198,
+    "outOfRange": 0.002093036305482296
+   },
+   "domCpu": {
+    "hard": 0.020155995735368387,
+    "soft": 0.007565980210612947,
+    "strict": 0.04528365411593065,
+    "maxDelta": 198,
+    "outOfRange": 0.0019658455380356507
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.00022445429549408,
+    "maxDelta": 39,
+    "outOfRange": 0
+   },
+   "wasmEligible": 19,
+   "nodes": 23,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_wasm-nested-borders__dark_180__dom.png",
+    "cpu": "fixture_wasm-nested-borders__dark_180__cpu.png",
+    "gpu": "fixture_wasm-nested-borders__dark_180__gpu.png",
+    "domGpu": "fixture_wasm-nested-borders__dark_180__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-nested-borders__dark_180__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-path-stroke",
+   "covers": "packages/e2e/fixtures/wasm-path-stroke.paprika.json",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0038774479546602324,
+    "soft": 0.0010923442380711894,
+    "strict": 0.00815891364120981,
+    "maxDelta": 150,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "domCpu": {
+    "hard": 0.0038924115743598376,
+    "soft": 0.00109421469053364,
+    "strict": 0.008955726390213792,
+    "maxDelta": 150,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.0008473149654901521,
+    "maxDelta": 28,
+    "outOfRange": 0
+   },
+   "wasmEligible": 7,
+   "nodes": 7,
+   "verdict": "ok",
+   "files": {
+    "dom": "fixture_wasm-path-stroke__light_100__dom.png",
+    "cpu": "fixture_wasm-path-stroke__light_100__cpu.png",
+    "gpu": "fixture_wasm-path-stroke__light_100__gpu.png",
+    "domGpu": "fixture_wasm-path-stroke__light_100__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-path-stroke__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-path-stroke",
+   "covers": "packages/e2e/fixtures/wasm-path-stroke.paprika.json",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.008056038755775022,
+    "soft": 0.008450704225352112,
+    "strict": 0.017329742064605427,
+    "maxDelta": 222,
+    "outOfRange": 0.00018330434132016535
+   },
+   "domCpu": {
+    "hard": 0.006728017507435048,
+    "soft": 0.008431999700727605,
+    "strict": 0.016344013616893926,
+    "maxDelta": 222,
+    "outOfRange": 0.00018517479378261603
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.004178590801114789,
+    "maxDelta": 39,
+    "outOfRange": 0
+   },
+   "wasmEligible": 7,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_wasm-path-stroke__light_195__dom.png",
+    "cpu": "fixture_wasm-path-stroke__light_195__cpu.png",
+    "gpu": "fixture_wasm-path-stroke__light_195__gpu.png",
+    "domGpu": "fixture_wasm-path-stroke__light_195__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-path-stroke__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-path-stroke",
+   "covers": "packages/e2e/fixtures/wasm-path-stroke.paprika.json",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0026354675195929896,
+    "soft": 0.0010923442380711894,
+    "strict": 0.007719357312533902,
+    "maxDelta": 150,
+    "outOfRange": 0.0013953575369881975
+   },
+   "domCpu": {
+    "hard": 0.002650431139292595,
+    "soft": 0.00109421469053364,
+    "strict": 0.006273497559059537,
+    "maxDelta": 150,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.0008473149654901521,
+    "maxDelta": 28,
+    "outOfRange": 0.0007481809849802667
+   },
+   "wasmEligible": 7,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_wasm-path-stroke__dark_100__dom.png",
+    "cpu": "fixture_wasm-path-stroke__dark_100__cpu.png",
+    "gpu": "fixture_wasm-path-stroke__dark_100__gpu.png",
+    "domGpu": "fixture_wasm-path-stroke__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-path-stroke__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-path-stroke",
+   "covers": "packages/e2e/fixtures/wasm-path-stroke.paprika.json",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.005848904850083235,
+    "soft": 0.008450704225352112,
+    "strict": 0.016310345472569814,
+    "maxDelta": 222,
+    "outOfRange": 0.002704674260703664
+   },
+   "domCpu": {
+    "hard": 0.0058470343976207845,
+    "soft": 0.008431999700727605,
+    "strict": 0.012668574528178366,
+    "maxDelta": 222,
+    "outOfRange": 0.00018517479378261603
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.004178590801114789,
+    "maxDelta": 39,
+    "outOfRange": 0.0013130576286403681
+   },
+   "wasmEligible": 7,
+   "nodes": 7,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_wasm-path-stroke__dark_195__dom.png",
+    "cpu": "fixture_wasm-path-stroke__dark_195__cpu.png",
+    "gpu": "fixture_wasm-path-stroke__dark_195__gpu.png",
+    "domGpu": "fixture_wasm-path-stroke__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-path-stroke__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-fractional-path",
+   "covers": "packages/e2e/fixtures/wasm-fractional-path.paprika.json",
+   "theme": "light",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.001217664553055384,
+    "soft": 0,
+    "strict": 0.0031423601369171203,
+    "maxDelta": 98,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "domCpu": {
+    "hard": 0.0012139236481304827,
+    "soft": 0,
+    "strict": 0.0031423601369171203,
+    "maxDelta": 98,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.0005985447879842134,
+    "maxDelta": 25,
+    "outOfRange": 0
+   },
+   "wasmEligible": 2,
+   "nodes": 3,
+   "verdict": "ok",
+   "files": {
+    "dom": "fixture_wasm-fractional-path__light_100__dom.png",
+    "cpu": "fixture_wasm-fractional-path__light_100__cpu.png",
+    "gpu": "fixture_wasm-fractional-path__light_100__gpu.png",
+    "domGpu": "fixture_wasm-fractional-path__light_100__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-fractional-path__light_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-fractional-path",
+   "covers": "packages/e2e/fixtures/wasm-fractional-path.paprika.json",
+   "theme": "light",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.004015861436881582,
+    "soft": 0.0014290256813123095,
+    "strict": 0.011804425490526158,
+    "maxDelta": 119,
+    "outOfRange": 0.001730168527766867
+   },
+   "domCpu": {
+    "hard": 0.0028505695527748162,
+    "soft": 0.0014290256813123095,
+    "strict": 0.011804425490526158,
+    "maxDelta": 119,
+    "outOfRange": 0.0005948038830593121
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.003508968819557451,
+    "maxDelta": 37,
+    "outOfRange": 0.0011353646447075547
+   },
+   "wasmEligible": 2,
+   "nodes": 3,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_wasm-fractional-path__light_195__dom.png",
+    "cpu": "fixture_wasm-fractional-path__light_195__cpu.png",
+    "gpu": "fixture_wasm-fractional-path__light_195__gpu.png",
+    "domGpu": "fixture_wasm-fractional-path__light_195__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-fractional-path__light_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-fractional-path",
+   "covers": "packages/e2e/fixtures/wasm-fractional-path.paprika.json",
+   "theme": "dark",
+   "zoom": 1,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0006097675027589174,
+    "soft": 0,
+    "strict": 0.003183510091091035,
+    "maxDelta": 83,
+    "outOfRange": 0.0011185305725454988
+   },
+   "domCpu": {
+    "hard": 0.0006097675027589174,
+    "soft": 0,
+    "strict": 0.0019864205151226082,
+    "maxDelta": 83,
+    "outOfRange": 1.1222714774704001e-05
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.0005985447879842134,
+    "maxDelta": 25,
+    "outOfRange": 0.0005985447879842134
+   },
+   "wasmEligible": 2,
+   "nodes": 3,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_wasm-fractional-path__dark_100__dom.png",
+    "cpu": "fixture_wasm-fractional-path__dark_100__cpu.png",
+    "gpu": "fixture_wasm-fractional-path__dark_100__gpu.png",
+    "domGpu": "fixture_wasm-fractional-path__dark_100__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-fractional-path__dark_100__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:wasm-fractional-path",
+   "covers": "packages/e2e/fixtures/wasm-fractional-path.paprika.json",
+   "theme": "dark",
+   "zoom": 1.95312,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0016777958588182482,
+    "soft": 0.0014290256813123095,
+    "strict": 0.010698988085217815,
+    "maxDelta": 119,
+    "outOfRange": 0.00392607971868395
+   },
+   "domCpu": {
+    "hard": 0.0016796663112806987,
+    "soft": 0.0014290256813123095,
+    "strict": 0.007197501075510166,
+    "maxDelta": 119,
+    "outOfRange": 0.0005948038830593121
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.003508968819557451,
+    "maxDelta": 37,
+    "outOfRange": 0.0033424985503993417
+   },
+   "wasmEligible": 2,
+   "nodes": 3,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_wasm-fractional-path__dark_195__dom.png",
+    "cpu": "fixture_wasm-fractional-path__dark_195__cpu.png",
+    "gpu": "fixture_wasm-fractional-path__dark_195__gpu.png",
+    "domGpu": "fixture_wasm-fractional-path__dark_195__diff-dom-gpu.png",
+    "cpuGpu": "fixture_wasm-fractional-path__dark_195__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:demo",
+   "covers": "packages/e2e/fixtures/demo.paprika.json",
+   "theme": "light",
+   "zoom": 0.75641,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.013759048313787105,
+    "soft": 0.003088117015506051,
+    "strict": 0.07285786431737837,
+    "maxDelta": 118,
+    "outOfRange": 0.047223313319491984
+   },
+   "domCpu": {
+    "hard": 0.00973196416213082,
+    "soft": 4.8631764023717335e-05,
+    "strict": 0.023818341656846792,
+    "maxDelta": 119,
+    "outOfRange": 0.0014252847763874081
+   },
+   "cpuGpu": {
+    "hard": 0.00303013298917008,
+    "soft": 0.0008735012999644614,
+    "strict": 0.04997100798683202,
+    "maxDelta": 70,
+    "outOfRange": 0.045459476647401006
+   },
+   "wasmEligible": 10,
+   "nodes": 23,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_demo__light_76__dom.png",
+    "cpu": "fixture_demo__light_76__cpu.png",
+    "gpu": "fixture_demo__light_76__gpu.png",
+    "domGpu": "fixture_demo__light_76__diff-dom-gpu.png",
+    "cpuGpu": "fixture_demo__light_76__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:demo",
+   "covers": "packages/e2e/fixtures/demo.paprika.json",
+   "theme": "light",
+   "zoom": 1.47736,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.01453341563324168,
+    "soft": 0.00684585601256944,
+    "strict": 0.0900548042571498,
+    "maxDelta": 146,
+    "outOfRange": 0.06512915474253222
+   },
+   "domCpu": {
+    "hard": 0.010526906458672353,
+    "soft": 0.0034771711276957895,
+    "strict": 0.025180031049510877,
+    "maxDelta": 145,
+    "outOfRange": 8.978171819763201e-05
+   },
+   "cpuGpu": {
+    "hard": 0.0033705553373361017,
+    "soft": 0.0026466902343676934,
+    "strict": 0.0659147447767615,
+    "maxDelta": 60,
+    "outOfRange": 0.0635411406019116
+   },
+   "wasmEligible": 10,
+   "nodes": 23,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_demo__light_148__dom.png",
+    "cpu": "fixture_demo__light_148__cpu.png",
+    "gpu": "fixture_demo__light_148__gpu.png",
+    "domGpu": "fixture_demo__light_148__diff-dom-gpu.png",
+    "cpuGpu": "fixture_demo__light_148__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:demo",
+   "covers": "packages/e2e/fixtures/demo.paprika.json",
+   "theme": "dark",
+   "zoom": 0.75641,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.015408787385668593,
+    "soft": 0.00765763238127303,
+    "strict": 0.07340590688887642,
+    "maxDelta": 184,
+    "outOfRange": 0.044185698520472105
+   },
+   "domCpu": {
+    "hard": 0.01091034921347474,
+    "soft": 4.8631764023717335e-05,
+    "strict": 0.027022426725024782,
+    "maxDelta": 119,
+    "outOfRange": 0.0014402483960870135
+   },
+   "cpuGpu": {
+    "hard": 0.004485345004956699,
+    "soft": 0.006361408824794718,
+    "strict": 0.0499448216523577,
+    "maxDelta": 167,
+    "outOfRange": 0.04261077754708864
+   },
+   "wasmEligible": 10,
+   "nodes": 23,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_demo__dark_76__dom.png",
+    "cpu": "fixture_demo__dark_76__cpu.png",
+    "gpu": "fixture_demo__dark_76__gpu.png",
+    "domGpu": "fixture_demo__dark_76__diff-dom-gpu.png",
+    "cpuGpu": "fixture_demo__dark_76__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:demo",
+   "covers": "packages/e2e/fixtures/demo.paprika.json",
+   "theme": "dark",
+   "zoom": 1.47736,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.016063445747526328,
+    "soft": 0.009608514299609076,
+    "strict": 0.09083665338645418,
+    "maxDelta": 164,
+    "outOfRange": 0.06172306080840955
+   },
+   "domCpu": {
+    "hard": 0.012227147747040009,
+    "soft": 0.004141181751865776,
+    "strict": 0.026599704468510933,
+    "maxDelta": 145,
+    "outOfRange": 0.0007257355554308587
+   },
+   "cpuGpu": {
+    "hard": 0.003385518957035707,
+    "soft": 0.0033668144324112003,
+    "strict": 0.0659035220619868,
+    "maxDelta": 137,
+    "outOfRange": 0.0605951779735518
+   },
+   "wasmEligible": 10,
+   "nodes": 23,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_demo__dark_148__dom.png",
+    "cpu": "fixture_demo__dark_148__cpu.png",
+    "gpu": "fixture_demo__dark_148__gpu.png",
+    "domGpu": "fixture_demo__dark_148__diff-dom-gpu.png",
+    "cpuGpu": "fixture_demo__dark_148__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:brand",
+   "covers": "packages/e2e/fixtures/brand.paprika.json",
+   "theme": "light",
+   "zoom": 0.282333,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.010446477002786975,
+    "soft": 0.0014851392551858294,
+    "strict": 0.042713652432523425,
+    "maxDelta": 129,
+    "outOfRange": 0.007214335147672222
+   },
+   "domCpu": {
+    "hard": 0.008721919832407459,
+    "soft": 0.0025550380637076107,
+    "strict": 0.03604361895142435,
+    "maxDelta": 131,
+    "outOfRange": 0.0014589529207115202
+   },
+   "cpuGpu": {
+    "hard": 0.00037409049249013336,
+    "soft": 0,
+    "strict": 0.01139105549632456,
+    "maxDelta": 68,
+    "outOfRange": 0.005760993584348054
+   },
+   "wasmEligible": 291,
+   "nodes": 376,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_brand__light_28__dom.png",
+    "cpu": "fixture_brand__light_28__cpu.png",
+    "gpu": "fixture_brand__light_28__gpu.png",
+    "domGpu": "fixture_brand__light_28__diff-dom-gpu.png",
+    "cpuGpu": "fixture_brand__light_28__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:brand",
+   "covers": "packages/e2e/fixtures/brand.paprika.json",
+   "theme": "light",
+   "zoom": 0.551432,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.020827488169388175,
+    "soft": 0.0022426725024783495,
+    "strict": 0.05632119409685203,
+    "maxDelta": 140,
+    "outOfRange": 0.012657351813403663
+   },
+   "domCpu": {
+    "hard": 0.015115126349063838,
+    "soft": 0.0023567701026878402,
+    "strict": 0.04907132035239324,
+    "maxDelta": 160,
+    "outOfRange": 0.0029384808185099975
+   },
+   "cpuGpu": {
+    "hard": 0.005682434580925126,
+    "soft": 0,
+    "strict": 0.011175953463142735,
+    "maxDelta": 65,
+    "outOfRange": 0.009726352804743467
+   },
+   "wasmEligible": 291,
+   "nodes": 376,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_brand__light_55__dom.png",
+    "cpu": "fixture_brand__light_55__cpu.png",
+    "gpu": "fixture_brand__light_55__gpu.png",
+    "domGpu": "fixture_brand__light_55__diff-dom-gpu.png",
+    "cpuGpu": "fixture_brand__light_55__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:brand",
+   "covers": "packages/e2e/fixtures/brand.paprika.json",
+   "theme": "dark",
+   "zoom": 0.282333,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.011879243589024185,
+    "soft": 0.006314647513233451,
+    "strict": 0.04091427716364589,
+    "maxDelta": 220,
+    "outOfRange": 0.0033181826683874828
+   },
+   "domCpu": {
+    "hard": 0.010177131848194078,
+    "soft": 0.000387183659727288,
+    "strict": 0.03829190281129005,
+    "maxDelta": 131,
+    "outOfRange": 0.0014608233731739709
+   },
+   "cpuGpu": {
+    "hard": 0.003363073527486299,
+    "soft": 0.007107719357312534,
+    "strict": 0.01138731459139966,
+    "maxDelta": 226,
+    "outOfRange": 0.002813160503525803
+   },
+   "wasmEligible": 291,
+   "nodes": 376,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_brand__dark_28__dom.png",
+    "cpu": "fixture_brand__dark_28__cpu.png",
+    "gpu": "fixture_brand__dark_28__gpu.png",
+    "domGpu": "fixture_brand__dark_28__diff-dom-gpu.png",
+    "cpuGpu": "fixture_brand__dark_28__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "fixture:brand",
+   "covers": "packages/e2e/fixtures/brand.paprika.json",
+   "theme": "dark",
+   "zoom": 0.551432,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.02198716869610759,
+    "soft": 0.01256382919028113,
+    "strict": 0.05221742139423526,
+    "maxDelta": 227,
+    "outOfRange": 0.007526700708901483
+   },
+   "domCpu": {
+    "hard": 0.020045639040083798,
+    "soft": 0.007584684735237454,
+    "strict": 0.053693208387108844,
+    "maxDelta": 160,
+    "outOfRange": 0.002979630772683912
+   },
+   "cpuGpu": {
+    "hard": 0.006625142622000262,
+    "soft": 0.008345958887454876,
+    "strict": 0.011172212558217832,
+    "maxDelta": 221,
+    "outOfRange": 0.0034921347473953947
+   },
+   "wasmEligible": 291,
+   "nodes": 376,
+   "verdict": "divergent",
+   "files": {
+    "dom": "fixture_brand__dark_55__dom.png",
+    "cpu": "fixture_brand__dark_55__cpu.png",
+    "gpu": "fixture_brand__dark_55__gpu.png",
+    "domGpu": "fixture_brand__dark_55__diff-dom-gpu.png",
+    "cpuGpu": "fixture_brand__dark_55__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:a4dsy2qnvp",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "light",
+   "zoom": 0.322667,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.013867534556609244,
+    "soft": 0.0015131960421225896,
+    "strict": 0.039810710210799995,
+    "maxDelta": 153,
+    "outOfRange": 0.005751641322035801
+   },
+   "domCpu": {
+    "hard": 0.01147148495220994,
+    "soft": 0.0011316237397826533,
+    "strict": 0.036038007594037,
+    "maxDelta": 131,
+    "outOfRange": 0.0011204010250079495
+   },
+   "cpuGpu": {
+    "hard": 0.0008753717524269121,
+    "soft": 0,
+    "strict": 0.008523651871387688,
+    "maxDelta": 63,
+    "outOfRange": 0.004621888034715598
+   },
+   "wasmEligible": 12866,
+   "nodes": 18451,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_a4dsy2qnvp__light_32__dom.png",
+    "cpu": "extra_a4dsy2qnvp__light_32__cpu.png",
+    "gpu": "extra_a4dsy2qnvp__light_32__gpu.png",
+    "domGpu": "extra_a4dsy2qnvp__light_32__diff-dom-gpu.png",
+    "cpuGpu": "extra_a4dsy2qnvp__light_32__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:a4dsy2qnvp",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "light",
+   "zoom": 0.630208,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.012221536389652657,
+    "soft": 0.007305987318332305,
+    "strict": 0.03867908647101734,
+    "maxDelta": 162,
+    "outOfRange": 0.005070796625703758
+   },
+   "domCpu": {
+    "hard": 0.012053195668032098,
+    "soft": 0.007272319174008193,
+    "strict": 0.03882498176308849,
+    "maxDelta": 150,
+    "outOfRange": 0.0024166245814862615
+   },
+   "cpuGpu": {
+    "hard": 0.0013261507958775229,
+    "soft": 0,
+    "strict": 0.0035351551540317603,
+    "maxDelta": 54,
+    "outOfRange": 0.002654172044217496
+   },
+   "wasmEligible": 12866,
+   "nodes": 18451,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_a4dsy2qnvp__light_63__dom.png",
+    "cpu": "extra_a4dsy2qnvp__light_63__cpu.png",
+    "gpu": "extra_a4dsy2qnvp__light_63__gpu.png",
+    "domGpu": "extra_a4dsy2qnvp__light_63__diff-dom-gpu.png",
+    "cpuGpu": "extra_a4dsy2qnvp__light_63__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:a4dsy2qnvp",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "dark",
+   "zoom": 0.322667,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.015887623216055965,
+    "soft": 0.007661373286197932,
+    "strict": 0.042178703028262536,
+    "maxDelta": 211,
+    "outOfRange": 0.004724762920150384
+   },
+   "domCpu": {
+    "hard": 0.013545816733067729,
+    "soft": 0.0030507079662570376,
+    "strict": 0.03931691076071302,
+    "maxDelta": 131,
+    "outOfRange": 0.0011278828348577521
+   },
+   "cpuGpu": {
+    "hard": 0.0032658099994388643,
+    "soft": 0.005192376035763051,
+    "strict": 0.008523651871387688,
+    "maxDelta": 194,
+    "outOfRange": 0.0031573237566167255
+   },
+   "wasmEligible": 12866,
+   "nodes": 18451,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_a4dsy2qnvp__dark_32__dom.png",
+    "cpu": "extra_a4dsy2qnvp__dark_32__cpu.png",
+    "gpu": "extra_a4dsy2qnvp__dark_32__gpu.png",
+    "domGpu": "extra_a4dsy2qnvp__dark_32__diff-dom-gpu.png",
+    "cpuGpu": "extra_a4dsy2qnvp__dark_32__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:a4dsy2qnvp",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "dark",
+   "zoom": 0.630208,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.0148663561715579,
+    "soft": 0.008907094626190075,
+    "strict": 0.036615977404934254,
+    "maxDelta": 172,
+    "outOfRange": 0.0031404896844546694
+   },
+   "domCpu": {
+    "hard": 0.01469801544993734,
+    "soft": 0.008869685576941061,
+    "strict": 0.0381534893290687,
+    "maxDelta": 172,
+    "outOfRange": 0.0031404896844546694
+   },
+   "cpuGpu": {
+    "hard": 0.0013280212483399733,
+    "soft": 0.00398406374501992,
+    "strict": 0.0035351551540317603,
+    "maxDelta": 136,
+    "outOfRange": 0.0013261507958775229
+   },
+   "wasmEligible": 12866,
+   "nodes": 18451,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_a4dsy2qnvp__dark_63__dom.png",
+    "cpu": "extra_a4dsy2qnvp__dark_63__cpu.png",
+    "gpu": "extra_a4dsy2qnvp__dark_63__gpu.png",
+    "domGpu": "extra_a4dsy2qnvp__dark_63__diff-dom-gpu.png",
+    "cpuGpu": "extra_a4dsy2qnvp__dark_63__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:l9gunew9dk",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "light",
+   "zoom": 0.137454,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.010236986326992499,
+    "soft": 0.0007818491293043788,
+    "strict": 0.041396853898958155,
+    "maxDelta": 114,
+    "outOfRange": 0.004866917307296635
+   },
+   "domCpu": {
+    "hard": 0.009803041355703946,
+    "soft": 0.00026373379720554403,
+    "strict": 0.04065615472382769,
+    "maxDelta": 114,
+    "outOfRange": 0.002841217290462563
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.0038269457381740644,
+    "maxDelta": 35,
+    "outOfRange": 0.0020313113742214243
+   },
+   "wasmEligible": 974,
+   "nodes": 1612,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_l9gunew9dk__light_14__dom.png",
+    "cpu": "extra_l9gunew9dk__light_14__cpu.png",
+    "gpu": "extra_l9gunew9dk__light_14__gpu.png",
+    "domGpu": "extra_l9gunew9dk__light_14__diff-dom-gpu.png",
+    "cpuGpu": "extra_l9gunew9dk__light_14__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:l9gunew9dk",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "light",
+   "zoom": 0.268465,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.015169369470474908,
+    "soft": 0.0010698988085217813,
+    "strict": 0.06127789312234629,
+    "maxDelta": 182,
+    "outOfRange": 0.004722892467687934
+   },
+   "domCpu": {
+    "hard": 0.014282775003273292,
+    "soft": 0.0010624169986719787,
+    "strict": 0.06265267568224754,
+    "maxDelta": 182,
+    "outOfRange": 0.004726633372612835
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.005626321007051606,
+    "maxDelta": 24,
+    "outOfRange": 0
+   },
+   "wasmEligible": 974,
+   "nodes": 1612,
+   "verdict": "aa-only",
+   "files": {
+    "dom": "extra_l9gunew9dk__light_27__dom.png",
+    "cpu": "extra_l9gunew9dk__light_27__cpu.png",
+    "gpu": "extra_l9gunew9dk__light_27__gpu.png",
+    "domGpu": "extra_l9gunew9dk__light_27__diff-dom-gpu.png",
+    "cpuGpu": "extra_l9gunew9dk__light_27__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:l9gunew9dk",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "dark",
+   "zoom": 0.137454,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.008832276527692048,
+    "soft": 1.870452462450667e-06,
+    "strict": 0.03635972541757851,
+    "maxDelta": 111,
+    "outOfRange": 0.005093242055253165
+   },
+   "domCpu": {
+    "hard": 0.008834146980154499,
+    "soft": 1.870452462450667e-06,
+    "strict": 0.032921833791594184,
+    "maxDelta": 111,
+    "outOfRange": 0.002661653854067299
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.003866225239885528,
+    "maxDelta": 35,
+    "outOfRange": 0.0027476946673400298
+   },
+   "wasmEligible": 974,
+   "nodes": 1612,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_l9gunew9dk__dark_14__dom.png",
+    "cpu": "extra_l9gunew9dk__dark_14__cpu.png",
+    "gpu": "extra_l9gunew9dk__dark_14__gpu.png",
+    "domGpu": "extra_l9gunew9dk__dark_14__diff-dom-gpu.png",
+    "cpuGpu": "extra_l9gunew9dk__dark_14__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:l9gunew9dk",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "dark",
+   "zoom": 0.268465,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.012382395301423415,
+    "soft": 2.6186334474309336e-05,
+    "strict": 0.055827394646765054,
+    "maxDelta": 112,
+    "outOfRange": 0.0076445392140358755
+   },
+   "domCpu": {
+    "hard": 0.012376783944036062,
+    "soft": 2.6186334474309336e-05,
+    "strict": 0.05016927594785178,
+    "maxDelta": 112,
+    "outOfRange": 0.0038942820268222885
+   },
+   "cpuGpu": {
+    "hard": 0,
+    "soft": 0,
+    "strict": 0.005616968744739353,
+    "maxDelta": 25,
+    "outOfRange": 0.003783925331537699
+   },
+   "wasmEligible": 974,
+   "nodes": 1612,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_l9gunew9dk__dark_27__dom.png",
+    "cpu": "extra_l9gunew9dk__dark_27__cpu.png",
+    "gpu": "extra_l9gunew9dk__dark_27__gpu.png",
+    "domGpu": "extra_l9gunew9dk__dark_27__diff-dom-gpu.png",
+    "cpuGpu": "extra_l9gunew9dk__dark_27__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:m1nbvc1i13",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "light",
+   "zoom": 0.322667,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.013869405009071694,
+    "soft": 0.0015188073995099415,
+    "strict": 0.04128088584628622,
+    "maxDelta": 153,
+    "outOfRange": 0.005970484260142529
+   },
+   "domCpu": {
+    "hard": 0.011480837214522192,
+    "soft": 0.001144716907019808,
+    "strict": 0.03751379458691057,
+    "maxDelta": 128,
+    "outOfRange": 0.0013317621532648748
+   },
+   "cpuGpu": {
+    "hard": 0.0008753717524269121,
+    "soft": 0,
+    "strict": 0.008512429156612985,
+    "maxDelta": 63,
+    "outOfRange": 0.004621888034715598
+   },
+   "wasmEligible": 3118,
+   "nodes": 4914,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_m1nbvc1i13__light_32__dom.png",
+    "cpu": "extra_m1nbvc1i13__light_32__cpu.png",
+    "gpu": "extra_m1nbvc1i13__light_32__gpu.png",
+    "domGpu": "extra_m1nbvc1i13__light_32__diff-dom-gpu.png",
+    "cpuGpu": "extra_m1nbvc1i13__light_32__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:m1nbvc1i13",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "light",
+   "zoom": 0.630208,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.012444120232684286,
+    "soft": 0.00732095093803191,
+    "strict": 0.04013242803434151,
+    "maxDelta": 166,
+    "outOfRange": 0.005012812599367787
+   },
+   "domCpu": {
+    "hard": 0.012300095393075585,
+    "soft": 0.0073003759609449525,
+    "strict": 0.04033069599536128,
+    "maxDelta": 150,
+    "outOfRange": 0.002362381460075192
+   },
+   "cpuGpu": {
+    "hard": 0.0013261507958775229,
+    "soft": 0,
+    "strict": 0.0035388960589566617,
+    "maxDelta": 54,
+    "outOfRange": 0.002654172044217496
+   },
+   "wasmEligible": 3118,
+   "nodes": 4914,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_m1nbvc1i13__light_63__dom.png",
+    "cpu": "extra_m1nbvc1i13__light_63__cpu.png",
+    "gpu": "extra_m1nbvc1i13__light_63__gpu.png",
+    "domGpu": "extra_m1nbvc1i13__light_63__diff-dom-gpu.png",
+    "cpuGpu": "extra_m1nbvc1i13__light_63__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:m1nbvc1i13",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "dark",
+   "zoom": 0.322667,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.01607279800983858,
+    "soft": 0.007666984643585283,
+    "strict": 0.0437611058114958,
+    "maxDelta": 211,
+    "outOfRange": 0.004951087668106915
+   },
+   "domCpu": {
+    "hard": 0.013738473336700148,
+    "soft": 0.0030638011334941924,
+    "strict": 0.040904924901333635,
+    "maxDelta": 128,
+    "outOfRange": 0.0013467257729644802
+   },
+   "cpuGpu": {
+    "hard": 0.0032658099994388643,
+    "soft": 0.005192376035763051,
+    "strict": 0.008512429156612985,
+    "maxDelta": 194,
+    "outOfRange": 0.0031573237566167255
+   },
+   "wasmEligible": 3118,
+   "nodes": 4914,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_m1nbvc1i13__dark_32__dom.png",
+    "cpu": "extra_m1nbvc1i13__dark_32__cpu.png",
+    "gpu": "extra_m1nbvc1i13__dark_32__gpu.png",
+    "domGpu": "extra_m1nbvc1i13__dark_32__diff-dom-gpu.png",
+    "cpuGpu": "extra_m1nbvc1i13__dark_32__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:m1nbvc1i13",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "dark",
+   "zoom": 0.630208,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.015116996801526289,
+    "soft": 0.00894637412790154,
+    "strict": 0.03810859846996988,
+    "maxDelta": 172,
+    "outOfRange": 0.0031086919925930085
+   },
+   "domCpu": {
+    "hard": 0.014972971961917587,
+    "soft": 0.00892205824588968,
+    "strict": 0.03969848306305295,
+    "maxDelta": 172,
+    "outOfRange": 0.0031124328975179094
+   },
+   "cpuGpu": {
+    "hard": 0.0013280212483399733,
+    "soft": 0.00398406374501992,
+    "strict": 0.0035388960589566617,
+    "maxDelta": 136,
+    "outOfRange": 0.0013261507958775229
+   },
+   "wasmEligible": 3118,
+   "nodes": 4914,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_m1nbvc1i13__dark_63__dom.png",
+    "cpu": "extra_m1nbvc1i13__dark_63__cpu.png",
+    "gpu": "extra_m1nbvc1i13__dark_63__gpu.png",
+    "domGpu": "extra_m1nbvc1i13__dark_63__diff-dom-gpu.png",
+    "cpuGpu": "extra_m1nbvc1i13__dark_63__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:xmie89ok27",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "light",
+   "zoom": 0.173529,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.006679385743411331,
+    "soft": 0.0010306193068103174,
+    "strict": 0.04101715204908067,
+    "maxDelta": 165,
+    "outOfRange": 0.0038325570955614163
+   },
+   "domCpu": {
+    "hard": 0.005963002450292726,
+    "soft": 0.0010399715691225707,
+    "strict": 0.03877073864167742,
+    "maxDelta": 165,
+    "outOfRange": 0.00260928118511868
+   },
+   "cpuGpu": {
+    "hard": 7.8559003422928e-05,
+    "soft": 0,
+    "strict": 0.002633597067130539,
+    "maxDelta": 48,
+    "outOfRange": 0.0012232759104427362
+   },
+   "wasmEligible": 5461,
+   "nodes": 7546,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_xmie89ok27__light_17__dom.png",
+    "cpu": "extra_xmie89ok27__light_17__cpu.png",
+    "gpu": "extra_xmie89ok27__light_17__gpu.png",
+    "domGpu": "extra_xmie89ok27__light_17__diff-dom-gpu.png",
+    "cpuGpu": "extra_xmie89ok27__light_17__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:xmie89ok27",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "light",
+   "zoom": 0.338925,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.008181359070759217,
+    "soft": 0.000892205824588968,
+    "strict": 0.04412210313674878,
+    "maxDelta": 172,
+    "outOfRange": 0.0051830237734507975
+   },
+   "domCpu": {
+    "hard": 0.007476198492415315,
+    "soft": 0.000892205824588968,
+    "strict": 0.04183453977517161,
+    "maxDelta": 172,
+    "outOfRange": 0.003778313974150347
+   },
+   "cpuGpu": {
+    "hard": 0.0007032901258814507,
+    "soft": 0,
+    "strict": 0.002695321998391411,
+    "maxDelta": 63,
+    "outOfRange": 0.0014065802517629015
+   },
+   "wasmEligible": 5461,
+   "nodes": 7546,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_xmie89ok27__light_34__dom.png",
+    "cpu": "extra_xmie89ok27__light_34__cpu.png",
+    "gpu": "extra_xmie89ok27__light_34__gpu.png",
+    "domGpu": "extra_xmie89ok27__light_34__diff-dom-gpu.png",
+    "cpuGpu": "extra_xmie89ok27__light_34__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:xmie89ok27",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "dark",
+   "zoom": 0.173529,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.006449320090529899,
+    "soft": 0.0010362306641976695,
+    "strict": 0.03992106690608458,
+    "maxDelta": 168,
+    "outOfRange": 0.002614892542506032
+   },
+   "domCpu": {
+    "hard": 0.006251052129510128,
+    "soft": 0.001049323831434824,
+    "strict": 0.0388474271926379,
+    "maxDelta": 168,
+    "outOfRange": 0.002614892542506032
+   },
+   "cpuGpu": {
+    "hard": 0.0007032901258814507,
+    "soft": 0,
+    "strict": 0.002633597067130539,
+    "maxDelta": 81,
+    "outOfRange": 0
+   },
+   "wasmEligible": 5461,
+   "nodes": 7546,
+   "verdict": "aa-only",
+   "files": {
+    "dom": "extra_xmie89ok27__dark_17__dom.png",
+    "cpu": "extra_xmie89ok27__dark_17__cpu.png",
+    "gpu": "extra_xmie89ok27__dark_17__gpu.png",
+    "domGpu": "extra_xmie89ok27__dark_17__diff-dom-gpu.png",
+    "cpuGpu": "extra_xmie89ok27__dark_17__diff-cpu-gpu.png"
+   }
+  },
+  {
+   "scene": "extra:xmie89ok27",
+   "covers": "document from PAPRIKA_GPU_EXTRA",
+   "theme": "dark",
+   "zoom": 0.338925,
+   "backend": "webgpu",
+   "detail": " (Other, )",
+   "domGpu": {
+    "hard": 0.008243084002020088,
+    "soft": 0.0032377532125021044,
+    "strict": 0.043489890204440454,
+    "maxDelta": 202,
+    "outOfRange": 0.004244056637300563
+   },
+   "domCpu": {
+    "hard": 0.007539793876138638,
+    "soft": 0.0011409760020949069,
+    "strict": 0.04329723360080803,
+    "maxDelta": 169,
+    "outOfRange": 0.0035351551540317603
+   },
+   "cpuGpu": {
+    "hard": 0.0007032901258814507,
+    "soft": 0.0021079999251819013,
+    "strict": 0.0026915810934665095,
+    "maxDelta": 191,
+    "outOfRange": 0.0014065802517629015
+   },
+   "wasmEligible": 5461,
+   "nodes": 7546,
+   "verdict": "divergent",
+   "files": {
+    "dom": "extra_xmie89ok27__dark_34__dom.png",
+    "cpu": "extra_xmie89ok27__dark_34__cpu.png",
+    "gpu": "extra_xmie89ok27__dark_34__gpu.png",
+    "domGpu": "extra_xmie89ok27__dark_34__diff-dom-gpu.png",
+    "cpuGpu": "extra_xmie89ok27__dark_34__diff-cpu-gpu.png"
+   }
+  }
+ ]
+}
