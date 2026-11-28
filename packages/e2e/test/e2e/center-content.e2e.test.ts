@@ -137,6 +137,8 @@ describe.skipIf(!existsSync(webDist))("E2E: centralizar o conteúdo de uma forma
   it("A2: trocar um grupo mantém o outro, no mesmo layout do painel Layout auto", async () => {
     await centerButton().click();
     await expect.poll(async () => (await node("btn")).layout?.justify).toBe("center");
+    await expect.poll(() => horizontal().getByRole("radio", { name: "Centralizar na horizontal" }).isChecked()).toBe(true);
+    await expect.poll(() => vertical().getByRole("radio", { name: "Meio" }).isChecked()).toBe(true);
     await horizontal().getByRole("radio", { name: "Esquerda" }).click();
     await expect.poll(async () => (await node("btn")).layout).toMatchObject({ mode: "row", justify: "start", align: "center" });
     await expect.poll(() => horizontal().getByRole("radio", { name: "Esquerda" }).isChecked()).toBe(true);
