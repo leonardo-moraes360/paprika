@@ -10,7 +10,7 @@
  *   PAPRIKA_GPU_DPR      device scale factor (default 1)
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -250,10 +250,14 @@ async function open(page: Page, url: string, renderer: "dom" | "gpu" | "cpu", zo
   return camera;
 }
 
+/** Where `cases()` wrote the synthetic scenes; removed after the run. */
+let scenesDir: string | undefined;
+
 function cases(): Case[] {
   const out: Case[] = [];
-  const dir = join(tmpdir(), `paprika-gpu-scenes-${process.pid}`);
-  mkdirSync(dir, { recursive: true });
+  // A fresh private folder (mkdtemp: unique name, mode 0700), never a predictable path in the shared temp dir.
+  const dir = mkdtempSync(join(tmpdir(), "paprika-gpu-scenes-"));
+  scenesDir = dir;
   for (const s of scenes) {
     const file = join(dir, `${s.name}.paprika.json`);
     writeFileSync(file, JSON.stringify(s.doc));
@@ -373,5 +377,5 @@ describe.skipIf(!enabled)("GPU parity: DOM × WASM on a real GPU", () => {
 });
 
 afterAll(async () => {
-  await rm(join(tmpdir(), `paprika-gpu-scenes-${process.pid}`), { recursive: true, force: true });
+  if (scenesDir) await rm(scenesDir, { recursive: true, force: true });
 });
