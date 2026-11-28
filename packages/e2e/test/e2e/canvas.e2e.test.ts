@@ -1003,6 +1003,8 @@ describe("E2E: canvas + agente via MCP", () => {
     await page.keyboard.press("Delete");
     await expect.poll(async () => (await pathD())?.split("L").length).toBe(3);
     await expect.poll(async () => !!(await doc()).nodes.pontos).toBe(true);
+    // The server answers before the delta reaches the page: wait for the editor to show three anchors before aiming at one.
+    await expect.poll(() => page.locator("[data-path-anchor]").count()).toBe(3);
 
     await page.mouse.dblclick(...Object.values(await center('[data-path-anchor="0:1"]')) as [number, number]);
     await expect.poll(pathD).toContain("C");
@@ -1558,6 +1560,9 @@ describe("E2E: canvas + agente via MCP", () => {
     await page.getByRole("combobox", { name: "Tipo de forma" }).click();
     await page.getByRole("option", { name: "losango (decisão)" }).click();
     await expect.poll(async () => (await doc()).nodes[third], POLL).toMatchObject({ shape: "diamond" });
+    // The server answers the HTTP read before the delta reaches the page: wait for the panel too, or the next pick is made
+    // on the old value (triangle again, a no-op).
+    await expect.poll(() => page.getByRole("combobox", { name: "Tipo de forma" }).innerText(), POLL).toBe("losango (decisão)");
     await page.getByRole("combobox", { name: "Tipo de forma" }).click();
     await page.getByRole("option", { name: "triângulo" }).click();
     await expect.poll(async () => (await doc()).nodes[third], POLL).toMatchObject({ shape: "triangle" });
@@ -2151,6 +2156,8 @@ describe("E2E: canvas + agente via MCP", () => {
     await expect.poll(() => horizontal.getByRole("radio", { name: "Direita" }).getAttribute("aria-checked"), POLL).toBe("true");
     await horizontal.getByRole("radio", { name: "Esquerda" }).click();
     await expect.poll(async () => (await doc()).nodes["c084-pin"], POLL).not.toHaveProperty("constraints");
+    // The page gets the delta after the server answers the HTTP read: clicking Direita before the panel shows Esquerda is a no-op.
+    await expect.poll(() => horizontal.getByRole("radio", { name: "Esquerda" }).getAttribute("aria-checked"), POLL).toBe("true");
     await horizontal.getByRole("radio", { name: "Direita" }).click();
     await expect.poll(async () => (await doc()).nodes["c084-pin"], POLL).toMatchObject({ constraints: { horizontal: "right", vertical: "top" } });
     await agent.callTool({ name: "update_nodes", arguments: { updates: [{ id: "c084", props: { width: 300 } }] } });
