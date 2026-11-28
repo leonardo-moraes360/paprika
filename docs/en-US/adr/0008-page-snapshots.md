@@ -4,7 +4,7 @@
 
 > **Note (2026-11):** the app described here, `web-legacy`, was replaced by `apps/web` and removed from the tree; paths to it below are historical and no longer resolve.
 
-- **Status:** Proposed
+- **Status:** Accepted (implemented 2026-11-28, PAP-A-071)
 - **Date:** 2026-11-26
 - **Code:** `server/internal/server` (`serveWS`, outbox, delta), `web-legacy/src/useDocument.ts` and the consumers of `doc.nodes`
 - **Backlog:** PAP-A-071 (this ADR), PAP-A-070 (compression, done), PAP-A-072 (cold open on the server)
@@ -121,3 +121,10 @@ These read `doc.nodes` whole today and must decide per feature:
   local Paprika over MCP (AGENTS rule 6) before any code.
 - Rollout: server and contract first behind the `hello` capability, then the tab, feature by feature, then the
   tab announces `"pages": true` by default.
+
+## Implementation (2026-11-28)
+
+- Server: `server/internal/server/pageview.go` (closure, partial snapshot, `page`, per-connection delta filter), wired in `serveWS` and `wsoutbox.go`. The closure also follows `slots` and connector ends, besides `instanceOf` and every id of `sourceId`. `renderer` in `hello` became optional, so a tab can announce `pages` before it knows its renderer.
+- Tab: `apps/web/src/data/live/live-store.ts` announces `pages`, names the page in `view`, asks for a stub page with `page` (`showPage`), merges `nodes` and keeps `loadedPages`/`loadingPages`; `loadPageOf(nodeId)` serves the history jump. Presence carries `pages` for the agents' jump.
+- Interface: the page row shows a spinner and the canvas a neutral strip while the page is on its way; the layers panel says the layers come with the page. Board: `docs/en-US/assets/boards/PAP-A-071/` (source `docs/en-US/design/draw-page-loading.mjs`).
+- Decided per feature (section 5): lint, fonts in use and default names work on the loaded pages; no component library panel exists in the app yet, so master stubs were not needed; there is no cross-page search yet. Prefetch of the other pages when idle was left out.

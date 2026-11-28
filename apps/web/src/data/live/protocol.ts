@@ -55,6 +55,19 @@ export type DocMessage = {
   kind: string;
   canUndo: boolean;
   canRedo: boolean;
+  /** Only for a tab that announced `pages` in `hello`: the pages whose subtree the document holds (the other pages are stubs). */
+  partial?: { loaded: string[] };
+};
+
+/** Answer to `page`: the subtree of the page and what it references, merged into the document the tab holds (ADR 0008). */
+export type NodesMessage = {
+  type: "nodes";
+  id: string;
+  version: number;
+  pageId: string;
+  loaded: string[];
+  nodes: Record<string, Node>;
+  assets?: Record<string, string>;
 };
 
 export type DeltaMessage = {
@@ -74,18 +87,22 @@ export type DeltaMessage = {
   modes?: MapPatch<unknown>;
   tokenMeta?: MapPatch<unknown>;
   assets?: MapPatch<string>;
+  /** Sent to a partial tab when the set of loaded pages changed (a loaded page was deleted). */
+  loaded?: string[];
 };
 
-export type AckMessage = { type: "ack"; reqId: string; version: number; step?: StepResult };
+export type AckMessage = { type: "ack"; reqId: string; version: number; step?: StepResult; pageId?: string };
 export type ErrorMessage = { type: "error"; reqId?: string; message: string };
-export type PresenceMessage = { type: "presence"; agent: string; actor: string; tool: string; nodes: string[]; idle: number };
+/** `pages`: the page of each node the agent touched, so a tab that holds only some pages can still follow it (ADR 0008). */
+export type PresenceMessage = { type: "presence"; agent: string; actor: string; tool: string; nodes: string[]; pages?: string[]; idle: number };
 export type TeamMessage = { type: "team"; status: RawTeamStatus };
 export type PinsMessage = { type: "pins"; rev: number };
 export type WorkspaceOpMessage = { type: "workspaceOp"; op: WorkspaceOp };
-export type HelloMessage = { type: "hello"; renderer: RendererMode; reqId?: string };
+export type HelloMessage = { type: "hello"; renderer: RendererMode; pages?: boolean; reqId?: string };
 
 export type ServerMessage =
   | DocMessage
+  | NodesMessage
   | DeltaMessage
   | AckMessage
   | ErrorMessage
@@ -98,9 +115,10 @@ export type ServerMessage =
 export type ClientMessage =
   | { type: "ops"; ops: Op[]; label?: string; reqId?: string }
   | { type: "undo" | "redo"; mode?: "own" | "step"; step?: number; reqId?: string }
-  | { type: "view"; workspaceId?: string; reqId?: string }
-  | { type: "hello"; renderer: RendererMode; reqId?: string };
+  | { type: "view"; workspaceId?: string; pageId?: string; reqId?: string }
+  | { type: "page"; pageId?: string; nodeId?: string; reqId?: string }
+  | { type: "hello"; renderer?: RendererMode; pages?: boolean; reqId?: string };
 
 /** A frame that carries (part of) the document: handled in the batched path, never parsed twice. */
-export const isDocFrame = (raw: string) => raw.startsWith('{"type":"doc"') || raw.startsWith('{"type":"delta"');
+export const isDocFrame = (raw: string) => raw.startsWith('{"type":"doc"') || raw.startsWith('{"type":"delta"') || raw.startsWith('{"type":"nodes"');
 export const isFullDocFrame = (raw: string) => raw.startsWith('{"type":"doc"');

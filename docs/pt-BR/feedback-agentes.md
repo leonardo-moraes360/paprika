@@ -1199,3 +1199,14 @@ Tarefa: desenhar a proposta de link no texto (cor herdada + sublinhado) num work
 | 254 | Rodar de novo um script de desenho no mesmo workspace | `delete_nodes` de ids que podem não existir falha a chamada inteira, então o script trata o erro como `soft` | `delete_nodes {ignoreMissing: true}` | P3 |
 
 - Funcionou bem: `create_nodes {place: "none"}` com coordenadas explícitas numa página, `create_workspace` e `create_page {ensure: true}` sem trocar o workspace ativo, `lint_design` limpo no fim, `render_screenshot` com o Chromium do container (sem `PAPRIKA_CHROMIUM` desta vez), `paprika export --doc <id>` de um workspace só.
+
+## 2026-11-28 · Prancha de página carregando do PAP-A-071 (sessão na nuvem)
+
+Tarefa: desenhar o estado "página carregando" (linha da página e canvas, escuro e claro) com `docs/en-US/design/draw-page-loading.mjs` num `paprika serve` novo, em container da nuvem (porta 4799).
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 255 | `render_screenshot` com o Chromium do container | Recusado: "Chromium build 1243 is installed, but Playwright expects build 1255", mesmo com `PAPRIKA_CHROMIUM` apontando o binário, porque a checagem lê a revisão do caminho. Um symlink num caminho sem a revisão resolveu | Com `PAPRIKA_CHROMIUM` definido, confiar nele e pular a checagem de revisão (ou virar aviso) | P2 |
+| 256 | Desenhar o spinner do app | Não há primitiva de arco: desenhei como `path` com comando `A` de SVG e traço, funciona mas não é óbvio | Citar arcos nos exemplos de `path` do guia | P3 |
+
+- Funcionou bem: o mesmo formato de script do `draw-links.mjs` (`create_workspace`, `create_page {ensure}`, um `create_nodes` por tema), `lint_design` limpo de primeira, `paprika export --doc`.

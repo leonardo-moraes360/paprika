@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, type KeyboardEvent, type RefObjec
 import { useTranslation } from "react-i18next";
 import { AgentStack } from "@/components/ui/agent-stack";
 import { PageItem } from "@/components/ui/page-item";
+import { Spinner } from "@/components/ui/spinner";
 import { PagesPanelRegion } from "./store";
 import type { PageEntry } from "./types";
 
@@ -69,7 +70,14 @@ export function PageRow({ page, active, canDelete, buttons, onOpen, onRename, on
       renaming={renaming}
       renameLabel={t("frontends.pagesPanel.renamePage")}
       deleteLabel={t("frontends.pagesPanel.deletePage", { name: page.name })}
-      agents={page.agents ? <AgentStack count={page.agents} label={t("frontends.pagesPanel.agentsOnPage", { count: page.agents })} /> : undefined}
+      aria-busy={page.loading || undefined}
+      agents={
+        page.loading ? (
+          <Spinner label={t("frontends.pagesPanel.loadingPage", { name: page.name })} className="size-3.5" />
+        ) : page.agents ? (
+          <AgentStack count={page.agents} label={t("frontends.pagesPanel.agentsOnPage", { count: page.agents })} />
+        ) : undefined
+      }
       onSelect={() => onOpen(page.id)}
       onDoubleClick={startRename}
       onKeyDown={onKeyDown}

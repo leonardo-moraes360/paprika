@@ -47,6 +47,7 @@ function enterTarget(event: Event | undefined): string | null {
 
 function LayersPanelView({
   rows,
+  emptyLabel,
   onSelect,
   onRename,
   onMove,
@@ -319,7 +320,7 @@ function LayersPanelView({
             </div>
           </ScrollArea>
         ) : (
-          <p className="px-3 pb-2 text-sm text-muted">{t("frontends.layersPanel.empty")}</p>
+          <p className="px-3 pb-2 text-sm text-muted">{emptyLabel ?? t("frontends.layersPanel.empty")}</p>
         )}
       </SectionHeader>
       <Menu controller={menu} pendingAnnouncement={t("common.working")} onAction={(value) => handleAction(String(value))}>

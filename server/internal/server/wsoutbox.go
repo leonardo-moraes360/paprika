@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -38,6 +39,7 @@ type outbox struct {
 	snapVer    int64
 	wake       chan struct{}
 	onOverflow func()
+	pages      atomic.Pointer[pageView]
 }
 
 func newOutbox(onOverflow func()) *outbox {
@@ -97,11 +99,11 @@ func (o *outbox) push(s string) bool {
 	return true
 }
 
-func (o *outbox) pushDoc(s, id string, version int64) {
+func (o *outbox) pushDoc(s, id string, version int64) bool {
 	o.mu.Lock()
 	if o.closed || (o.lastID == id && version < o.lastVer) {
 		o.mu.Unlock()
-		return
+		return false
 	}
 	o.lastID, o.lastVer = id, version
 	o.snapID, o.snapVer = id, version
@@ -115,6 +117,7 @@ func (o *outbox) pushDoc(s, id string, version int64) {
 	}
 	o.mu.Unlock()
 	o.signal()
+	return true
 }
 
 func (o *outbox) hasDoc(id string, version int64) bool {
@@ -241,14 +244,49 @@ func (h *wsHub) broadcastEvent(match func(view string) bool, e ChangeEvent, undo
 		}
 		return snap
 	}
-	if e.Delta != nil {
-		cu, cr := undoRedo()
-		delta = deltaMessage(e, cu, cr)
+	flags := false
+	var cu, cr bool
+	undoRedoOnce := func() (bool, bool) {
+		if !flags {
+			cu, cr = undoRedo()
+			flags = true
+		}
+		return cu, cr
 	}
+	memo := map[string]pageClosure{}
 	for _, ob := range ts {
+		if pv := ob.pages.Load(); pv != nil && pushPartial(ob, pv, e, undoRedoOnce, memo) {
+			continue
+		}
+		if e.Delta != nil && delta == "" {
+			a, b := undoRedoOnce()
+			delta = deltaMessage(e, a, b)
+		}
 		if delta != "" && ob.pushDelta(delta, e.DocID, e.Base, e.Version) {
 			continue
 		}
 		ob.pushDoc(snapshotOnce(), e.DocID, e.Version)
 	}
+}
+
+func pushPartial(ob *outbox, pv *pageView, e ChangeEvent, undoRedo func() (bool, bool), memo map[string]pageClosure) bool {
+	pv.mu.Lock()
+	defer pv.mu.Unlock()
+	if pv.docID == "" {
+		return false
+	}
+	cu, cr := undoRedo()
+	if e.Delta != nil && e.DocID == pv.docID {
+		msg, c := pv.deltaLocked(e, cu, cr, memo)
+		if ob.pushDelta(msg, e.DocID, e.Base, e.Version) {
+			pv.commitLocked(c)
+			return true
+		}
+	}
+	c := computeClosure(e.Doc, pv.wantFor(e.Doc, ""))
+	if ob.pushDoc(partialDocMessage(e.Doc, c, e.Version, e.Actor, e.Label, e.Kind, cu, cr), e.DocID, e.Version) {
+		pv.docID = e.Doc.Str("id")
+		pv.commitLocked(c)
+	}
+	return true
 }

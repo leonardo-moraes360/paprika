@@ -8,6 +8,7 @@ import {
   type ClientMessage,
   type DeltaMessage,
   type DocMessage,
+  type NodesMessage,
   type PresenceMessage,
   type RawTeamStatus,
   type RendererMode,
@@ -38,6 +39,8 @@ export type AgentPresence = {
   actor: string;
   tool: string;
   nodes: string[];
+  /** Pages of `nodes`, as the server reported them (absent from older servers). */
+  pages?: string[];
   at: number;
 };
 
@@ -56,6 +59,10 @@ export type LiveState = {
   workspaceNotice: WorkspaceNotice | null;
   /** Last `pins` revision announced by the server (only a notice: pins themselves come from `/api/pins`). */
   pinsRev: number;
+  /** Pages whose content the document holds (ADR 0008); `null`: the whole document is here. The other pages are stubs until asked for. */
+  loadedPages: readonly string[] | null;
+  /** Pages asked for with `page` that have not arrived yet. */
+  loadingPages: readonly string[];
 };
 
 export type LiveEvent = { type: "workspaceOp"; op: WorkspaceOp } | { type: "pins"; rev: number };
@@ -89,6 +96,8 @@ export type LiveClientOptions = {
   staleResyncMs?: number;
   fetchTeam?: () => Promise<RawTeamStatus | null | undefined>;
   now?: () => number;
+  /** Announces `pages` in `hello`, so the server sends the page in view and the others on demand (ADR 0008). Default true. */
+  pages?: boolean;
 };
 
 export type LiveClient = {
@@ -99,6 +108,10 @@ export type LiveClient = {
   stop: () => void;
   /** Asks the server to send this workspace (`null`: the active one). Resolves on the ack, rejects with the server's message. */
   view: (workspaceId: string | null) => Promise<void>;
+  /** The page in view (`null`: the first one). A page the document holds only as a stub is asked for (`page`), once. */
+  showPage: (pageId: string | null) => void;
+  /** Loads the page that holds `nodeId` when that node is not in the document yet; resolves with the page id (`null` when the server does not know the node). */
+  loadPageOf: (nodeId: string) => Promise<string | null>;
   subscribe: (listener: (event: LiveEvent) => void) => () => void;
 };
 
@@ -142,8 +155,17 @@ export function initialLiveState(): LiveState {
     team: undefined,
     workspaceNotice: null,
     pinsRev: 0,
+    loadedPages: null,
+    loadingPages: [],
   };
 }
+
+const sameList = (a: readonly string[] | null, b: readonly string[] | null) => a === b || (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]));
+
+/** Whether the document holds the content of this page (always true for a whole document). */
+export const isPageLoaded = (state: Pick<LiveState, "loadedPages">, pageId: string | null) => state.loadedPages === null || pageId === null || state.loadedPages.includes(pageId);
+
+const withPages = (pages: string[] | undefined) => (pages && pages.length > 0 ? { pages } : {});
 
 /** Merges a presence frame into the roster: updates the agent in place, appends a new one, drops the ones past the TTL. */
 export function applyPresence(list: AgentPresence[], message: PresenceMessage, now: number): AgentPresence[] {
@@ -151,9 +173,13 @@ export function applyPresence(list: AgentPresence[], message: PresenceMessage, n
   const live = list.filter((a) => now - a.at < AGENT_TTL_MS || a.agent === message.agent);
   const previous = live.find((a) => a.agent === message.agent);
   if (previous) {
-    return live.map((a) => (a === previous ? { ...a, tool: message.tool, nodes: message.nodes.length ? message.nodes : a.nodes, at: Math.max(a.at, at) } : a));
+    return live.map((a) =>
+      a === previous
+        ? { ...a, tool: message.tool, nodes: message.nodes.length ? message.nodes : a.nodes, ...(message.nodes.length ? withPages(message.pages) : a.pages ? { pages: a.pages } : {}), at: Math.max(a.at, at) }
+        : a,
+    );
   }
-  return [...live, { agent: message.agent, actor: message.actor, tool: message.tool, nodes: message.nodes, at }];
+  return [...live, { agent: message.agent, actor: message.actor, tool: message.tool, nodes: message.nodes, ...withPages(message.pages), at }];
 }
 
 type Deferred = { resolve: () => void; reject: (error: Error) => void };
@@ -165,6 +191,9 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
   const schedule = options.schedule ?? frameScheduler();
   const staleResyncMs = options.staleResyncMs ?? STALE_RESYNC_MS;
   const fetchTeam = options.fetchTeam ?? (() => fetchTeamStatus());
+  const pagesEnabled = options.pages ?? true;
+  /** The page the editor shows (`null`: the first one): named in `view` and asked for with `page` when it is only a stub. */
+  let wantedPage: string | null = null;
   const listeners = new Set<(event: LiveEvent) => void>();
   const emit = (event: LiveEvent) => {
     for (const listener of [...listeners]) listener(event);
@@ -188,7 +217,11 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
     if (next !== prev) store.setState(() => next);
   };
 
-  const viewMessage = (): ClientMessage => (viewId ? { type: "view", workspaceId: viewId } : { type: "view" });
+  const viewMessage = (): ClientMessage => ({
+    type: "view",
+    ...(viewId ? { workspaceId: viewId } : {}),
+    ...(pagesEnabled && wantedPage ? { pageId: wantedPage } : {}),
+  });
 
   /** The view request on its way: a second `view` for the same workspace joins it instead of asking for another snapshot. */
   let inflight: { id: string | null; waiters: Deferred[] } | null = null;
@@ -275,15 +308,42 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
 
   const applyDoc = (state: LiveState, message: DocMessage): LiveState => {
     resyncing = false;
+    const loadedPages = message.partial ? message.partial.loaded : null;
+    const loadingPages = loadedPages === null ? [] : state.loadingPages.filter((id) => !loadedPages.includes(id));
     if (state.doc && state.doc.id !== message.doc.id) {
-      return { ...state, doc: message.doc, version: message.version, canUndo: message.canUndo, canRedo: message.canRedo, activity: [] };
+      return { ...state, doc: message.doc, version: message.version, canUndo: message.canUndo, canRedo: message.canRedo, activity: [], loadedPages, loadingPages };
     }
     // The same version again (the overview's `open` broadcast, then the answer to `view`): nothing changed, so the document, its nodes
-    // and the activity stay as they are and only what the frame says about undo and redo is taken.
-    if (state.doc && state.version === message.version) {
+    // and the activity stay as they are and only what the frame says about undo and redo is taken. A snapshot with other pages loaded is
+    // another document in hand, so it is taken.
+    if (state.doc && state.version === message.version && sameList(state.loadedPages, loadedPages)) {
       return state.canUndo === message.canUndo && state.canRedo === message.canRedo ? state : { ...state, canUndo: message.canUndo, canRedo: message.canRedo };
     }
-    return record(state, message.doc, message);
+    if (state.doc && state.version === message.version) return { ...state, doc: message.doc, canUndo: message.canUndo, canRedo: message.canRedo, loadedPages, loadingPages };
+    return { ...record(state, message.doc, message), loadedPages, loadingPages };
+  };
+
+  /** A page that arrived: its nodes (and the assets they use) join the document; the version stays, the deltas after it bring the rest. */
+  const applyNodes = (state: LiveState, message: NodesMessage): LiveState => {
+    const loadingPages = state.loadingPages.filter((id) => id !== message.pageId);
+    if (!state.doc || state.doc.id !== message.id || state.loadedPages === null) return loadingPages.length === state.loadingPages.length ? state : { ...state, loadingPages };
+    const doc: Document = { ...state.doc, nodes: { ...state.doc.nodes, ...message.nodes } };
+    if (message.assets) doc.assets = { ...state.doc.assets, ...message.assets };
+    return { ...state, doc, loadedPages: message.loaded, loadingPages };
+  };
+
+  /** Asks for the page in view when the document holds it only as a stub, once per page and connection. */
+  const ensurePage = () => {
+    if (!pagesEnabled || !socket.isOpen) return;
+    const state = store.state;
+    if (!state.doc || state.loadedPages === null || wantedPage === null) return;
+    const page = state.doc.nodes[wantedPage];
+    if (page?.type !== "page" || state.loadedPages.includes(wantedPage) || state.loadingPages.includes(wantedPage)) return;
+    const pageId = wantedPage;
+    set((s) => ({ ...s, loadingPages: [...s.loadingPages, pageId] }));
+    socket.request({ type: "page", pageId }).catch(() => {
+      set((s) => (s.loadingPages.includes(pageId) ? { ...s, loadingPages: s.loadingPages.filter((id) => id !== pageId) } : s));
+    });
   };
 
   const flush = () => {
@@ -302,7 +362,7 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
         break;
       }
     }
-    const messages = raws.slice(from).map((raw) => JSON.parse(raw) as DocMessage | DeltaMessage);
+    const messages = raws.slice(from).map((raw) => JSON.parse(raw) as DocMessage | DeltaMessage | NodesMessage);
     const owned = new Set<object>();
     let mismatch = false;
     set((state) => {
@@ -310,6 +370,11 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
       for (const message of messages) {
         if (message.type === "doc") {
           current = applyDoc(current, message);
+          owned.clear();
+          continue;
+        }
+        if (message.type === "nodes") {
+          current = applyNodes(current, message);
           owned.clear();
           continue;
         }
@@ -322,6 +387,7 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
         }
         const result = applyDelta(current.doc, message, owned);
         current = record(current, result.doc, message, result.created);
+        if (message.loaded && current.loadedPages !== null) current = { ...current, loadedPages: message.loaded };
       }
       // Who is where: every presence of the frame, in order, in the same update as the document (one commit per region, not one per message).
       if (presences.length > 0) {
@@ -332,6 +398,7 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
       return current;
     });
     if (mismatch) resync();
+    else ensurePage();
   };
 
   const queueFlush = () => {
@@ -377,7 +444,7 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
   };
 
   const reportRenderer = () => {
-    if (renderer) socket.send({ type: "hello", renderer, reqId: socket.nextReqId() });
+    if (renderer || pagesEnabled) socket.send({ type: "hello", ...(renderer ? { renderer } : {}), ...(pagesEnabled ? { pages: true } : {}), reqId: socket.nextReqId() });
   };
 
   const socket: LiveSocket = new LiveSocket({
@@ -397,7 +464,7 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
       onClose: () => {
         resyncing = false;
         ackedView = null;
-        set((s) => (s.connected ? { ...s, connected: false } : s));
+        set((s) => (s.connected || s.loadingPages.length > 0 ? { ...s, connected: false, loadingPages: [] } : s));
       },
       onDocFrame: queueDoc,
       onMessage,
@@ -479,6 +546,22 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
         else if (!inflight && ackedView && ackedView.id === workspaceId) resolve();
         else sendView([waiter]);
       });
+    },
+    showPage: (pageId) => {
+      if (wantedPage === pageId) return;
+      wantedPage = pageId;
+      ensurePage();
+    },
+    loadPageOf: async (nodeId) => {
+      const state = store.state;
+      if (!state.doc) return null;
+      if (state.doc.nodes[nodeId] || state.loadedPages === null || !pagesEnabled) return null;
+      try {
+        const ack = await socket.request({ type: "page", nodeId });
+        return ack.pageId ?? null;
+      } catch {
+        return null;
+      }
     },
     subscribe: (listener) => {
       listeners.add(listener);

@@ -2,7 +2,7 @@ import type { Document } from "@paprika/core";
 import type { AgentActivity, AgentEntry } from "@/components/frontends/agents";
 
 /** What the roster needs of a presence (`AgentPresence` of `data/live` is one). */
-export type AgentPresence = { agent: string; actor: string; tool: string; nodes: readonly string[]; at: number };
+export type AgentPresence = { agent: string; actor: string; tool: string; nodes: readonly string[]; pages?: readonly string[]; at: number };
 
 /** One of the four agent tones of the design. */
 export type AgentColor = AgentEntry["tone"];
@@ -61,13 +61,14 @@ export function agentPages(doc: Document | null, agents: readonly AgentPresence[
   if (!doc) return [];
   const out: AgentPage[] = [];
   for (const agent of agents) {
+    let pageId: string | null = null;
     for (const id of agent.nodes) {
-      const pageId = pageOfNode(doc, id);
-      if (pageId !== null) {
-        out.push({ agent: agent.agent, pageId, pageName: (doc.nodes[pageId] as { name: string }).name });
-        break;
-      }
+      pageId = pageOfNode(doc, id);
+      if (pageId !== null) break;
     }
+    // A node on a page the tab holds only as a stub: the server said which page it is on.
+    pageId ??= agent.pages?.find((id) => doc.nodes[id]?.type === "page") ?? null;
+    if (pageId !== null) out.push({ agent: agent.agent, pageId, pageName: (doc.nodes[pageId] as { name: string }).name });
   }
   return out;
 }

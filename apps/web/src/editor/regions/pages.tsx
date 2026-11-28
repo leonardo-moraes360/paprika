@@ -6,7 +6,7 @@ import { addPageOp, pageBases, samePages, toPageEntries } from "@/adapters/pages
 import { useLive, useLiveClient } from "@/data/live";
 import { useEditorActions, useEditorStore } from "../editor-store";
 import { useActiveAgents } from "../use-active-agents";
-import { useActivePageId, useCorrectPage } from "../use-active-page";
+import { useActivePageId, useActivePageReady, useCorrectPage, useShowActivePage } from "../use-active-page";
 import { useApplyOps } from "../use-apply";
 
 /** Pages of the document: open, create, rename and delete by ops. The page in view lives in the editor store and is corrected when it disappears. */
@@ -19,9 +19,12 @@ export function Pages() {
   const bases = useLive((s) => pageBases(s.doc), samePages);
   const byPage = useActiveAgents((a) => a.pages);
   const activePageId = useActivePageId();
+  const ready = useActivePageReady();
   useCorrectPage();
+  useShowActivePage();
 
-  const pages = useMemo(() => toPageEntries(bases, byPage), [bases, byPage]);
+  const entries = useMemo(() => toPageEntries(bases, byPage), [bases, byPage]);
+  const pages = useMemo(() => (ready ? entries : entries.map((entry) => (entry.id === activePageId ? { ...entry, loading: true } : entry))), [entries, ready, activePageId]);
   const locale = (i18n.resolvedLanguage === "pt-BR" ? "pt-BR" : "en") satisfies NameLocale;
 
   const onOpen = useCallback((id: string) => editor.setPage(id), [editor]);

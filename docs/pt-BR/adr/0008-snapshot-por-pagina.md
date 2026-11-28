@@ -4,7 +4,7 @@
 
 > **Nota (2026-11):** o app descrito aqui, o `web-legacy`, foi substituído pelo `apps/web` e removido da árvore; os caminhos para ele abaixo são históricos e não existem mais.
 
-- **Status:** Proposto
+- **Status:** Aceito (implementado em 2026-11-28, PAP-A-071)
 - **Data:** 2026-11-26
 - **Código:** `server/internal/server` (`serveWS`, outbox, delta), `web-legacy/src/useDocument.ts` e quem lê `doc.nodes`
 - **Backlog:** PAP-A-071 (este ADR), PAP-A-070 (compressão, feito), PAP-A-072 (abertura fria no servidor)
@@ -122,3 +122,10 @@ Estes leem `doc.nodes` inteiro hoje, e cada um precisa de uma decisão:
   num Paprika local via MCP (regra 6 do AGENTS), antes de qualquer código.
 - Implantação: primeiro servidor e contrato atrás da capacidade no `hello`, depois a aba, recurso por recurso,
   e por fim a aba anuncia `"pages": true` por padrão.
+
+## Implementação (2026-11-28)
+
+- Servidor: `server/internal/server/pageview.go` (fecho, snapshot parcial, `page`, filtro de delta por conexão), ligado em `serveWS` e `wsoutbox.go`. O fecho também segue `slots` e pontas de conector, além de `instanceOf` e cada id de `sourceId`. `renderer` no `hello` ficou opcional, para a aba anunciar `pages` antes de saber o renderizador.
+- Aba: `apps/web/src/data/live/live-store.ts` anuncia `pages`, nomeia a página no `view`, pede a página stub com `page` (`showPage`), mescla `nodes` e mantém `loadedPages`/`loadingPages`; `loadPageOf(nodeId)` atende o pulo do histórico. A presença leva `pages` para o pulo até o agente.
+- Interface: a linha da página mostra um spinner e o canvas uma faixa neutra enquanto a página chega; o painel de camadas diz que as camadas vêm com a página. Prancha: `docs/en-US/assets/boards/PAP-A-071/` (fonte `docs/en-US/design/draw-page-loading.mjs`).
+- Decidido por recurso (seção 5): lint, fontes em uso e nomes padrão trabalham nas páginas carregadas; o app ainda não tem painel de biblioteca de componentes, então stubs de másters não foram necessários; ainda não há busca entre páginas. O prefetch das outras páginas no ocioso ficou de fora.

@@ -35,6 +35,15 @@ const row = (name: string) => screen.getByRole("button", { name }).closest("[rol
 const renameInput = () => screen.getByRole("textbox", { name: "Page name" });
 
 describe("PagesPanel", () => {
+  it("a page on its way from the server shows a spinner with a status in place of its agents, and is marked busy", () => {
+    setup({ pages: [{ id: "p1", name: "Cover", agents: 2, loading: true }, ...pages.slice(1)] });
+    const loading = row("Cover");
+    expect(within(loading).getByRole("status", { name: "Loading page Cover" })).toBeInTheDocument();
+    expect(loading).toHaveAttribute("aria-busy", "true");
+    expect(within(loading).queryByLabelText(/active agents/)).toBeNull();
+    expect(row("Editor")).not.toHaveAttribute("aria-busy");
+  });
+
   it("keeps 14 px free on the right of the list for the scroll bar, with the 2 px gap between rows", () => {
     setup();
     const list = screen.getByRole("list", { name: "Pages" });

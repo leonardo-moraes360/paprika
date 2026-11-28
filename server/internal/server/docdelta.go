@@ -98,6 +98,10 @@ func mapPatch(m *mapDelta, cur *jsonv.Object) any {
 }
 
 func deltaMessage(e ChangeEvent, canUndo, canRedo bool) string {
+	return jsonv.Stringify(deltaObject(e, canUndo, canRedo), "")
+}
+
+func deltaObject(e ChangeEvent, canUndo, canRedo bool) *jsonv.Object {
 	d := e.Delta
 	o := jsonv.NewObject("type", "delta", "id", e.DocID, "version", float64(e.Version), "base", float64(e.Base), "actor", e.Actor, "label", e.Label,
 		"kind", e.Kind, "canUndo", canUndo, "canRedo", canRedo)
@@ -123,5 +127,5 @@ func deltaMessage(e ChangeEvent, canUndo, canRedo bool) string {
 	if !d.assets.empty() {
 		o.Set("assets", mapPatch(&d.assets, core.Assets(e.Doc)))
 	}
-	return jsonv.Stringify(o, "")
+	return o
 }

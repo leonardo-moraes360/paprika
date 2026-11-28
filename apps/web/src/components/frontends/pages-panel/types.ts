@@ -3,6 +3,8 @@ export type PageEntry = {
   name: string;
   agents?: number;
   hasContent?: boolean;
+  /** The page is open and its content is on its way from the server (ADR 0008). */
+  loading?: boolean;
 };
 
 export type PagesPanelProps = {

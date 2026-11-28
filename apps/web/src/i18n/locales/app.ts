@@ -4,6 +4,11 @@ export const appEn = {
   untitled: "Untitled",
   offline: "Offline. Reconnecting…",
   stage: "Canvas",
+  pageLoading: {
+    title: "Loading “{{name}}”…",
+    description: "Only this page comes from the server.",
+    layers: "The layers appear when the page arrives.",
+  },
   open: {
     title: "Opening workspace",
     description: "Loading the document from the server.",
@@ -251,6 +256,11 @@ export const appPtBR: typeof appEn = {
   untitled: "Sem título",
   offline: "Sem conexão. Reconectando…",
   stage: "Canvas",
+  pageLoading: {
+    title: "Carregando “{{name}}”…",
+    description: "Só esta página vem do servidor.",
+    layers: "As camadas aparecem quando a página chegar.",
+  },
   open: {
     title: "Abrindo workspace",
     description: "Carregando o documento do servidor.",

@@ -1196,3 +1196,14 @@ Task: draw the link-in-text proposal (inherited colour + underline) in a new wor
 | 254 | Re-run a drawing script on the same workspace | `delete_nodes` of ids that may not exist fails the whole call, so the script needs `soft` handling of the error | `delete_nodes {ignoreMissing: true}` | P3 |
 
 - Fine: `create_nodes {place: "none"}` with explicit coordinates on a page, `create_workspace` and `create_page {ensure: true}` without touching the active workspace, `lint_design` clean at the end, `render_screenshot` with the container's Chromium (no `PAPRIKA_CHROMIUM` needed this time), `paprika export --doc <id>` for one workspace.
+
+## 2026-11-28 · PAP-A-071 page loading board (cloud session)
+
+Task: draw the "page loading" state (page row and canvas, dark and light) with `docs/en-US/design/draw-page-loading.mjs` on a fresh `paprika serve` in a cloud container (port 4799).
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 255 | `render_screenshot` with the container's Chromium | Refused: "Chromium build 1243 is installed, but Playwright expects build 1255", even with `PAPRIKA_CHROMIUM` set to that binary, because the revision check reads the number from the path. A symlink under a path without the revision made it work | When `PAPRIKA_CHROMIUM` is set, trust it and skip the revision check (or turn it into a warning) | P2 |
+| 256 | Draw the app's spinner | No arc primitive: drew it as a `path` with an SVG arc `A` command and a stroke, which works but is not obvious | Mention arcs in `path` examples of the guide | P3 |
+
+- Fine: the same script shape as `draw-links.mjs` (`create_workspace`, `create_page {ensure}`, one `create_nodes` per theme), `lint_design` clean on the first run, `paprika export --doc`.

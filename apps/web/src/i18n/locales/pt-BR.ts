@@ -78,6 +78,7 @@ export const ptBR: Translation = {
       renamePage: "Nome da página",
       deletePage: "Excluir página {{name}}",
       agentsOnPage_one: "{{count}} agente ativo nesta página",
+      loadingPage: "Carregando a página {{name}}",
       agentsOnPage_other: "{{count}} agentes ativos nesta página",
       deleteTitle: "Excluir a página “{{name}}”?",
       deleteDescription: "A página e tudo o que está nela serão removidos.",

@@ -296,7 +296,8 @@ describe("stage", () => {
     it("starts on DOM, announces it with a hello, and a choice is kept, sent to the server and saved under the old app's key", async () => {
       const user = userEvent.setup();
       const view = await openShell();
-      expect(view.socket.sentOf("hello")).toEqual([expect.objectContaining({ type: "hello", renderer: "dom" })]);
+      // The first hello announces the page capability on open; the renderer follows in its own hello once the stage mounts.
+      expect(view.socket.sentOf("hello").filter((m) => "renderer" in m)).toEqual([expect.objectContaining({ type: "hello", renderer: "dom", pages: true })]);
       const trigger = screen.getByRole("button", { name: "Renderer: DOM" });
       expect(window.localStorage.getItem("paprika.renderer")).toBeNull();
       await user.click(trigger);
@@ -438,7 +439,7 @@ describe("stage", () => {
       window.localStorage.setItem("paprika.renderer", "wasm");
       const view = await openShell();
       expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
-      expect(view.socket.sentOf("hello")).toEqual([expect.objectContaining({ renderer: "wasm" })]);
+      expect(view.socket.sentOf("hello").filter((m) => "renderer" in m)).toEqual([expect.objectContaining({ renderer: "wasm" })]);
       view.unmount();
       setGpu(true);
       const second = await openShell();
