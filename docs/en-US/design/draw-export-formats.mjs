@@ -7,7 +7,7 @@
 // O workspace de destino precisa ter a página Componentes do guia (ids p7d-* e p7l-*): por exemplo, uma cópia do
 // export do guia importada com outro id (`paprika import`).
 //
-// Uso:
+// Uso (--guide e --out dentro da pasta atual ou da pasta temporária do sistema):
 //   node docs/en-US/design/draw-export-formats.mjs --url http://127.0.0.1:4777/mcp --workspace <id> \
 //     --guide <export do guia .paprika.json> [--out <pasta dos PNGs>]
 //
@@ -15,7 +15,8 @@
 import { createRequire } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const args = {};
@@ -32,6 +33,23 @@ if (!args.url || !args.workspace || !args.guide) {
   console.error("uso: draw-export-formats.mjs --url <http://host:porta/mcp> --workspace <id> --guide <export do guia> [--out <pasta>]");
   process.exit(2);
 }
+
+// Arquivos só dentro da pasta atual ou da pasta temporária do sistema (recusa caminhos que saem delas).
+function insideAllowed(p, what) {
+  const full = resolve(p);
+  const ok = [process.cwd(), tmpdir()].map((b) => resolve(b)).some((b) => full === b || full.startsWith(b + sep));
+  if (!ok) {
+    console.error(`recusado: ${what} precisa ficar dentro da pasta atual ou de ${tmpdir()}`);
+    process.exit(2);
+  }
+  return full;
+}
+const guidePath = insideAllowed(args.guide, "--guide");
+if (!basename(guidePath).endsWith(".paprika.json")) {
+  console.error("recusado: --guide precisa ser um export .paprika.json");
+  process.exit(2);
+}
+const outDir = args.out ? insideAllowed(args.out, "--out") : null;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../..");
@@ -52,7 +70,7 @@ const call = async (name, a = {}) => {
 };
 
 // Partes do claro: mesma posição na árvore do componente escuro (o guia desenha os dois temas com a mesma estrutura).
-const guide = JSON.parse(readFileSync(args.guide, "utf8")).nodes;
+const guide = JSON.parse(readFileSync(guidePath, "utf8")).nodes;
 const lightPart = new Map();
 const pair = (d, l) => {
   lightPart.set(d, l);
@@ -211,12 +229,12 @@ for (const key of ["dark", "light"]) {
 
 const lint = textOf(await call("lint_design", { rootId: roots[0].id }));
 console.log(lint.slice(0, 1500));
-if (args.out) {
-  await mkdir(args.out, { recursive: true });
+if (outDir) {
+  await mkdir(outDir, { recursive: true });
   for (const r of roots) {
     const shot = await call("render_screenshot", { rootId: r.id, scale: 1 });
     const img = shot.content.find((x) => x.type === "image");
-    const file = join(args.out, `pap-a-093-exportar-${r.suffix}.png`);
+    const file = join(outDir, `pap-a-093-exportar-${r.suffix}.png`);
     await writeFile(file, Buffer.from(img.data, "base64"));
     console.log(file, textOf(shot).slice(0, 120));
   }
