@@ -31,7 +31,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: abrir o workspace por página (ADR 0
     agent = new Client({ name: "pages-agent", version: "0" });
     await agent.connect(new StreamableHTTPClientTransport(new URL(`${external.url}/mcp`)));
     const made = await agent.callTool({ name: "create_workspace", arguments: { name: "Páginas" } });
-    ws = (made as { structuredContent: { workspace: { id: string } } }).structuredContent.workspace.id;
+    ws = (made as unknown as { structuredContent: { workspace: { id: string } } }).structuredContent.workspace.id;
     await call("create_page", { id: "pg-um", name: "Um" });
     await call("create_page", { id: "pg-dois", name: "Dois" });
     await call("create_nodes", { parentId: "pg-um", nodes: [{ type: "frame", id: "f-um", name: "Frame um", width: 200, height: 120, fill: "#ffffff" }] });
