@@ -35,7 +35,7 @@ A meta é estabilizar e cortar a v0.1.0. A release é manual e só sai com o ok 
    6. PAP-A-071: abrir o workspace uma página por vez (ADR 0008; saiu do adiamento em 2026-11-28).
    7. Cortar a v0.1.0 (com o ok do mantenedor).
 2. **Logo depois da v0.1.0:** o que sobra do PAP-A-068 e do PAP-A-060 (layout incremental, custo de editar o master de um componente); PAP-A-069 (qualquer forma com filhos, ADR antes, já marcado para depois da v0.1.0).
-3. **Fila P2**, sem ordem fixa: I "Servir as duas eras do protocolo MCP", PAP-A-031, PAP-A-088, PAP-A-089, PAP-A-041, PAP-A-042, PAP-A-047, PAP-A-049, PAP-A-027, PAP-A-029, PAP-A-036, PAP-A-032, PAP-A-072, PAP-A-073, M "papéis de aprovação", I "Comentários para humanos e agentes".
+3. **Fila P2**, sem ordem fixa: I "Servir as duas eras do protocolo MCP", PAP-A-031, PAP-A-088, PAP-A-089, PAP-A-041, PAP-A-042, PAP-A-047, PAP-A-049, PAP-A-027, PAP-A-029, PAP-A-036, PAP-A-032, PAP-A-072, PAP-A-073, M "papéis de aprovação", I "Comentários para humanos e agentes", os estilos da seção Z (PAP-A-099, PAP-A-100, PAP-A-101, A "Layout CSS Grid").
 4. **Parados pelo mantenedor**, ficam até ele pedir: o trabalho cancelado da leva 4 (PAP-B-053..060: chat no canvas, página de design system, biblioteca publicada, fontes nos exports, aviso de versão, OTA, animações mais ricas, importar PDF vetorial) e as linhas P3/a definir da leva 4.
 5. **P3:** todo o resto.
 
@@ -69,7 +69,7 @@ A meta é estabilizar e cortar a v0.1.0. A release é manual e só sai com o ok 
 | Constraints (comportamento quando o pai redimensiona) | `constraints: { horizontal: left\|right\|center\|scale, vertical: top\|bottom\|center\|scale }` no filho (omitir = left/top). Vale quando a largura ou a altura numérica do frame pai muda, para filhos fora do fluxo (frame livre, ou `layoutPositioning: "absolute"`). Interruptores no inspector nesses filhos (2026-11-23, PAP-B-084, #158). | ✅ | — |
 | Alças de gap e padding no canvas | Frame com auto layout selecionado: arrastar uma barra em cada aresta de padding (Alt define os quatro) e uma barra em cada espaço (`layout.gap`). Um desfazer por arraste (2026-11-24, PAP-B-092). PR: https://github.com/leonardo-moraes360/paprika/pull/167. | ✅ | — |
 | Tokens de container e breakpoint, frames responsivos | — | ⬜ | P3 |
-| Layout CSS Grid | — | ⬜ | P3 |
+| Layout CSS Grid | — Subiu em 2026-11-28 para o estilo bento grid (seção Z): células que ocupam várias linhas e colunas | ⬜ | P2 |
 
 ## B. Seleção e navegação no canvas
 
@@ -520,3 +520,28 @@ Achadas ao conferir o backlog contra a `main` fc2284e depois do #262. Linhas mar
 | PAP-A-096 | Paridade DOM×GPU conferida numa GPU real antes de uma release | O `wasm.e2e` compara DOM e WASM pixel a pixel só no vello_cpu: o headless não tem GPU, então o WebGPU nunca rodou na CI (PAP-A-092), e o PAP-A-012 espera o novo teste do mantenedor. Falta: um script que rode as fixtures de paridade (`packages/e2e/fixtures/wasm-layers.paprika.json`, bezier, o layout fracionário com bordas do PAP-A-065) no modo GPU na máquina do mantenedor e grave a diferença por fixture, e um passo no checklist de release (PAP-A-097) | ⬜ | P0 |
 | PAP-A-097 | Processo de release da v0.1.0 | Ainda não há tags nem releases, e o `server.Version` é a constante `"0.1.0"` em `server/internal/server/mcp.go`, em vez de vir da tag. Falta: a versão injetada no build (`-ldflags`, build arg do Docker), um changelog, os passos para cortar uma release à mão (tag, release no GitHub, imagem), os portões que ela roda (CI completa, PAP-A-096) e a regra de que só se corta release com o ok explícito do mantenedor, em `docs/en-US` e `docs/pt-BR` | ⬜ | P1 |
 | PAP-A-098 | Mover workspaces entre projetos (UI) | Pedido de 2026-11-28. Um projeto é uma pasta no servidor (`create_folder`, `rename_folder`, `move_workspace` com `folderId`, vazio = raiz; `POST /api/workspaces/:id/folder`; PAP-B-094, #175), e mover um workspace já funciona: o menu do card no `apps/web` lista **Mover para projeto** como grupo de opções com os projetos e **Sem projeto**, e os agentes usam `move_workspace` pelo MCP. Falta: arrastar um card (ou vários) para um projeto na barra lateral, mover uma seleção múltipla numa ação só, o item de menu como na prancha (um item que abre a lista, não um grupo em linha: revisão de paridade do Fable), um aviso com desfazer depois de mover, e escolher o projeto ao criar um workspace. Design-first. Fora do portão da v0.1.0 | ⬜ | P3 |
+
+## Z. Estilos visuais desenhados de forma nativa (2026-11-28)
+
+Pedido de 2026-11-28: o mantenedor quer que estes doze estilos possam ser desenhados de forma nativa no Paprika: glassmorphism, neumorphism, claymorphism, neubrutalism, bento grid, skeuomorphism, flat, material, aurora, dark mode, minimalismo e spatial UI. O que o modelo já tem (conferido na `main` a48b7d5): `backdropFilter` e `filter` (blur, saturate, brightness e outros), até 8 sombras com `inner`, `outline`, `gradient` linear/radial/cônico, `radius` por canto, estilo e posição do traço, modos de tema, auto layout, rotação em 2D, e controles para tudo isso no inspector (`effects-section`, `gradient-fields`). No canvas, os nós que usam filtros, filtros de fundo, listas de sombras e gradientes ficam no DOM (regra 3 do AGENTS), então canvas, screenshot e export HTML batem.
+
+| Estilo | Hoje | Falta |
+|---|---|---|
+| Flat, minimalismo, dark mode | Desenhável hoje (preenchimentos sólidos, layout, modos) | PAP-A-099 (receita no guia) |
+| Neubrutalism | Desenhável hoje: sombra com `blur: 0`, traço grosso, tipografia forte | PAP-A-099 |
+| Glassmorphism | Desenhável hoje: preenchimento translúcido + `backdropFilter` com blur + traço fino | PAP-A-100 (export de imagem e PDF), granulado no PAP-A-103 |
+| Neumorphism, claymorphism | Desenhável hoje: pares de sombra clara e escura, `inner`, raio grande | PAP-A-100, PAP-A-101 |
+| Material | Sombras e camadas desenháveis; sem escala de elevação | PAP-A-101 |
+| Aurora | Aproximado com elipses desfocadas (`filter: {blur}`) atrás do conteúdo | PAP-A-102 (vários preenchimentos), L "camadas de efeito procedurais" (gradiente de malha) |
+| Bento grid | Frames de linha/coluna aninhados; sem células que ocupam várias colunas | A "Layout CSS Grid" (subiu para P2) |
+| Skeuomorphism | Só gradientes e sombras | PAP-A-102, PAP-A-103, C "Modos de mesclagem" |
+| Spatial UI | Blur de fundo e sombras; só rotação 2D | PAP-A-104 |
+
+| Ticket | Capacidade | Paprika hoje | Status | Pri. |
+|---|---|---|---|---|
+| PAP-A-099 | Uma receita por estilo no guia, com uma prancha de referência | Os agentes não recebem orientação para compor esses visuais com os campos que já existem. Proposta: uma receita curta por estilo nas instruções do servidor e no `get_design_guide` (quais campos, valores típicos, cuidados de contraste, como texto sobre vidro em fundo carregado), e uma prancha de fixture com um card por estilo, renderizada pelo `wasm.e2e` e pelos testes de export, para conferir a paridade DOM, WASM e export nelas | ⬜ | P2 |
+| PAP-A-100 | Filtros, filtros de fundo e sombras internas no export SVG, PNG e PDF | O `export_image` e o `export_code` `svg` saem do export SVG do core, que descarta `filter` e `backdropFilter` e desenha a sombra interna como uma sombra comum, com aviso (`packages/core/src/svgExport.ts`); por isso cards de vidro, neumórficos e de argila perdem o visual nos exports de imagem e PDF (o screenshot e o export HTML mantêm). Proposta: equivalentes em filtro SVG (feGaussianBlur, matrizes de cor; blur de fundo por uma cópia desfocada do que fica sob o nó, recortada nele), sombra interna por um blur deslocado, recortado e invertido, o mesmo no `server/internal/core` com goldens, e visualdiff contra o `render_screenshot` | ⬜ | P2 |
+| PAP-A-101 | Tokens de efeito: uma escala de elevação para sombras | Os tokens tipados cobrem cor, comprimento e tipografia (`TokenTypeName`), mas não uma sombra inteira. A elevação do Material e os pares neumórficos repetem a mesma lista de sombras à mão em cada nó. Proposta: um tipo de token `shadow` com uma sombra ou uma lista, usável em `shadow` e nos modos (um modo escuro com outras sombras), exportado como variável CSS | ⬜ | P2 |
+| PAP-A-102 | Vários preenchimentos por nó, cada um com seu modo de mesclagem | Um nó tem um `fill` ou um `gradient`. Fundos aurora e materiais esqueumórficos empilham vários gradientes e uma textura. Proposta: uma lista ordenada de camadas de pintura (sólida, gradiente, imagem) com opacidade e modo de mesclagem por camada; junta com C "Modos de mesclagem"; o WASM deixa no DOM até o renderizador suportar | ⬜ | P3 |
+| PAP-A-103 | Preenchimento com imagem, padrão e ruído | Imagem só existe como nó `image`; uma forma não pode ser preenchida com uma foto, um padrão repetido ou granulado. Proposta: preenchimento de imagem com `cover`/`contain`/`tile` e um preenchimento de ruído procedural (quantidade, escala, monocromático) desenhado igual no canvas, no screenshot e no export; relaciona com L "Camadas de efeito procedurais" | ⬜ | P3 |
+| PAP-A-104 | Transformações 3D e perspectiva para spatial UI | Só existe `rotation` 2D. Proposta: `rotateX`/`rotateY`, `perspective` num frame e ordem de profundidade, com hit testing e alças que seguem a caixa projetada; precisa de ADR (os dois cores, WASM, export, schemas do MCP) | ⬜ | P3 |
