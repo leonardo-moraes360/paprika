@@ -9,6 +9,7 @@
     "test:api": "vitest run test/api.test.ts",
     "test:e2e": "vitest run test/e2e",
     "test:perf": "vitest run test/perf",
+    "test:gpu": "PAPRIKA_GPU=1 vitest run test/gpu",
     "seed": "node scripts/seed-demo.mjs"
   },
   "dependencies": {
