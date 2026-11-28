@@ -52,7 +52,7 @@ The goal is to stabilize and cut v0.1.0. The release is manual, cut only with th
 - **Updated to match the code:** B "Move down/up the hierarchy" (only `Space` arms pan in the new app); I "Embedded MCP server" (71 tools, not 32); PAP-A-025 (23 of 71 tools annotated); PAP-A-049 is partial (file paths and node ids are accepted, SVG is not); PAP-A-056 (the exact cause); I "Assisted adversarial verification" is partial (PAP-A-015 and PAP-A-019 shipped the first pieces); R "animations" (`tw-animate-css` left with `web-legacy`).
 - **Superseded:** R "Migrate the UI to shadcn". The new app uses the UI SDK, with no shadcn (maintainer's decision, 2026-11-26). ADR 0005 is historical; PAP-A-095 records the replacement.
 - **Duplicates tied together:** F and Q "Boolean operations" are one item: done over MCP, with the priority cleared, and the canvas command split out as PAP-A-094. I and Q "Move a board between Paprika servers" are one item (done). The batch-4 TBD rows in D, E, H, M, R and S are the cancelled PAP-B-053..060 work and say so.
-- **New:** PAP-A-093..097 in section Y.
+- **New:** PAP-A-093..098 in section Y.
 
 ## A. Document model and layout
 

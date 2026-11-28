@@ -52,7 +52,7 @@ A meta é estabilizar e cortar a v0.1.0. A release é manual e só sai com o ok 
 - **Atualizado conforme o código:** B "Descer/subir na hierarquia" (no app novo só o `Espaço` arma o pan); I "Servidor MCP embutido" (71 ferramentas, não 32); PAP-A-025 (23 de 71 ferramentas anotadas); PAP-A-049 parcial (aceita caminho de arquivo e id de nó, SVG não); PAP-A-056 (a causa exata); I "Verificação adversarial assistida" parcial (o PAP-A-015 e o PAP-A-019 entregaram as primeiras peças); R "animações" (o `tw-animate-css` saiu com o `web-legacy`).
 - **Substituído:** R "Migrar para componentes shadcn". O app novo usa o UI SDK, sem shadcn (decisão do mantenedor, 2026-11-26). O ADR 0005 é histórico; o PAP-A-095 registra o substituto.
 - **Duplicatas amarradas:** F e Q "Operações booleanas" são um item só: feito pelo MCP, sem prioridade, e o comando no canvas virou o PAP-A-094. I e Q "Mover um board entre servidores Paprika" são um item só (feito). As linhas a definir da leva 4 em D, E, H, M, R e S são o trabalho cancelado PAP-B-053..060 e agora dizem isso.
-- **Novo:** PAP-A-093..097 na seção Y.
+- **Novo:** PAP-A-093..098 na seção Y.
 
 ## A. Modelo do documento e layout
 
