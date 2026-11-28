@@ -27,6 +27,7 @@ export const exportDialogEn = {
   },
   code: {
     format: "Format",
+    file: "File",
     tokens: "Use design tokens",
     code: "Generated code",
     copy: "Copy",
@@ -72,6 +73,7 @@ export const exportDialogPtBR = {
   },
   code: {
     format: "Formato",
+    file: "Arquivo",
     tokens: "Usar tokens de design",
     code: "Código gerado",
     copy: "Copiar",

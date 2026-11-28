@@ -678,6 +678,45 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 		}
 		send(c.Writer, 200, png, "image/png")
 	})
+	engine.Any("/api/image", func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		format := strings.ToLower(strings.TrimSpace(c.DefaultQuery("format", export.FormatPNG)))
+		switch format {
+		case export.FormatPNG, export.FormatJPEG, export.FormatWebP, export.FormatAVIF, export.FormatPDF:
+		default:
+			send(c.Writer, 400, errBody(`unsupported format "`+format+`": expected png, jpeg, webp, avif or pdf (SVG is /api/svg)`), "")
+			return
+		}
+		scale := 1.0
+		if raw := c.Query("scale"); raw != "" {
+			parsed, err := strconv.ParseFloat(raw, 64)
+			if err != nil || parsed < 0.1 || parsed > 4 {
+				send(c.Writer, 400, errBody("scale must be a number between 0.1 and 4"), "")
+				return
+			}
+			scale = parsed
+		}
+		id := c.Query("workspaceId")
+		head, err := store.ReadWorkspace(id)
+		if errors.Is(err, ErrNoWorkspace) {
+			send(c.Writer, 404, errBody(`workspace "`+id+`" does not exist`), "")
+			return
+		}
+		if err != nil {
+			send(c.Writer, 500, errBody(err.Error()), "")
+			return
+		}
+		out, err := exportImage(c.Request.Context(), opts.Shot, head.Doc, c.Query("root"), format, scale)
+		if err != nil {
+			logf("erro HTTP: " + err.Error())
+			send(c.Writer, 500, errBody(err.Error()), "")
+			return
+		}
+		send(c.Writer, 200, out.Data, out.Mime)
+	})
 	engine.Any("/api/screenshot/:id", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {
 			send(c.Writer, 405, errBody("método não permitido"), "")

@@ -179,8 +179,11 @@ describe("properties region commits with a document of 5 000 nodes", () => {
     view.log.reset();
     view.select([ids[10] as string]);
     // One render for the switch; the second commit is a nested update of the scroll area (layout effect), not a render of the fields.
+    // Compared with the switch, not with a fixed number of ms: a loaded CI runner makes every commit slower.
     expect(commits(view)).toBeLessThanOrEqual(2);
-    expect(view.log.entries().filter((e) => e.actualDuration > 5)).toHaveLength(1);
+    const [change, ...nested] = [...view.log.entries()].sort((a, b) => b.actualDuration - a.actualDuration);
+    expect(change).toBeDefined();
+    for (const entry of nested) expect(entry.actualDuration).toBeLessThan((change?.actualDuration ?? 0) / 4);
     expect(screen.getByTestId("node-panel")).toBeInTheDocument();
     view.unmount();
   }, 30_000);

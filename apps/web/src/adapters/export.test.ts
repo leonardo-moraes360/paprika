@@ -1,7 +1,7 @@
 import type { Document } from "@paprika/core";
 import { describe, expect, it } from "vitest";
 import { makeDocument } from "@/test/live-harness";
-import { activePageId, codeRootId, exportCode, exportFileName, exportRootId, exportSize, exportSvgText, hasExportSelection, selectedExportId } from "./export";
+import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportSize, exportSvgText, hasExportSelection, selectedExportId, serverImageFormats } from "./export";
 
 const doc = {
   id: "d",
@@ -63,10 +63,36 @@ describe("code", () => {
     expect(codeRootId(flat, [], null)).toBe("f");
   });
 
-  it("is the React component of @paprika/core", () => {
-    const code = exportCode(doc, "f1", false);
+  it("is the React component of @paprika/core by default", () => {
+    const code = exportCode(doc, "f1", "react", false);
     expect(code).toContain("export function CardPro()");
-    expect(exportCode(doc, "f1", true)).toContain("tokensCss");
+    expect(exportCode(doc, "f1", "react", true)).toContain("tokensCss");
+  });
+
+  it("offers every format of export_code, each made by the same @paprika/core exporter", () => {
+    expect(exportCodeFormats.map((f) => f.value)).toEqual(["react", "html", "svg", "tailwind", "tailwind-html", "css-modules", "angular", "svelte"]);
+    expect(exportCode(doc, "f1", "html", false)).toContain('data-paprika-id="f1"');
+    expect(exportCode(doc, "f1", "svg", false)).toMatch(/^<svg /);
+    expect(exportCode(doc, "f1", "tailwind", false)).toContain("export function CardPro()");
+    expect(exportCode(doc, "f1", "tailwind-html", false)).toContain("tailwindcss");
+  });
+
+  it("names every file of the formats that write several, and Svelte's one, as @paprika/core names them", () => {
+    const names = (out: ReturnType<typeof exportCode>) => (Array.isArray(out) ? out.map((f) => f.name) : out);
+    expect(names(exportCode(doc, "f1", "css-modules", false))).toEqual(["CardPro.tsx", "CardPro.module.css"]);
+    expect(names(exportCode(doc, "f1", "angular", false))).toEqual(["CardPro.component.ts", "CardPro.component.html", "CardPro.component.css"]);
+    expect(names(exportCode(doc, "f1", "svelte", false))).toEqual(["CardPro.svelte"]);
+    const [tsx, css] = exportCode(doc, "f1", "css-modules", false) as { name: string; text: string }[];
+    expect(tsx!.text).toContain('import styles from "./CardPro.module.css"');
+    expect(css!.text).toContain(".cardPro{");
+  });
+});
+
+describe("image formats", () => {
+  it("lists the six formats of export_image; the server makes all but SVG, and PDF and SVG are vector", () => {
+    expect(exportImageFormats.map((f) => f.value)).toEqual(["png", "jpeg", "webp", "avif", "pdf", "svg"]);
+    expect(exportImageFormats.filter((f) => f.vector).map((f) => f.value)).toEqual(["pdf", "svg"]);
+    expect([...serverImageFormats]).toEqual(["png", "jpeg", "webp", "avif", "pdf"]);
   });
 });
 
