@@ -32,3 +32,9 @@ export function scaledSize(size: { width: number; height: number }, scale: numbe
   return { width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) };
 }
 
+
+const mimes: Record<string, string> = { svg: "image/svg+xml", pdf: "application/pdf" };
+
+export function imageMime(format: string): string {
+  return mimes[format] ?? `image/${format}`;
+}

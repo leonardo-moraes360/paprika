@@ -1,43 +1,31 @@
-import i18n from "i18next";
-import { api, ApiError, isGatewayStatus, noServer } from "../api";
+import { ApiError, isGatewayStatus, noServer } from "../api";
 
 /**
  * Image export never changes the workspace the server has open (that one is shared with every other editor and with
- * the MCP agents). SVG is made in the client (`exportSVG` of `@paprika/core`, see `adapters/export.ts`). The PNG
- * is the only thing asked of the server, and `/api/screenshot` draws the ACTIVE workspace, so it is asked only when the
- * workspace in view is that one (`/api/health` says which it is). The two requests are not atomic (the server has no
- * `?workspaceId=` for the screenshot), so `/api/health` is read again once the PNG is in and the image is dropped if the
- * active workspace changed meanwhile.
+ * the MCP agents). SVG is made in the client (`exportSVG` of `@paprika/core`, see `adapters/export.ts`). PNG, JPEG,
+ * WebP, AVIF and PDF are asked of `/api/image`, which reads the workspace by its id, so any workspace can be exported
+ * whichever one is open.
  */
-async function ensureViewIsActive(workspaceId: string, signal?: AbortSignal) {
-  const health = await api<{ docId?: string }>("/api/health", { signal });
-  if (health.docId !== workspaceId) throw new ApiError("http", i18n.t("app.collab.export.pngInactive"), 409, "/api/screenshot");
-}
-
-const rootQuery = (rootId: string | null) => (rootId ? `root=${encodeURIComponent(rootId)}` : "");
-
-/** `GET /api/screenshot`: a PNG, or `{error}` (for example "screenshot unavailable on this server"). */
-export async function fetchPng(workspaceId: string, rootId: string | null, scale: number, signal?: AbortSignal): Promise<Blob> {
-  await ensureViewIsActive(workspaceId, signal);
-  const query = [rootQuery(rootId), `scale=${encodeURIComponent(String(scale))}`].filter(Boolean).join("&");
+export async function fetchImage(workspaceId: string, rootId: string | null, format: string, scale: number, signal?: AbortSignal): Promise<Blob> {
+  const query = new URLSearchParams({ workspaceId, format, scale: String(scale) });
+  if (rootId) query.set("root", rootId);
+  const path = "/api/image";
   let response: Response;
   try {
-    response = await fetch(`/api/screenshot?${query}`, { signal });
+    response = await fetch(`${path}?${query.toString()}`, { signal });
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new ApiError("network", noServer(), 0, "/api/screenshot");
+    throw new ApiError("network", noServer(), 0, path);
   }
   const type = response.headers.get("content-type") ?? "";
-  if (!response.ok || !type.includes("image/png")) {
-    if (isGatewayStatus(response.status)) throw new ApiError("network", noServer(), response.status, "/api/screenshot");
+  if (!response.ok || !(type.startsWith("image/") || type.startsWith("application/pdf"))) {
+    if (isGatewayStatus(response.status)) throw new ApiError("network", noServer(), response.status, path);
     let message = response.statusText || `HTTP ${response.status}`;
     if (type.includes("json")) {
       const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
       if (typeof body?.error === "string" && body.error) message = body.error;
     }
-    throw new ApiError("http", message, response.status, "/api/screenshot");
+    throw new ApiError("http", message, response.status, path);
   }
-  const blob = await response.blob();
-  await ensureViewIsActive(workspaceId, signal);
-  return blob;
+  return response.blob();
 }

@@ -1,16 +1,33 @@
-import { canvasBounds, exportReact, exportSVG, rootBounds, type Document } from "@paprika/core";
-import type { ExportCodeFormat, ExportImageFormat, ExportSize } from "@/components/frontends/export-dialog";
+import { canvasBounds, exportAngular, exportCssModules, exportReact, exportSVG, exportSvelte, exportTailwind, renderHTML, renderTailwindHTML, rootBounds, type Document } from "@paprika/core";
+import type { ExportCodeFile, ExportCodeFormat, ExportImageFormat, ExportSize } from "@/components/frontends/export-dialog";
 
 export type ExportScope = "selection" | "page";
 
 export const exportScales: readonly number[] = [1, 2, 3, 4];
 
-/** PNG (`/api/screenshot`, the server draws it), SVG and React (both made here with `@paprika/core`). */
+/**
+ * Every format the server exports (`export_image` and `export_code`). SVG and the code are made here with
+ * `@paprika/core`; PNG, JPEG, WebP, AVIF and PDF come from the server (`/api/image`), which reads the workspace by id.
+ */
 export const exportImageFormats: readonly ExportImageFormat[] = [
   { value: "png", label: "PNG" },
+  { value: "jpeg", label: "JPEG" },
+  { value: "webp", label: "WEBP" },
+  { value: "avif", label: "AVIF" },
+  { value: "pdf", label: "PDF", vector: true },
   { value: "svg", label: "SVG", vector: true },
 ];
-export const exportCodeFormats: readonly ExportCodeFormat[] = [{ value: "react", label: "React", extension: ".tsx" }];
+export const serverImageFormats: ReadonlySet<string> = new Set(["png", "jpeg", "webp", "avif", "pdf"]);
+export const exportCodeFormats: readonly ExportCodeFormat[] = [
+  { value: "react", label: "React", extension: ".tsx" },
+  { value: "html", label: "HTML", extension: ".html" },
+  { value: "svg", label: "SVG", extension: ".svg" },
+  { value: "tailwind", label: "Tailwind", extension: ".tsx" },
+  { value: "tailwind-html", label: "Tailwind HTML", extension: ".html" },
+  { value: "css-modules", label: "CSS Modules", extension: ".tsx" },
+  { value: "angular", label: "Angular", extension: ".component.ts" },
+  { value: "svelte", label: "Svelte", extension: ".svelte" },
+];
 
 /** The page in view: the one of the editor state, or the first page of the document (`null` when the document has none). */
 export function activePageId(doc: Document, pageId: string | null): string | null {
@@ -62,8 +79,44 @@ export function codeRootId(doc: Document, selection: readonly string[], pageId: 
   return roots.find((id) => doc.nodes[id]?.type === "frame") ?? null;
 }
 
-export function exportCode(doc: Document, rootId: string, tokens: boolean): string {
-  return exportReact(doc, rootId, { cssVariables: tokens });
+/**
+ * The code of a frame in one of `exportCodeFormats`, with `@paprika/core` (the same exporters `export_code` runs). A
+ * format that writes several files (CSS Modules, Angular) returns them in order, each with its own name; the others
+ * return the text alone, and the dialog names it after the node.
+ */
+export function exportCode(doc: Document, rootId: string, format: string, tokens: boolean): string | ExportCodeFile[] {
+  const opts = { cssVariables: tokens };
+  switch (format) {
+    case "html":
+      return renderHTML(doc, { rootId, ...opts }).html;
+    case "svg":
+      return exportSVG(doc, { rootId }).svg;
+    case "tailwind":
+      return exportTailwind(doc, rootId, opts);
+    case "tailwind-html":
+      return renderTailwindHTML(doc, { rootId, ...opts }).html;
+    case "css-modules": {
+      const out = exportCssModules(doc, rootId, opts);
+      return [
+        { name: out.fileName.replace(/\.module\.css$/, ".tsx"), text: out.component },
+        { name: out.fileName, text: out.css },
+      ];
+    }
+    case "angular": {
+      const out = exportAngular(doc, rootId, opts);
+      return [
+        { name: `${out.fileBase}.component.ts`, text: out.typescript },
+        { name: `${out.fileBase}.component.html`, text: out.template },
+        { name: `${out.fileBase}.component.css`, text: out.styles },
+      ];
+    }
+    case "svelte": {
+      const out = exportSvelte(doc, rootId, opts);
+      return [{ name: out.fileName, text: out.source }];
+    }
+    default:
+      return exportReact(doc, rootId, opts);
+  }
 }
 
 /** The SVG of a node or page, made here with the same `exportSVG` the server runs for `/api/svg` (so the workspace the server has open is not touched). */
