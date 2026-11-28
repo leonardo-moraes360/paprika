@@ -1196,3 +1196,17 @@ Task: draw the link-in-text proposal (inherited colour + underline) in a new wor
 | 254 | Re-run a drawing script on the same workspace | `delete_nodes` of ids that may not exist fails the whole call, so the script needs `soft` handling of the error | `delete_nodes {ignoreMissing: true}` | P3 |
 
 - Fine: `create_nodes {place: "none"}` with explicit coordinates on a page, `create_workspace` and `create_page {ensure: true}` without touching the active workspace, `lint_design` clean at the end, `render_screenshot` with the container's Chromium (no `PAPRIKA_CHROMIUM` needed this time), `paprika export --doc <id>` for one workspace.
+
+## 2026-11-28: "PAP-A-093 · Exportar" board (export dialog with every format)
+
+Task: draw the export dialog with the six image formats and the eight code formats using only components of the brand guide (page 07), with `docs/en-US/design/draw-export-formats.mjs`, in a copy of the guide export imported under another id into a fresh `paprika serve` in a cloud container.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 255 | A screenshot of a guide component to read it before using it | `render_screenshot` and `export_image` of `p7d-io-imagem` (280 × hug, inside a `fill` × 275 parent) came back as 560 × 2 px, and of its parent as 1 × 275, while `get_bounds` gave 280 × 238 for the same node. A nested node with a `fill` or `hug` side is laid out alone, without its ancestors. Workaround: a `region` crop of the top-level frame, placed with `get_bounds` | Lay out a nested root inside its ancestors (the box `get_bounds` reports), or refuse with an error that says to crop the top-level frame | P1 |
+| 256 | Stretch a guide component to the width of a dialog | An instance root takes no `width` (`override "width" … is not allowed (root: fill …)`), so every guide component stays at its 280 px and the dialog was drawn 320 wide to fit them | Allow `width`, `height` and `layoutGrow` on an instance root (size is placement, not content) | P2 |
+| 257 | A close button with an X from the guide's "Botão de ícone" | The component only draws "more" (…) and a path copy takes no `d` override, so another icon cannot be set on an instance; the X was drawn by hand and marked "novo" | Allow `d` (and `viewBox`) on path copies, or give "Botão de ícone" an icon slot in the guide | P2 |
+| 258 | A @2x crop of a small region | `render_screenshot {scale: 2, region: 360 × 500}` returned 501 × 697 px (scale 1.39), far below the 4096 px cap, with no word about it | Say the applied scale in the result and why it was lowered (#245, #250) | P2 |
+| 259 | Read the id of what a tool created | `create_page` returns `{page}`, `create_nodes` returns `created` as a list of objects, `create_instance` another shape; each needs its own lookup in a script | One shape for created ids across tools (`created: string[]`) | P3 |
+
+- Fine: `create_nodes` with `instanceOf`, `propValues` and part `overrides` (text, `visible`) in one tree, so a whole dialog of guide instances is one call; variant props (`formato`, `tipo`, `linguagem`) switch the guide components exactly as the guide shows them; `lint_design` with no errors; `paprika import` of the guide export under another id leaves the original untouched.

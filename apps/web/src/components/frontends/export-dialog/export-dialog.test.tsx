@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import { downloadBlob } from "./download";
-import { ExportDialog, imageFileName, type ExportDialogProps, type ExportRequest } from "./index";
+import { ExportDialog, imageFileName, type ExportCodeFile, type ExportDialogProps, type ExportRequest } from "./index";
 
 const imageFormats: ExportDialogProps["imageFormats"] = [
   { value: "png", label: "PNG", transparent: true },
@@ -14,7 +14,7 @@ const imageFormats: ExportDialogProps["imageFormats"] = [
 ];
 
 function setup(props: Partial<ExportDialogProps> = {}) {
-  const onRequestExport = vi.fn<(request: ExportRequest) => Promise<Blob | string>>((request) =>
+  const onRequestExport = vi.fn<(request: ExportRequest) => Promise<Blob | string | readonly ExportCodeFile[]>>((request) =>
     Promise.resolve(request.kind === "code" ? `// ${request.format} tokens=${request.tokens}` : new Blob(["data"], { type: "image/png" })),
   );
   const onOpenChange = vi.fn();
@@ -207,6 +207,45 @@ describe("ExportDialog code", () => {
     await screen.findByText("// react tokens=true");
     await user.click(screen.getByRole("button", { name: "Download .tsx" }));
     expect(clicked).toEqual([{ href: "blob:fake", download: "Home.tsx" }]);
+  });
+
+  it("with several files, picks the one shown, copied and downloaded, under its own name, and keeps it while tokens change", async () => {
+    const user = userEvent.setup();
+    const { clicked } = stubDownload();
+    const onRequestExport = vi.fn((request: ExportRequest) =>
+      Promise.resolve(
+        request.kind === "code"
+          ? [
+              { name: "Home.component.ts", text: `// ts tokens=${request.tokens}` },
+              { name: "Home.component.html", text: `<!-- html tokens=${request.tokens} -->` },
+            ]
+          : "",
+      ),
+    );
+    setup({ defaultMode: "code", onRequestExport });
+    await screen.findByText("// ts tokens=true");
+    const file = screen.getByRole("combobox", { name: "File" });
+    expect(screen.getByRole("button", { name: "Download .ts" })).toBeInTheDocument();
+    await user.click(file);
+    await user.click(await screen.findByRole("option", { name: "Home.component.html" }));
+    expect(screen.getByText("<!-- html tokens=true -->")).toBeInTheDocument();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith("<!-- html tokens=true -->");
+    await user.click(screen.getByRole("button", { name: "Download .html" }));
+    expect(clicked).toEqual([{ href: "blob:fake", download: "Home.component.html" }]);
+    await user.click(screen.getByRole("checkbox", { name: "Use design tokens" }));
+    expect(await screen.findByText("<!-- html tokens=false -->")).toBeInTheDocument();
+  });
+
+  it("has no file picker for a format that returns one named file, and downloads it under that name", async () => {
+    const user = userEvent.setup();
+    const { clicked } = stubDownload();
+    setup({ defaultMode: "code", onRequestExport: vi.fn(() => Promise.resolve([{ name: "Home.svelte", text: "<div></div>" }])) });
+    await screen.findByText("<div></div>");
+    expect(screen.queryByRole("combobox", { name: "File" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Download .svelte" }));
+    expect(clicked).toEqual([{ href: "blob:fake", download: "Home.svelte" }]);
   });
 
   it("does nothing on copy or download before the code arrives", async () => {

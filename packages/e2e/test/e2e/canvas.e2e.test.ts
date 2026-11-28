@@ -898,6 +898,42 @@ describe("E2E: canvas + agente via MCP", () => {
     expect(svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="40" height="40"/);
     expect(svg).toContain('d="M0 0 L40 20 L0 40 Z"');
   }, 30_000);
+  it("exporta JPEG e PDF pelo servidor e o código Angular arquivo por arquivo (PAP-A-093)", async () => {
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Selecionar" }).click();
+    // A node with an ASCII name: this headless Chromium names a download "download" when the name has a "·".
+    await revealLayer(page, "ys198421ix");
+    await page.locator('[data-layer-id="ys198421ix"]').click();
+    await menuAction("Exportar…");
+    const dialog = page.getByRole("dialog", { name: "Exportar" });
+    for (const name of ["PNG", "JPEG", "WEBP", "AVIF", "PDF", "SVG"]) await expect.poll(() => dialog.getByRole("radio", { name }).count()).toBe(1);
+    const save = async (button: ReturnType<typeof dialog.getByRole>) => {
+      const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
+      return { name: download.suggestedFilename(), bytes: await readFile((await download.path())!) };
+    };
+    await dialog.getByRole("radio", { name: "JPEG" }).click();
+    const jpeg = await save(dialog.getByRole("button", { name: "Exportar", exact: true }));
+    expect(jpeg.name).toBe("Selo.jpg");
+    expect([...jpeg.bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+    await dialog.getByRole("radio", { name: "PDF" }).click();
+    await expect.poll(() => dialog.getByRole("radio", { name: "2x" }).count()).toBe(0);
+    const pdf = await save(dialog.getByRole("button", { name: "Exportar", exact: true }));
+    expect(pdf.name).toBe("Selo.pdf");
+    expect(pdf.bytes.subarray(0, 5).toString()).toBe("%PDF-");
+
+    await dialog.getByRole("tab", { name: "Código" }).click();
+    await dialog.getByRole("combobox", { name: "Formato" }).click();
+    await page.getByRole("option", { name: "Angular" }).click();
+    const file = dialog.getByRole("combobox", { name: "Arquivo" });
+    await expect.poll(() => file.textContent()).toMatch(/\.component\.ts$/);
+    await file.click();
+    await page.getByRole("option", { name: /\.component\.html$/ }).click();
+    const html = await save(dialog.getByRole("button", { name: "Baixar .html" }));
+    expect(html.name).toBe("Selo.component.html");
+    expect(html.bytes.toString()).toContain('data-paprika-id="ys198421ix"');
+    await page.keyboard.press("Escape");
+    await expect.poll(() => dialog.count()).toBe(0);
+  }, 30_000);
   it("colar PNG no frame selecionado cria um nó image com data URI", async () => {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Selecionar" }).click();

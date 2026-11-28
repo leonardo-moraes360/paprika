@@ -7,9 +7,9 @@ import { ExportCode } from "@/components/ui/export-code";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { copyText } from "@/lib/copy-text";
 import { errorMessageOr } from "@/lib/use-async-action";
-import { asBlob, asText, downloadBlob, imageExtension, imageFileName } from "./download";
+import { asBlob, asText, downloadBlob, imageFileName, imageMime } from "./download";
 import { currentSize, ImagePanel, type ImageState } from "./image-panel";
-import type { ExportCodeFormat, ExportDialogProps, ExportImageFormat, ExportMode } from "./types";
+import type { ExportCodeFile, ExportCodeFormat, ExportDialogProps, ExportImageFormat, ExportMode } from "./types";
 
 const defaultModes: readonly ExportMode[] = ["image", "code"];
 const defaultImageFormats: readonly ExportImageFormat[] = [{ value: "png", label: "PNG", transparent: true }];
@@ -19,7 +19,14 @@ const defaultCodeFormats: readonly ExportCodeFormat[] = [
 ];
 const defaultScales: readonly number[] = [1, 2, 3, 4];
 
-type Code = { status: "idle" | "loading" | "ready" | "error"; text: string };
+type Code = { status: "idle" | "loading" | "ready" | "error"; files: readonly ExportCodeFile[] };
+
+const withDot = (extension: string) => (extension.startsWith(".") ? extension : `.${extension}`);
+/** The extension the Download button names: the last one of the file (`home.component.html` downloads as `.html`). */
+const lastExtension = (name: string) => {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot) : "";
+};
 type Failure = { kind: "code" | "export"; reason: string } | { kind: "copy" };
 
 export function ExportDialog({
@@ -52,7 +59,8 @@ export function ExportDialog({
   }));
   const [codeFormat, setCodeFormat] = useState(() => defaultCodeFormat ?? codeFormats[0]?.value ?? "react");
   const [tokens, setTokens] = useState(true);
-  const [code, setCode] = useState<Code>({ status: "idle", text: "" });
+  const [code, setCode] = useState<Code>({ status: "idle", files: [] });
+  const [codeFile, setCodeFile] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [copied, setCopied] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -72,19 +80,22 @@ export function ExportDialog({
     if (requested.current === key) return;
     requested.current = key;
     const ticket = ++latest.current;
-    setCode({ status: "loading", text: "" });
+    setCode({ status: "loading", files: [] });
     setCopied(false);
+    const single = `${fileName}${withDot(codeFormats.find((option) => option.value === codeFormat)?.extension ?? ".txt")}`;
     request.current({ kind: "code", format: codeFormat, tokens })
-      .then(asText)
-      .then((text) => {
-        if (ticket === latest.current) setCode({ status: "ready", text });
+      .then(async (out): Promise<readonly ExportCodeFile[]> => (Array.isArray(out) ? out : [{ name: single, text: await asText(out as Blob | string) }]))
+      .then((files) => {
+        if (ticket !== latest.current) return;
+        setCode({ status: "ready", files });
+        setCodeFile((current) => (current && files.some((f) => f.name === current) ? current : (files[0]?.name ?? null)));
       })
       .catch((reason: unknown) => {
         if (ticket !== latest.current) return;
-        setCode({ status: "error", text: "" });
+        setCode({ status: "error", files: [] });
         setFailure({ kind: "code", reason: errorMessageOr(reason, t("frontends.exportDialog.unknownError")) });
       });
-  }, [open, mode, codeFormat, tokens, attempt, t]);
+  }, [open, mode, codeFormat, tokens, attempt, t, fileName, codeFormats]);
 
   useEffect(() => {
     if (open) return;
@@ -92,7 +103,8 @@ export function ExportDialog({
     requested.current = null;
     setFailure(null);
     setCopied(false);
-    setCode({ status: "idle", text: "" });
+    setCode({ status: "idle", files: [] });
+    setCodeFile(null);
   }, [open]);
 
   const changeMode = (next: ExportMode | null) => {
@@ -118,19 +130,20 @@ export function ExportDialog({
         transparent: format?.transparent === true && image.transparent,
       });
       if (!openRef.current) return;
-      downloadBlob(asBlob(out, image.format === "svg" ? "image/svg+xml" : `image/${imageExtension(image.format)}`), imageFileName(fileName, image.format, image.scale, !vector && !image.custom));
+      if (Array.isArray(out)) throw new Error(t("frontends.exportDialog.unknownError"));
+      downloadBlob(asBlob(out as Blob | string, imageMime(image.format)), imageFileName(fileName, image.format, image.scale, !vector && !image.custom));
       setFailure(null);
     } catch (reason) {
       if (openRef.current) setFailure({ kind: "export", reason: errorMessageOr(reason, t("frontends.exportDialog.unknownError")) });
     }
   };
 
-  const format = codeFormats.find((option) => option.value === codeFormat);
-  const extension = format?.extension ?? ".txt";
+  const shownFile = code.files.find((f) => f.name === codeFile) ?? code.files[0];
+  const extension = shownFile ? lastExtension(shownFile.name) : withDot(codeFormats.find((option) => option.value === codeFormat)?.extension ?? ".txt");
 
   const copyCode = async () => {
-    if (code.status !== "ready") return;
-    if (await copyText(code.text)) {
+    if (code.status !== "ready" || !shownFile) return;
+    if (await copyText(shownFile.text)) {
       setCopied(true);
       setFailure(null);
     } else {
@@ -139,8 +152,8 @@ export function ExportDialog({
   };
 
   const downloadCode = () => {
-    if (code.status !== "ready") return;
-    downloadBlob(new Blob([code.text], { type: "text/plain" }), `${fileName}${extension.startsWith(".") ? extension : `.${extension}`}`);
+    if (code.status !== "ready" || !shownFile) return;
+    downloadBlob(new Blob([shownFile.text], { type: "text/plain" }), shownFile.name);
   };
 
   const imagePanel = (
@@ -163,11 +176,18 @@ export function ExportDialog({
       onFormatChange={setCodeFormat}
       tokens={tokens}
       onTokensChange={setTokens}
-      code={code.status === "loading" ? t("frontends.exportDialog.code.generating") : code.text}
+      code={code.status === "loading" ? t("frontends.exportDialog.code.generating") : (shownFile?.text ?? "")}
+      files={code.files.length > 1 ? code.files.map((f) => ({ value: f.name, label: f.name })) : undefined}
+      file={shownFile?.name}
+      onFileChange={(next) => {
+        setCodeFile(next);
+        setCopied(false);
+      }}
       onCopy={copyCode}
       onDownload={downloadCode}
       labels={{
         format: t("frontends.exportDialog.code.format"),
+        file: t("frontends.exportDialog.code.file"),
         tokens: t("frontends.exportDialog.code.tokens"),
         code: t("frontends.exportDialog.code.code"),
         copy: t("frontends.exportDialog.code.copy"),

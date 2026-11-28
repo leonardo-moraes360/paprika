@@ -3,9 +3,11 @@ package export
 import (
 	"bytes"
 	"image"
+	"image/color"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
@@ -60,6 +62,26 @@ func TestExportAVIF(t *testing.T) {
 	}
 	if out.Mime != "image/avif" || len(out.Data) < 20 {
 		t.Fatalf("avif = %s %d bytes", out.Mime, len(out.Data))
+	}
+}
+
+func TestEncodeAVIFOfAPhoneFrameIsInteractive(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 390, 845))
+	for y := 0; y < 845; y++ {
+		for x := 0; x < 390; x++ {
+			img.Set(x, y, color.RGBA{uint8(x), uint8(y), uint8(x ^ y), 255})
+		}
+	}
+	start := time.Now()
+	data, mime, err := EncodeImage(img, FormatAVIF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mime != "image/avif" || len(data) < 20 {
+		t.Fatalf("avif = %s %d bytes", mime, len(data))
+	}
+	if took := time.Since(start); took > 60*time.Second {
+		t.Fatalf("a 390x845 AVIF took %v: the encoder speed fell back to the slowest preset (it took ~280 s before PAP-A-093)", took)
 	}
 }
 

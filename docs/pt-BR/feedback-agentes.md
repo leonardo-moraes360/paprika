@@ -1199,3 +1199,17 @@ Tarefa: desenhar a proposta de link no texto (cor herdada + sublinhado) num work
 | 254 | Rodar de novo um script de desenho no mesmo workspace | `delete_nodes` de ids que podem não existir falha a chamada inteira, então o script trata o erro como `soft` | `delete_nodes {ignoreMissing: true}` | P3 |
 
 - Funcionou bem: `create_nodes {place: "none"}` com coordenadas explícitas numa página, `create_workspace` e `create_page {ensure: true}` sem trocar o workspace ativo, `lint_design` limpo no fim, `render_screenshot` com o Chromium do container (sem `PAPRIKA_CHROMIUM` desta vez), `paprika export --doc <id>` de um workspace só.
+
+## 2026-11-28: prancha "PAP-A-093 · Exportar" (diálogo de exportar com todos os formatos)
+
+Tarefa: desenhar o diálogo de exportar com os seis formatos de imagem e os oito de código usando só componentes do guia da marca (página 07), com `docs/en-US/design/draw-export-formats.mjs`, numa cópia do export do guia importada com outro id num `paprika serve` novo num container na nuvem.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 255 | Screenshot de um componente do guia para lê-lo antes de usar | `render_screenshot` e `export_image` de `p7d-io-imagem` (280 × hug, dentro de um pai `fill` × 275) voltaram com 560 × 2 px, e o pai com 1 × 275, enquanto `get_bounds` dava 280 × 238 para o mesmo nó. Um nó aninhado com lado `fill` ou `hug` é diagramado sozinho, sem os ancestrais. Contorno: recorte por `region` do frame de topo, posicionado com `get_bounds` | Diagramar a raiz aninhada dentro dos ancestrais (a caixa que `get_bounds` informa), ou recusar com erro que mande recortar o frame de topo | P1 |
+| 256 | Esticar um componente do guia na largura de um diálogo | A raiz da instância não aceita `width` (`override "width" … is not allowed (root: fill …)`), então todo componente do guia fica com 280 px e o diálogo foi desenhado com 320 para caber | Aceitar `width`, `height` e `layoutGrow` na raiz da instância (tamanho é posição, não conteúdo) | P2 |
+| 257 | Um botão de fechar com X a partir do "Botão de ícone" do guia | O componente só desenha "mais" (…) e uma cópia de path não aceita override de `d`, então não dá para trocar o ícone na instância; o X foi desenhado à mão e marcado "novo" | Aceitar `d` (e `viewBox`) em cópias de path, ou dar um slot de ícone ao "Botão de ícone" no guia | P2 |
+| 258 | Um recorte @2x de uma região pequena | `render_screenshot {scale: 2, region: 360 × 500}` devolveu 501 × 697 px (escala 1,39), muito abaixo do limite de 4096 px, sem aviso | Informar a escala aplicada no resultado e por que foi reduzida (#245, #250) | P2 |
+| 259 | Ler o id do que uma ferramenta criou | `create_page` devolve `{page}`, `create_nodes` devolve `created` como lista de objetos, `create_instance` outro formato; cada um pede um tratamento no script | Um formato único para ids criados em todas as ferramentas (`created: string[]`) | P3 |
+
+- Funcionou bem: `create_nodes` com `instanceOf`, `propValues` e `overrides` de partes (texto, `visible`) numa árvore só, então um diálogo inteiro de instâncias do guia é uma chamada; as props de variante (`formato`, `tipo`, `linguagem`) trocam os componentes do guia exatamente como o guia mostra; `lint_design` sem erros; `paprika import` do export do guia com outro id deixa o original intacto.
