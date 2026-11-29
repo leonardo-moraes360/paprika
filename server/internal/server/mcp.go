@@ -2859,7 +2859,7 @@ func reportContours(r ToolResult, doc *core.Document, nodes []any) {
 			continue
 		}
 		converted = append(converted, jsonv.NewObject("id", id, "from", h.typ, "contour", h.typ))
-		cur = append(cur, fmt.Sprintf(`"%s" was given children, so it was created as a frame with contour "%s" instead of a %s; edit it as a frame`, id, h.typ, h.typ))
+		cur = append(cur, fmt.Sprintf(`%q was given children, so it was created as a frame with contour %q instead of a %s; edit it as a frame`, id, h.typ, h.typ))
 	}
 	if len(converted) == 0 {
 		return
