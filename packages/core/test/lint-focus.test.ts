@@ -232,4 +232,26 @@ describe("lint that points at what matters", () => {
       },
     ]);
   });
+
+  it("measures text against a painted sibling below it that holds the whole text", () => {
+    const doc = draw([
+      {
+        type: "frame",
+        id: "panel",
+        name: "Panel",
+        width: 300,
+        height: 200,
+        fill: "#ffffff",
+        children: [
+          { type: "rect", id: "chip", x: 0, y: 0, width: 120, height: 40, fill: "#1e2336" },
+          { type: "text", id: "on", text: "On chip", x: 8, y: 8, color: "#ffffff" },
+          { type: "text", id: "off", text: "Off", x: 200, y: 8, color: "#ffffff" },
+          { type: "image", id: "photo", x: 0, y: 100, width: 120, height: 60, src: "data:image/png;base64,AA==", alt: "p" },
+          { type: "text", id: "over", text: "Over", x: 8, y: 110, color: "#ffffff" },
+        ],
+      },
+    ]);
+    const contrast = lintDocument(doc).filter((i) => i.rule === "contrast").map((i) => i.nodeId);
+    expect(contrast).toEqual(["off"]);
+  });
 });
