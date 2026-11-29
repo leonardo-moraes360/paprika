@@ -536,3 +536,11 @@ Requested 2026-11-28: the maintainer draws 2D game art in a dedicated pixel art 
 | PAP-A-114 | Pixel edit mode (UI) | Design-first board. Enter a sprite to edit: pencil, eraser, bucket, eyedropper, line, rectangle; palette panel; timeline (layers × frames, durations, tags, playback, onion skin); pixel grid; one `paint` op per stroke | ⬜ | P2 |
 | PAP-A-115 | Import `.ase`/`.aseprite` and sliced PNG sheets | Parser in Go from the public spec: RGBA/indexed/grayscale, layers, raw/compressed/linked cels, palette, durations, tags; tilemaps, blend modes and user data listed in `warnings`. PNG sheet sliced by cell size into frames | ⬜ | P2 |
 | PAP-A-116 | Pixel art after the MVP | Free selection and lasso, `transform_pixels` (shift, outline, recolor by map), symmetry, dithering and shading brushes, layer blend modes (joins C), layer groups, tilesets and tilemaps, slices with pivots and hitboxes, WASM/GPU painting with nearest sampling, per-tile CRDT merge, `.ase` export for round trips, palette ramps from tokens | ⬜ | P3 |
+
+## AC. Local Docker run (2026-11-29)
+
+Found on 2026-11-29 while rebuilding the maintainer's local container from `main` 0441ac27.
+
+| Ticket | Capability | Paprika today | Status | Pri. |
+|---|---|---|---|---|
+| PAP-A-118 | Server memory under the Docker limit | `compose.yaml` sets `mem_limit: 1g` and says the server alone stays under 100 MB, but with the maintainer's real database the server sits at about 977 MiB idle and the kernel killed it (OOM) on the first write; the MCP client only saw "other side closed". The peak in that session was 1.42 GiB. It runs today with a local, untracked override of 4 GB. Proposed: measure where the memory goes with that database (heap profile on open and on a write: loaded documents, snapshots, history, undo footprints), fix what grows with the document, add a perf/budget check for idle and write memory, then set a limit that holds with margin and log clearly when the server nears it | ⬜ | P1 |
