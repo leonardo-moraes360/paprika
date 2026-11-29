@@ -4,9 +4,9 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.1.0 - 2026-11-29
 
-The first release, v0.1.0, is being prepared. What it brings:
+The first release. What it brings:
 
 - **A canvas in the browser** (`http://localhost:4777`): workspaces in an overview with folders and covers, pages, frames with auto layout, shapes, text, images, paths with bezier editing, components and instances, design tokens with theme modes, and a shared undo history with the agents.
 - **An MCP server built in** (HTTP at `/mcp` and stdio): 71 tools to read, draw, check and export a design, every one with MCP annotations. Agents see each other and the person live on the canvas, and the person can point at the canvas to ask an agent for a change.
