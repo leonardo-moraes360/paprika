@@ -185,7 +185,11 @@ func (w *WebFonts) plainCSSURL(u *fontUse) string {
 
 func (w *WebFonts) cachePath(kind, key string) string {
 	sum := sha256.Sum256([]byte(key))
-	return filepath.Join(w.Dir, kind, hex.EncodeToString(sum[:16]))
+	dir := "files"
+	if kind == "css" {
+		dir = "css"
+	}
+	return filepath.Join(w.Dir, dir, hex.EncodeToString(sum[:16]))
 }
 
 func (w *WebFonts) fetch(ctx context.Context, rawURL string, limit int64, kind string) ([]byte, int, error) {
@@ -274,15 +278,36 @@ func coversAny(ranges [][2]rune, runes map[rune]bool) bool {
 }
 
 func (w *WebFonts) allowedFile(raw string) bool {
+	_, ok := w.fileURL(raw)
+	return ok
+}
+
+func (w *WebFonts) fileURL(raw string) (string, bool) {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" && !(u.Scheme == "http" && w.FileHosts != nil) {
-		return false
+	if err != nil || u.User != nil {
+		return "", false
 	}
-	hosts := w.FileHosts
-	if hosts == nil {
-		hosts = webFontsFileHosts
+	scheme := "https"
+	hosts := webFontsFileHosts
+	if w.FileHosts != nil {
+		hosts = w.FileHosts
+		if u.Scheme == "http" {
+			scheme = "http"
+		}
 	}
-	return slices.Contains(hosts, u.Host)
+	if u.Scheme != scheme {
+		return "", false
+	}
+	for _, h := range hosts {
+		if u.Host == h {
+			out := scheme + "://" + h + "/" + strings.TrimPrefix(u.EscapedPath(), "/")
+			if u.RawQuery != "" {
+				out += "?" + u.RawQuery
+			}
+			return out, true
+		}
+	}
+	return "", false
 }
 
 func (w *WebFonts) faceCSS(ctx context.Context, u *fontUse) (string, error) {
@@ -317,9 +342,10 @@ func (w *WebFonts) faceCSS(ctx context.Context, u *fontUse) (string, error) {
 		if src == nil {
 			continue
 		}
-		fileURL := strings.Trim(src[1], `"'`)
-		if !w.allowedFile(fileURL) {
-			return "", fmt.Errorf("font file host not allowed: %s", fileURL)
+		rawFile := strings.Trim(src[1], `"'`)
+		fileURL, ok := w.fileURL(rawFile)
+		if !ok {
+			return "", fmt.Errorf("font file host not allowed: %s", rawFile)
 		}
 		data, _, err := w.fetch(ctx, fileURL, webFontsMaxFile, "files")
 		if err != nil {

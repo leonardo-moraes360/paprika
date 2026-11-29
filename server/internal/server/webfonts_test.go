@@ -144,7 +144,7 @@ func TestWebFontsRefuseFilesFromOtherHosts(t *testing.T) {
 		t.Fatal("host allowlist")
 	}
 	prod := &WebFonts{}
-	if !prod.allowedFile("https://fonts.gstatic.com/s/x.woff2") || prod.allowedFile("http://fonts.gstatic.com/s/x.woff2") || prod.allowedFile("https://fonts.gstatic.com.evil.example/x.woff2") {
+	if !prod.allowedFile("https://fonts.gstatic.com/s/x.woff2") || prod.allowedFile("http://fonts.gstatic.com/s/x.woff2") || prod.allowedFile("https://fonts.gstatic.com.evil.example/x.woff2") || prod.allowedFile("https://u@fonts.gstatic.com/x.woff2") {
 		t.Fatal("production allowlist")
 	}
 	if _, err := wf.faceCSS(context.Background(), u); err != nil {
