@@ -12,10 +12,21 @@ export type AgentStackProps = Omit<ComponentProps<"span">, "children"> & {
   label?: string;
 };
 
-export function AgentStack({ className, count, label, ...props }: AgentStackProps) {
+/** Width of the stack: the dots overlap by 9 px, so it hugs them; none takes no room at all. */
+const stackWidth = (count: number) => (count > MAX ? 50 : 15.5 + (count - 1) * 9);
+
+export function AgentStack({ className, count, label, style, ...props }: AgentStackProps) {
+  if (count <= 0) return null;
   const many = count > MAX;
   return (
-    <span role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} className={cn("relative inline-block h-4 w-12.5 shrink-0", className)} {...props}>
+    <span
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      className={cn("relative inline-block h-4 shrink-0", className)}
+      style={{ width: stackWidth(count), ...style }}
+      {...props}
+    >
       {many ? (
         <span className="absolute inset-0 inline-flex items-center justify-center gap-1 rounded-lg border border-field bg-surface text-xs leading-[1.1] font-bold text-fg">
           <Bot aria-hidden="true" className="size-3 stroke-[1.75]" />
