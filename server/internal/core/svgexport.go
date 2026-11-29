@@ -429,7 +429,8 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 		inset := fmt.Sprintf(`x="%s" y="%s" width="%s" height="%s"`, f(insetBy), f(insetBy), f(math.Max(0, w-insetBy*2)), f(math.Max(0, h-insetBy*2)))
 		var boxRadius [4]float64
 		oval := IsOval(n)
-		hasBox := !oval && typ != "path"
+		cp := ContourPathOf(n)
+		hasBox := !oval && cp == nil && typ != "path"
 		if hasBox {
 			rv, _ := n.Get("radius")
 			boxRadius = UsedCornerRadii(w, h, ResolveCorners(doc, rv, ModeOf(doc, n)))
@@ -448,7 +449,23 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 		if typ == "frame" && n.Bool("clip") {
 			bleed = outlineBleed(doc, n, ModeOf(doc, n))
 		}
+		cpTransform := ""
+		if cp != nil {
+			vb := cp.Arr("viewBox")
+			vx, _ := vb[0].(float64)
+			vy, _ := vb[1].(float64)
+			vw, _ := vb[2].(float64)
+			vh, _ := vb[3].(float64)
+			cpTransform = fmt.Sprintf(` transform="matrix(%s 0 0 %s %s %s)"`, f(w/vw), f(h/vh), f(-vx*w/vw), f(-vy*h/vh))
+		}
 		clipDef := func(clipID string) string {
+			if cp != nil {
+				rule := cp.Str("fillRule")
+				if rule == "" {
+					rule = "nonzero"
+				}
+				return fmt.Sprintf(`<clipPath id="%s"><path d="%s" clip-rule="%s"%s/></clipPath>`, clipID, EscapeHTML(cp.Str("d")), rule, cpTransform)
+			}
 			if oval {
 				return fmt.Sprintf(`<clipPath id="%s"><ellipse cx="%s" cy="%s" rx="%s" ry="%s"/></clipPath>`, clipID, f(w/2), f(h/2), f(w/2+bleed), f(h/2+bleed))
 			}
@@ -471,6 +488,10 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 			fmt.Fprintf(&body, `<ellipse cx="%s" cy="%s" rx="%s" ry="%s"%s%s%s/>`, f(w/2), f(h/2), f(math.Max(0, (w-insetBy*2)/2)), f(math.Max(0, (h-insetBy*2)/2)), fillAttr, strokeAttr, shadowAttr)
 		}
 		switch {
+		case typ == "frame" && cp != nil:
+			if paintSVG, _ := ContourMarkup(doc, n, cp, "paprika-cp-"+id+"-"); paintSVG != "" {
+				fmt.Fprintf(&body, `<svg width="%s" height="%s" viewBox="%s" preserveAspectRatio="none" overflow="visible">%s</svg>`, f(w), f(h), viewBoxString(cp, f), paintSVG)
+			}
 		case typ == "frame" && oval:
 			if (hasFill && fill != "") || sw != 0 || shadowAttr != "" {
 				ovalBody()

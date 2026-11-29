@@ -17,6 +17,9 @@ import {
   type StrokeStyle,
   type TokenTypeName,
   isOval,
+  contourPathOf,
+  type ContourPath,
+  type FrameNode,
 } from "./schema.js";
 import { variantHidden } from "./component.js";
 import { NOTE_FOLD_FILL, shapeOutline, shapePadding } from "./diagram.js";
@@ -395,13 +398,29 @@ export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; v
     Object.assign(css, textCss(doc, node, mode, opts.vars, paint));
     return css;
   }
+  const cp = contourPathOf(node);
+  if (cp && node.type === "frame") {
+    const m = contourMarkup(doc, node, cp);
+    if (m.paint) {
+      css.backgroundImage = contourURL(m.paint, cp);
+      css.backgroundSize = "100% 100%";
+      css.backgroundRepeat = "no-repeat";
+    }
+  } else paintBox(css, doc, node, mode, opts.vars, paint);
+  applyOutline(css, doc, node, mode, opts.vars, paint);
+  applyLayerFilter(css, doc, node, mode, opts.vars);
+  applyBackdrop(css, doc, node, mode, opts.vars);
+  return frameCSS(css, doc, node, mode, vis, opts, paint);
+}
+
+function paintBox(css: CSS, doc: Document, node: Exclude<Node, { type: "group" | "connector" | "path" | "shape" | "page" }>, mode: string | undefined, vars: boolean | undefined, paint: (v: string | number) => string | number) {
   const gradient = nodeGradient(node);
-  if (gradient) css.background = gradientCSS(doc, gradient, mode, opts.vars);
+  if (gradient) css.background = gradientCSS(doc, gradient, mode, vars);
   else if (node.fill) css.background = String(paint(node.fill));
   if (node.stroke) {
     const style = strokeStyleOf(node.stroke);
     const pos = strokePositionOf(node);
-    const w = String(lengthCSS(doc, node.stroke.width, mode, opts.vars, "px"));
+    const w = String(lengthCSS(doc, node.stroke.width, mode, vars, "px"));
     const c = paint(node.stroke.color);
     if (pos === "inside") css.border = `${w} ${style} ${c}`;
     else {
@@ -414,14 +433,50 @@ export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; v
   }
   if (isOval(node)) css.borderRadius = "50%";
   else {
-    const cssR = radiusCSS(doc, node.radius, mode, opts.vars);
+    const cssR = radiusCSS(doc, node.radius, mode, vars);
     if (cssR) css.borderRadius = cssR;
   }
-  if (listShadows(node.shadow).length) css.boxShadow = shadowBoxes(doc, node.shadow, mode, opts.vars, paint);
-  applyOutline(css, doc, node, mode, opts.vars, paint);
-  applyLayerFilter(css, doc, node, mode, opts.vars);
-  applyBackdrop(css, doc, node, mode, opts.vars);
+  if (listShadows(node.shadow).length) css.boxShadow = shadowBoxes(doc, node.shadow, mode, vars, paint);
+}
 
+const SVG_URL_ESCAPES: Record<string, string> = { "%": "%25", "#": "%23", "<": "%3C", ">": "%3E", '"': "%22" };
+
+function contourURL(inner: string, cp: ContourPath): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${cp.viewBox.map(round).join(" ")}" preserveAspectRatio="none">${inner}</svg>`;
+  return `url("data:image/svg+xml,${svg.replace(/[%#<>"]/g, (c) => SVG_URL_ESCAPES[c]!)}")`;
+}
+
+export function contourMarkup(doc: Document, node: FrameNode, cp: ContourPath, prefix = ""): { paint: string; mask: string } {
+  const mode = modeOf(doc, node);
+  const d = xmlEscape(cp.d);
+  const rule = cp.fillRule;
+  const painted = svgGradientInner(doc, node, typeof node.width === "number" ? node.width : 1, typeof node.height === "number" ? node.height : 1);
+  const fill = painted ? painted.fill : node.fill ? xmlEscape(String(resolveValue(doc, node.fill, mode))) : "none";
+  let defs = painted?.inner ?? "";
+  let body = fill === "none" ? "" : `<path d="${d}" fill="${fill}" fill-rule="${rule}"/>`;
+  let mask = `<path d="${d}" fill="#000" fill-rule="${rule}"/>`;
+  const sw = node.stroke ? (resolveLength(doc, node.stroke.width, mode) ?? 0) : 0;
+  if (node.stroke && sw > 0) {
+    const pos = strokePositionOf(node);
+    const width = round(pos === "center" ? sw : sw * 2);
+    const dash = strokeDasharray(sw, strokeStyleOf(node.stroke));
+    const line = `<path d="${d}" fill="none" stroke="${xmlEscape(String(resolveValue(doc, node.stroke.color, mode)))}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash}"` : ""} vector-effect="non-scaling-stroke"`;
+    if (pos === "inside") {
+      defs += `<clipPath id="${prefix}c"><path d="${d}" clip-rule="${rule}"/></clipPath>`;
+      body += `${line} clip-path="url(#${prefix}c)"/>`;
+    } else {
+      if (pos === "outside") {
+        const big = `x="-100000" y="-100000" width="200000" height="200000"`;
+        defs += `<mask id="${prefix}m" maskUnits="userSpaceOnUse" ${big}><rect ${big} fill="#fff"/><path d="${d}" fill="#000" fill-rule="${rule}"/></mask>`;
+        body += `${line} mask="url(#${prefix}m)"/>`;
+      } else body += `${line}/>`;
+      mask += `<path d="${d}" fill="none" stroke="#000" stroke-width="${width}" vector-effect="non-scaling-stroke"/>`;
+    }
+  }
+  return { paint: body ? `${defs}${body}` : "", mask };
+}
+
+function frameCSS(css: CSS, doc: Document, node: Node, mode: string | undefined, vis: boolean, opts: { asRoot?: boolean; vars?: boolean }, paint: PaintFn): CSS {
   switch (node.type) {
     case "frame": {
       if (node.clip) {
@@ -430,6 +485,12 @@ export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; v
           css.overflow = "clip";
           css.overflowClipMargin = `${bleed}px`;
         } else css.overflow = "hidden";
+        const cp = contourPathOf(node);
+        if (cp) {
+          css.maskImage = contourURL(contourMarkup(doc, node, cp).mask, cp);
+          css.maskSize = "100% 100%";
+          css.maskRepeat = "no-repeat";
+        }
       }
       const l = node.layout;
       if (l && l.mode !== "none") {

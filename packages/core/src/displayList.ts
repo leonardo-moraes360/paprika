@@ -1,6 +1,6 @@
 import { variantHidden } from "./component.js";
 import { parseColor } from "./lint.js";
-import { isOval, listShadows, pageRoots, type Document, type Node, type SceneNode } from "./schema.js";
+import { contourPathOf, isOval, listShadows, pageRoots, type Document, type Node, type SceneNode } from "./schema.js";
 import { modeOf, nodeGradient, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
 
 export const DISPLAY_STRIDE = 25;
@@ -67,6 +67,8 @@ function underAncestor(doc: Document, n: Node, test: (p: Node) => boolean): bool
 const underUnevenFrame = (doc: Document, n: Node) => underAncestor(doc, n, (p) => p.type === "frame" && unevenCorners(doc, p));
 const ovalFrame = (n: Node) => n.type === "frame" && isOval(n);
 const underOvalFrame = (doc: Document, n: Node) => underAncestor(doc, n, (p) => p.type === "frame" && p.clip && ovalFrame(p));
+const pathFrame = (n: Node) => !!contourPathOf(n);
+const underPathFrame = (doc: Document, n: Node) => underAncestor(doc, n, (p) => p.type === "frame" && p.clip && pathFrame(p));
 const underRotated = (doc: Document, n: Node) => underAncestor(doc, n, (p) => rotationOf(p) !== 0);
 
 export interface WasmRule {
@@ -82,6 +84,8 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "uneven-corners", reason: "per-corner radii differ: the Rust renderer takes a single radius", blocks: (doc, n) => unevenCorners(doc, n) },
   { id: "oval-frame", reason: "a frame with an ellipse contour paints and clips an oval; the Rust renderer draws frames as rounded rectangles", blocks: (_doc, n) => ovalFrame(n) },
   { id: "under-oval-frame", reason: "an ancestor frame has an ellipse contour and clips its content with an oval mask the WASM layer cannot draw", blocks: underOvalFrame },
+  { id: "path-contour-frame", reason: "a frame with a path contour paints and clips that path; the Rust renderer draws frames as rounded rectangles", blocks: (_doc, n) => pathFrame(n) },
+  { id: "under-path-contour-frame", reason: "an ancestor frame has a path contour and clips its content with a mask the WASM layer cannot draw", blocks: underPathFrame },
   { id: "under-uneven-frame", reason: "an ancestor frame has uneven corners and clips its content with a rounded mask the WASM layer cannot draw", blocks: underUnevenFrame },
   { id: "under-rotated-ancestor", reason: "an ancestor is rotated: the display list rotates a box about its own centre only, so a descendant would be drawn unrotated", blocks: underRotated },
   { id: "gradient", reason: "structured gradients (linear, radial, conic) are CSS only", blocks: (_doc, n) => !!nodeGradient(n) },

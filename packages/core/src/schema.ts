@@ -271,13 +271,32 @@ const OverrideSource = z.string().regex(
 const OverrideField = z.string().regex(/^[A-Za-z]{1,32}$/, "field must be [A-Za-z]{1,32}");
 export const Overrides = z.record(OverrideSource, z.record(OverrideField, z.unknown()));
 
+function pathData() {
+  return z
+    .string()
+    .min(1)
+    .max(200_000)
+    .superRefine((v, ctx) => {
+      const err = pathError(v);
+      if (err) ctx.addIssue({ code: "custom", message: `invalid d: ${err}` });
+    });
+}
+
+export const ContourPath = z.object({
+  d: pathData(),
+  viewBox: z.tuple([z.number(), z.number(), z.number().positive(), z.number().positive()]),
+  fillRule: z.enum(["nonzero", "evenodd"]).default("nonzero"),
+});
+export type ContourPath = z.infer<typeof ContourPath>;
+
 export const FrameNode = z.object({
   ...Base,
   radius: cornerRadius,
   type: z.literal("frame"),
   children: z.array(z.string()).default([]),
   clip: z.boolean().default(true),
-  contour: z.enum(["rect", "ellipse"]).optional(),
+  contour: z.enum(["rect", "ellipse", "path"]).optional(),
+  contourPath: ContourPath.optional(),
   layout: Layout.optional(),
   component: z.boolean().optional(),
   instanceOf: z.string().optional(),
@@ -373,14 +392,7 @@ export const ImageNode = z.object({
 export const PathNode = z.object({
   ...Base,
   type: z.literal("path"),
-  d: z
-    .string()
-    .min(1)
-    .max(200_000)
-    .superRefine((v, ctx) => {
-      const err = pathError(v);
-      if (err) ctx.addIssue({ code: "custom", message: `invalid d: ${err}` });
-    }),
+  d: pathData(),
   fillRule: z.enum(["nonzero", "evenodd"]).default("nonzero"),
   strokeCap: z.enum(["butt", "round", "square"]).default("round"),
   strokeJoin: z.enum(["miter", "round", "bevel"]).default("round"),
@@ -560,6 +572,10 @@ export const NODE_SCHEMAS = {
 
 export function isContainer(n: Node | undefined): n is ContainerNode {
   return n?.type === "frame" || n?.type === "group" || n?.type === "page";
+}
+
+export function contourPathOf(n: Node | undefined): ContourPath | undefined {
+  return n?.type === "frame" && n.contour === "path" ? n.contourPath : undefined;
 }
 
 export function isOval(n: Node | undefined): boolean {

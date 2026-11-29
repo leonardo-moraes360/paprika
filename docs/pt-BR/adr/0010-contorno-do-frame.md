@@ -36,11 +36,11 @@ Escopo medido na `main` 3502274:
 
 Opção A.
 
-- **O campo:** `frame.contour?: "rect" | "ellipse" | "path"`, com `rect` como padrão. O nome é `contour` porque `shape` já é o tipo de nó dos diagramas e `outline` já é o contorno no estilo do CSS que todo nó pode ter (emenda de 2026-11-29, quando a primeira implementação achou esse conflito; o rascunho dizia `outline`). Com `"path"`, o frame também leva `d` nas coordenadas locais dele, e o `d` acompanha a escala do frame.
+- **O campo:** `frame.contour?: "rect" | "ellipse" | "path"`, com `rect` como padrão. O nome é `contour` porque `shape` já é o tipo de nó dos diagramas e `outline` já é o contorno no estilo do CSS que todo nó pode ter (emenda de 2026-11-29, quando a primeira implementação achou esse conflito; o rascunho dizia `outline`). Com `"path"`, o frame também leva `contourPath {d, viewBox, fillRule}`. O `viewBox` é esticado sobre a caixa do frame, então o contorno acompanha a escala do frame como num nó `path` (escolha do mantenedor em 2026-11-29, etapa 1c), e o traço mantém a largura em px.
 - **Como cada contorno é pintado e recortado:**
   - `rect` continua usando o `radius`.
   - `ellipse` usa `border-radius: 50%` no `nodeStyle` e uma elipse no `displayList`.
-  - `path` usa `clip-path: path()` no DOM e o mesmo contorno no `displayList`. O `wasmPaintable` devolve false para ele até o renderizador WASM ficar igual ao DOM pixel a pixel, então até lá quem pinta é o DOM (regra 3 do AGENTS).
+  - `path` pinta o preenchimento e o traço como um `background-image` SVG esticado a 100% da caixa e recorta com um `mask-image` feito do mesmo path (emenda da etapa 1c: o `clip-path: path()` do CSS usa px e não escala). O export SVG desenha o path num `<svg>` aninhado e recorta com um `<clipPath>` que escala o path para a caixa. Os filhos pintam por cima do traço, sombra e gradiente conic são recusados no contorno path, e os valores de token ficam fixos na imagem. O `wasmPaintable` devolve false para ele até o renderizador WASM ficar igual ao DOM pixel a pixel, então até lá quem pinta é o DOM (regra 3 do AGENTS).
 - **Layout:** auto layout e padding funcionam como num frame retangular. O contorno recorta o conteúdo, mas não muda como ele flui.
 - **Conversão (PAP-A-067):**
   - `rect`, `ellipse` de qualquer proporção e `path` viram um frame com o `contour` correspondente.
@@ -61,6 +61,6 @@ Opção A.
 
 Um PR por etapa:
 
-1. **Core**, dividido em três PRs: (a) `contour: "ellipse"` no TS, no port em Go e no golden, com `nodeStyle`, export SVG, `displayList` e `wasmPaintable` (o frame oval e o conteúdo que ele recorta ficam no DOM), testes e a paridade DOM×WASM no E2E; (b) o limite de profundidade; (c) `contour: "path"`, que precisa de uma resposta própria para como o `d` acompanha a escala do frame (o `clip-path: path()` do CSS não escala).
+1. **Core**, dividido em três PRs: (a) `contour: "ellipse"` no TS, no port em Go e no golden, com `nodeStyle`, export SVG, `displayList` e `wasmPaintable` (o frame oval e o conteúdo que ele recorta ficam no DOM), testes e a paridade DOM×WASM no E2E; (b) o limite de profundidade; (c) `contour: "path"` com `contourPath {d, viewBox}` esticado sobre a caixa (resposta escolhida em 2026-11-29).
 2. **Conversão e agentes:** a conversão e o atalho do `create_nodes`, o contrato do MCP, os cenários em `packages/e2e/test/api.test.ts`, as tabelas do MCP e a documentação em EN e pt-BR.
 3. **Interface:** desenhada antes no Paprika. Um seletor de contorno no inspetor do frame, com desempenho medido antes e depois.

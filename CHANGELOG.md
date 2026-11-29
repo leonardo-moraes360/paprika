@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- A frame can take any outline: `contour: "path"` with `contourPath {d, viewBox}` paints, strokes and clips the frame as that path, stretched over its box, in the canvas, the screenshot and every export. The outline scales with the frame and the stroke keeps its width. A shadow or a conic gradient is not supported on it yet.
 - Nesting is limited to 64 levels for every container (frame, group, page) in both the canvas and the server: a write that puts a node deeper is refused with a message that names the node and how to fix it. A document that is already deeper still opens and accepts writes that do not make it deeper.
 - A frame can be an oval: `contour: "ellipse"` paints, strokes and clips the frame as the ellipse inscribed in its box, in the canvas, the screenshot and every export, so text and other content can sit inside a non-circular ellipse.
 - Editing a component master no longer sends the whole document to every open tab: the instance copies keep their place, so the tabs get only the copies that changed (384 KB instead of 5.9 MB on a document with 1,000 instances), and the server write is about 20% faster.

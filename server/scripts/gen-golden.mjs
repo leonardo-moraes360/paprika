@@ -244,6 +244,36 @@ const oval = () =>
     { op: "create", node: { type: "frame", id: "plain", x: 360, width: 40, height: 40, contour: "rect", fill: "#111111" } },
   ]).doc;
 
+const STAR = "M50 0L61 35L98 35L68 57L79 91L50 70L21 91L32 57L2 35L39 35Z";
+const contourPath = () =>
+  applyOps(base(), [
+    {
+      op: "create",
+      node: {
+        type: "frame", id: "star", name: "Star", width: 300, height: 200, fill: "#fbbf24", radius: 12, contour: "path",
+        contourPath: { d: STAR, viewBox: [0, 0, 100, 100] }, stroke: { color: "#111111", width: 4 }, outline: { color: "#0000ff", width: 2 },
+        children: [{ type: "text", id: "starLabel", text: "Star", x: 110, y: 85, fontSize: 20 }],
+      },
+    },
+    {
+      op: "create",
+      node: {
+        type: "frame", id: "blob", x: 320, width: 160, height: 90, contour: "path", clip: true,
+        contourPath: { d: "M0 50 C0 0 100 0 100 50 C100 100 0 100 0 50Z", viewBox: [-10, -5, 120, 110], fillRule: "evenodd" },
+        gradient: { type: "linear", angle: 90, stops: [{ color: "#ff0000", offset: 0 }, { color: "#0000ff", offset: 1 }] },
+        stroke: { color: "#222222", width: 3, position: "center", style: "dashed" },
+        children: [{ type: "rect", id: "blobSpill", x: -10, y: -10, width: 60, height: 60, fill: "#00ff00" }],
+      },
+    },
+    {
+      op: "create",
+      node: {
+        type: "frame", id: "ring", x: 500, width: 80, height: 80, contour: "path", clip: false, fill: "#ffffff",
+        contourPath: { d: STAR, viewBox: [0, 0, 100, 100] }, stroke: { color: "#ff00ff", width: 2.5, position: "outside" },
+      },
+    },
+  ]).doc;
+
 const absflow = () =>
   applyOps(base(), [
     {
@@ -410,6 +440,7 @@ const docs = {
   grad: grad(),
   wrapped: wrapped(),
   oval: oval(),
+  contourPath: contourPath(),
 };
 
 const chain = (n, p) => {
@@ -438,6 +469,13 @@ const opCases = [
   ["empty", [{ op: "create", node: { type: "frame", id: "f", contour: "diamond" } }]],
   ["empty", [{ op: "create", node: { type: "rect", id: "r", contour: "ellipse" } }]],
   ["oval", [{ op: "update", id: "badge", props: { contour: null } }]],
+  ["oval", [{ op: "update", id: "badge", props: { contour: "path" } }]],
+  ["oval", [{ op: "update", id: "badge", props: { contourPath: { d: STAR, viewBox: [0, 0, 100, 100] } } }]],
+  ["oval", [{ op: "update", id: "badge", props: { contour: "path", contourPath: { d: STAR, viewBox: [0, 0, 100, 100] } } }]],
+  ["contourPath", [{ op: "update", id: "blob", props: { gradient: { type: "conic", stops: [{ color: "#fff", offset: 0 }, { color: "#000", offset: 1 }] } } }]],
+  ["contourPath", [{ op: "update", id: "star", props: { contourPath: { d: STAR } } }]],
+  ["contourPath", [{ op: "update", id: "star", props: { contourPath: { d: "M0 0 Q", viewBox: [0, 0, 10, 10] } } }]],
+  ["contourPath", [{ op: "update", id: "star", props: { contour: "rect", contourPath: null } }]],
   ["empty", [{ op: "create", node: chain(64, "d") }]],
   ["empty", [{ op: "create", node: chain(65, "d") }]],
   ["empty", [{ op: "create", node: chain(40, "a") }, { op: "create", node: chain(30, "b") }, { op: "move", id: "b1", parentId: "a40", index: 0 }]],

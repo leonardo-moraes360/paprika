@@ -449,7 +449,7 @@ func Tuple(items ...Schema) Schema { return tuple{items} }
 func (t tuple) parse(v any, present bool, path []any, c *ctx) (any, bool) {
 	arr, ok := v.([]any)
 	if !present || !ok {
-		invalidType(c, path, "array", v, present)
+		invalidType(c, path, "tuple", v, present)
 		return nil, false
 	}
 	n := len(t.items)
