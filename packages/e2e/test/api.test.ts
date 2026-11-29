@@ -32,11 +32,19 @@ const call = async (c: Client, name: string, args: Record<string, unknown> = {})
   (await c.callTool({ name, arguments: args })) as ToolResult;
 const textOf = (r: ToolResult) => r.content.map((c) => c.text ?? "").join("\n");
 const textBody = (r: ToolResult) =>
-  textOf(r).replace(/,\n  "workspaceId": "[^"]+"/g, "").replace(/,\n  "workspaceName": "[^"]+"/g, "");
-const outlineText = (r: ToolResult) => textOf(r).replace(/^workspace \S+/, "workspace ID");
+  textOf(r)
+    .replace(/,\n  "workspaceId": "[^"]+"/g, "")
+    .replace(/,\n  "workspaceName": "[^"]+"/g, "")
+    .replace(/,\n  "changes": \{[^}]*\}/g, "");
+const outlineText = (r: ToolResult) =>
+  textOf(r)
+    .replace(/^workspace \S+/, "workspace ID")
+    .replace(/\nchanges: [^\n]*/, "");
+const changeToken = expect.stringMatching(/^[0-9a-f]{16}$/);
+const anyChanges = { tokens: changeToken, nodes: changeToken, pages: changeToken, assets: changeToken };
 const withWorkspace = async (body: Record<string, unknown>) => {
   const doc = await srv.doc();
-  return { ...body, workspaceId: doc.id, workspaceName: doc.name };
+  return { ...body, workspaceId: doc.id, workspaceName: doc.name, changes: anyChanges };
 };
 const jsonOf = (r: ToolResult) => JSON.parse(r.content.find((c) => (c.text ?? "").trimStart().startsWith("{"))?.text ?? "null");
 const routeHitsBox = (c: { x: number; y: number; d: string }, box: { x: number; y: number; w: number; h: number }) => {
@@ -530,7 +538,7 @@ describe("API: MCP", () => {
     expect(JSON.parse(textOf(await call(c, "create_page", { id: "p2", name: "Variações" }))).page).toBe("p2");
     expect(textOf(await call(c, "create_nodes", { nodes: [{ type: "rect", x: 1, y: 1 }] }))).toMatch(/has pages/);
     await call(c, "create_nodes", { parentId: "p2", nodes: [{ type: "rect", id: "r", width: 10, height: 10 }] });
-    const outline = textOf(await call(c, "get_document_outline"));
+    const outline = outlineText(await call(c, "get_document_outline"));
     expect(outline.split("\n").slice(4).join("\n").replace(/page#\w+ "Page 1"/, "page#P1").replace(/page=\w+/, "page=P1")).toMatchInlineSnapshot(`
       "page#P1
         frame#f "Tela" 300×200 @0,0
@@ -3307,6 +3315,7 @@ describe("API: HTTP + WebSocket", () => {
       version: 1,
       workspaceId: board.id,
       workspaceName: "Board",
+      changes: anyChanges,
     });
 
     expect((await srv.doc()).id).toBe(active.id);
