@@ -426,6 +426,20 @@
       },
       {
         "title": [
+          "ADR 0009: Web app on TanStack Start and the UI SDK",
+          "ADR 0009: App web sobre TanStack Start e UI SDK"
+        ],
+        "src": [
+          "docs/en-US/adr/0009-web-app-tanstack-ui-sdk.md",
+          "docs/pt-BR/adr/0009-app-web-tanstack-ui-sdk.md"
+        ],
+        "out": [
+          "adr/0009-web-app-tanstack-ui-sdk.html",
+          "adr/0009-app-web-tanstack-ui-sdk.html"
+        ]
+      },
+      {
+        "title": [
           "Research: Paper MCP 0.5.19",
           "Pesquisa: MCP do Paper 0.5.19"
         ],
