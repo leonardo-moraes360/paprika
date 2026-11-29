@@ -50,6 +50,11 @@ func (m *MCP) addPinTools(add func(name string, schema *z.ObjectSchema, h func(c
 		}
 		return pinsResult(pins, "rev", float64(store.PinsRev())), nil
 	})
+	add("release_nodes", z.Object(), func(_ context.Context, _ *jsonv.Object) (ToolResult, error) {
+		actor := m.actorName()
+		had := m.store.Presence.Release(PresenceKey(m.session, actor), actor)
+		return jsonResult(jsonv.NewObject("released", had)), nil
+	})
 	add("claim_pin", z.Object(
 		z.Field{Name: "id", Schema: z.String().Min(1)},
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {

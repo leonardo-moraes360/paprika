@@ -210,7 +210,7 @@ describe("API: MCP", () => {
         "align_nodes", "distribute_nodes", "wrap_nodes", "show_all", "unlock_all",
         "get_bounds",
         "create_folder", "rename_folder", "move_workspace", "place_reference",
-        "lint_design", "list_workspace_ops", "list_workspaces", "move_nodes", "open_workspace", "path_info", "edit_path", "redo",
+        "lint_design", "list_workspace_ops", "list_workspaces", "move_nodes", "open_workspace", "path_info", "edit_path", "redo", "release_nodes",
         "rename_workspace", "render_screenshot", "resize_image", "analyze_image", "compare_reference", "fit_to_reference", "trace_image", "propose_tokens", "set_assets", "set_tokens", "set_workspace_cover", "unarchive_workspace", "undo", "ungroup_nodes", "update_nodes",
         "duplicate_nodes",
         "claim_pin", "list_pins", "reply_pin", "resolve_pin", "update_pin", "wait_for_pins",

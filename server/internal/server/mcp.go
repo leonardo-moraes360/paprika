@@ -2670,8 +2670,10 @@ func (m *MCP) CallTool(ctx context.Context, name string, rawArgs any, present bo
 	}
 	actor := m.actorName()
 	doc := m.store.Doc()
-	targets := PresenceTargets(args, structured, doc)
-	m.store.Presence.ReportOn(PresenceKey(m.session, actor), actor, name, targets, PresencePages(doc, targets))
+	if name != "release_nodes" {
+		targets := PresenceTargets(args, structured, doc)
+		m.store.Presence.ReportOn(PresenceKey(m.session, actor), actor, name, targets, PresencePages(doc, targets))
+	}
 	if err != nil {
 		return errorResult(err.Error())
 	}

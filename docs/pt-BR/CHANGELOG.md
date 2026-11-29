@@ -6,6 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- Nova ferramenta MCP `release_nodes`: o agente que terminou uma tarefa limpa a própria presença na hora, então o canvas deixa de mostrá-lo nos nós que tocou por último, a pílula "N ativos" o tira e seguir o agente termina, em vez de esperar os 120 s. A próxima chamada mostra o agente de novo, e no modo time a liberação chega aos pares.
 - Todo resultado de escrita do MCP traz `changes` {`tokens`, `nodes`, `pages`, `assets`}, e o `get_document_outline` ganha uma linha `changes:` com os mesmos valores: um hash de cada parte do documento, que fica igual enquanto aquela parte não muda. O agente compara com os últimos que viu e relê só o que mudou, em vez de reler o documento inteiro a cada versão nova.
 - O `compare_reference` e o `fit_to_reference` aceitam uma referência SVG: marcação SVG, uma URL `data:image/svg+xml` ou um caminho `.svg` sob `PAPRIKA_IMPORT_DIRS`, também como `src` de um nó de imagem. Ele é rasterizado em cerca do dobro do tamanho do frame, então comparar um nó com um logo oficial não precisa mais de navegador e biblioteca de imagem. Texto e filtros dentro do SVG ficam de fora, com um aviso.
 - O `get_bounds {painted: true}` acrescenta `painted`, a caixa no canvas do que cada nó realmente desenha: a geometria do path em vez do quadro do viewBox, mais o traço que fica fora da forma, e num frame ou grupo a união dos filhos visíveis (recortada quando o frame recorta). Conferir que um símbolo está centrado no tile não precisa mais de screenshot.

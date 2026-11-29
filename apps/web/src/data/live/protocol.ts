@@ -94,7 +94,7 @@ export type DeltaMessage = {
 export type AckMessage = { type: "ack"; reqId: string; version: number; step?: StepResult; pageId?: string };
 export type ErrorMessage = { type: "error"; reqId?: string; message: string };
 /** `pages`: the page of each node the agent touched, so a tab that holds only some pages can still follow it (ADR 0008). */
-export type PresenceMessage = { type: "presence"; agent: string; actor: string; tool: string; nodes: string[]; pages?: string[]; idle: number };
+export type PresenceMessage = { type: "presence"; agent: string; actor: string; tool: string; nodes: string[]; pages?: string[]; idle: number; released?: boolean };
 export type TeamMessage = { type: "team"; status: RawTeamStatus };
 export type PinsMessage = { type: "pins"; rev: number };
 export type WorkspaceOpMessage = { type: "workspaceOp"; op: WorkspaceOp };

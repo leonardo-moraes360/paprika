@@ -53,8 +53,11 @@ func New(ctx context.Context, store *server.Store, opts Options, log func(string
 		}
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _ = t.side().Call(c, map[string]any{"t": "presence", "data": map[string]any{
-			"agent": p.Agent, "actor": p.Actor, "tool": p.Tool, "nodes": p.Nodes, "doc": store.DocID()}})
+		data := map[string]any{"agent": p.Agent, "actor": p.Actor, "tool": p.Tool, "nodes": p.Nodes, "doc": store.DocID()}
+		if p.Released {
+			data["released"] = true
+		}
+		_, _ = t.side().Call(c, map[string]any{"t": "presence", "data": data})
 	})
 	return t, nil
 }
@@ -120,6 +123,10 @@ func (t *Service) onEvent(ev Event) {
 		agent, _ := data["agent"].(string)
 		actor, _ := data["actor"].(string)
 		tool, _ := data["tool"].(string)
+		if released, _ := data["released"].(bool); released {
+			t.store.Presence.Release("peer:"+peer[:8]+":"+agent, actor)
+			return
+		}
 		var nodes []string
 		if arr, ok := data["nodes"].([]any); ok {
 			for _, n := range arr {
