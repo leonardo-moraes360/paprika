@@ -53,6 +53,7 @@ function CanvasBody(props: CanvasProps) {
   /** The zoom the owner holds (what it gave us last, or what we told it last). */
   const ownerZoom = useRef(feed.get().zoom);
   const samplingRef = useRef(feed.get().sampling === true);
+  const pickingRef = useRef(feed.get().picking === true);
   const capturing = !!props.capture;
 
   const [rt] = useState<CanvasRuntime>(() => {
@@ -69,9 +70,10 @@ function CanvasBody(props: CanvasProps) {
       pageId: () => pageRef.current,
       collab: () => latest.current.collab,
       sampling: () => samplingRef.current,
+      picking: () => pickingRef.current,
       callbacks: () => {
         const p = latest.current;
-        return { select: p.onSelect, hover: p.onHover, apply: p.onApply, toolDone: p.onToolDone, error: p.onError, defaults: p.defaults, pinPoint: p.onPinPoint, pinSelect: p.onPinSelect, sample: p.onSample, cameraGesture: p.onCameraGesture, text: (path, options) => (textRef.current as unknown as (key: string, options?: object) => string)(`frontends.canvas.${path}`, options) };
+        return { select: p.onSelect, hover: p.onHover, apply: p.onApply, toolDone: p.onToolDone, error: p.onError, defaults: p.defaults, pinPoint: p.onPinPoint, pinSelect: p.onPinSelect, sample: p.onSample, cameraGesture: p.onCameraGesture, pick: p.onPick, text: (path, options) => (textRef.current as unknown as (key: string, options?: object) => string)(`frontends.canvas.${path}`, options) };
       },
     });
     return runtime;
@@ -172,6 +174,13 @@ function CanvasBody(props: CanvasProps) {
       else delete viewport.dataset.sampling;
     };
     arm(samplingRef.current);
+    const armPick = (on: boolean) => {
+      pickingRef.current = on;
+      if (!viewport) return;
+      if (on) viewport.dataset.picking = "";
+      else delete viewport.dataset.picking;
+    };
+    armPick(pickingRef.current);
     if (!latest.current.capture) camera.fit();
     const sync = () => {
       const next = feed.get();
@@ -192,6 +201,7 @@ function CanvasBody(props: CanvasProps) {
         if (!latest.current.capture) camera.fit();
       }
       if ((next.sampling === true) !== samplingRef.current) arm(next.sampling === true);
+      if ((next.picking === true) !== pickingRef.current) armPick(next.picking === true);
       if (next.renderer !== before.renderer) {
         store.actions.setRenderer(next.renderer);
         wasm.setRequested(next.renderer === "dom" ? null : next.renderer);
@@ -301,7 +311,7 @@ function CanvasBody(props: CanvasProps) {
           className={cn(
             "absolute inset-0 overflow-hidden bg-canvas contain-layout contain-paint outline-none touch-none",
             "data-[tool=frame]:cursor-crosshair data-[tool=rect]:cursor-crosshair data-[tool=ellipse]:cursor-crosshair data-[tool=text]:cursor-crosshair data-[tool=pen]:cursor-crosshair",
-            "data-[sampling]:cursor-crosshair data-[sampling]:**:cursor-crosshair! data-[tool=pin]:cursor-crosshair data-[file-over]:outline-2 data-[file-over]:outline-solid data-[file-over]:-outline-offset-2 data-[file-over]:outline-select-brand",
+            "data-[sampling]:cursor-crosshair data-[sampling]:**:cursor-crosshair! data-[picking]:cursor-crosshair data-[picking]:**:cursor-crosshair! data-[tool=pin]:cursor-crosshair data-[file-over]:outline-2 data-[file-over]:outline-solid data-[file-over]:-outline-offset-2 data-[file-over]:outline-select-brand",
             "data-[capture]:fixed data-[capture]:z-[100000] data-[capture]:bg-transparent",
             "data-[pan=ready]:**:cursor-grab! data-[pan=ready]:cursor-grab data-[pan=panning]:**:cursor-grabbing! data-[pan=panning]:cursor-grabbing",
             className,

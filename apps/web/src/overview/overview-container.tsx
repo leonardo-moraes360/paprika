@@ -1,10 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Overview } from "@/components/frontends/overview";
+import { BrandPattern } from "@/components/ui/brand-pattern";
 import { toProjectEntries, toWorkspaceEntries } from "@/adapters/workspaces";
 import { errorText } from "@/data/api";
-import { useLiveClient } from "@/data/live";
+import { useLiveClient, type LiveClient } from "@/data/live";
 import { openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
 import { useThemePreference } from "@/lib/use-theme-preference";
 import { RegionProfiler } from "@/perf";
@@ -12,6 +13,39 @@ import { coverBody } from "./cover-image";
 import { previewFor } from "./workspace-preview";
 import { showOpenFailure } from "./open-failure";
 import { OverviewNotice } from "./overview-notice";
+import { openWithTransition } from "./open-transition";
+
+/** Resolves `true` once the live store shows workspace `id`, `false` after `ms` or when the server refuses the `view`. */
+function documentShown(client: LiveClient, id: string, view: Promise<void>, ms: number): Promise<boolean> {
+  const shown = () => client.store.state.doc?.id === id;
+  if (shown()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const finish = (value: boolean) => {
+      clearTimeout(timer);
+      sub.unsubscribe();
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(false), ms);
+    const sub = client.store.subscribe(() => {
+      if (shown()) finish(true);
+    });
+    view.catch(() => finish(false));
+  });
+}
+
+/** Resolves once the canvas route (its opening state or the editor) is in the DOM, or after `ms`. */
+function routeCommitted(ms: number): Promise<void> {
+  const until = performance.now() + ms;
+  return new Promise((resolve) => {
+    const check = () => {
+      if (document.querySelector("[data-workspace-route]") || performance.now() >= until) resolve();
+      else setTimeout(check, 16);
+    };
+    check();
+  });
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
  * `/`: the workspaces the server lists (active and archived in one list, the frontend filters by view and search),
@@ -48,12 +82,33 @@ export function OverviewContainer() {
   const { refetch } = query;
   const onRetry = useCallback(() => void refetch(), [refetch]);
 
+  const [opening, setOpening] = useState(false);
+  const inFlight = useRef(false);
   const onOpen = useCallback(
     (id: string) => {
-      void navigate({ to: "/w/$workspaceId", params: { workspaceId: id } });
+      if (inFlight.current) return;
+      inFlight.current = true;
       openWorkspace(id).catch((error: unknown) => showOpenFailure(t, error));
+      const view = live.view(id);
+      view.catch(() => {});
+      const root = document.documentElement;
+      const start = typeof document.startViewTransition === "function" ? (update: () => Promise<void>) => document.startViewTransition(update) : null;
+      void openWithTransition({
+        startViewTransition: start,
+        reducedMotion: typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        root,
+        card: document.querySelector<HTMLElement>(`[data-workspace-id="${CSS.escape(id)}"]`),
+        ready: (ms) => documentShown(live, id, view, ms),
+        navigate: () => navigate({ to: "/w/$workspaceId", params: { workspaceId: id } }),
+        committed: routeCommitted,
+        showPattern: () => setOpening(true),
+        now: () => performance.now(),
+        sleep,
+      }).finally(() => {
+        inFlight.current = false;
+      });
     },
-    [navigate, t],
+    [live, navigate, t],
   );
   const onCreate = useCallback(async (name: string) => onOpen((await actions.create(name)).id), [actions, onOpen]);
   const onRename = useCallback((id: string, name: string) => actions.rename(id, name), [actions]);
@@ -99,6 +154,7 @@ export function OverviewContainer() {
       <RegionProfiler id="overview-notice">
         <OverviewNotice />
       </RegionProfiler>
+      {opening ? <BrandPattern label={t("app.open.title")} className="fixed inset-0 z-50" /> : null}
     </div>
   );
 }

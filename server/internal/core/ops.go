@@ -1395,8 +1395,6 @@ func contourError(n *Node) string {
 		if g := nodeGradient(n); g != nil && g.Str("type") == "conic" {
 			return fmt.Sprintf(`frame "%s" has contour "path": use a linear or radial gradient, a conic gradient is not supported on it yet`, id)
 		}
-	} else if n.Has("contourPath") {
-		return fmt.Sprintf(`frame "%s" has contourPath but its contour is not "path"`, id)
 	}
 	return ""
 }

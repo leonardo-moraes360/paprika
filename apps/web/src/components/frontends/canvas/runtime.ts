@@ -58,9 +58,12 @@ export type CanvasRuntime = {
   collab: CanvasCollabFeed | undefined;
   /** The eyedropper is armed. */
   sampling: () => boolean;
+  /** The node picker is armed. */
+  picking: () => boolean;
   pinPoint: (point: CanvasPinPoint) => void;
   pinSelect: (id: string) => void;
   sample: (color: string | null) => void;
+  pick: (id: string | null) => void;
 };
 
 export type RuntimeParts = {
@@ -73,6 +76,7 @@ export type RuntimeParts = {
   pageId: () => string | null;
   collab?: () => CanvasCollabFeed | undefined;
   sampling?: () => boolean;
+  picking?: () => boolean;
   /** The owner's callbacks, read at call time. */
   callbacks: () => {
     select: (ids: readonly string[]) => void;
@@ -86,6 +90,7 @@ export type RuntimeParts = {
     pinSelect?: (id: string) => void;
     sample?: (color: string | null) => void;
     cameraGesture?: () => void;
+    pick?: (id: string | null) => void;
   };
 };
 
@@ -93,6 +98,7 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
   const { view, index, store, preview, viewport, world, pageId, callbacks } = parts;
   const collab = parts.collab ?? (() => undefined);
   const sampling = parts.sampling ?? (() => false);
+  const picking = parts.picking ?? (() => false);
   const input: CanvasInputState = { space: false };
   return {
     view,
@@ -152,9 +158,11 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
       return collab();
     },
     sampling,
+    picking,
     pinPoint: (point) => callbacks().pinPoint?.(point),
     pinSelect: (id) => callbacks().pinSelect?.(id),
     sample: (color) => callbacks().sample?.(color),
+    pick: (id) => callbacks().pick?.(id),
   };
 }
 

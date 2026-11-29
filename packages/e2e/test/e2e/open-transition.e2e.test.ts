@@ -1,0 +1,101 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
+import { pinLocale } from "./locale.js";
+import { startServer, type ExternalServer } from "../harness.js";
+
+const root = resolve(import.meta.dirname, "../../../..");
+const webRoot = join(root, "apps/web/dist/client");
+
+type Sample = { at: number; vt: string; pattern: boolean; route: string };
+
+/**
+ * Overview → canvas (design "App · nova interface", "2 · Editor", "Transição da home para o canvas"): records, from the
+ * click, which view transition is in flight (`data-view-transition`), whether the brand pattern is up and which route
+ * is in the DOM. The server's messages can be held back to make the document slow.
+ */
+describe.skipIf(!existsSync(webRoot))("E2E: transição do overview para o canvas", () => {
+  let external: ExternalServer;
+  let browser: Browser;
+
+  const workspace = async (name: string) =>
+    ((await (await fetch(`${external.url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json", origin: external.url }, body: JSON.stringify({ name }) })).json()) as { workspace: { id: string } }).workspace.id;
+
+  async function open(id: string, { delay = 0, reducedMotion = false } = {}): Promise<{ page: Page; samples: Sample[] }> {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: reducedMotion ? "reduce" : "no-preference" });
+    const page = await context.newPage();
+    await pinLocale(page, "pt-BR");
+    const held = { ms: 0 };
+    await page.routeWebSocket(/\/ws$/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((message) => server.send(message));
+      server.onMessage((message) => {
+        if (held.ms) setTimeout(() => ws.send(message), held.ms);
+        else ws.send(message);
+      });
+    });
+    await page.goto(`${external.url}/`);
+    await page.locator(`[data-workspace-id="${id}"]`).waitFor();
+    await page.evaluate(() => {
+      const w = window as unknown as { __samples: Sample[]; __t0: number };
+      w.__samples = [];
+      w.__t0 = performance.now();
+      const sample = () => {
+        const route = document.querySelector("[data-workspace-route]")?.getAttribute("data-workspace-route") ?? "overview";
+        const next = { at: Math.round(performance.now() - w.__t0), vt: document.documentElement.dataset.viewTransition ?? "-", pattern: !!document.querySelector(".brand-pattern"), route };
+        const last = w.__samples.at(-1);
+        if (!last || last.vt !== next.vt || last.pattern !== next.pattern || last.route !== next.route) w.__samples.push(next);
+      };
+      new MutationObserver(sample).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-view-transition"] });
+    });
+    held.ms = delay;
+    await page.evaluate(() => {
+      (window as unknown as { __t0: number }).__t0 = performance.now();
+    });
+    await page.locator(`[data-workspace-id="${id}"]`).click({ position: { x: 60, y: 60 } });
+    await page.waitForURL(`**/w/${id}`, { timeout: 15_000 });
+    await page.locator('[data-workspace-route="editor"]').waitFor({ timeout: 15_000 });
+    await page.waitForFunction(() => !document.documentElement.dataset.viewTransition, null, { timeout: 5_000 });
+    const samples = await page.evaluate(() => (window as unknown as { __samples: Sample[] }).__samples);
+    return { page, samples };
+  }
+
+  beforeAll(async () => {
+    external = await startServer({ webRoot });
+    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+  }, 60_000);
+
+  afterAll(async () => {
+    await browser?.close();
+    await external?.stop();
+  });
+
+  it("documento rápido: o card vira o canvas e o padrão nem aparece", async () => {
+    const id = await workspace("Rápido");
+    const { page, samples } = await open(id);
+    expect(samples.some((s) => s.pattern)).toBe(false);
+    expect(samples.some((s) => s.vt === "open-card")).toBe(true);
+    await page.context().close();
+  }, 30_000);
+
+  it("documento lento: o padrão cobre a tela, fica no mínimo um ciclo e sai revelando o canvas", async () => {
+    const id = await workspace("Lento");
+    const { page, samples } = await open(id, { delay: 1200 });
+    const shown = samples.find((s) => s.pattern);
+    const reveal = samples.find((s) => s.vt === "open-reveal");
+    expect(shown?.at).toBeGreaterThanOrEqual(250);
+    expect(reveal).toBeDefined();
+    expect((reveal?.at ?? 0) - (shown?.at ?? 0)).toBeGreaterThanOrEqual(850);
+    expect(samples.some((s) => s.vt === "open-card")).toBe(false);
+    await page.context().close();
+  }, 30_000);
+
+  it("prefers-reduced-motion: só um fade, sem padrão", async () => {
+    const id = await workspace("Sem movimento");
+    const { page, samples } = await open(id, { delay: 1200, reducedMotion: true });
+    expect(samples.some((s) => s.pattern)).toBe(false);
+    expect(samples.some((s) => s.vt === "open-fade")).toBe(true);
+    await page.context().close();
+  }, 30_000);
+});

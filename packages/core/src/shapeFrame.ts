@@ -2,7 +2,7 @@ import { copyOwner, instanceOwner } from "./component.js";
 import type { Op } from "./ops.js";
 import { round4 } from "./num.js";
 import { resolveLength, modeOf, strokePositionOf } from "./style.js";
-import { knownKeys, type Document, type FrameNode, type Node, type PathNode } from "./schema.js";
+import { knownKeys, type ContourPath, type Document, type FrameNode, type Node, type PathNode } from "./schema.js";
 
 export type FlatShape = "rect" | "ellipse" | "path";
 type Flat = Extract<Node, { type: FlatShape }>;
@@ -51,15 +51,25 @@ function scaledStroke(node: Boxed, s: number, what: string): number | string {
   return round4(width * s);
 }
 
+function fitViewBox(path: PathNode, w: number, h: number): { viewBox: [number, number, number, number]; s: number } {
+  if (!path.viewBox) return { viewBox: [0, 0, w, h], s: 1 };
+  const [vx, vy, vw, vh] = path.viewBox;
+  const s = Math.min(w / vw, h / vh);
+  const viewBox: [number, number, number, number] = sameAspect(w, h, vw, vh) ? path.viewBox : [round4(vx - (w / s - vw) / 2), round4(vy - (h / s - vh) / 2), round4(w / s), round4(h / s)];
+  return { viewBox, s };
+}
+
+export function contourPathFromPath(path: PathNode, box?: { width: unknown; height: unknown }): ContourPath {
+  const own = typeof path.width === "number" && typeof path.height === "number" ? ([0, 0, path.width, path.height] as [number, number, number, number]) : undefined;
+  const source = path.viewBox ?? own;
+  if (!source) throw new Error(`"${path.id}" is sized ${String(path.width)} × ${String(path.height)} and has no viewBox; give it a width and height in px first`);
+  const fitted = box && typeof box.width === "number" && typeof box.height === "number" && box.width > 0 && box.height > 0 ? fitViewBox({ ...path, viewBox: source }, box.width, box.height).viewBox : source;
+  return { d: path.d, viewBox: fitted, fillRule: path.fillRule, strokeCap: path.strokeCap, strokeJoin: path.strokeJoin };
+}
+
 function frameFromPath(node: PathNode): Record<string, unknown> {
   const { w, h } = boxOf(node, "it becomes a frame");
-  let viewBox: [number, number, number, number] = [0, 0, w, h];
-  let s = 1;
-  if (node.viewBox) {
-    const [vx, vy, vw, vh] = node.viewBox;
-    s = Math.min(w / vw, h / vh);
-    viewBox = sameAspect(w, h, vw, vh) ? node.viewBox : [round4(vx - (w / s - vw) / 2), round4(vy - (h / s - vh) / 2), round4(w / s), round4(h / s)];
-  }
+  const { viewBox, s } = fitViewBox(node, w, h);
   const next: Record<string, unknown> = { ...node, type: "frame", children: [], clip: true, contour: "path" };
   for (const k of PATH_KEYS) delete next[k];
   next.contourPath = { d: node.d, viewBox, fillRule: node.fillRule, strokeCap: node.strokeCap, strokeJoin: node.strokeJoin };

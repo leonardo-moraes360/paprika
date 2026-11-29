@@ -33,6 +33,8 @@ export type CanvasInput = {
   renderer: CanvasRenderer;
   /** The eyedropper is armed: the next click on the canvas reads the colour under the pointer (see `gestures/eyedropper.ts`). */
   sampling?: boolean;
+  /** The node picker is armed: the next click on the canvas hands the layer under the pointer to `onPick` (see `gestures/node-pick.ts`). */
+  picking?: boolean;
   /** Every new object asks the canvas to take the camera to something (an agent, a pin, nodes); see `CanvasFocusRequest`. */
   focusRequest?: CanvasFocusRequest | null;
 };
@@ -82,6 +84,8 @@ export type CanvasProps = {
   onPinSelect?: (id: string) => void;
   /** The eyedropper read a colour (or found none: `null`). */
   onSample?: (color: string | null) => void;
+  /** The node picker got a click: the deepest layer under the pointer, or `null` on empty canvas. */
+  onPick?: (id: string | null) => void;
   /** Selection chosen by a gesture. The owner stores it; the canvas sees it back through the feed. */
   onSelect: (ids: readonly string[]) => void;
   onHover?: (id: string | null) => void;

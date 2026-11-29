@@ -122,6 +122,7 @@ export const appEn = {
       nudge: "move",
       center: "center content",
       convert: "convert to path",
+      toFrame: "convert to frame",
     },
     layerMenu: {
       group: "Group",
@@ -130,6 +131,8 @@ export const appEn = {
       duplicate: "Duplicate",
       center: "Center content",
       convert: "Convert to path",
+      toFrame: "Convert to frame",
+      toFrameCopy: "Edit the component",
       delete: "Delete",
     },
     tools: {
@@ -379,6 +382,7 @@ export const appPtBR: typeof appEn = {
       nudge: "mover",
       center: "centralizar conteúdo",
       convert: "converter em caminho",
+      toFrame: "converter em frame",
     },
     layerMenu: {
       group: "Agrupar",
@@ -387,6 +391,8 @@ export const appPtBR: typeof appEn = {
       duplicate: "Duplicar",
       center: "Centralizar conteúdo",
       convert: "Converter em caminho",
+      toFrame: "Converter em frame",
+      toFrameCopy: "Edite o componente",
       delete: "Apagar",
     },
     tools: {

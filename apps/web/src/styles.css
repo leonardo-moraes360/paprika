@@ -123,3 +123,83 @@
     line-height: 1.375rem;
   }
 }
+
+/*
+ * Overview → canvas (`overview/open-transition.ts`, same timings): the brand pattern fades in over 300 ms, then swaps
+ * color and monochrome every 300 ms; `data-view-transition` on <html> picks the view transition in flight.
+ */
+.brand-pattern {
+  animation: paprika-pattern-in 300ms ease-out both;
+}
+.brand-pattern-swap {
+  opacity: 0;
+  animation: paprika-pattern-swap 600ms step-end 300ms infinite;
+}
+@keyframes paprika-pattern-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes paprika-pattern-swap {
+  0% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+:root[data-view-transition="open-card"] .vt-open-target {
+  view-transition-name: paprika-open;
+}
+:root[data-view-transition="open-card"]::view-transition-group(*),
+:root[data-view-transition="open-card"]::view-transition-old(*),
+:root[data-view-transition="open-card"]::view-transition-new(*) {
+  animation-duration: 250ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+:root[data-view-transition="open-card"]::view-transition-group(paprika-open) {
+  overflow: clip;
+  border-radius: var(--radius-dialog);
+}
+:root[data-view-transition="open-card"]::view-transition-old(paprika-open),
+:root[data-view-transition="open-card"]::view-transition-new(paprika-open) {
+  height: 100%;
+  object-fit: cover;
+}
+:root[data-view-transition="open-reveal"]::view-transition-old(root),
+:root[data-view-transition="open-reveal"]::view-transition-new(root) {
+  animation-duration: 250ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+:root[data-view-transition="open-reveal"]::view-transition-old(root) {
+  animation-name: paprika-fade-out;
+}
+:root[data-view-transition="open-reveal"]::view-transition-new(root) {
+  animation-name: paprika-grow-from-card;
+}
+:root[data-view-transition="open-fade"]::view-transition-old(root),
+:root[data-view-transition="open-fade"]::view-transition-new(root) {
+  animation-duration: 150ms;
+}
+@keyframes paprika-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes paprika-grow-from-card {
+  from {
+    opacity: 0;
+    clip-path: inset(var(--open-top, 0) var(--open-right, 0) var(--open-bottom, 0) var(--open-left, 0) round var(--radius-dialog));
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-pattern,
+  .brand-pattern-swap {
+    animation: none;
+  }
+}
