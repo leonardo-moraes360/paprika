@@ -1,7 +1,7 @@
 import type { Op } from "@paprika/core";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { INTERRUPTED_MESSAGE, isInterruptedError, isOfflineError, OFFLINE_MESSAGE, useLiveActions } from "@/data/live";
+import { INTERRUPTED_MESSAGE, isInterruptedError, isOfflineError, OFFLINE_MESSAGE, untilShown, useLiveActions, useLiveClient } from "@/data/live";
 import { showStatusToast } from "@/lib/notify";
 import { errorText } from "@/lib/use-async-action";
 
@@ -21,23 +21,25 @@ export function useFailureText() {
 }
 
 /**
- * `apply(ops, label)` for the editor's regions: resolves `true` once the server acked, and when it did not (offline or
- * refused) tells the person with a toast and resolves `false`, so a caller only decides what to do on success.
+ * `apply(ops, label)` for the editor's regions: resolves `true` once the server acked and the page shows the version it
+ * announced (a canvas preview let go on `true` then never shows the document from before the write), and when it did not
+ * (offline or refused) tells the person with a toast and resolves `false`, so a caller only decides what to do on success.
  */
 export function useApplyOps() {
   const { apply } = useLiveActions();
+  const live = useLiveClient().store;
   const { t } = useTranslation();
   const failure = useFailureText();
   return useCallback(
     async (ops: Op[], label: string): Promise<boolean> => {
       try {
-        await apply(ops, label);
+        await untilShown(live, await apply(ops, label));
         return true;
       } catch (error) {
         showStatusToast({ status: "danger", title: t("app.shell.actionFailedTitle"), description: failure(error) });
         return false;
       }
     },
-    [apply, t, failure],
+    [apply, live, t, failure],
   );
 }

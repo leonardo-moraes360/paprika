@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveRig, deltaMessage, docMessage, makeDocument, nodeDelta } from "@/test/live-harness";
 import { LiveProvider, useLive } from "./hooks";
-import { frameScheduler, type LiveEvent } from "./live-store";
+import { frameScheduler, untilShown, type LiveEvent } from "./live-store";
 import { LiveOfflineError, LiveRequestError, isOfflineError } from "./socket";
 
 const doc = makeDocument(300, { id: "w1" });
@@ -458,6 +458,38 @@ describe("reconnection", () => {
 });
 
 describe("requests (reqId, ack, error)", () => {
+  it("untilShown waits for the delta an ack announced, and lets go when the socket goes down or the time is up", async () => {
+    vi.useFakeTimers();
+    try {
+      const rig = createLiveRig();
+      const socket = await rig.connect();
+      rig.deliver(docMessage(doc, 4));
+      const states: string[] = [];
+      const ahead = untilShown(rig.client.store, 5).then(() => states.push(`shown ${rig.client.store.state.version}`));
+      await act(async () => void (await untilShown(rig.client.store, 4)));
+      await flushMicrotasks();
+      expect(states).toEqual([]);
+      rig.deliver(deltaMessage(doc, 5, { base: 4, name: "echo" }));
+      await ahead;
+      expect(states).toEqual(["shown 5"]);
+
+      const dropped = untilShown(rig.client.store, 9).then(() => states.push("dropped"));
+      act(() => socket.drop());
+      await dropped;
+      expect(states.at(-1)).toBe("dropped");
+
+      const rig2 = createLiveRig();
+      await rig2.connect();
+      rig2.deliver(docMessage(doc, 1));
+      const late = untilShown(rig2.client.store, 2, 100).then(() => states.push("timed out"));
+      await act(async () => void vi.advanceTimersByTime(100));
+      await late;
+      expect(states.at(-1)).toBe("timed out");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("apply resolves with the version of the ack that has the same reqId", async () => {
     const rig = createLiveRig();
     const socket = await rig.connect();

@@ -117,6 +117,30 @@ export type LiveClient = {
 
 export const STALE_RESYNC_MS = 1500;
 export const FLUSH_FALLBACK_MS = 50;
+/** How long `untilShown` waits for the echo of an ack: past the resync of a version left unseen (`STALE_RESYNC_MS`), so a lost delta still comes in first. */
+export const ECHO_WAIT_MS = 2 * STALE_RESYNC_MS;
+
+/**
+ * Resolves once the store shows `version` of the document it shows now: the server's ack can arrive before the delta it
+ * announces, and code that reads the document right after its own write must not see the state from before it. It also
+ * resolves when the workspace changes, the socket goes down or `timeoutMs` passes, so a caller never waits forever.
+ */
+export function untilShown(store: Store<LiveState>, version: number, timeoutMs = ECHO_WAIT_MS): Promise<void> {
+  const docId = store.state.doc?.id ?? null;
+  const done = () => store.state.version >= version || (store.state.doc?.id ?? null) !== docId || !store.state.connected;
+  if (done()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      sub.unsubscribe();
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    const sub = store.subscribe(() => {
+      if (done()) finish();
+    });
+  });
+}
 export const AGENT_TTL_MS = 120_000;
 export const MAX_ACTIVITY = 30;
 /** The workspace operations of an agent that become a notice (the adapter in `adapters/notice` has a sentence for exactly these). */
