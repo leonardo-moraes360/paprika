@@ -271,7 +271,7 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
               height: 120,
               contour: "ellipse",
               ...ring,
-              children: [{ type: "text", id: "oval-label", text: "Oval", x: 90, y: 43, color: "#111111", fontSize: 22, fontWeight: 700 }],
+              children: [{ type: "text", id: "oval-label", text: "Oval", x: 86, y: 39, color: "#111111", fontSize: 22, fontWeight: 700 }],
             },
           },
         ],
