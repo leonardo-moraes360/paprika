@@ -36,7 +36,7 @@ The goal is to stabilize and cut v0.1.0. The release is manual, cut only with th
    7. ✅ PAP-A-108: the inspector never writes over a newer change from an agent (#274; the server-side remainder is PAP-A-117, P2).
    8. ✅ Cut v0.1.0 (maintainer's ok, 2026-11-29): tag [`v0.1.0`](https://github.com/leonardo-moraes360/paprika/releases/tag/v0.1.0) on 09cb1974.
 2. **Right after v0.1.0:** ✅ PAP-A-068 (closed: both tab budgets met and enforced, #280); what is left of PAP-A-060 (cost of a component-master edit); ✅ PAP-A-069 (any shape owns children: [ADR 0010](adr/0010-frame-outline.md), #283–#286 and #291).
-3. **P2 pool**, no fixed order: ✅ I "Serve both MCP protocol eras", ✅ PAP-A-031, ✅ PAP-A-088, PAP-A-089, ✅ PAP-A-041, ✅ PAP-A-042, PAP-A-047, PAP-A-049, PAP-A-027, PAP-A-029, PAP-A-036, PAP-A-032, PAP-A-072, PAP-A-073, M "approval roles", I "Comments for humans and agents", the section Z styles (PAP-A-099, PAP-A-100, PAP-A-101, A "CSS Grid layout").
+3. **P2 pool**, no fixed order: ✅ I "Serve both MCP protocol eras", ✅ PAP-A-031, ✅ PAP-A-088, PAP-A-089, ✅ PAP-A-041, ✅ PAP-A-042, ✅ PAP-A-047, PAP-A-049, PAP-A-027, PAP-A-029, PAP-A-036, PAP-A-032, PAP-A-072, PAP-A-073, M "approval roles", I "Comments for humans and agents", the section Z styles (PAP-A-099, PAP-A-100, PAP-A-101, A "CSS Grid layout").
 4. **Parked by the maintainer**, kept until asked: the cancelled batch-4 work (PAP-B-053..060: canvas chat, design system page, published library, fonts in exports, version notice, OTA, richer animations, vector PDF import) and the batch-4 P3/TBD rows.
 5. **P3:** everything else.
 
@@ -411,7 +411,7 @@ What stayed open after the batch of fixes for the friction logged in the agent f
 | PAP-A-044 | A pin linked to another pin, and a region snapshot | A pin that says "here too" has no link to the earlier one, and a redraw leaves only a node and a region (fb#227). `relatedPinId` and a small `snapshot` of the region | ⬜ | P3 |
 | PAP-A-045 | `preserveAspectRatio: "none"` on paths | A path in a box of another aspect keeps its ratio; stretching needs rewriting `d` by hand (fb#215) | ⬜ | P3 |
 | PAP-A-046 | Export a grid or contact sheet | `export_image` takes one root; a contact sheet needs an image library (fb#219). `rootIds`, `layout: "grid"`, `columns` | ⬜ | P3 |
-| PAP-A-047 | `get_bounds {painted: true}` | `get_bounds` returns path boxes, not the painted ink, so "centred in its parent" cannot be checked in one call (fb#229) | ⬜ | P2 |
+| PAP-A-047 | `get_bounds {painted: true}` | `get_bounds` returns path boxes, not the painted ink, so "centred in its parent" cannot be checked in one call (fb#229). Done: `painted` with geometry plus outer stroke, children unioned | ✅ | P2 |
 | PAP-A-048 | `export_image` svg in `structuredContent` | The SVG is only in the text block; MCP clients show just `{width, height, format}` (fb#231) | ⬜ | P3 |
 | PAP-A-049 | `compare_reference` with an SVG or file reference | It needs a reference image placed on the canvas; comparing a node with an official SVG took a browser and an image library (fb#232). Checked 2026-11-28: `reference` now takes a data URL, raw base64, a path under `PAPRIKA_IMPORT_DIRS` or an image node id; PNG, JPEG, GIF and WebP only, so an SVG reference is still refused | 🟡 | P2 |
 | PAP-A-050 | `lint_design` suggests `lintIgnore` per rule | An intended failure is silenced with `lintIgnore`, but the result never says so (fb#218) | ⬜ | P3 |

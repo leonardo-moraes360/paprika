@@ -130,7 +130,7 @@
     {
       "name": "get_bounds",
       "title": "Resolved geometry",
-      "description": "Absolute boxes for nodes after auto-layout (row/column, hug/fill, wrap), with transform origin and the four corners after rotation. Optional `ids` filters the result and lays out the page of every id, so ids on different pages all get a box; an id that exists but has no box (a page, or a node hidden inside an auto-layout frame) comes back in `unplaced`. Optional `rootId` limits to that subtree (still resolves ancestors for flex). Without both, returns every node on the first page (pass a page id as `rootId` for another page). With no ids, also returns the page content box and the next free spot.",
+      "description": "Absolute boxes for nodes after auto-layout (row/column, hug/fill, wrap), with transform origin and the four corners after rotation. Optional `ids` filters the result and lays out the page of every id, so ids on different pages all get a box; an id that exists but has no box (a page, or a node hidden inside an auto-layout frame) comes back in `unplaced`. Optional `rootId` limits to that subtree (still resolves ancestors for flex). Without both, returns every node on the first page (pass a page id as `rootId` for another page). With no ids, also returns the page content box and the next free spot. painted: true adds painted, the box of what is actually drawn for each node: a path's own geometry (not its viewBox frame) plus the stroke that falls outside it, a shape's box grown by a center or outside stroke, and for a frame or group the union of its visible children (clipped when the frame clips). Shadows are left out.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -145,6 +145,10 @@
           },
           "rootId": {
             "type": "string"
+          },
+          "painted": {
+            "type": "boolean",
+            "description": "Also return painted: the drawn ink of each node (geometry plus outer stroke, children unioned)."
           },
           "workspaceId": {
             "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
@@ -227,6 +231,21 @@
             }
           }
         ,
+          "painted": {
+            "description": "Only with painted: true. Node id to the canvas box of its drawn ink; a node that draws nothing is left out.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "width": { "type": "number" },
+                "height": { "type": "number" }
+              },
+              "required": ["x", "y", "width", "height"],
+              "additionalProperties": false
+            }
+          },
           "unplaced": {
             "description": "Ids that exist but have no box: a page (no geometry) or a node hidden inside an auto-layout frame. Present only when ids is given and some of them have no box.",
             "type": "array",

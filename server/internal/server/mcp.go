@@ -458,6 +458,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	add("get_bounds", z.Object(
 		z.Field{Name: "ids", Schema: z.Optional(z.Array(z.String()).Min(1).Max(500))},
 		optStr("rootId"),
+		z.Field{Name: "painted", Schema: z.Optional(z.Bool())},
 		workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
 		d, err := docOf(a)
@@ -491,6 +492,35 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			boxesObj.Set(id, core.LayoutBoxJSON(b))
 		}
 		out.Set("boxes", boxesObj)
+		if a.Bool("painted") {
+			all := boxes
+			if a.Has("ids") {
+				var withKids []string
+				var walk func(id string)
+				walk = func(id string) {
+					withKids = append(withKids, id)
+					if n := core.GetNode(d, id); n != nil {
+						for _, c := range n.Strings("children") {
+							walk(c)
+						}
+					}
+				}
+				for _, id := range opts.IDs {
+					walk(id)
+				}
+				if all, err = core.Layout(d, core.LayoutOptions{RootID: a.Str("rootId"), IDs: withKids}); err != nil {
+					return nil, err
+				}
+			}
+			ink := core.PaintedBounds(d, all)
+			painted := jsonv.NewObject()
+			for id := range boxes {
+				if b, ok := ink[id]; ok {
+					painted.Set(id, jsonv.NewObject("x", b.X, "y", b.Y, "width", b.Width, "height", b.Height))
+				}
+			}
+			out.Set("painted", painted)
+		}
 		if a.Has("ids") {
 			var unplaced []any
 			seen := map[string]bool{}
