@@ -403,6 +403,43 @@ func (d *derivedScope) webSemanticsError() string {
 	return ""
 }
 
+func (d *derivedScope) nestingError() string {
+	draft, prev := d.draft, d.prev
+	var height func(n *Node) int
+	height = func(n *Node) int {
+		h := 1
+		if IsContainer(n.Str("type")) {
+			for _, c := range n.Strings("children") {
+				if cn := GetNode(draft, c); cn != nil {
+					h = max(h, 1+height(cn))
+				}
+			}
+		}
+		return h
+	}
+	for _, id := range d.present {
+		n := GetNode(draft, id)
+		level := 1
+		for cur := n; ; level++ {
+			pid, ok := ParentID(cur)
+			if !ok || pid == "" {
+				break
+			}
+			if cur = GetNode(draft, pid); cur == nil {
+				break
+			}
+		}
+		old := GetNode(prev, id)
+		if old == nil || mustGet(old, "parentId") != mustGet(n, "parentId") {
+			level += height(n) - 1
+		}
+		if level > MaxNesting {
+			return NestingError(prev, draft)
+		}
+	}
+	return ""
+}
+
 func (d *derivedScope) String() string { return fmt.Sprint(len(d.ids), " ids") }
 
 var _ = jsonv.Equal
@@ -422,6 +459,9 @@ func (d *derivedScope) afterSync(last int, first []any) ([]any, error) {
 		return nil, opErr(last, "%s", msg)
 	}
 	if msg := d.webSemanticsError(); msg != "" {
+		return nil, opErr(last, "%s", msg)
+	}
+	if msg := d.nestingError(); msg != "" {
 		return nil, opErr(last, "%s", msg)
 	}
 	route := d.idx.hasConnectors

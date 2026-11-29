@@ -412,6 +412,11 @@ const docs = {
   oval: oval(),
 };
 
+const chain = (n, p) => {
+  let node = { type: "frame", id: `${p}${n}` };
+  for (let i = n - 1; i >= 1; i--) node = { type: "frame", id: `${p}${i}`, children: [node] };
+  return node;
+};
 const R = (extra) => ({ op: "create", node: { type: "rect", id: "r", ...extra } });
 const opCases = [
   ["themed", [{ op: "set_tokens", mode: "dark", tokens: { bg: null, fg: null, only: null, size: null } }]],
@@ -433,6 +438,9 @@ const opCases = [
   ["empty", [{ op: "create", node: { type: "frame", id: "f", contour: "diamond" } }]],
   ["empty", [{ op: "create", node: { type: "rect", id: "r", contour: "ellipse" } }]],
   ["oval", [{ op: "update", id: "badge", props: { contour: null } }]],
+  ["empty", [{ op: "create", node: chain(64, "d") }]],
+  ["empty", [{ op: "create", node: chain(65, "d") }]],
+  ["empty", [{ op: "create", node: chain(40, "a") }, { op: "create", node: chain(30, "b") }, { op: "move", id: "b1", parentId: "a40", index: 0 }]],
   ["empty", [R({ layoutPositioning: "pinned" })]],
   ["empty", [R({ layoutPositioning: "absolute", x: 3, y: 4 })]],
   ["empty", [R({ constraints: { horizontal: "stretch" } })]],
