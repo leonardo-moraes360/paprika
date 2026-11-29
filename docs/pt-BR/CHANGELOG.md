@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- Editar o master de um componente não manda mais o documento inteiro para cada aba aberta: as cópias das instâncias mantêm o lugar, então as abas recebem só as cópias que mudaram (384 KB em vez de 5,9 MB num documento com 1.000 instâncias), e a escrita no servidor fica cerca de 20% mais rápida.
+
 ## 0.1.0 - 2026-11-29
 
 A primeira versão. O que ela traz:

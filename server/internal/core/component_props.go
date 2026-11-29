@@ -663,6 +663,7 @@ func materialize(doc *Document, inst *Node) (*builtTree, error) {
 		n.Set("parentId", parentID)
 		n.Set("sourceId", srcID)
 		n.Delete("component")
+		n.Delete("componentProps")
 		scaleGeometry(n, s, true)
 		if n.Str("type") == "connector" {
 			if s != 1 {
@@ -724,6 +725,7 @@ func materialize(doc *Document, inst *Node) (*builtTree, error) {
 		n.Set("parentId", parentID)
 		n.Set("sourceId", srcID)
 		n.Delete("component")
+		n.Delete("componentProps")
 		own := overrides.Obj(srcID)
 		prefix := srcID + "/"
 		nested := jsonv.NewObject()
@@ -827,6 +829,7 @@ func materialize(doc *Document, inst *Node) (*builtTree, error) {
 			n.Set("parentId", parent)
 			n.Set("sourceId", path)
 			n.Delete("component")
+			n.Delete("componentProps")
 			scaleGeometry(n, s, true)
 			if n.Str("type") == "connector" {
 				for _, k := range []string{"from", "to"} {
@@ -1127,7 +1130,17 @@ func buildInstance(doc *Document, inst *Node) error {
 	if same {
 		return nil
 	}
-	Nodes(doc).DeleteAll(old)
+	keep := make(map[string]bool, len(tree.nodes))
+	for _, n := range tree.nodes {
+		keep[n.Str("id")] = true
+	}
+	gone := make([]string, 0, len(old))
+	for _, id := range old {
+		if !keep[id] {
+			gone = append(gone, id)
+		}
+	}
+	Nodes(doc).DeleteAll(gone)
 	Nodes(doc).Set(instID, tree.root)
 	for _, n := range tree.nodes {
 		Nodes(doc).Set(n.Str("id"), n)

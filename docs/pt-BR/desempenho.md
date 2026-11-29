@@ -24,7 +24,7 @@ Os números ficam num só arquivo, `packages/e2e/test/perf/budgets.ts`.
 | Snapshots do documento ao abrir | 1 | 1 (exigido; eram 2) | PAP-A-057 |
 | Bytes no fio do snapshot de abertura, em % do JSON | 25% | 9% no pior caso (exigido; era 100%: o `/ws` não tinha permessage-deflate). O workspace real do mantenedor (17.139 nós) cai de 8,4 MB para 1,25 MB | PAP-A-070 |
 | Tempo do servidor por escrita de 1 prop | 50 ms | 2 a 7 ms acima de um documento pequeno (imposto; era 1,08 s) em um nó comum | PAP-A-060 |
-| Tempo do servidor por escrita de 1 prop em um componente-mestre com 1.000 instâncias | 50 ms | 0,4 s (só relatório; era 2,2 s). O piso é cerca de 0,35 s: as 1.000 cópias são reconstruídas e cerca de 4.000 linhas são gravadas | PAP-A-060 |
+| Tempo do servidor por escrita de 1 prop em um componente-mestre com 1.000 instâncias | 50 ms | 0,29–0,34 s (só relatório; era 0,35–0,42 s antes de as cópias manterem o lugar no mapa de nós, e 2,2 s antes disso). A mesma escrita agora manda 384 KB pelo `/ws` em vez do documento inteiro (5,9 MB). O que sobra é reconstruir as 1.000 cópias e gravar as linhas delas | PAP-A-060 |
 | Tempo do servidor para criar um frame com 200 filhos | 50 ms | 31 ms acima de um documento pequeno (só relatório; era cerca de 450 ms) | PAP-A-060 |
 | Tempo do servidor para apagar um frame com 200 filhos | 50 ms | 14 ms acima de um documento pequeno (imposto; era cerca de 430 ms) | PAP-A-060 |
 | Tempo de script na aba numa escrita recebida | 50 ms | 7–26 ms acima do documento pequeno em 11 execuções na `main` 3502274 (imposto; era cerca de 0,1 s no app antigo e 2,5 s antes disso, quando o inspetor rodava o lint do documento inteiro na thread principal a cada versão) | PAP-A-068 |
