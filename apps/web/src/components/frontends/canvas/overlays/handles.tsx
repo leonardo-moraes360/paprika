@@ -9,6 +9,7 @@ import { useCanvasRuntime } from "../runtime";
 import { isTransformable } from "../target";
 import type { Box, NodeBox } from "../types";
 import { UI_PATH_EDIT, type PathEditUi } from "../vector/ui";
+import { UI_MEASURING } from "./measure";
 import { useDocVersion } from "./use-doc-version";
 
 /** The kinds with an editor drawn over the node (a frame's name is edited on its label, which hides nothing). */
@@ -36,6 +37,8 @@ export function SelectionHandlesOverlay() {
   const selection = useCanvasState((s) => s.selection);
   const preview = useCanvasState((s) => s.preview);
   const lock = useOverlayValue<Lock>("lock");
+  // Alt measuring puts its values where the size sits: the size steps aside meanwhile.
+  const measuring = useOverlayValue<boolean>(UI_MEASURING) === true;
   // The points of a path, and the editor of a text, a shape or an arrow, are drawn over the node: its resize corners and turning knob would sit on them. The size stays.
   const editingPath = useOverlayValue<PathEditUi>(UI_PATH_EDIT) !== null;
   const editingContent = useCanvasState((s) => s.editingId !== null && EDITED_TYPES.has(rt.doc().nodes[s.editingId]?.type ?? ""));
@@ -54,7 +57,7 @@ export function SelectionHandlesOverlay() {
     const show = (el: HTMLElement | null, on: boolean) => {
       if (el) el.style.display = on ? "block" : "none";
     };
-    show(badge.current, !!all);
+    show(badge.current, !!all && !measuring);
     if (all && badge.current) {
       badge.current.style.left = `${all.x + all.width / 2}px`;
       badge.current.style.top = `${all.y + all.height}px`;
@@ -73,7 +76,7 @@ export function SelectionHandlesOverlay() {
       frame.current.style.left = `calc(${one.width}px * var(--view-zoom) / -2)`;
       frame.current.style.top = `calc(${one.height}px * var(--view-zoom) / -2)`;
     }
-  }, [rt, selection, handles]);
+  }, [rt, selection, handles, measuring]);
   useLayoutEffect(place, [place, preview, docVersion]);
   // The viewport is attached after its children's first layout pass: a selection that is there from the start is measured once more.
   useEffect(place, [place]);
