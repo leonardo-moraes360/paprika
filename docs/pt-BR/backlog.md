@@ -456,7 +456,7 @@ O que ficou em aberto depois da leva de correções dos atritos registrados no f
 | PAP-A-052 | Lista explícita `wasmPaintable`, com teste | O que o renderer WASM não pinta igual ao DOM cai no DOM por uma regra explícita, coberta por teste. Continuação de R1(d); o PR #235 cobre a escala do traço e o E2E de paridade, mas não uma lista explícita de regras | ✅ #242 | P1 |
 | PAP-A-053 | `htmlImport` mapeia flex-grow para `layoutGrow` | `layoutGrow` existe nos nós, mas HTML colado ou importado perde o `flex-grow` | ⬜ | P3 |
 | PAP-A-054 | Controle de `layoutGrow` no inspetor (UI) | Só dá para definir pelo MCP; o inspetor não tem controle. Design-first | ⬜ | P3 |
-| PAP-A-055 | O schema de nó do `apply_ops` lista `layoutPositioning`, `constraints` e `layoutGrow` | O schema de nó no contrato do `apply_ops` omite esses campos, então os agentes não os descobrem | ⬜ | P2 |
+| PAP-A-055 | O schema de nó do `apply_ops` lista `layoutPositioning`, `constraints` e `layoutGrow` | O schema de nó no contrato do `apply_ops` omite esses campos, então os agentes não os descobrem. Feito: o schema de nó do `create_nodes` e do `apply_ops` lista os três, com os mesmos enums e limites do `packages/core/src/schema.ts`; o `TestNodeSchemaListsLayoutChildFields` garante isso | ✅ | P2 |
 | PAP-A-056 | Passos do histórico limpos ao reimportar | Reimportar um documento deixa os passos gravados (autor, redo) do antigo. Causa (2026-11-28): `ImportDocument` com `replace` (`server/internal/server/store.go`) apaga `history` mas não `history_steps` | ⬜ | P3 |
 
 ## W. Desempenho do canvas e estabilização (2026-11-25)

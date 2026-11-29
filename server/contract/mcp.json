@@ -823,6 +823,47 @@
               "id": {
                 "type": "string"
               },
+                "layoutPositioning": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "absolute"
+                  ],
+                  "description": "Child of a row/column frame: \"absolute\" keeps x/y relative to the parent and skips flow, gap and hug; omit or \"auto\" to stay in the flow"
+                },
+                "layoutGrow": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000,
+                  "description": "Child of a row/column frame: flex-grow share of the free space on the main axis (omit = 0); a \"fill\" child on that axis ignores it"
+                },
+                "constraints": {
+                  "type": "object",
+                  "properties": {
+                    "horizontal": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "right",
+                        "center",
+                        "scale"
+                      ],
+                      "default": "left"
+                    },
+                    "vertical": {
+                      "type": "string",
+                      "enum": [
+                        "top",
+                        "bottom",
+                        "center",
+                        "scale"
+                      ],
+                      "default": "top"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "How a non-flow child follows its parent frame when the frame's numeric width or height changes (omit = left/top)"
+                },
               "d": {
                 "type": "string",
                 "maxLength": 200000,
@@ -5907,6 +5948,47 @@
               "id": {
                 "type": "string"
               },
+                "layoutPositioning": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "absolute"
+                  ],
+                  "description": "Child of a row/column frame: \"absolute\" keeps x/y relative to the parent and skips flow, gap and hug; omit or \"auto\" to stay in the flow"
+                },
+                "layoutGrow": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000,
+                  "description": "Child of a row/column frame: flex-grow share of the free space on the main axis (omit = 0); a \"fill\" child on that axis ignores it"
+                },
+                "constraints": {
+                  "type": "object",
+                  "properties": {
+                    "horizontal": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "right",
+                        "center",
+                        "scale"
+                      ],
+                      "default": "left"
+                    },
+                    "vertical": {
+                      "type": "string",
+                      "enum": [
+                        "top",
+                        "bottom",
+                        "center",
+                        "scale"
+                      ],
+                      "default": "top"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "How a non-flow child follows its parent frame when the frame's numeric width or height changes (omit = left/top)"
+                },
               "children": {
                 "type": "array",
                 "items": {

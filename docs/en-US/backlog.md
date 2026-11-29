@@ -419,7 +419,7 @@ What stayed open after the batch of fixes for the friction logged in the agent f
 | PAP-A-052 | An explicit `wasmPaintable` rule list, with a test | What the WASM renderer does not paint like the DOM falls back to the DOM by an explicit rule, covered by a test. Follow-up of R1(d); PR #235 covers the stroke scaling and the parity E2E but not an explicit rule list | ✅ #242 | P1 |
 | PAP-A-053 | `htmlImport` maps flex-grow to `layoutGrow` | `layoutGrow` exists on nodes, but pasted or imported HTML drops `flex-grow` | ⬜ | P3 |
 | PAP-A-054 | Inspector control for `layoutGrow` (UI) | Only settable over MCP; the inspector has no control. Design-first | ⬜ | P3 |
-| PAP-A-055 | `apply_ops` node schema lists `layoutPositioning`, `constraints` and `layoutGrow` | The node schema in the `apply_ops` contract omits these fields, so agents cannot discover them | ⬜ | P2 |
+| PAP-A-055 | `apply_ops` node schema lists `layoutPositioning`, `constraints` and `layoutGrow` | The node schema in the `apply_ops` contract omits these fields, so agents cannot discover them. Done: the node schema of `create_nodes` and `apply_ops` lists the three, with the same enums and bounds as `packages/core/src/schema.ts`; `TestNodeSchemaListsLayoutChildFields` holds it | ✅ | P2 |
 | PAP-A-056 | History steps cleared on re-import | Re-importing a document leaves the recorded steps (actor, redo) of the old one. Cause (2026-11-28): `ImportDocument` with `replace` (`server/internal/server/store.go`) deletes `history` but not `history_steps` | ⬜ | P3 |
 
 ## W. Canvas performance and stabilization (2026-11-25)
