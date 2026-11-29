@@ -513,7 +513,7 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 			}
 		}
 	}
-	if typ == "ellipse" {
+	if IsOval(node) {
 		css.Set("borderRadius", "50%")
 	} else if rv, ok := node.Get("radius"); ok {
 		if cssR, ok := radiusCSS(doc, rv, themeMode, vars); ok {

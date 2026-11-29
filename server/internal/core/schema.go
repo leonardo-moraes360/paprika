@@ -447,6 +447,14 @@ var ConnectorSideSchema = z.Enum("auto", "top", "right", "bottom", "left")
 
 func IsContainer(typ string) bool { return typ == "frame" || typ == "group" || typ == "page" }
 
+func IsOval(n *Node) bool {
+	if n == nil {
+		return false
+	}
+	t := n.Str("type")
+	return t == "ellipse" || (t == "frame" && n.Str("contour") == "ellipse")
+}
+
 func FirstPage(doc *Document) *Node {
 	roots := doc.Strings("rootIds")
 	if len(roots) == 0 {
@@ -482,6 +490,7 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 	"frame": nodeSchema("frame",
 		z.Field{Name: "children", Schema: z.Default(z.Array(z.String()), []any{})},
 		z.Field{Name: "clip", Schema: z.Default(z.Bool(), true)},
+		z.Field{Name: "contour", Schema: z.Optional(z.Enum("rect", "ellipse"))},
 		z.Field{Name: "layout", Schema: z.Optional(layoutSchema)},
 		z.Field{Name: "component", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "instanceOf", Schema: z.Optional(z.String())},

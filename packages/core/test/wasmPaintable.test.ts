@@ -18,6 +18,8 @@ const fallbacks: Array<[string, string, Spec, Spec?]> = [
   ["uneven-corners", "frame with four radii", { type: "frame", width: 40, height: 40, fill: "#fff", radius: [1, 2, 3, 4] }],
   ["uneven-corners", "rect with four radii", rect({ radius: [4, 0, 4, 0] })],
   ["under-uneven-frame", "child of an uneven frame", rect(), { fill: "#fff", radius: [8, 0, 8, 0] }],
+  ["oval-frame", "frame with an ellipse contour", { type: "frame", width: 60, height: 40, fill: "#fff", contour: "ellipse" }],
+  ["under-oval-frame", "child of a clipping oval frame", rect(), { fill: "#fff", contour: "ellipse", clip: true }],
   ["under-rotated-ancestor", "child of a rotated frame", rect(), { fill: "#fff", rotation: 12 }],
   ["gradient", "linear gradient", rect({ gradient: { type: "linear", angle: 90, stops: [{ color: "#000", offset: 0 }, { color: "#fff", offset: 1 }] } })],
   ["non-solid-fill", "oklch fill", rect({ fill: "oklch(0.7 0.1 200)" })],
@@ -51,6 +53,8 @@ const paintable: Array<[string, Spec, Spec?]> = [
   ["hex, rgb and rgba fills", rect({ fill: "rgba(10, 20, 30, 0.5)" })],
   ["child of a plain frame", rect(), { fill: "#123", radius: 8 }],
   ["child of a frame with equal corners", rect(), { fill: "#123", radius: [6, 6, 6, 6] }],
+  ["frame with a rect contour", { type: "frame", width: 40, height: 40, fill: "#fff", contour: "rect" }],
+  ["child of an oval frame that does not clip", rect(), { fill: "#123", contour: "ellipse", clip: false }],
 ];
 
 describe("wasmPaintable: explicit fallback rules", () => {

@@ -428,7 +428,8 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 		}
 		inset := fmt.Sprintf(`x="%s" y="%s" width="%s" height="%s"`, f(insetBy), f(insetBy), f(math.Max(0, w-insetBy*2)), f(math.Max(0, h-insetBy*2)))
 		var boxRadius [4]float64
-		hasBox := typ != "ellipse" && typ != "path"
+		oval := IsOval(n)
+		hasBox := !oval && typ != "path"
 		if hasBox {
 			rv, _ := n.Get("radius")
 			boxRadius = UsedCornerRadii(w, h, ResolveCorners(doc, rv, ModeOf(doc, n)))
@@ -448,6 +449,9 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 			bleed = outlineBleed(doc, n, ModeOf(doc, n))
 		}
 		clipDef := func(clipID string) string {
+			if oval {
+				return fmt.Sprintf(`<clipPath id="%s"><ellipse cx="%s" cy="%s" rx="%s" ry="%s"/></clipPath>`, clipID, f(w/2), f(h/2), f(w/2+bleed), f(h/2+bleed))
+			}
 			if bleed > 0 {
 				grown := boxRadius
 				for i := range grown {
@@ -463,8 +467,15 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 			return fmt.Sprintf(`<clipPath id="%s"><path d="%s"/></clipPath>`, clipID, roundedRectD(0, 0, w, h, boxRadius, f))
 		}
 		var body strings.Builder
-		switch typ {
-		case "frame", "rect", "text", "image":
+		ovalBody := func() {
+			fmt.Fprintf(&body, `<ellipse cx="%s" cy="%s" rx="%s" ry="%s"%s%s%s/>`, f(w/2), f(h/2), f(math.Max(0, (w-insetBy*2)/2)), f(math.Max(0, (h-insetBy*2)/2)), fillAttr, strokeAttr, shadowAttr)
+		}
+		switch {
+		case typ == "frame" && oval:
+			if (hasFill && fill != "") || sw != 0 || shadowAttr != "" {
+				ovalBody()
+			}
+		case typ == "frame" || typ == "rect" || typ == "text" || typ == "image":
 			if !even {
 				insetR := boxRadius
 				for i := range insetR {
@@ -479,9 +490,9 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 			} else if shadowAttr != "" {
 				fmt.Fprintf(&body, `<rect width="%s" height="%s"%s fill="none"%s/>`, f(w), f(h), radius, shadowAttr)
 			}
-		case "ellipse":
-			fmt.Fprintf(&body, `<ellipse cx="%s" cy="%s" rx="%s" ry="%s"%s%s%s/>`, f(w/2), f(h/2), f(math.Max(0, (w-insetBy*2)/2)), f(math.Max(0, (h-insetBy*2)/2)), fillAttr, strokeAttr, shadowAttr)
-		case "path":
+		case typ == "ellipse":
+			ovalBody()
+		case typ == "path":
 			svgA, pathA, inner := PathAttrs(doc, n)
 			attrs := make([]Attr, len(pathA))
 			copy(attrs, pathA)
@@ -682,7 +693,7 @@ func outlineRing(doc *Document, n *Node, w, h float64, radii [4]float64, hasBox 
 	}
 	rw := math.Max(0, w+out*2)
 	rh := math.Max(0, h+out*2)
-	if n.Str("type") == "ellipse" {
+	if IsOval(n) {
 		return fmt.Sprintf(`<ellipse cx="%s" cy="%s" rx="%s" ry="%s"%s/>`, f(w/2), f(h/2), f(rw/2), f(rh/2), attrs)
 	}
 	if hasBox && !(radii[0] == radii[1] && radii[1] == radii[2] && radii[2] == radii[3]) {

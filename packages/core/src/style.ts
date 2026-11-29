@@ -16,6 +16,7 @@ import {
   type StrokePosition,
   type StrokeStyle,
   type TokenTypeName,
+  isOval,
 } from "./schema.js";
 import { variantHidden } from "./component.js";
 import { NOTE_FOLD_FILL, shapeOutline, shapePadding } from "./diagram.js";
@@ -224,7 +225,7 @@ export function svgGradientInner(doc: Document, node: Node, w: number, h: number
     const o = shapeOutline({ ...node, radius, stroke: node.stroke ? { ...node.stroke, width: sw } : undefined });
     mask = `<mask id="${maskId}"><path d="${xmlEscape(o.d)}" fill="white"/></mask>`;
     maskAttr = ` mask="url(#${maskId})"`;
-  } else if (node.type === "ellipse") {
+  } else if (isOval(node)) {
     mask = `<mask id="${maskId}"><ellipse cx="50%" cy="50%" rx="50%" ry="50%" fill="white"/></mask>`;
     maskAttr = ` mask="url(#${maskId})"`;
   }
@@ -411,7 +412,7 @@ export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; v
       } else css.outlineOffset = "0px";
     }
   }
-  if (node.type === "ellipse") css.borderRadius = "50%";
+  if (isOval(node)) css.borderRadius = "50%";
   else {
     const cssR = radiusCSS(doc, node.radius, mode, opts.vars);
     if (cssR) css.borderRadius = cssR;

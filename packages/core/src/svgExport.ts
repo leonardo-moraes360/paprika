@@ -1,5 +1,5 @@
 import { variantHidden } from "./component.js";
-import { firstPage, listShadows, pageRoots, resolveAsset, isContainer, type Document, type Node, type ShadowSpec, type TextNode } from "./schema.js";
+import { firstPage, listShadows, pageRoots, resolveAsset, isContainer, isOval, type Document, type Node, type ShadowSpec, type TextNode } from "./schema.js";
 import { canvasBounds, escapeHtml, svgAttrs } from "./render.js";
 import {
   connectorAttrs,
@@ -246,7 +246,7 @@ export function exportSVG(
     const insetBy = pos === "inside" ? sw / 2 : pos === "outside" ? -sw / 2 : 0;
     const inset = `x="${f(insetBy)}" y="${f(insetBy)}" width="${f(Math.max(0, w - insetBy * 2))}" height="${f(Math.max(0, h - insetBy * 2))}"`;
     const boxRadius =
-      n.type === "ellipse" || n.type === "path" || !("radius" in n)
+      isOval(n) || n.type === "path" || !("radius" in n)
         ? undefined
         : usedCornerRadii(w, h, resolveCorners(doc, n.radius, mode));
     const even = !boxRadius || uniformCorner(boxRadius) !== undefined;
@@ -259,6 +259,9 @@ export function exportSVG(
     };
     const bleed = n.type === "frame" && n.clip ? outlineBleed(doc, n, mode) : 0;
     const clipDef = (clipId: string) => {
+      if (isOval(n)) {
+        return `<clipPath id="${clipId}"><ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(w / 2 + bleed)}" ry="${f(h / 2 + bleed)}"/></clipPath>`;
+      }
       if (!bleed) {
         return even
           ? `<clipPath id="${clipId}"><rect width="${f(w)}" height="${f(h)}"${clipRadius}/></clipPath>`
@@ -268,19 +271,26 @@ export function exportSVG(
       return `<clipPath id="${clipId}"><path d="${roundedRectD(-bleed, -bleed, w + bleed * 2, h + bleed * 2, grown)}"/></clipPath>`;
     };
     let body = "";
+    const ovalBody = () =>
+      `<ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(Math.max(0, (w - insetBy * 2) / 2))}" ry="${f(Math.max(0, (h - insetBy * 2) / 2))}"${fillAttr}${strokeAttr}${shadowAttr}/>`;
+    const boxBody = () => {
+      if (!even && boxRadius) {
+        if (fill || sw || shadowAttr) body += `<path d="${cornerPath()}"${fillAttr}${strokeAttr}${shadowAttr}/>`;
+      } else if (fill || sw) body += `<rect ${inset}${radius}${fillAttr}${strokeAttr}${shadowAttr}/>`;
+      else if (shadowAttr) body += `<rect width="${f(w)}" height="${f(h)}"${radius} fill="none"${shadowAttr}/>`;
+    };
     switch (n.type) {
       case "frame":
+        if (!isOval(n)) boxBody();
+        else if (fill || sw || shadowAttr) body += ovalBody();
+        break;
       case "rect":
       case "text":
-      case "image": {
-        if (!even && boxRadius) {
-          if (fill || sw || shadowAttr) body += `<path d="${cornerPath()}"${fillAttr}${strokeAttr}${shadowAttr}/>`;
-        } else if (fill || sw) body += `<rect ${inset}${radius}${fillAttr}${strokeAttr}${shadowAttr}/>`;
-        else if (shadowAttr) body += `<rect width="${f(w)}" height="${f(h)}"${radius} fill="none"${shadowAttr}/>`;
+      case "image":
+        boxBody();
         break;
-      }
       case "ellipse":
-        body += `<ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(Math.max(0, (w - insetBy * 2) / 2))}" ry="${f(Math.max(0, (h - insetBy * 2) / 2))}"${fillAttr}${strokeAttr}${shadowAttr}/>`;
+        body += ovalBody();
         break;
       case "path": {
         const a = pathAttrs(doc, n);
@@ -384,7 +394,7 @@ function outlineRing(doc: Document, n: Node, w: number, h: number, radii: [numbe
   const y = -out;
   const rw = Math.max(0, w + out * 2);
   const rh = Math.max(0, h + out * 2);
-  if (n.type === "ellipse") return `<ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(rw / 2)}" ry="${f(rh / 2)}"${attrs}/>`;
+  if (isOval(n)) return `<ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(rw / 2)}" ry="${f(rh / 2)}"${attrs}/>`;
   if (radii && uniformCorner(radii) === undefined) {
     const grown = radii.map((c) => (c > 0 ? Math.max(0, c + out) : 0)) as [number, number, number, number];
     return `<path d="${roundedRectD(x, y, rw, rh, grown)}"${attrs}/>`;
