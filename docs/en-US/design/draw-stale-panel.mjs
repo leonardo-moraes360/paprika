@@ -11,44 +11,10 @@
 //   node docs/en-US/design/draw-stale-panel.mjs --url http://127.0.0.1:4777/mcp --workspace <id> [--png sim]
 //
 // Escreve só no workspace indicado; nunca troca o workspace ativo. Redesenhar apaga a página da prancha e a refaz.
-import { createRequire } from "node:module";
-import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { boardArgs, col, connectBoard, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
 
-const args = {};
-for (let i = 2; i < process.argv.length; i += 2) {
-  const k = process.argv[i];
-  const v = process.argv[i + 1];
-  if (!k.startsWith("--") || v === undefined || v.startsWith("--")) {
-    console.error(`argumento inválido: ${k}`);
-    process.exit(2);
-  }
-  args[k.slice(2)] = v;
-}
-if (!args.url || !args.workspace) {
-  console.error("uso: draw-stale-panel.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
-  process.exit(2);
-}
-
-const here = dirname(fileURLToPath(import.meta.url));
-const root = resolve(here, "../../..");
-const sdkPkg = join(root, "packages/e2e/node_modules/@modelcontextprotocol/sdk/package.json");
-if (!existsSync(sdkPkg)) throw new Error("MCP SDK não instalado (pnpm install em packages/e2e)");
-const require = createRequire(sdkPkg);
-const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
-const { StreamableHTTPClientTransport } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
-
-const client = new Client({ name: "stale-panel", version: "0" });
-await client.connect(new StreamableHTTPClientTransport(new URL(args.url)));
-const WS = args.workspace;
-const textOf = (r) => (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
-const call = async (name, a = {}) => {
-  const r = await client.callTool({ name, arguments: { workspaceId: WS, ...a } });
-  if (r.isError) throw new Error(`${name}: ${textOf(r).slice(0, 800)}`);
-  return r;
-};
+const args = boardArgs("draw-stale-panel.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
+const { call, close } = await connectBoard("stale-panel", args.url, args.workspace);
 
 // Paletas de apps/web/src/styles.css (light-dark): popover, linha, texto, aviso (warn) e superfície do botão secundário.
 const THEMES = {
@@ -56,10 +22,6 @@ const THEMES = {
   light: { suffix: "claro", key: "p7l", bg: "#FBF4E6", tile: "#FFFFFF", popover: "#FFFFFF", surface: "#F6EEDF", line: "#EADFC9", ink: "#2A1A14", muted: "#6B5A50", warn: "#926907", agent: "#177A87", shadow: "rgba(42,26,20,0.16)" },
 };
 
-const T = (name, text, o = {}) => ({ type: "text", name, text, fontFamily: "Inter", fontSize: 13, ...o });
-const rest = (o) => Object.fromEntries(["fill", "stroke", "radius", "shadow", "clip"].filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
-const col = (name, o, children) => ({ type: "frame", name, width: o.w ?? "hug", height: o.h ?? "hug", ...rest(o), layout: { mode: "column", gap: o.gap ?? 0, padding: o.pad ?? 0, align: o.align ?? "start", justify: "start", wrap: false }, children });
-const row = (name, o, children) => ({ type: "frame", name, width: o.w ?? "hug", height: o.h ?? "hug", ...rest(o), layout: { mode: "row", gap: o.gap ?? 0, padding: o.pad ?? 0, align: o.align ?? "center", justify: "start", wrap: false }, children });
 const inst = (c, key, name, props) => ({ type: "frame", name, instanceOf: `${c.key}-${key}`, ...(props ? { propValues: props } : {}) });
 const label = (c, name, text) => T(name, text, { fontSize: 12, fontWeight: 600, color: c.muted });
 const note = (c, name, text) => T(name, text, { width: "fill", fontSize: 12, lineHeight: 1.45, color: c.muted });
@@ -139,16 +101,6 @@ for (const key of ["dark", "light"]) {
 }
 
 console.log(textOf(await call("lint_design", { rootId: roots[0].id })).slice(0, 1500));
-const outDir = args.png === "sim" ? resolve(here, "../assets/boards/PAP-A-108") : null;
-if (outDir) {
-  await mkdir(outDir, { recursive: true });
-  for (const r of roots) {
-    const shot = await call("render_screenshot", { rootId: r.id, scale: 1 });
-    const img = shot.content.find((x) => x.type === "image");
-    const file = join(outDir, `pap-a-108-painel-atrasado-${r.suffix}.png`);
-    await writeFile(file, Buffer.from(img.data, "base64"));
-    console.log(file);
-  }
-}
+if (args.png === "sim") await saveBoardShots(call, "PAP-A-108", roots, (r) => `pap-a-108-painel-atrasado-${r.suffix}.png`);
 console.log(JSON.stringify({ pageId, roots }));
-await client.close();
+await close();
