@@ -573,3 +573,11 @@ Pedido de 2026-11-28: o mantenedor desenha arte 2D para um jogo num editor de pi
 | PAP-A-114 | Modo de edição de pixels (UI) | Prancha design-first. Entrar num sprite para editar: lápis, borracha, balde, conta-gotas, linha, retângulo; painel de paleta; linha do tempo (camadas × frames, durações, tags, reprodução, onion skin); grade de pixels; uma op `paint` por traço | ⬜ | P2 |
 | PAP-A-115 | Importar `.ase`/`.aseprite` e sheets PNG fatiadas | Parser em Go pela especificação pública: RGBA/indexado/tons de cinza, camadas, cels crus/comprimidos/vinculados, paleta, durações, tags; tilemaps, modos de mesclagem e user data listados em `warnings`. Sheet PNG fatiada por tamanho de célula em frames | ⬜ | P2 |
 | PAP-A-116 | Pixel art depois do MVP | Seleção livre e laço, `transform_pixels` (deslocar, contorno, recolorir por mapa), simetria, pincéis de dithering e sombreamento, modos de mesclagem por camada (junta com C), grupos de camadas, tilesets e tilemaps, slices com pivô e hitbox, pintura no WASM/GPU com amostragem vizinho-mais-próximo, mesclagem por tile no CRDT, export `.ase` para ida e volta, rampas de paleta de tokens | ⬜ | P3 |
+
+## AC. Execução local no Docker (2026-11-29)
+
+Achado em 2026-11-29 ao reconstruir o container local do mantenedor a partir da `main` 0441ac27.
+
+| Ticket | Capacidade | Paprika hoje | Status | Pri. |
+|---|---|---|---|---|
+| PAP-A-118 | Memória do servidor dentro do limite do Docker | O `compose.yaml` define `mem_limit: 1g` e diz que o servidor sozinho fica abaixo de 100 MB, mas com o banco real do mantenedor o servidor fica em cerca de 977 MiB parado e o kernel o matou (OOM) na primeira escrita; o cliente MCP só viu "other side closed". O pico nessa sessão foi 1,42 GiB. Hoje roda com um override local, fora do Git, de 4 GB. Proposta: medir para onde vai a memória com esse banco (perfil de heap ao abrir e numa escrita: documentos carregados, snapshots, histórico, footprints de desfazer), corrigir o que cresce com o documento, pôr uma checagem de desempenho/orçamento para memória parada e em escrita, e então definir um limite que aguente com folga e registrar claramente quando o servidor se aproxima dele | ⬜ | P1 |
