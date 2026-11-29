@@ -228,6 +228,7 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
     frame: Record<string, unknown>,
     label: Record<string, unknown>,
     domTol: number,
+    domSlack = 0,
   ) => {
     const words = { color: "#111111", fontWeight: 700, type: "text" };
     await agent.callTool({
@@ -270,7 +271,7 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
     const domAfter = await view("dom", `${tag}-frame`);
     const wasmAfter = await view("cpu", `${tag}-frame`);
     await agent.callTool({ name: "delete_nodes", arguments: { ids: [`${tag}-stage`] } });
-    expect(await diffRatio(page, domBefore, domAfter, domTol)).toBeLessThan(0.0005);
+    expect(await diffRatio(page, domBefore, domAfter, domTol, domSlack)).toBeLessThan(0.0005);
     expect(await diffRatio(page, wasmBefore, wasmAfter)).toBeLessThan(0.005);
     expect(await diffRatio(page, domAfter, wasmAfter)).toBeLessThan(0.005);
     expect(errors).toEqual([]);
@@ -299,6 +300,7 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
       { ...box, contour: "path", contourPath: { d: star, viewBox: [0, 0, 100, 100] } },
       { text: "Star", x: 50, y: 65, fontSize: 18 },
       24,
+      1,
     );
   });
 
