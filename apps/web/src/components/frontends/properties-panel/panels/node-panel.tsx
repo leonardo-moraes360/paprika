@@ -22,7 +22,7 @@ import type { NodePanelBase } from "./shared";
 
 type Plain = Exclude<Node, { type: "page" | "group" | "connector" }>;
 
-export function NodePanel({ doc, node, set, onApply, onSelect, renderFontPicker, shortcuts }: NodePanelBase<Plain>) {
+export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFontPicker, shortcuts }: NodePanelBase<Plain>) {
   const { t } = useTranslation();
   return (
     <div key={node.id} data-testid="node-panel">
@@ -30,7 +30,7 @@ export function NodePanel({ doc, node, set, onApply, onSelect, renderFontPicker,
       <PositionSection doc={doc} node={node} set={set} />
       <ConstraintsSection doc={doc} node={node} set={set} />
       <ContentSection doc={doc} node={node} onApply={onApply} shortcut={shortcuts?.center} />
-      <AppearanceSection doc={doc} node={node} set={set} />
+      <AppearanceSection doc={doc} node={node} set={set} onError={onError} />
       {node.type === "text" || node.type === "shape" ? <TypographySection doc={doc} node={node} set={set} renderFontPicker={renderFontPicker} /> : null}
       {node.type === "shape" ? <ShapeSection node={node} set={set} /> : null}
       {node.type === "image" ? <ImageSection node={node} set={set} /> : null}

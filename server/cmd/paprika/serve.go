@@ -150,6 +150,7 @@ func runServe(o serveOptions) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	go server.WatchMemory(ctx, server.ApplyMemoryLimit(logf), logf)
 	if o.Host != "127.0.0.1" && o.Host != "localhost" {
 		logf("AVISO: exposto fora do loopback e sem autenticação.")
 	}

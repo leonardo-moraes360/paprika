@@ -52,6 +52,10 @@ export type EditorState = {
   focusRequest: FocusRequest | null;
   /** The eyedropper armed over the canvas: the colour of the next click goes to this callback (the picker that asked for it). */
   sampler: ((color: string) => void) | null;
+  /** The agent (presence id) whose work the camera follows, or `null`. A page change, a fit, a zoom step or a camera gesture by the person ends it. */
+  following: string | null;
+  /** The node picker armed over the canvas: the next click hands the layer under the pointer (or `null`) to this callback, which answers `true` once it took it. */
+  picker: ((id: string | null) => boolean) | null;
 };
 
 export type PinPoint = { nodeId: string | null; region: { x: number; y: number; width: number; height: number } };
@@ -84,6 +88,13 @@ export type EditorActions = {
   /** Arms the canvas eyedropper; `onColor` is called with the colour of the click, and the eyedropper disarms. */
   beginSampling: (onColor: (color: string) => void) => void;
   endSampling: () => void;
+  /** Starts following an agent (`null` stops). */
+  follow: (agent: string | null) => void;
+  /** A step of the follow: the agent's page and nodes, without ending the follow or touching the selection of the same page. */
+  followTo: (pageId: string | null, nodes: readonly string[]) => void;
+  /** Arms the canvas node picker (and disarms the eyedropper): see `picker`. Escape disarms it. */
+  beginPicking: (onNode: (id: string | null) => boolean) => void;
+  endPicking: () => void;
 };
 
 type AgentColor = AgentEntry["tone"];
@@ -110,6 +121,8 @@ export function initialEditorState(overrides: Partial<EditorState> = {}): Editor
     pinPoint: null,
     focusRequest: null,
     sampler: null,
+    following: null,
+    picker: null,
     ...overrides,
   };
 }
@@ -126,12 +139,12 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
       return fresh.length === 0 ? s : { ...s, selection: [...s.selection, ...fresh] };
     }),
   clearSelection: () => setState((s) => (s.selection.length === 0 ? s : { ...s, selection: [] })),
-  setPage: (pageId) => setState((s) => (s.pageId === pageId ? s : { ...s, pageId, selection: [] })),
+  setPage: (pageId) => setState((s) => (s.pageId === pageId ? s : { ...s, pageId, selection: [], following: null })),
   setTool: (tool) => setState((s) => (s.tool === tool ? s : { ...s, tool, pinPoint: tool === "pin" ? s.pinPoint : null })),
   setZoom: (zoom) => setState((s) => (s.zoom === clampZoom(zoom) ? s : { ...s, zoom: clampZoom(zoom) })),
-  zoomIn: () => setState((s) => (s.zoom >= MAX_ZOOM ? s : { ...s, zoom: clampZoom(s.zoom * ZOOM_STEP) })),
-  zoomOut: () => setState((s) => (s.zoom <= MIN_ZOOM ? s : { ...s, zoom: clampZoom(s.zoom / ZOOM_STEP) })),
-  fit: () => setState((s) => ({ ...s, fitRequest: s.fitRequest + 1 })),
+  zoomIn: () => setState((s) => (s.zoom >= MAX_ZOOM ? s : { ...s, zoom: clampZoom(s.zoom * ZOOM_STEP), following: null })),
+  zoomOut: () => setState((s) => (s.zoom <= MIN_ZOOM ? s : { ...s, zoom: clampZoom(s.zoom / ZOOM_STEP), following: null })),
+  fit: () => setState((s) => ({ ...s, fitRequest: s.fitRequest + 1, following: null })),
   setRenderer: (renderer) => setState((s) => (s.renderer === renderer ? s : { ...s, renderer })),
   setRendererStatus: (rendererStatus) => setState((s) => (s.rendererStatus.backend === rendererStatus.backend && s.rendererStatus.detail === rendererStatus.detail ? s : { ...s, rendererStatus })),
   setRightTab: (rightTab) => setState((s) => (s.rightTab === rightTab ? s : { ...s, rightTab })),
@@ -142,8 +155,17 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
   setPin: (pinId) => setState((s) => (s.pinId === pinId ? s : { ...s, pinId })),
   setPinPoint: (pinPoint) => setState((s) => (s.pinPoint === pinPoint ? s : { ...s, pinPoint })),
   focus: (target) => setState((s) => ({ ...s, focusRequest: { ...target, seq: (s.focusRequest?.seq ?? 0) + 1 } })),
-  beginSampling: (onColor) => setState((s) => ({ ...s, sampler: onColor })),
+  beginSampling: (onColor) => setState((s) => ({ ...s, sampler: onColor, picker: null })),
   endSampling: () => setState((s) => (s.sampler === null ? s : { ...s, sampler: null })),
+  follow: (following) => setState((s) => (s.following === following ? s : { ...s, following })),
+  followTo: (pageId, nodes) =>
+    setState((s) => ({
+      ...s,
+      ...(s.pageId === pageId ? {} : { pageId, selection: [] }),
+      focusRequest: { nodes: [...nodes], seq: (s.focusRequest?.seq ?? 0) + 1 },
+    })),
+  beginPicking: (onNode) => setState((s) => ({ ...s, picker: onNode, sampler: null })),
+  endPicking: () => setState((s) => (s.picker === null ? s : { ...s, picker: null })),
   assignAgentTones: (actors) =>
     setState((s) => {
       const fresh = actors.filter((actor, i) => !(actor in s.agentTones) && actors.indexOf(actor) === i);

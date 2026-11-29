@@ -1233,3 +1233,34 @@ Task: draw what the properties panel does when an agent writes to the selected n
 | 264 | `render_screenshot` on a `paprika serve` started without `PAPRIKA_CHROMIUM` | The first run failed with the build 1243/1255 message (#260); setting `PAPRIKA_CHROMIUM` needs a server restart, so the board had to be drawn twice | Let a running server pick the browser up (or say at start-up that screenshots are off and how to turn them on) | P3 |
 
 - Fine: one `create_nodes` per theme with guide instances and `propValues`; the screenshots matched the app's toast on the first try.
+
+## 2026-11-29 · PAP-A-069 contour picker board (local Paprika over Remote Control)
+
+Task: draw the contour picker of the frame inspector (picker, path row, inspector notes, dark and light) and add its three components to the brand guide, over the MCP of the maintainer's local Paprika in Docker.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 265 | Keep the local server up while drawing | The container was killed by the kernel (OOM) on the first write under the `mem_limit: 1g` of `compose.yaml`: about 977 MiB idle, 1.42 GiB at peak. It only ran with a local override at 4g | Tracked as PAP-A-118 (measure, fix what grows with the document, add a memory budget check, set a limit with margin) | P1 |
+| 266 | `bind` a prop on a component created in the same call | It needs `component: true` and `componentProps` on the node itself, and the error does not say so | Say in the error which field is missing and where it goes | P2 |
+| 267 | Silence a lint rule on one instance copy | `lintIgnore` is not accepted as an override on an instance copy | Allow `lintIgnore` in instance overrides | P3 |
+| 268 | Know the ids of the copies made by `duplicate_nodes` | Its `map` does not include the copies of instance parts | List the part copies in `map` too | P2 |
+| 269 | Trust the size of a hug parent with wrapped text | Hug with wrapped text measures differently in the parent and in the child (the false positive of #263) | Measure the hug height after text wrapping, the same way in both | P2 |
+| 270 | A menu item without its shortcut | The guide's menu item cannot hide the shortcut without an override on the part's inner id | Give the menu item a `shortcut` prop that can be empty | P3 |
+
+- Fine: `lint_design` on both boards of guide page 07 gave no errors or warnings after the three components went in.
+
+## 2026-11-29 · Follow an agent board (local Paprika, Remote Control)
+
+Task: draw "Follow an agent" in workspace "App · nova interface (nov/2026)" (page "4b · Seguir agente": roster with Follow, following, following on another page, idle, stopped; dark and light) with the guide's components, plus two new library components ("Linha do agente · seguir", "Chip de seguir"). Frames in `docs/en-US/design/follow-agent/`.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 271 | An instance of "Linha da equipe" (fixed 280 px) stretched inside a new `fill` component | `update_nodes {width: "fill"}` on the instance is refused ("width … come from the component"); an instance cannot stretch in its parent's auto layout | Allow `width`/`height` (`fill`, `hug`, a number) as instance overrides (#256) | P2 |
+| 272 | A "follow outline" component (2 px ring) laid over an 870 × 851 viewport | Same cause: an instance keeps its size and `scale` keeps its proportions. The ring became `outline {width: 2, offset: -2}` on the Canvas frame | Same fix as #265; the error could point to a negative-offset `outline` when only a ring is wanted | P3 |
+| 273 | Change texts and colours of a nested instance (a team row inside the agent row) | No way for the outer component to pass props (name, tool, page) to the inner instance, and the nested-key format of `overrides` in `create_instance` is not documented; it took `create_instance` + `find_nodes` + `update_nodes`, 5 calls per row | Bind an outer prop to a nested instance's prop; an example of a nested key in `create_instance` | P2 |
+| 274 | `hug` height of a notes card (rows with wrapping `fill` text) | `lint_design` reported `layout-overflow` on all 10 cards while the PNG is right: the parent measures 399.6 px and the children reach ~690 px. #263 again; the height was fixed by hand from `get_bounds` | Measure wrapped text the same way in parent and child (#263) | P1 |
+| 275 | Know whether `update_nodes` takes `propValues` on an instance | It does, but its description does not say so; found by trying, since `create_instance` has it | Mention `propValues` (and `slots`) in the `update_nodes` description | P3 |
+| 276 | Find nodes by name in a 470-node copy of a board | `find_nodes {exact: true}` works, but one call per name (~25 per board) | `find_nodes` with `names: [...]` returning `{name: [ids]}` | P3 |
+| 277 | Place a new instance at an index | `create_instance` has no `index`; a `move_nodes` followed | `index` on `create_instance`, as on `create_nodes` | P3 |
+
+- Fine: `duplicate_nodes {parentId, place: "none"}` copied a whole editor screen with its instances; `bind.variant` + `bind.visible` on wrapper frames let a nested icon button switch between normal and pressed from the outer prop; slots took new lucide icons; `export_image` at scale 2; `lint_design` on page + library frames at 0 after the fixes; a wrong source id gave a clear error and the re-runnable script recovered.

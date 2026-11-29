@@ -1222,7 +1222,7 @@ function contourError(n: NodeT): string | null {
     if (listShadows(n.shadow).length)
       return `frame "${n.id}" has contour "path": shadow is not supported on it yet; put a path with the same d behind the frame and give it the shadow`;
     if (nodeGradient(n)?.type === "conic") return `frame "${n.id}" has contour "path": use a linear or radial gradient, a conic gradient is not supported on it yet`;
-  } else if (n.contourPath) return `frame "${n.id}" has contourPath but its contour is not "path"`;
+  }
   return null;
 }
 

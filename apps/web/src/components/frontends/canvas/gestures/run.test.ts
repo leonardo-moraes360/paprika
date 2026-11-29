@@ -12,7 +12,7 @@ const fire = (type: string, init: PointerEventInit = {}) => window.dispatchEvent
 
 describe("gesture dispatch", () => {
   it("lists the gestures in the order of precedence", () => {
-    expect(gestures.map((g) => g.id)).toEqual(["pan", "eyedropper", "pin-place", "connector-edit", "gradient-handle", "spacing-handle", "pen", "path-edit-drag", "path-edit-hold", "resize", "rotate", "create", "connector-create", "move", "marquee", "select-click"]);
+    expect(gestures.map((g) => g.id)).toEqual(["pan", "eyedropper", "node-pick", "pin-place", "connector-edit", "gradient-handle", "spacing-handle", "pen", "path-edit-drag", "path-edit-hold", "resize", "rotate", "create", "connector-create", "move", "marquee", "select-click"]);
     expect(new Set(gestures.map((g) => g.id)).size).toBe(gestures.length);
   });
 
@@ -73,13 +73,14 @@ describe("gesture dispatch", () => {
  */
 describe("gesture precedence", () => {
   const doc = everyKindDocument();
-  type State = { tool?: CanvasTool; space?: boolean; sampling?: boolean; selection?: string[]; pathEdit?: string };
+  type State = { tool?: CanvasTool; space?: boolean; sampling?: boolean; picking?: boolean; selection?: string[]; pathEdit?: string };
   const winner = (target: Element, state: State = {}, init: PointerEventInit = {}) => {
     const overlay = createOverlayBus();
     const probe = {
       input: { space: state.space ?? false },
       tool: () => state.tool ?? "select",
       sampling: () => state.sampling ?? false,
+      picking: () => state.picking ?? false,
       selection: () => state.selection ?? [],
       doc: () => doc,
       overlay,
@@ -119,6 +120,12 @@ describe("gesture precedence", () => {
   it("the armed eyedropper takes the press over a handle and over a node", () => {
     expect(winner(at("corner"), { sampling: true })).toBe("eyedropper");
     expect(winner(node("btn"), { sampling: true })).toBe("eyedropper");
+  });
+
+  it("the armed node picker takes the press over a handle and over a node, so nothing moves or is selected", () => {
+    expect(winner(at("corner"), { picking: true })).toBe("node-pick");
+    expect(winner(node("btn"), { picking: true, tool: "pen" })).toBe("node-pick");
+    expect(winner(node("btn"), { picking: true, space: true })).toBe("pan");
   });
 
   it("the pin tool points at the node under it: the node is not moved or selected", () => {

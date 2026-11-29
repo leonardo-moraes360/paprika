@@ -10,6 +10,9 @@ export const agentsEn = {
   stackLabel_other: "{{count}} active agents",
   focus: "Go to {{name}}",
   openPage: "Open the page of {{name}}",
+  follow: "Follow {{name}}",
+  unfollow: "Stop following {{name}}",
+  followChip: { following: "Following {{name}}", idle: "{{name}} is idle · waiting", stop: "Stop", stopLabel: "Stop following {{name}}" },
   ago: {
     now: "just now",
     seconds: "{{count}} s ago",
@@ -33,6 +36,9 @@ export const agentsPtBR = {
   stackLabel_other: "{{count}} agentes ativos",
   focus: "Ir até {{name}}",
   openPage: "Abrir a página de {{name}}",
+  follow: "Seguir {{name}}",
+  unfollow: "Parar de seguir {{name}}",
+  followChip: { following: "Seguindo {{name}}", idle: "{{name}} está ocioso · aguardando", stop: "Parar", stopLabel: "Parar de seguir {{name}}" },
   ago: {
     now: "agora",
     seconds: "há {{count}} s",

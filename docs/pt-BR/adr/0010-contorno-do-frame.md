@@ -2,7 +2,7 @@
 
 # ADR 0010: Qualquer forma pode ter filhos por meio do contorno do frame
 
-- **Status:** Aceito (escolha do mantenedor, 2026-11-29); etapas 1 e 2 implementadas, etapa 3 (interface) pendente
+- **Status:** Aceito (escolha do mantenedor, 2026-11-29); etapas 1, 2 e 3 implementadas
 - **Data:** 2026-11-29
 - **Código:** `packages/core` (`schema.ts`, `style.ts`, `displayList.ts`, `shapeFrame.ts`, exports), o port em Go em `server/internal/core`, `server/contract/mcp.json`, `apps/web` (inspetor do frame)
 - **Backlog:** PAP-A-069 (este ADR), PAP-A-067 (conversão de forma em frame, #254), PAP-A-107 item 1 (contorno do frame)
@@ -66,4 +66,4 @@ Um PR por etapa:
 
 1. **Core**, dividido em três PRs: (a) `contour: "ellipse"` no TS, no port em Go e no golden, com `nodeStyle`, export SVG, `displayList` e `wasmPaintable` (o frame oval e o conteúdo que ele recorta ficam no DOM), testes e a paridade DOM×WASM no E2E; (b) o limite de profundidade; (c) `contour: "path"` com `contourPath {d, viewBox}` esticado sobre a caixa (resposta escolhida em 2026-11-29).
 2. **Conversão e agentes:** a conversão e o atalho do `create_nodes`, o contrato do MCP, os cenários em `packages/e2e/test/api.test.ts`, as tabelas do MCP e a documentação em EN e pt-BR.
-3. **Interface:** desenhada antes no Paprika. Um seletor de contorno no inspetor do frame, com desempenho medido antes e depois.
+3. **Interface:** desenhada antes no Paprika. Um seletor de contorno no inspetor do frame, com desempenho medido antes e depois. Emenda da etapa 3 (desenho aprovado em 2026-11-29, workspace "App · nova interface", página "PAP-A-069 · Contorno do frame"): Retângulo, Elipse e Path em "Preenchimento e traço"; Elipse esconde o raio; Path mostra o contorno, uma escolha "trocar por path selecionado" no canvas e recusa o tipo cônico; "Converter em frame" no menu das camadas. Para trocar de contorno sem perder nada, o `contourPath` pode ficar guardado enquanto o `contour` é `rect` ou `ellipse` (só o `contour: "path"` o lê); o erro antigo "contourPath but its contour is not path" saiu dos dois cores.

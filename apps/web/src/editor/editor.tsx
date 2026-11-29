@@ -22,7 +22,7 @@ export function Editor() {
   return (
     <EditorProvider initial={() => initialEditorState({ renderer: readRendererPreference() })}>
       <EditorBoundary>
-        <div className="flex h-dvh min-h-0 flex-col bg-bg text-fg">
+        <div data-workspace-route="editor" className="vt-open-target flex h-dvh min-h-0 flex-col bg-bg text-fg">
           <RegionProfiler id="header">
             <Header />
           </RegionProfiler>

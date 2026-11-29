@@ -42,6 +42,8 @@ export type CanvasRuntime = {
   /** The node an event target belongs to, if the document has it. */
   nodeAt: (target: EventTarget | null) => string | null;
   setPan: (mode: PanMode) => void;
+  /** The person moved the camera (wheel pan or zoom, or a drag): the owner hears it once per gesture or wheel event. */
+  cameraGesture: () => void;
   select: (ids: readonly string[]) => void;
   hover: (id: string | null) => void;
   /** `true` once the server took the ops. Never throws. */
@@ -56,9 +58,12 @@ export type CanvasRuntime = {
   collab: CanvasCollabFeed | undefined;
   /** The eyedropper is armed. */
   sampling: () => boolean;
+  /** The node picker is armed. */
+  picking: () => boolean;
   pinPoint: (point: CanvasPinPoint) => void;
   pinSelect: (id: string) => void;
   sample: (color: string | null) => void;
+  pick: (id: string | null) => void;
 };
 
 export type RuntimeParts = {
@@ -71,6 +76,7 @@ export type RuntimeParts = {
   pageId: () => string | null;
   collab?: () => CanvasCollabFeed | undefined;
   sampling?: () => boolean;
+  picking?: () => boolean;
   /** The owner's callbacks, read at call time. */
   callbacks: () => {
     select: (ids: readonly string[]) => void;
@@ -83,6 +89,8 @@ export type RuntimeParts = {
     pinPoint?: (point: CanvasPinPoint) => void;
     pinSelect?: (id: string) => void;
     sample?: (color: string | null) => void;
+    cameraGesture?: () => void;
+    pick?: (id: string | null) => void;
   };
 };
 
@@ -90,6 +98,7 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
   const { view, index, store, preview, viewport, world, pageId, callbacks } = parts;
   const collab = parts.collab ?? (() => undefined);
   const sampling = parts.sampling ?? (() => false);
+  const picking = parts.picking ?? (() => false);
   const input: CanvasInputState = { space: false };
   return {
     view,
@@ -129,6 +138,7 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
       if (mode === "off") delete vp.dataset.pan;
       else vp.dataset.pan = mode;
     },
+    cameraGesture: () => callbacks().cameraGesture?.(),
     select: (ids) => callbacks().select(ids),
     hover: (id) => callbacks().hover?.(id),
     apply: async (ops, label) => {
@@ -148,9 +158,11 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
       return collab();
     },
     sampling,
+    picking,
     pinPoint: (point) => callbacks().pinPoint?.(point),
     pinSelect: (id) => callbacks().pinSelect?.(id),
     sample: (color) => callbacks().sample?.(color),
+    pick: (id) => callbacks().pick?.(id),
   };
 }
 
