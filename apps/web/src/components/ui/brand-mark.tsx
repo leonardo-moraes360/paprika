@@ -11,6 +11,15 @@ const handles = "M6.5 9.399 H10.5 Q11.5 9.399 11.5 10.399 V14.399 Q11.5 15.399 1
 const wordmark = "M0 0 L0 150 M0 50 A50 50 0 1 0 100 50 A50 50 0 1 0 0 50 Z M154 50 A50 50 0 1 0 254 50 A50 50 0 1 0 154 50 Z M254 0 L254 100 M308 0 L308 150 M308 50 A50 50 0 1 0 408 50 A50 50 0 1 0 308 50 Z M462 100 L462 0 M462 55 Q462 0 517 0 M560.2 0 L560.2 100 M614.2 -50 L614.2 100 M684.2 0 L614.2 62 M636.2 42 L686.2 100 M740.2 50 A50 50 0 1 0 840.2 50 A50 50 0 1 0 740.2 50 Z M840.2 0 L840.2 100";
 const dot = "M554.2 -64 H566.2 Q578.2 -64 578.2 -52 V-40 Q578.2 -28 566.2 -28 H554.2 Q542.2 -28 542.2 -40 V-52 Q542.2 -64 554.2 -64 Z";
 
+/** The symbol's shapes in paint order, in the 100-unit box of the mark (`scale(1.28)` fits it to 128): for drawing the symbol elsewhere, as the brand pattern does. */
+export const brandSymbolShapes = [
+  { d: stem, tone: "stem" },
+  { d: yellow, tone: "yellow" },
+  { d: red, tone: "red" },
+  { d: green, tone: "green" },
+  { d: glow, tone: "glow" },
+] as const;
+
 export type BrandMarkProps = Omit<ComponentProps<"svg">, "children" | "viewBox" | "width" | "height"> & {
   variant?: "lockup" | "symbol";
   height?: number;

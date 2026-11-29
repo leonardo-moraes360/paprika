@@ -24,7 +24,7 @@ export function OpeningWorkspace() {
   const { t } = useTranslation();
   const connected = useLive((s) => s.connected);
   return (
-    <main className="min-h-dvh bg-bg px-10 py-7">
+    <main data-workspace-route="opening" className="min-h-dvh bg-bg px-10 py-7">
       <ShellWarmup />
       <NoticeCard
         variant="band"
