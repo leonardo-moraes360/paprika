@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Notifications } from "@/components/notifications";
@@ -7,7 +7,7 @@ import { dismissToasts } from "@/lib/notify";
 import { createLiveRig, docMessage, makeDocument, nodeDelta, type LiveRig } from "@/test/live-harness";
 import { EditorProvider, initialEditorState, useEditorStore, type EditorActions } from "../editor-store";
 import { ACTIVITY_REFRESH_MS } from "./activity";
-import { Properties } from "./properties";
+import { PANEL_REFRESH_MS, Properties } from "./properties";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -193,5 +193,89 @@ describe("Properties region", () => {
     expect(list.textContent).toContain("You");
     expect(list.textContent).toContain("move");
     view.unmount();
+  });
+
+  describe("a panel that still shows an older value (PAP-A-108)", () => {
+    /** Selects a rect, then has an agent move it twice: the first move shows at once, the second waits for the rest of the interval. */
+    async function stale() {
+      const view = await mount();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      const id = view.ids[0] as string;
+      view.select([id]);
+      act(() => void vi.advanceTimersByTime(PANEL_REFRESH_MS + 20));
+      view.rig.deliver(nodeDelta(view.rig.client.store.state.doc!, id, { x: 50 }, 2, { actor: "agent:claude", label: "update_nodes" }));
+      view.rig.deliver(nodeDelta(view.rig.client.store.state.doc!, id, { x: 77 }, 3, { actor: "agent:claude", label: "update_nodes" }));
+      return { ...view, id, x: () => screen.getByRole("textbox", { name: "X" }) as HTMLInputElement };
+    }
+
+    it("shows the latest document as soon as the person presses anywhere, without waiting for the interval", async () => {
+      const view = await stale();
+      expect(view.x().value).toBe("50");
+      fireEvent.pointerDown(view.x());
+      expect(view.x().value).toBe("77");
+      view.unmount();
+    });
+
+    it("shows it on a key press and on focus too", async () => {
+      const view = await stale();
+      fireEvent.focusIn(view.x());
+      expect(view.x().value).toBe("77");
+      view.rig.deliver(nodeDelta(view.rig.client.store.state.doc!, view.id, { x: 90 }, 4, { actor: "agent:claude", label: "update_nodes" }));
+      expect(view.x().value).toBe("77");
+      fireEvent.keyDown(view.x(), { key: "Shift" });
+      expect(view.x().value).toBe("90");
+      view.unmount();
+    });
+
+    it("keeps the newer value when the field the person committed changed meanwhile, says so, and applies theirs on request", async () => {
+      const view = await stale();
+      // A commit that reaches the panel without a press, a key or a focus first (the delta came in between): the control still holds 50.
+      fireEvent.change(view.x(), { target: { value: "5" } });
+      fireEvent.blur(view.x());
+      expect(view.socket.sentOf("ops")).toEqual([]);
+      expect(screen.getByText("An agent changed this a moment ago")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Apply mine anyway" }));
+      const [sent] = view.socket.sentOf("ops");
+      expect(sent?.ops).toEqual([{ op: "update", id: view.id, props: { x: 5 } }]);
+      view.unmount();
+    });
+
+    it("sends only what the person changed when the agent changed another field", async () => {
+      const view = await mount();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      const id = view.ids[0] as string;
+      view.select([id]);
+      act(() => void vi.advanceTimersByTime(PANEL_REFRESH_MS + 20));
+      view.rig.deliver(nodeDelta(view.rig.client.store.state.doc!, id, { y: 3 }, 2, { actor: "agent:claude", label: "update_nodes" }));
+      view.rig.deliver(nodeDelta(view.rig.client.store.state.doc!, id, { y: 30 }, 3, { actor: "agent:claude", label: "update_nodes" }));
+      const x = screen.getByRole("textbox", { name: "X" });
+      fireEvent.change(x, { target: { value: "12" } });
+      fireEvent.blur(x);
+      const [sent] = view.socket.sentOf("ops");
+      expect(sent?.ops).toEqual([{ op: "update", id, props: { x: 12 } }]);
+      expect(screen.queryByText("An agent changed this a moment ago")).toBeNull();
+      view.unmount();
+    });
+
+    it("does not take the echo of its own edit for an agent's change (two edits before the panel shows the first)", async () => {
+      const view = await mount();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      const id = view.ids[0] as string;
+      view.select([id]);
+      act(() => void vi.advanceTimersByTime(PANEL_REFRESH_MS + 20));
+      const x = () => screen.getByRole("textbox", { name: "X" });
+      fireEvent.change(x(), { target: { value: "10" } });
+      fireEvent.blur(x());
+      const [first] = view.socket.sentOf("ops");
+      view.socket.ack(first?.reqId, 2);
+      view.rig.deliver(nodeDelta(view.rig.client.store.state.doc!, id, { y: 1 }, 2, { actor: "agent:claude", label: "update_nodes" }));
+      view.rig.deliver(nodeDelta(view.rig.client.store.state.doc!, id, { x: 10 }, 3, { actor: "user", label: "move" }));
+      fireEvent.change(x(), { target: { value: "11" } });
+      fireEvent.blur(x());
+      const sent = view.socket.sentOf("ops");
+      expect(sent.at(-1)?.ops).toEqual([{ op: "update", id, props: { x: 11 } }]);
+      expect(screen.queryByText("An agent changed this a moment ago")).toBeNull();
+      view.unmount();
+    });
   });
 });

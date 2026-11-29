@@ -12,45 +12,16 @@
 //     node docs/en-US/design/draw-export-formats.mjs --url http://127.0.0.1:4777/mcp --workspace <id> [--png sim]
 //
 // Escreve só no workspace indicado; nunca troca o workspace ativo. Redesenhar apaga a página da prancha e a refaz.
-import { createRequire } from "node:module";
-import { existsSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+import { boardArgs, col, connectBoard, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
 
-const args = {};
-for (let i = 2; i < process.argv.length; i += 2) {
-  const k = process.argv[i];
-  const v = process.argv[i + 1];
-  if (!k.startsWith("--") || v === undefined || v.startsWith("--")) {
-    console.error(`argumento inválido: ${k}`);
-    process.exit(2);
-  }
-  args[k.slice(2)] = v;
-}
 const guidePath = process.env.PAPRIKA_GUIDE_EXPORT;
-if (!args.url || !args.workspace || !guidePath) {
-  console.error("uso: PAPRIKA_GUIDE_EXPORT=<export do guia .paprika.json> draw-export-formats.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
+const args = boardArgs("PAPRIKA_GUIDE_EXPORT=<export do guia .paprika.json> draw-export-formats.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
+if (!guidePath) {
+  console.error("PAPRIKA_GUIDE_EXPORT é obrigatório (export do guia .paprika.json)");
   process.exit(2);
 }
-
-const here = dirname(fileURLToPath(import.meta.url));
-const root = resolve(here, "../../..");
-const sdkPkg = join(root, "packages/e2e/node_modules/@modelcontextprotocol/sdk/package.json");
-if (!existsSync(sdkPkg)) throw new Error("MCP SDK não instalado (pnpm install em packages/e2e)");
-const require = createRequire(sdkPkg);
-const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
-const { StreamableHTTPClientTransport } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
-
-const client = new Client({ name: "export-formats", version: "0" });
-await client.connect(new StreamableHTTPClientTransport(new URL(args.url)));
-const WS = args.workspace;
-const textOf = (r) => (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
-const call = async (name, a = {}) => {
-  const r = await client.callTool({ name, arguments: { workspaceId: WS, ...a } });
-  if (r.isError) throw new Error(`${name}: ${textOf(r).slice(0, 800)}`);
-  return r;
-};
+const { call, close } = await connectBoard("export-formats", args.url, args.workspace);
 
 // Partes do claro: mesma posição na árvore do componente escuro (o guia desenha os dois temas com a mesma estrutura).
 const guide = JSON.parse(readFileSync(guidePath, "utf8")).nodes;
@@ -68,14 +39,6 @@ const THEMES = {
   light: { suffix: "claro", bg: "#FBF4E6", tile: "#FFFFFF", line: "#EADFC9", ink: "#2A1A14", muted: "#6B5A50", sel: "#177A87", shadow: "rgba(42,26,20,0.16)", novo: "#926907" },
 };
 
-const T = (name, text, o = {}) => ({ type: "text", name, text, fontFamily: "Inter", fontSize: 13, ...o });
-const col = (name, o, children) => ({ type: "frame", name, width: o.w ?? "hug", height: o.h ?? "hug", ...rest(o), layout: { mode: "column", gap: o.gap ?? 0, padding: o.pad ?? 0, align: o.align ?? "start", justify: "start", wrap: false }, children });
-const row = (name, o, children) => ({ type: "frame", name, width: o.w ?? "hug", height: o.h ?? "hug", ...rest(o), layout: { mode: "row", gap: o.gap ?? 0, padding: o.pad ?? 0, align: o.align ?? "center", justify: "start", wrap: false }, children });
-function rest(o) {
-  const out = {};
-  for (const k of ["fill", "stroke", "radius", "shadow", "clip"]) if (o[k] !== undefined) out[k] = o[k];
-  return out;
-}
 
 function inst(c, key, name, { props, overrides } = {}) {
   const light = c.suffix === "claro";
@@ -212,17 +175,6 @@ for (const key of ["dark", "light"]) {
 
 const lint = textOf(await call("lint_design", { rootId: roots[0].id }));
 console.log(lint.slice(0, 1500));
-// Os PNGs vão sempre para a pasta da prancha no repositório (sem caminho vindo da linha de comando).
-const outDir = args.png === "sim" ? resolve(dirname(fileURLToPath(import.meta.url)), "../assets/boards/PAP-A-093") : null;
-if (outDir) {
-  await mkdir(outDir, { recursive: true });
-  for (const r of roots) {
-    const shot = await call("render_screenshot", { rootId: r.id, scale: 1 });
-    const img = shot.content.find((x) => x.type === "image");
-    const file = join(outDir, `pap-a-093-exportar-${r.suffix}.png`);
-    await writeFile(file, Buffer.from(img.data, "base64"));
-    console.log(file, textOf(shot).slice(0, 120));
-  }
-}
+if (args.png === "sim") await saveBoardShots(call, "PAP-A-093", roots, (r) => `pap-a-093-exportar-${r.suffix}.png`);
 console.log(JSON.stringify({ pageId, roots }));
-await client.close();
+await close();
