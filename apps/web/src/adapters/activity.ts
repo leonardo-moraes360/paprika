@@ -2,7 +2,7 @@ import type { ActivityEntry } from "@/components/frontends/activity";
 import { agentLabel, toneFor, type AgentColor, type AgentTones } from "./agents";
 
 /** One entry of the live `activity` (see `LiveState`); `kind` is the server's step kind (`undo`, `redo`, `ops`, ...) when the store keeps it. */
-export type ActivitySource = { id: number; actor: string; label: string; at: number; kind?: string };
+export type ActivitySource = { id: number; actor: string; label: string; at: number; kind?: string; nodes?: readonly string[] };
 
 export const ACTIVITY_LIMIT = 15;
 

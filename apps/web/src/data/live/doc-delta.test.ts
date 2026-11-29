@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deltaMessage, makeDocument } from "@/test/live-harness";
-import { applyDelta } from "./doc-delta";
+import { applyDelta, touchedNodes } from "./doc-delta";
 
 const doc = makeDocument(200, { id: "d" });
 const nodeIds = Object.keys(doc.nodes);
@@ -70,5 +70,15 @@ describe("applyDelta (copy on write)", () => {
     const result = applyDelta(doc, JSON.parse('{"type":"delta","id":"d","version":2,"base":1,"actor":"a","label":"","kind":"ops","canUndo":true,"canRedo":false,"nodes":{"set":{"__proto__":{"id":"p"}}}}')).doc;
     expect(Object.getPrototypeOf(result.nodes)).toBe(Object.prototype);
     expect(Object.hasOwn(result.nodes, "__proto__")).toBe(true);
+  });
+
+  it("touchedNodes: what it created, else what it changed less the ancestors of another changed node", () => {
+    const child = nodeIds.find((id) => id.startsWith("n")) as string;
+    const frame = (doc.nodes[child] as { parentId: string }).parentId;
+    const changed = applyDelta(doc, deltaMessage(doc, 2, { nodes: { set: { [frame]: doc.nodes[frame] as never, [child]: { ...doc.nodes[child], x: 3 } as never } } }));
+    expect(touchedNodes(changed.doc, changed)).toEqual([child]);
+    const fresh = { ...doc.nodes[child], id: "fresh2" } as never;
+    const created = applyDelta(doc, deltaMessage(doc, 2, { nodes: { set: { [frame]: doc.nodes[frame] as never, fresh2: fresh } } }));
+    expect(touchedNodes(created.doc, created)).toEqual(["fresh2"]);
   });
 });

@@ -1,29 +1,47 @@
+import { Button as ButtonPrimitive } from "@ui-sdk/react/button";
 import { useTranslation } from "react-i18next";
 import { HistoryStep } from "@/components/ui/history-step";
+import { cn, focusRing } from "@/lib/utils";
 import { PanelSection } from "../panel-section";
 import type { ActivityEntry } from "../types";
 
 export type ActivitySectionProps = {
   activity: readonly ActivityEntry[];
   marker?: number;
+  /** Goes to the nodes of an entry (its page, selected and centred). */
+  onSelect?: (id: string) => void;
 };
 
-export function ActivitySection({ activity, marker }: ActivitySectionProps) {
+export function ActivitySection({ activity, marker, onSelect }: ActivitySectionProps) {
   const { t } = useTranslation();
   const rows: React.ReactNode[] = [];
   activity.forEach((entry, index) => {
     if (index === marker) rows.push(<Marker key="marker" label={t("frontends.propertiesPanel.activity.now")} />);
+    const step = (
+      <HistoryStep
+        label={entry.label}
+        time={entry.time}
+        author={entry.author}
+        tone={entry.tone}
+        undone={entry.undone}
+        undoneLabel={entry.undone ? t("frontends.propertiesPanel.activity.undone") : undefined}
+        className={entry.batch ? "outline-1 -outline-offset-1 outline-select" : undefined}
+      />
+    );
     rows.push(
-      <li key={entry.id}>
-        <HistoryStep
-          label={entry.label}
-          time={entry.time}
-          author={entry.author}
-          tone={entry.tone}
-          undone={entry.undone}
-          undoneLabel={entry.undone ? t("frontends.propertiesPanel.activity.undone") : undefined}
-          className={entry.batch ? "outline-1 -outline-offset-1 outline-select" : undefined}
-        />
+      <li key={entry.id} data-activity-id={entry.id}>
+        {entry.goes && onSelect ? (
+          <ButtonPrimitive
+            pendingAnnouncement=""
+            aria-label={t("frontends.propertiesPanel.activity.goTo", { label: entry.label, who: entry.author })}
+            onClick={() => onSelect(entry.id)}
+            className={cn("block w-full cursor-pointer rounded-md text-start", focusRing, "focus-visible:-outline-offset-2")}
+          >
+            {step}
+          </ButtonPrimitive>
+        ) : (
+          step
+        )}
       </li>,
     );
   });

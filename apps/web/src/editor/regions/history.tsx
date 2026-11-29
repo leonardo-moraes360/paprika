@@ -50,11 +50,13 @@ function HistoryOpen() {
           }
           editor.setPage(pageId);
           editor.select(nodeIds);
+          editor.focus({ nodes: nodeIds });
         });
         return;
       }
       if (hit.pageId && hit.pageId !== resolvePageId(doc, store.state.pageId)) editor.setPage(hit.pageId);
       editor.select(hit.ids);
+      editor.focus({ nodes: hit.ids });
     },
     [client, editor, store, t],
   );

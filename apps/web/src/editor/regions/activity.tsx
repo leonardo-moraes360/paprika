@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { activityActors, toActivityEntries, toPanelActivity, type ActivitySource, type PanelActivity } from "@/adapters/activity";
 import type { AgentColor as AgentTone } from "@/adapters/agents";
 import type { ActivityEntry } from "@/components/frontends/properties-panel";
 import { useLiveClient } from "@/data/live";
+import { showStatusToast } from "@/lib/notify";
 import { useAssignTones } from "../collab";
+import { useGoToNodes } from "../use-go-to-nodes";
 import { shallow, useEditor } from "../editor-store";
 import { RelativeTime } from "../relative-time";
 
@@ -67,7 +69,7 @@ export function useThrottledActivity(enabled: boolean, refreshMs = ACTIVITY_REFR
   return enabled ? list : NONE;
 }
 
-export function usePanelActivity(enabled: boolean): { activity: readonly ActivityEntry[]; marker: number | undefined } {
+export function usePanelActivity(enabled: boolean): { activity: readonly ActivityEntry[]; marker: number | undefined; onSelectActivity: (id: string) => void } {
   const { t } = useTranslation();
   const list = useThrottledActivity(enabled);
   const actors = useMemo(() => activityActors(list), [list]);
@@ -77,8 +79,22 @@ export function usePanelActivity(enabled: boolean): { activity: readonly Activit
   const you = t("app.properties.you");
   const fallback = t("app.properties.editFallback");
   const view = useMemo((): PanelActivity => toPanelActivity(toActivityEntries(list, tones), you, fallback), [list, tones, you, fallback]);
+  const withNodes = useMemo(() => new Set(list.filter((item) => (item.nodes?.length ?? 0) > 0).map((item) => String(item.id))), [list]);
+  const store = useLiveClient().store;
+  const goTo = useGoToNodes();
+  const gone = t("app.properties.activityNodesGone");
+  const onSelectActivity = useCallback(
+    (id: string) => {
+      const nodes = store.state.activity.find((item) => String(item.id) === id)?.nodes ?? [];
+      void goTo(nodes).then((went) => {
+        if (!went) showStatusToast({ status: "info", title: gone });
+      });
+    },
+    [store, goTo, gone],
+  );
   return useMemo(
     () => ({
+      onSelectActivity,
       activity: view.rows.map((row): ActivityEntry => ({
         id: row.id,
         author: row.author,
@@ -87,9 +103,10 @@ export function usePanelActivity(enabled: boolean): { activity: readonly Activit
         time: <RelativeTime at={row.at} />,
         undone: row.undone,
         batch: row.batch,
+        goes: withNodes.has(row.id),
       })),
       marker: view.rows.length > 0 ? view.marker : undefined,
     }),
-    [view],
+    [view, withNodes, onSelectActivity],
   );
 }
