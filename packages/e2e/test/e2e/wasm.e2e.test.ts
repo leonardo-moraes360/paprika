@@ -221,24 +221,28 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
     expect(errors).toEqual([]);
   });
 
-  it("frame com contorno oval desenha igual a uma elipse com texto por cima, no DOM e no WASM", async () => {
-    const ring = { fill: "#fbbf24", stroke: { color: "#111111", width: 4 } };
+  const shapeToFrameParity = async (
+    tag: string,
+    shape: Record<string, unknown>,
+    text: Record<string, unknown>,
+    frame: Record<string, unknown>,
+    label: Record<string, unknown>,
+    domTol: number,
+  ) => {
+    const words = { color: "#111111", fontWeight: 700, type: "text" };
     await agent.callTool({
       name: "create_nodes",
       arguments: {
         nodes: [
           {
             type: "frame",
-            id: "oval-stage",
+            id: `${tag}-stage`,
             x: 240,
             y: 590,
             width: 440,
             height: 150,
             fill: "#ffffff",
-            children: [
-              { type: "ellipse", id: "oval-shape", x: 20, y: 15, width: 260, height: 120, ...ring },
-              { type: "text", id: "oval-text", text: "Oval", x: 110, y: 58, color: "#111111", fontSize: 22, fontWeight: 700 },
-            ],
+            children: [{ id: `${tag}-shape`, ...shape }, { id: `${tag}-text`, ...words, ...text }],
           },
         ],
       },
@@ -248,108 +252,54 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
       await open(renderer);
       await page.waitForSelector(`[data-paprika-id="${id}"]`);
       const png = await shot();
-      if (shots) await (await import("node:fs/promises")).writeFile(join(shots, `oval-${renderer}-${++n}.png`), png);
+      if (shots) await (await import("node:fs/promises")).writeFile(join(shots, `${tag}-${renderer}-${++n}.png`), png);
       return png;
     };
-    const domBefore = await view("dom", "oval-shape");
-    const wasmBefore = await view("cpu", "oval-shape");
+    const domBefore = await view("dom", `${tag}-shape`);
+    const wasmBefore = await view("cpu", `${tag}-shape`);
     await agent.callTool({
       name: "apply_ops",
       arguments: {
         ops: [
-          { op: "delete", id: "oval-shape" },
-          { op: "delete", id: "oval-text" },
-          {
-            op: "create",
-            parentId: "oval-stage",
-            node: {
-              type: "frame",
-              id: "oval-frame",
-              x: 20,
-              y: 15,
-              width: 260,
-              height: 120,
-              contour: "ellipse",
-              ...ring,
-              children: [{ type: "text", id: "oval-label", text: "Oval", x: 86, y: 39, color: "#111111", fontSize: 22, fontWeight: 700 }],
-            },
-          },
+          { op: "delete", id: `${tag}-shape` },
+          { op: "delete", id: `${tag}-text` },
+          { op: "create", parentId: `${tag}-stage`, node: { type: "frame", id: `${tag}-frame`, ...frame, children: [{ id: `${tag}-label`, ...words, ...label }] } },
         ],
       },
     });
-    const domAfter = await view("dom", "oval-frame");
-    const wasmAfter = await view("cpu", "oval-frame");
-    await agent.callTool({ name: "delete_nodes", arguments: { ids: ["oval-stage"] } });
-    expect(await diffRatio(page, domBefore, domAfter, 8)).toBeLessThan(0.0005);
+    const domAfter = await view("dom", `${tag}-frame`);
+    const wasmAfter = await view("cpu", `${tag}-frame`);
+    await agent.callTool({ name: "delete_nodes", arguments: { ids: [`${tag}-stage`] } });
+    expect(await diffRatio(page, domBefore, domAfter, domTol)).toBeLessThan(0.0005);
     expect(await diffRatio(page, wasmBefore, wasmAfter)).toBeLessThan(0.005);
     expect(await diffRatio(page, domAfter, wasmAfter)).toBeLessThan(0.005);
     expect(errors).toEqual([]);
+  };
+
+  it("frame com contorno oval desenha igual a uma elipse com texto por cima, no DOM e no WASM", async () => {
+    const ring = { fill: "#fbbf24", stroke: { color: "#111111", width: 4 } };
+    const box = { x: 20, y: 15, width: 260, height: 120, ...ring };
+    await shapeToFrameParity(
+      "oval",
+      { type: "ellipse", ...box },
+      { text: "Oval", x: 110, y: 58, fontSize: 22 },
+      { ...box, contour: "ellipse" },
+      { text: "Oval", x: 86, y: 39, fontSize: 22 },
+      8,
+    );
   });
 
   it("frame com contorno path desenha igual a um path com texto por cima, no DOM e no WASM", async () => {
     const star = "M50 0L61 35L98 35L68 57L79 91L50 70L21 91L32 57L2 35L39 35Z";
-    await agent.callTool({
-      name: "create_nodes",
-      arguments: {
-        nodes: [
-          {
-            type: "frame",
-            id: "star-stage",
-            x: 240,
-            y: 590,
-            width: 440,
-            height: 150,
-            fill: "#ffffff",
-            children: [
-              { type: "path", id: "star-shape", x: 20, y: 5, width: 140, height: 140, d: star, viewBox: [0, 0, 100, 100], fill: "#fbbf24" },
-              { type: "text", id: "star-text", text: "Star", x: 70, y: 70, color: "#111111", fontSize: 18, fontWeight: 700 },
-            ],
-          },
-        ],
-      },
-    });
-    let n = 0;
-    const view = async (renderer: Renderer, id: string) => {
-      await open(renderer);
-      await page.waitForSelector(`[data-paprika-id="${id}"]`);
-      const png = await shot();
-      if (shots) await (await import("node:fs/promises")).writeFile(join(shots, `star-${renderer}-${++n}.png`), png);
-      return png;
-    };
-    const domBefore = await view("dom", "star-shape");
-    const wasmBefore = await view("cpu", "star-shape");
-    await agent.callTool({
-      name: "apply_ops",
-      arguments: {
-        ops: [
-          { op: "delete", id: "star-shape" },
-          { op: "delete", id: "star-text" },
-          {
-            op: "create",
-            parentId: "star-stage",
-            node: {
-              type: "frame",
-              id: "star-frame",
-              x: 20,
-              y: 5,
-              width: 140,
-              height: 140,
-              fill: "#fbbf24",
-              contour: "path",
-              contourPath: { d: star, viewBox: [0, 0, 100, 100] },
-              children: [{ type: "text", id: "star-label", text: "Star", x: 50, y: 65, color: "#111111", fontSize: 18, fontWeight: 700 }],
-            },
-          },
-        ],
-      },
-    });
-    const domAfter = await view("dom", "star-frame");
-    const wasmAfter = await view("cpu", "star-frame");
-    await agent.callTool({ name: "delete_nodes", arguments: { ids: ["star-stage"] } });
-    expect(await diffRatio(page, domBefore, domAfter, 24)).toBeLessThan(0.0005);
-    expect(await diffRatio(page, wasmBefore, wasmAfter)).toBeLessThan(0.005);
-    expect(await diffRatio(page, domAfter, wasmAfter)).toBeLessThan(0.005);
-    expect(errors).toEqual([]);
+    const box = { x: 20, y: 5, width: 140, height: 140, fill: "#fbbf24" };
+    await shapeToFrameParity(
+      "star",
+      { type: "path", ...box, d: star, viewBox: [0, 0, 100, 100] },
+      { text: "Star", x: 70, y: 70, fontSize: 18 },
+      { ...box, contour: "path", contourPath: { d: star, viewBox: [0, 0, 100, 100] } },
+      { text: "Star", x: 50, y: 65, fontSize: 18 },
+      24,
+    );
   });
 
   it("render_screenshot renderer wasm captura o que a camada WASM pinta", async () => {

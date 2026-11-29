@@ -447,14 +447,18 @@ var ConnectorSideSchema = z.Enum("auto", "top", "right", "bottom", "left")
 
 func IsContainer(typ string) bool { return typ == "frame" || typ == "group" || typ == "page" }
 
+func pathDataSchema() z.Schema {
+	return z.String().Min(1).Max(200_000).Refine(func(v string) string {
+		if msg := PathErrorMessage(v); msg != "" {
+			return "invalid d: " + msg
+		}
+		return ""
+	})
+}
+
 func contourPathSchema() z.Schema {
 	return z.Object(
-		z.Field{Name: "d", Schema: z.String().Min(1).Max(200_000).Refine(func(v string) string {
-			if msg := PathErrorMessage(v); msg != "" {
-				return "invalid d: " + msg
-			}
-			return ""
-		})},
+		z.Field{Name: "d", Schema: pathDataSchema()},
 		z.Field{Name: "viewBox", Schema: z.Tuple(z.Number(), z.Number(), z.Number().Positive(), z.Number().Positive())},
 		z.Field{Name: "fillRule", Schema: z.Default(z.Enum("nonzero", "evenodd"), "nonzero")},
 	)
@@ -558,12 +562,7 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "decorative", Schema: z.Optional(z.Bool())},
 	).Extend(z.Field{Name: "radius", Schema: cornerRadiusSchema()}),
 	"path": nodeSchema("path",
-		z.Field{Name: "d", Schema: z.String().Min(1).Max(200_000).Refine(func(v string) string {
-			if msg := PathErrorMessage(v); msg != "" {
-				return "invalid d: " + msg
-			}
-			return ""
-		})},
+		z.Field{Name: "d", Schema: pathDataSchema()},
 		z.Field{Name: "fillRule", Schema: z.Default(z.Enum("nonzero", "evenodd"), "nonzero")},
 		z.Field{Name: "strokeCap", Schema: z.Default(z.Enum("butt", "round", "square"), "round")},
 		z.Field{Name: "strokeJoin", Schema: z.Default(z.Enum("miter", "round", "bevel"), "round")},

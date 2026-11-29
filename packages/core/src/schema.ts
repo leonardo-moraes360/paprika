@@ -271,15 +271,19 @@ const OverrideSource = z.string().regex(
 const OverrideField = z.string().regex(/^[A-Za-z]{1,32}$/, "field must be [A-Za-z]{1,32}");
 export const Overrides = z.record(OverrideSource, z.record(OverrideField, z.unknown()));
 
-export const ContourPath = z.object({
-  d: z
+function pathData() {
+  return z
     .string()
     .min(1)
     .max(200_000)
     .superRefine((v, ctx) => {
       const err = pathError(v);
       if (err) ctx.addIssue({ code: "custom", message: `invalid d: ${err}` });
-    }),
+    });
+}
+
+export const ContourPath = z.object({
+  d: pathData(),
   viewBox: z.tuple([z.number(), z.number(), z.number().positive(), z.number().positive()]),
   fillRule: z.enum(["nonzero", "evenodd"]).default("nonzero"),
 });
@@ -388,14 +392,7 @@ export const ImageNode = z.object({
 export const PathNode = z.object({
   ...Base,
   type: z.literal("path"),
-  d: z
-    .string()
-    .min(1)
-    .max(200_000)
-    .superRefine((v, ctx) => {
-      const err = pathError(v);
-      if (err) ctx.addIssue({ code: "custom", message: `invalid d: ${err}` });
-    }),
+  d: pathData(),
   fillRule: z.enum(["nonzero", "evenodd"]).default("nonzero"),
   strokeCap: z.enum(["butt", "round", "square"]).default("round"),
   strokeJoin: z.enum(["miter", "round", "bevel"]).default("round"),
