@@ -96,10 +96,12 @@ type serverRun struct {
 func (r *serverRun) startUI() error {
 	var err error
 	web := webRoot(r.web)
-	r.http, err = server.StartHTTP(r.store, server.HTTPOptions{Host: r.host, Port: r.port, WebRoot: web, Log: logf, Shot: r.shot, Team: r.teamHTTP})
+	token := strings.TrimSpace(os.Getenv("PAPRIKA_MCP_TOKEN"))
+	r.http, err = server.StartHTTP(r.store, server.HTTPOptions{Host: r.host, Port: r.port, WebRoot: web, Log: logf, Shot: r.shot, Team: r.teamHTTP, MCPToken: token})
 	if err != nil {
 		return err
 	}
+	logf(mcpAuthLine(token, r.host, r.teamHTTP != nil))
 	served := web
 	if served == "" {
 		served = "nenhum app construído"
@@ -188,4 +190,14 @@ func runMCP(o mcpOptions) error {
 	}
 	r.shutdown()
 	return err
+}
+
+func mcpAuthLine(token, host string, team bool) string {
+	if token != "" {
+		return "MCP HTTP: exige Authorization: Bearer (PAPRIKA_MCP_TOKEN)"
+	}
+	if team || (host != "127.0.0.1" && host != "localhost" && host != "::1") {
+		return "aviso: /mcp sem token; com --host ou --team, defina PAPRIKA_MCP_TOKEN para exigir Authorization: Bearer"
+	}
+	return "MCP HTTP: sem token (só localhost); defina PAPRIKA_MCP_TOKEN para exigir Authorization: Bearer"
 }

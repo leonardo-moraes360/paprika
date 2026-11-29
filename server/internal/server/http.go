@@ -30,12 +30,13 @@ import (
 )
 
 type HTTPOptions struct {
-	Host    string
-	Port    int
-	WebRoot string
-	Log     func(string)
-	Shot    Screenshotter
-	Team    TeamRoutes
+	Host     string
+	Port     int
+	WebRoot  string
+	Log      func(string)
+	Shot     Screenshotter
+	Team     TeamRoutes
+	MCPToken string
 }
 
 type TeamRoutes interface {
@@ -359,6 +360,11 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 
 	clients := newClientNames(1024)
 	engine.Any("/mcp", func(c *gin.Context) {
+		if !mcpTokenOK(c.Request, opts.MCPToken) {
+			c.Header("WWW-Authenticate", `Bearer realm="paprika-mcp"`)
+			jsonRPCHTTPError(c.Writer, http.StatusUnauthorized, -32001, "Unauthorized: this server requires Authorization: Bearer <PAPRIKA_MCP_TOKEN>", nil)
+			return
+		}
 		ua := c.Request.Header.Get("User-Agent")
 		if ua == "" {
 			ua = "http"
