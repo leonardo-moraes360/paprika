@@ -101,20 +101,16 @@ function CanvasBody(props: CanvasProps) {
   );
 
   // Taking the camera somewhere: a box in world units, or nodes whose boxes are read once they are painted (after a page change they are not there yet, so it tries for a few frames).
+  // Nodes on a page the tab is still loading arrive with a later document: the request waits for it (`retryFocus`) until it lands, another one replaces it or the page changes.
   const focusFrame = useRef(0);
+  const pendingFocus = useRef<{ nodes: readonly string[]; pageId: string | null } | null>(null);
   const cancelFocus = useCallback(() => {
     if (focusFrame.current) cancelAnimationFrame(focusFrame.current);
     focusFrame.current = 0;
   }, []);
-  const startFocus = useCallback(
-    (request: CanvasFocusRequest) => {
+  const tryNodes = useCallback(
+    (ids: readonly string[]) => {
       cancelFocus();
-      if (request.box) {
-        camera.focus(request.box);
-        return;
-      }
-      const ids = request.nodes ?? [];
-      if (ids.length === 0) return;
       let attempts = 0;
       const attempt = () => {
         focusFrame.current = 0;
@@ -124,12 +120,41 @@ function CanvasBody(props: CanvasProps) {
           if (box) boxes.push(coveredBox(box));
         }
         const all = unionBox(boxes);
-        if (all) camera.focus(all);
-        else if (++attempts < 40) focusFrame.current = requestAnimationFrame(attempt);
+        if (all) {
+          pendingFocus.current = null;
+          camera.focus(all);
+        } else if (++attempts < 40) focusFrame.current = requestAnimationFrame(attempt);
       };
       focusFrame.current = requestAnimationFrame(attempt);
     },
     [camera, rt, cancelFocus],
+  );
+  const startFocus = useCallback(
+    (request: CanvasFocusRequest, pageId: string | null) => {
+      cancelFocus();
+      pendingFocus.current = null;
+      if (request.box) {
+        camera.focus(request.box);
+        return;
+      }
+      const ids = request.nodes ?? [];
+      if (ids.length === 0) return;
+      pendingFocus.current = { nodes: ids, pageId };
+      tryNodes(ids);
+    },
+    [camera, cancelFocus, tryNodes],
+  );
+  const retryFocus = useCallback(
+    (pageId: string | null) => {
+      const pending = pendingFocus.current;
+      if (!pending) return;
+      if (pending.pageId !== pageId) {
+        pendingFocus.current = null;
+        return;
+      }
+      if (!focusFrame.current) tryNodes(pending.nodes);
+    },
+    [tryNodes],
   );
 
   // The feed: what changed goes to the store that shows it. The first fit waits for the viewport to have a size (a resize observer fits again until the camera is moved).
@@ -190,8 +215,8 @@ function CanvasBody(props: CanvasProps) {
       const asked = next.focusRequest ?? null;
       if (asked !== focusSeen) {
         focusSeen = asked;
-        if (asked) startFocus(asked);
-      }
+        if (asked) startFocus(asked, next.pageId);
+      } else if (next.doc !== before.doc || next.pageId !== before.pageId) retryFocus(next.pageId);
       if (next.fitRequest !== fitSeen) {
         fitSeen = next.fitRequest;
         if (!latest.current.capture) camera.fit();
@@ -208,7 +233,7 @@ function CanvasBody(props: CanvasProps) {
       off();
       cancelFocus();
     };
-  }, [feed, rt, store, camera, wasm, startFocus, cancelFocus]);
+  }, [feed, rt, store, camera, wasm, startFocus, retryFocus, cancelFocus]);
 
   // The count of node renders, readable from the page (`?perf=1` measures, the tests count): the world element answers for it.
   useLayoutEffect(() => {
