@@ -12,7 +12,7 @@ const ORIGIN = { x: -SYMBOL / 2, y: VIEW.height / 2 - ROW - SYMBOL * 0.46 };
 
 const toneClass = { stem: "fill-stem", yellow: "fill-yellow", red: "fill-red", green: "fill-green", glow: "fill-glow" } as const;
 
-function Symbol({ id, mono }: { id: string; mono: boolean }) {
+function PatternSymbol({ id, mono }: { id: string; mono: boolean }) {
   return (
     <g id={id} transform={`scale(${SYMBOL / 100})`} className={mono ? "fill-line" : undefined}>
       {brandSymbolShapes.map((shape) => (
@@ -56,8 +56,8 @@ export function BrandPattern({ className, label, ...props }: BrandPatternProps) 
     >
       <svg aria-hidden="true" viewBox={`0 0 ${VIEW.width} ${VIEW.height}`} preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full">
         <defs>
-          <Symbol id={color} mono={false} />
-          <Symbol id={mono} mono />
+          <PatternSymbol id={color} mono={false} />
+          <PatternSymbol id={mono} mono />
           <Tile id={`${base}-a`} color={color} mono={mono} />
           <Tile id={`${base}-b`} color={mono} mono={color} />
         </defs>
