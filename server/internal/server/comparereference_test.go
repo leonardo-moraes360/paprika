@@ -300,3 +300,31 @@ func TestCompareReferenceEdgeMetric(t *testing.T) {
 		t.Fatalf("edgeTarget 0.95 must fail a 3 px shift:\n%s", text)
 	}
 }
+
+func TestCompareReferenceTakesAnSVG(t *testing.T) {
+	m, _, _ := compareSetup(t)
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120"><rect width="200" height="120" fill="#ffffff"/><circle cx="45" cy="60" r="30" fill="#dc1e28"/><rect x="100" y="40" width="80" height="40" fill="#14286e"/></svg>`
+	dir := t.TempDir()
+	t.Setenv(ImportDirsEnv, dir)
+	if err := os.WriteFile(dir+"/logo.svg", []byte(svg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, ref := range map[string]string{
+		"markup":      svg,
+		"data base64": "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg)),
+		"data utf8":   "data:image/svg+xml;utf8," + svg,
+		"path":        dir + "/logo.svg",
+	} {
+		sc, text, _ := compareCall(t, m, obj("reference", ref, "rootId", "f"))
+		if sc.Num("iou") < 0.95 || sc.Obj("reference").Num("width") < 256 {
+			t.Fatalf("%s: %s", name, text)
+		}
+	}
+	if text, isErr := callText(t, m, "compare_reference", obj("reference", `<svg xmlns="http://www.w3.org/2000/svg"></svg>`, "rootId", "f")); !isErr || !strings.Contains(text, "no size") {
+		t.Fatalf("sizeless svg: %q", text)
+	}
+	sc, _, _ := compareCall(t, m, obj("reference", strings.Replace(svg, "</svg>", `<text x="5" y="10">Hi</text></svg>`, 1), "rootId", "f"))
+	if !strings.Contains(jsonv.Stringify(sc.Arr("warnings"), ""), "text or filters") {
+		t.Fatalf("text warning: %s", jsonv.Stringify(sc, ""))
+	}
+}

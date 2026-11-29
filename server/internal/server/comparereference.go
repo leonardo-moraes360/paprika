@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/leonardo-moraes360/paprika/server/internal/export"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
 	"github.com/leonardo-moraes360/paprika/server/internal/vision"
 )
@@ -113,6 +114,11 @@ func loadReference(d *core.Document, rootID, ref, tool string) (*loadedReference
 	out := &loadedReference{source: "data", renderDoc: d}
 	var err error
 	switch {
+	case isSVGReference(ref):
+		if err = out.loadSVG(d, rootID, ref); err != nil {
+			return nil, err
+		}
+		return out, nil
 	case strings.HasPrefix(ref, "data:") || looksLikeBase64(ref):
 		out.info, _, err = loadImportImage(normalizeImageSrc(ref))
 	case core.GetNode(d, ref) != nil:
@@ -124,6 +130,13 @@ func loadReference(d *core.Document, rootID, ref, tool string) (*loadedReference
 			return nil, errors.New("the reference node cannot be the frame being compared")
 		}
 		out.source, out.node = "node", ref
+		if isSVGReference(src) {
+			if err = out.loadSVG(d, rootID, src); err != nil {
+				return nil, err
+			}
+			out.source, out.node = "node", ref
+			return out, out.hideNode(d)
+		}
 		out.info, _, err = loadImportImage(normalizeImageSrc(src))
 	default:
 		out.source = "path"
@@ -138,17 +151,65 @@ func loadReference(d *core.Document, rootID, ref, tool string) (*loadedReference
 	if out.img, out.warn, err = decodeForVision(out.info); err != nil {
 		return nil, err
 	}
-	if out.node != "" {
-		clone, ok := jsonv.Clone(d).(*jsonv.Object)
-		if !ok {
-			return nil, errors.New("cannot copy the document")
-		}
-		if n := core.GetNode(clone, out.node); n != nil {
-			n.Set("visible", false)
-		}
-		out.renderDoc = clone
+	if err := out.hideNode(d); err != nil {
+		return nil, err
 	}
 	return out, nil
+}
+
+func (out *loadedReference) hideNode(d *core.Document) error {
+	if out.node == "" {
+		return nil
+	}
+	clone, ok := jsonv.Clone(d).(*jsonv.Object)
+	if !ok {
+		return errors.New("cannot copy the document")
+	}
+	if n := core.GetNode(clone, out.node); n != nil {
+		n.Set("visible", false)
+	}
+	out.renderDoc = clone
+	return nil
+}
+
+func isSVGReference(ref string) bool {
+	low := strings.ToLower(strings.TrimSpace(ref))
+	return strings.HasPrefix(low, "data:image/svg+xml") || strings.HasPrefix(low, "<svg") || strings.HasPrefix(low, "<?xml") ||
+		(!strings.HasPrefix(low, "data:") && strings.HasSuffix(low, ".svg"))
+}
+
+func (out *loadedReference) loadSVG(d *core.Document, rootID, ref string) error {
+	var data []byte
+	var err error
+	low := strings.ToLower(strings.TrimSpace(ref))
+	switch {
+	case strings.HasPrefix(low, "data:"):
+		data, err = decodeDataURL(strings.TrimSpace(ref))
+	case strings.HasPrefix(low, "<"):
+		data = []byte(ref)
+	default:
+		out.source = "path"
+		data, _, err = readImageFile(ref)
+	}
+	if err != nil {
+		return err
+	}
+	long := 1024
+	if boxes, lerr := core.Layout(d, core.LayoutOptions{IDs: []string{rootID}}); lerr == nil {
+		if b, ok := boxes[rootID]; ok {
+			long = int(math.Min(2048, math.Max(256, math.Ceil(math.Max(b.Width, b.Height)*2))))
+		}
+	}
+	img, err := export.RasterizeSVG(string(data), long)
+	if err != nil {
+		return err
+	}
+	out.img = img
+	out.info = rasterInfo{mime: "image/svg+xml", width: img.Bounds().Dx(), height: img.Bounds().Dy()}
+	if bytes.Contains(data, []byte("<text")) || bytes.Contains(data, []byte("<filter")) {
+		out.warn = "the SVG reference has text or filters, which the reference rasterizer leaves out; outline the text for a faithful comparison"
+	}
+	return nil
 }
 
 func (m *MCP) compareReference(ctx context.Context, a *jsonv.Object, head WorkspaceHead) (ToolResult, error) {

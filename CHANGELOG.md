@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- `compare_reference` and `fit_to_reference` take an SVG reference: SVG markup, a `data:image/svg+xml` URL or a `.svg` path under `PAPRIKA_IMPORT_DIRS`, also as an image node's `src`. It is rasterized at about twice the frame size, so comparing a node with an official logo no longer needs a browser and an image library. Text and filters inside the SVG are left out, and a warning says so.
 - `get_bounds {painted: true}` adds `painted`, the canvas box of what each node actually draws: a path's geometry instead of its viewBox frame, plus the stroke that falls outside the shape, and for a frame or group the union of its visible children (clipped when the frame clips). Checking that a symbol is centred in its tile no longer needs a screenshot.
 - `lint_design` measures contrast against a rect, frame or rect/note shape painted below the text (or below a border) when it holds the whole text, not only against the ancestors' fills, so a label on a chip drawn as a sibling rect is no longer measured against the panel behind it. Over an image or a gradient sibling the pair is not measured.
 - `lint_design` warns `non-text-contrast` when a border or stroke has less than 3:1 against what is behind it (WCAG 1.4.11), unless the shape's own fill already stands out; `lintIgnore` keeps a decorative one quiet. `report: "contrast"` adds a `contrast` list with every text and border pair it measured, passing ones too, with both colors, the ratio and the minimum.
