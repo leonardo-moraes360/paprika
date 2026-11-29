@@ -108,8 +108,8 @@ export const BUDGETS: Record<string, Budget> = {
     unit: "ms",
     kind: "relative",
     limit: 50,
-    today: "about 0.1 s over the small document (was 2.5 s)",
-    enforce: false,
+    today: "7-26 ms over the small document (was 2.5 s)",
+    enforce: true,
     ticket: "PAP-A-068",
   },
   frameP95Ms: {
@@ -141,8 +141,8 @@ export const BUDGETS: Record<string, Budget> = {
     unit: "ms",
     kind: "exact",
     limit: 1000,
-    today: "0.7-0.97 s (was 25 s)",
-    enforce: false,
+    today: "106-146 ms (was 25 s)",
+    enforce: true,
     ticket: "PAP-A-068",
   },
   agentNodeVisibleSmallMs: {

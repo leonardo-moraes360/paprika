@@ -27,11 +27,11 @@ Os números ficam num só arquivo, `packages/e2e/test/perf/budgets.ts`.
 | Tempo do servidor por escrita de 1 prop em um componente-mestre com 1.000 instâncias | 50 ms | 0,4 s (só relatório; era 2,2 s). O piso é cerca de 0,35 s: as 1.000 cópias são reconstruídas e cerca de 4.000 linhas são gravadas | PAP-A-060 |
 | Tempo do servidor para criar um frame com 200 filhos | 50 ms | 31 ms acima de um documento pequeno (só relatório; era cerca de 450 ms) | PAP-A-060 |
 | Tempo do servidor para apagar um frame com 200 filhos | 50 ms | 14 ms acima de um documento pequeno (imposto; era cerca de 430 ms) | PAP-A-060 |
-| Tempo de script na aba numa escrita recebida | 50 ms | cerca de 0,1 s acima do documento pequeno (48–173 ms em 10 execuções, mediana perto de 100 ms; só relatório; era 2,5 s: o inspetor rodava o lint do documento inteiro na thread principal a cada versão) | PAP-A-068 |
+| Tempo de script na aba numa escrita recebida | 50 ms | 7–26 ms acima do documento pequeno em 11 execuções na `main` 3502274 (imposto; era cerca de 0,1 s no app antigo e 2,5 s antes disso, quando o inspetor rodava o lint do documento inteiro na thread principal a cada versão) | PAP-A-068 |
 | Quadro p95 em scroll, zoom e pan | 20 ms | cumprido (17 ms; antes 33–83 ms) | PAP-A-062 |
 | Passo de redimensionar painel | 20 ms | cumprido (17 ms sobre o documento pequeno; antes 750 ms) | PAP-A-063 |
 | Tempo até um frame de 200 nós criado pelo agente ficar visível, documento pequeno | 1 s | 180 ms (aplicado; era um replay de 200 passos) | PAP-A-064 |
-| O mesmo, na página pesada do pior caso | 1 s | 0,7–0,97 s em 10 execuções (só relatório: perto demais do limite para aplicar; era 25 s) | PAP-A-068 |
+| O mesmo, na página pesada do pior caso | 1 s | 106–146 ms em 11 execuções na `main` 3502274 (imposto; era 0,7–0,97 s no app antigo e 25 s antes disso) | PAP-A-068 |
 | A aba lenta termina sempre na última versão | sempre | não (481 de 485) | PAP-A-058 |
 
 Os orçamentos de contagem (bytes, mensagens, snapshots, versões) são exatos. Os de tempo são relativos: a suíte mede a mesma ação num documento pequeno na mesma execução e o orçamento vale para a diferença, então uma máquina lenta ou ocupada não a reprova. Os tempos de montagem do agente são a exceção: são um limite de produto, medido como está. Os nós criados nunca ficam escondidos enquanto o contorno do agente os percorre, então o que sobra na página pesada é a aba renderizando a escrita, não o passeio.
@@ -53,8 +53,8 @@ O bloco `browser` de `packages/e2e/test/perf/perf.test.ts` abre o app (`/w/<doc>
 
 - `pan-zoom`: pan com a roda e zoom com ctrl+roda na página pesada, p95 de quadro (orçamento `frameP95Ms`, imposto).
 - `panel-resize`: cinco passos de arrasto do primeiro `separator` do workspace, medidos até o segundo quadro de animação (`panelResizeStepMs`, imposto).
-- `tab-incoming-write`: tempo de script na aba, pelas métricas do CDP, quando outro cliente escreve uma propriedade (`tabWriteScriptMs`, só relatório), junto com a tarefa mais longa e o número de tarefas longas. O mesmo teste confere que abrir a página recebe um snapshot (`wsSnapshotsOnOpen`).
-- `agent-build`: tempo desde um `create_nodes` MCP de um frame de 200 nós até os 200 elementos estarem no DOM e pintados, no documento pequeno e na página pesada (`agentNodeVisibleSmallMs` imposto, `agentNodeVisibleMs` só relatório).
+- `tab-incoming-write`: tempo de script na aba, pelas métricas do CDP, quando outro cliente escreve uma propriedade (`tabWriteScriptMs`, imposto), junto com a tarefa mais longa e o número de tarefas longas. O mesmo teste confere que abrir a página recebe um snapshot (`wsSnapshotsOnOpen`).
+- `agent-build`: tempo desde um `create_nodes` MCP de um frame de 200 nós até os 200 elementos estarem no DOM e pintados, no documento pequeno e na página pesada (`agentNodeVisibleSmallMs` imposto, `agentNodeVisibleMs` imposto).
 
 Os demais cenários do arquivo (`ws-bytes`, `ws-open`, `server-write`, `slow-tab`) exercitam o servidor e o fio, não o app.
 
