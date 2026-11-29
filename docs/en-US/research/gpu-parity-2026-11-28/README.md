@@ -172,6 +172,6 @@ Diff colours: red = a channel off by more than 40, amber = more than 8, blue = o
 
 ## Left open
 
-- **PAP-A-012**: not reproduced here (again). Painting is complete on WebGPU in every scene. The fix above does not explain a fully blank board, so the row stays open for a retry on the machine where it happened, now with `pnpm test:gpu` and the whale fixture.
+- **PAP-A-012**: not reproduced here (again). Painting is complete on WebGPU in every scene. The fix above does not explain a fully blank board, so the row stayed open for a retry on the machine where it happened. Update 2026-11-29: the maintainer confirmed it was this same RTX 5090, so PAP-A-012 is closed as not reproducible; the whale fixture stays in `pnpm test:gpu`.
 - **PAP-A-105 (new)**: DOM × vello at fractional zoom. Up to 2.15 % of pixels (0.9 % after the blur) differ on 1–2 px inside strokes, rotated shapes and fractional edges at 180–195 %, identical in vello_cpu and on the GPU. Chrome snaps borders to device pixels under the scale transform, and vello covers them analytically. `wasm.e2e` only checks near 100 %.
 - **PAP-A-106 (new)**: a GPU parity run in CI. That needs a runner with a GPU and a display. Until then `pnpm test:gpu` is a manual step in the release checklist (PAP-A-097).
