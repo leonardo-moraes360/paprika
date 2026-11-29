@@ -75,21 +75,41 @@ export function contrastRatio(a: RGBA, b: RGBA): number {
 }
 
 export function effectiveBackground(doc: Document, node: Node): RGBA | undefined {
-  return backgroundFrom(doc, node.type === "text" || node.type === "shape" ? node : node.parentId ? doc.nodes[node.parentId] : undefined);
+  return paintedBehind(doc, node, {});
 }
 
-function backgroundFrom(doc: Document, start: Node | undefined): RGBA | undefined {
+function paintedBehind(doc: Document, node: Node, boxes: Record<string, Box>): RGBA | undefined {
+  const self = node.type === "text" || node.type === "shape";
+  const box = boxes[node.id];
   const layers: RGBA[] = [];
-  let cur = start;
-  while (cur) {
-    if (cur.type !== "group" && cur.type !== "connector" && "gradient" in cur && cur.gradient) return undefined;
-    if (cur.type !== "group" && cur.type !== "connector" && cur.fill) {
-      const c = parseColor(String(resolveValue(doc, cur.fill, modeOf(doc, cur))));
-      if (!c) return undefined;
-      layers.push(c);
-      if (c.a >= 1) break;
+  let opaque = false;
+  const push = (n: Node, alpha: number): boolean => {
+    if (n.type === "group" || n.type === "connector" || !n.fill) return true;
+    const c = parseColor(String(resolveValue(doc, n.fill, modeOf(doc, n))));
+    if (!c) return false;
+    const layer = { ...c, a: c.a * alpha };
+    layers.push(layer);
+    opaque = layer.a >= 1;
+    return true;
+  };
+  let cur: Node | undefined = node;
+  while (cur && !opaque) {
+    if (cur !== node || self) {
+      if (cur.type !== "group" && cur.type !== "connector" && "gradient" in cur && cur.gradient) return undefined;
+      if (!push(cur, 1)) return undefined;
+      if (opaque) break;
     }
-    cur = cur.parentId ? doc.nodes[cur.parentId] : undefined;
+    const parent: Node | undefined = cur.parentId ? doc.nodes[cur.parentId] : undefined;
+    if (box && parent && isContainer(parent)) {
+      const kids = parent.children;
+      for (let i = kids.indexOf(cur.id) - 1; i >= 0 && !opaque; i--) {
+        const sib = doc.nodes[kids[i]!];
+        if (!sib || !paintsUnder(doc, sib, box, boxes)) continue;
+        if (sib.type === "image" || ("gradient" in sib && sib.gradient)) return undefined;
+        if (!push(sib, "opacity" in sib ? sib.opacity : 1)) return undefined;
+      }
+    }
+    cur = parent;
   }
   let bg: RGBA = NAMED.white!;
   for (const layer of layers.reverse()) bg = blend(layer, bg);
@@ -182,6 +202,7 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
   const ids = scopeIds(doc, opts);
   const minFont = opts.minFontSize ?? 12;
   const hasColorTokens = Object.values(doc.tokens).some((v) => typeof v === "string" && !!parseColor(v));
+  const boxes = laidOut(doc);
 
   for (const id of ids) {
     const node = doc.nodes[id];
@@ -202,7 +223,7 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
       if (size < minFont && !underScaledMock(doc, node))
         issues.push({ rule: "small-text", severity: "warning", nodeId: id, message: `font size ${size}px (< ${minFont}px)` });
       const fg = parseColor(String(resolveValue(doc, node.color, modeOf(doc, node))));
-      const bg = effectiveBackground(doc, node);
+      const bg = paintedBehind(doc, node, boxes);
       if (fg && bg) {
         const ratio = contrastRatio(blend(fg, bg), bg);
         const large = size >= 24 || (size >= 18.66 && resolvedFontWeight(doc, node.fontWeight, modeOf(doc, node)) >= 700);
@@ -227,7 +248,7 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
         message: "a path without fill or stroke is invisible; set fill or stroke {color,width}",
       });
 
-    const nonText = nonTextPair(doc, node);
+    const nonText = nonTextPair(doc, node, boxes);
     if (nonText) {
       const ratio = contrastRatio(nonText.fg, nonText.bg);
       if (ratio < 3)
@@ -302,8 +323,8 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
     return !!c && c.a >= 0.99;
   };
   issues.push(...placementLint(doc, ids, opaque));
-  issues.push(...layoutLint(doc, ids));
-  issues.push(...geometryLint(doc, ids));
+  issues.push(...layoutLint(doc, ids, boxes));
+  issues.push(...geometryLint(doc, ids, boxes));
   return finishLint(doc, issues, opts);
 }
 
@@ -379,14 +400,23 @@ export function hexColor(c: RGBA): string {
   return `#${ch(c.r)}${ch(c.g)}${ch(c.b)}`;
 }
 
-function nonTextPair(doc: Document, node: Node): { fg: RGBA; bg: RGBA } | undefined {
+function paintsUnder(doc: Document, sib: Node, box: Box, boxes: Record<string, Box>): boolean {
+  if (!shown(doc, sib)) return false;
+  if (sib.type === "shape") {
+    if (sib.shape !== "rect" && sib.shape !== "note") return false;
+  } else if (sib.type !== "frame" && sib.type !== "rect" && sib.type !== "image") return false;
+  const sb = boxes[sib.id];
+  return !!sb && containsBox(sb, box);
+}
+
+function nonTextPair(doc: Document, node: Node, boxes: Record<string, Box>): { fg: RGBA; bg: RGBA } | undefined {
   if (node.type !== "frame" && node.type !== "rect" && node.type !== "ellipse" && node.type !== "path" && node.type !== "shape") return undefined;
   if (!shown(doc, node) || !node.stroke) return undefined;
   const mode = modeOf(doc, node);
   if (!((resolveLength(doc, node.stroke.width, mode) ?? 0) > 0)) return undefined;
   const stroke = parseColor(String(resolveValue(doc, node.stroke.color, mode)));
   if (!stroke || stroke.a === 0) return undefined;
-  const bg = backgroundFrom(doc, node.parentId ? doc.nodes[node.parentId] : undefined);
+  const bg = paintedBehind(doc, node, boxes);
   if (!bg) return undefined;
   if (!("gradient" in node && node.gradient) && node.fill) {
     const fill = parseColor(String(resolveValue(doc, node.fill, mode)));
@@ -458,8 +488,7 @@ function opaqueNode(doc: Document, n: Node): boolean {
   return !!color && color.a >= 0.99;
 }
 
-function layoutLint(doc: Document, ids: readonly string[]): LintIssue[] {
-  const boxes = laidOut(doc);
+function layoutLint(doc: Document, ids: readonly string[], boxes: Record<string, Box>): LintIssue[] {
   const issues: LintIssue[] = [];
   for (const id of ids) {
     const node = doc.nodes[id];
@@ -504,9 +533,8 @@ function layoutLint(doc: Document, ids: readonly string[]): LintIssue[] {
   return issues;
 }
 
-function geometryLint(doc: Document, ids: readonly string[]): LintIssue[] {
+function geometryLint(doc: Document, ids: readonly string[], boxes: Record<string, Box>): LintIssue[] {
   const allow = new Set(ids);
-  const boxes = laidOut(doc);
   const seen = new Set<string>();
   const issues: LintIssue[] = [];
   for (const id of ids) {

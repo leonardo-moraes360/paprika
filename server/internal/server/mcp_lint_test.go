@@ -177,3 +177,38 @@ func TestLintDesignContrastReportAndNonTextRule(t *testing.T) {
 		t.Fatalf("ignoreRules: %s", skipped)
 	}
 }
+
+func TestLintDesignContrastSeesPaintedSiblingsBelow(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	if out, isErr := callText(t, m, "create_nodes", obj("nodes", []any{
+		obj("type", "frame", "id", "panel", "name", "Panel", "width", 300.0, "height", 200.0, "fill", "#ffffff",
+			"children", []any{
+				obj("type", "rect", "id", "chip", "name", "Chip", "x", 0.0, "y", 0.0, "width", 120.0, "height", 40.0, "fill", "#1e2336"),
+				obj("type", "text", "id", "on", "text", "On chip", "x", 8.0, "y", 8.0, "color", "#ffffff"),
+				obj("type", "text", "id", "off", "text", "Off", "x", 200.0, "y", 8.0, "color", "#ffffff"),
+				obj("type", "rect", "id", "pill", "name", "Pill", "x", 0.0, "y", 100.0, "width", 120.0, "height", 40.0, "fill", "#1e2336"),
+				obj("type", "rect", "id", "edge", "name", "Edge", "x", 10.0, "y", 105.0, "width", 30.0, "height", 30.0, "stroke", obj("color", "#ffffff", "width", 1.0)),
+			}),
+	})); isErr {
+		t.Fatal(out)
+	}
+	out, _ := callText(t, m, "lint_design", obj("rootId", "panel", "report", "contrast"))
+	parsed, _ := jsonv.Parse([]byte(out))
+	res := parsed.(*jsonv.Object)
+	var flagged []string
+	for _, it := range res.Arr("issues") {
+		if i := it.(*jsonv.Object); i.Str("rule") == "contrast" || i.Str("rule") == "non-text-contrast" {
+			flagged = append(flagged, i.Str("rule")+":"+i.Str("nodeId"))
+		}
+	}
+	if len(flagged) != 1 || flagged[0] != "contrast:off" {
+		t.Fatalf("flagged: %v\n%s", flagged, out)
+	}
+	for _, p := range res.Arr("contrast") {
+		po := p.(*jsonv.Object)
+		if (po.Str("nodeId") == "on" || po.Str("nodeId") == "edge") && po.Str("background") != "#1e2336" {
+			t.Fatalf("background of %s: %s", po.Str("nodeId"), po.Str("background"))
+		}
+	}
+}

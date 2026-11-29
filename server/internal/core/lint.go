@@ -114,29 +114,62 @@ func ContrastRatio(a, b RGBA) float64 {
 }
 
 func EffectiveBackground(doc *Document, node *Node) (RGBA, bool) {
-	if t := node.Str("type"); t == "text" || t == "shape" {
-		return backgroundFrom(doc, node)
-	}
-	return backgroundFrom(doc, parentOf(doc, node))
+	return paintedBehind(doc, node, nil)
 }
 
-func backgroundFrom(doc *Document, cur *Node) (RGBA, bool) {
+func paintedBehind(doc *Document, node *Node, boxes map[string]lintBox) (RGBA, bool) {
+	t := node.Str("type")
+	self := t == "text" || t == "shape"
+	box, hasBox := boxes[node.Str("id")]
 	var layers []RGBA
-	for cur != nil {
-		if nodeGradient(cur) != nil {
-			return RGBA{}, false
+	opaque := false
+	push := func(n *Node, alpha float64) bool {
+		fill, ok := n.Get("fill")
+		if !ok {
+			return true
 		}
-		if fill, ok := cur.Get("fill"); ok {
-			c, ok := ParseColor(jsString(ResolveValue(doc, fill, ModeOf(doc, cur))))
-			if !ok {
+		c, ok := ParseColor(jsString(ResolveValue(doc, fill, ModeOf(doc, n))))
+		if !ok {
+			return false
+		}
+		c.A *= alpha
+		layers = append(layers, c)
+		opaque = c.A >= 1
+		return true
+	}
+	cur := node
+	for cur != nil && !opaque {
+		if cur != node || self {
+			if nodeGradient(cur) != nil || !push(cur, 1) {
 				return RGBA{}, false
 			}
-			layers = append(layers, c)
-			if c.A >= 1 {
+			if opaque {
 				break
 			}
 		}
-		cur = parentOf(doc, cur)
+		parent := parentOf(doc, cur)
+		if hasBox && parent != nil {
+			kids := parent.Strings("children")
+			for i := indexOfStr(kids, cur.Str("id")) - 1; i >= 0 && !opaque; i-- {
+				sib := GetNode(doc, kids[i])
+				if !paintsUnder(doc, sib, box, boxes) {
+					continue
+				}
+				if sib.Str("type") == "image" || nodeGradient(sib) != nil {
+					return RGBA{}, false
+				}
+				alpha := 1.0
+				if o, ok := sib.Get("opacity"); ok {
+					if f, isNum := o.(float64); isNum {
+						alpha = f
+					}
+				}
+				if !push(sib, alpha) {
+					return RGBA{}, false
+				}
+			}
+		}
+		cur = parent
 	}
 	bg := named["white"]
 	for _, layer := range slices.Backward(layers) {
@@ -338,6 +371,7 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 	add := func(rule, sev, id, msg string) {
 		issues = append(issues, LintIssue{rule, sev, id, msg})
 	}
+	boxes := laidOut(doc)
 
 	for _, id := range ids {
 		node := GetNode(doc, id)
@@ -370,7 +404,7 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 			}
 			colorV, _ := node.Get("color")
 			fg, fgOK := ParseColor(jsString(ResolveValue(doc, colorV, themeMode)))
-			bg, bgOK := EffectiveBackground(doc, node)
+			bg, bgOK := paintedBehind(doc, node, boxes)
 			if fgOK && bgOK {
 				ratio := ContrastRatio(blend(fg, bg), bg)
 				fw, _ := node.Get("fontWeight")
@@ -408,7 +442,7 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 			}
 		}
 
-		if fg, bg, ok := nonTextPair(doc, node); ok {
+		if fg, bg, ok := nonTextPair(doc, node, boxes); ok {
 			ratio := ContrastRatio(fg, bg)
 			if opts.Contrast != nil && !ignoredRule(node, "non-text-contrast") {
 				*opts.Contrast = append(*opts.Contrast, ContrastPair{id, "non-text", hexColor(fg), hexColor(bg), roundRatio(ratio), 3, ratio >= 3})
@@ -484,12 +518,29 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 		}
 	}
 	issues = append(issues, PlacementLint(doc, ids)...)
-	issues = append(issues, layoutLint(doc, ids)...)
-	issues = append(issues, geometryLint(doc, ids)...)
+	issues = append(issues, layoutLint(doc, ids, boxes)...)
+	issues = append(issues, geometryLint(doc, ids, boxes)...)
 	return finishLint(doc, issues, opts)
 }
 
-func nonTextPair(doc *Document, node *Node) (RGBA, RGBA, bool) {
+func paintsUnder(doc *Document, sib *Node, box lintBox, boxes map[string]lintBox) bool {
+	if sib == nil || !sib.Bool("visible") || variantHidden(doc, sib) {
+		return false
+	}
+	switch sib.Str("type") {
+	case "frame", "rect", "image":
+	case "shape":
+		if k := sib.Str("shape"); k != "" && k != "rect" && k != "note" {
+			return false
+		}
+	default:
+		return false
+	}
+	sb, ok := boxes[sib.Str("id")]
+	return ok && containsBox(sb, box)
+}
+
+func nonTextPair(doc *Document, node *Node, boxes map[string]lintBox) (RGBA, RGBA, bool) {
 	switch node.Str("type") {
 	case "frame", "rect", "ellipse", "path", "shape":
 	default:
@@ -512,7 +563,7 @@ func nonTextPair(doc *Document, node *Node) (RGBA, RGBA, bool) {
 	if !ok || sc.A == 0 {
 		return RGBA{}, RGBA{}, false
 	}
-	bg, ok := backgroundFrom(doc, parentOf(doc, node))
+	bg, ok := paintedBehind(doc, node, boxes)
 	if !ok {
 		return RGBA{}, RGBA{}, false
 	}
@@ -758,8 +809,7 @@ func indexOfStr(list []string, id string) int {
 	return -1
 }
 
-func layoutLint(doc *Document, ids []string) []LintIssue {
-	boxes := laidOut(doc)
+func layoutLint(doc *Document, ids []string, boxes map[string]lintBox) []LintIssue {
 	issues := []LintIssue{}
 	for _, id := range ids {
 		node := GetNode(doc, id)
@@ -826,12 +876,11 @@ func layoutLint(doc *Document, ids []string) []LintIssue {
 	return issues
 }
 
-func geometryLint(doc *Document, ids []string) []LintIssue {
+func geometryLint(doc *Document, ids []string, boxes map[string]lintBox) []LintIssue {
 	allow := map[string]bool{}
 	for _, id := range ids {
 		allow[id] = true
 	}
-	boxes := laidOut(doc)
 	seen := map[string]bool{}
 	issues := []LintIssue{}
 	for _, id := range ids {
