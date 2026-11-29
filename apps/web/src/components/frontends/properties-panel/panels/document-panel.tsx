@@ -20,9 +20,10 @@ export type DocumentPanelProps = {
   activityMarker?: number;
   onApply: (ops: Op[], label: string) => void;
   onSelect: (ids: string[]) => void;
+  onSelectActivity?: (id: string) => void;
 };
 
-export function DocumentPanel({ doc, lint, activity, activityMarker, onApply, onSelect }: DocumentPanelProps) {
+export function DocumentPanel({ doc, lint, activity, activityMarker, onApply, onSelect, onSelectActivity }: DocumentPanelProps) {
   const { t } = useTranslation();
   return (
     <div data-testid="document-panel">
@@ -39,7 +40,7 @@ export function DocumentPanel({ doc, lint, activity, activityMarker, onApply, on
       <MemoTokensSection doc={doc} onApply={onApply} />
       <MemoModesSection doc={doc} onApply={onApply} />
       <MemoReviewSection lint={lint} onSelect={onSelect} />
-      <ActivitySection activity={activity} marker={activityMarker} />
+      <ActivitySection activity={activity} marker={activityMarker} onSelect={onSelectActivity} />
     </div>
   );
 }

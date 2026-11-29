@@ -29,6 +29,28 @@ function patchMap(owned: Set<object>, parent: Bag, key: string, patch: MapPatch<
   if (patch.del) for (const k of patch.del) if (Object.hasOwn(map, k)) Reflect.deleteProperty(map, k);
 }
 
+/** At most this many ids are kept per activity entry: enough to frame a step, small for a long list. */
+export const TOUCHED_LIMIT = 50;
+
+/**
+ * The nodes a step is about: the ones it created or, without any, the ones it changed less those that are only an
+ * ancestor of another changed node (a parent rewritten because a child moved or was added says nothing on its own).
+ */
+export function touchedNodes(doc: Document, result: Pick<DeltaResult, "changed" | "created">): string[] {
+  if (result.created.length > 0) return result.created.slice(0, TOUCHED_LIMIT);
+  const nodes = (doc as unknown as { nodes: Record<string, { parentId?: string | null; type?: string } | undefined> }).nodes;
+  const changed = result.changed.filter((id) => nodes[id] && nodes[id]?.type !== "page");
+  const ancestors = new Set<string>();
+  for (const id of changed) {
+    let parent = nodes[id]?.parentId;
+    for (let guard = 0; parent && guard < 1000; guard += 1) {
+      ancestors.add(parent);
+      parent = nodes[parent]?.parentId;
+    }
+  }
+  return changed.filter((id) => !ancestors.has(id)).slice(0, TOUCHED_LIMIT);
+}
+
 /**
  * Copy-on-write: the document and every map the delta touches are copied once, every other object keeps its
  * identity (an untouched node is the same reference as before, which is what lets rows and panels skip rendering).

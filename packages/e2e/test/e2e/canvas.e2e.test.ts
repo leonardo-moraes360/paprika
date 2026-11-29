@@ -450,7 +450,7 @@ describe("E2E: canvas + agente via MCP", () => {
   it("ferramenta de retângulo desenha dentro do frame sob o cursor", async () => {
     await page.keyboard.press("Escape");
     const before = Object.keys((await doc()).nodes).length;
-    await page.getByRole("button", { name: "Retângulo" }).click();
+    await page.getByRole("button", { name: "Retângulo", exact: true }).click();
     const vp = (await page.locator('[data-testid="viewport"]').boundingBox())!;
     await page.mouse.move(vp.x + 30, vp.y + vp.height - 120);
     await page.mouse.down();
@@ -787,7 +787,7 @@ describe("E2E: canvas + agente via MCP", () => {
       arguments: { parentId: p2, nodes: [{ type: "frame", id: "tela2", name: "Tela 2", width: 320, height: 200, fill: "#ffffff" }] },
     });
     await expect.poll(() => page.locator('[data-paprika-id="tela2"]').count()).toBe(1);
-    await page.getByRole("button", { name: "Retângulo" }).click();
+    await page.getByRole("button", { name: "Retângulo", exact: true }).click();
     const vp = (await page.locator('[data-testid="viewport"]').boundingBox())!;
     await page.mouse.move(vp.x + 30, vp.y + vp.height - 120);
     await page.mouse.down();
@@ -835,9 +835,9 @@ describe("E2E: canvas + agente via MCP", () => {
     await page.keyboard.press("Escape");
     await page.locator('[data-layer-id="plano"]').click();
     await openSection("Componente");
-    await page.getByRole("button", { name: "Tornar componente" }).click();
+    await page.getByRole("button", { name: "Tornar componente", exact: true }).click();
     await expect.poll(async () => ((await doc()).nodes.plano as { component?: boolean }).component).toBe(true);
-    await page.getByRole("button", { name: "Nova instância" }).click();
+    await page.getByRole("button", { name: "Nova instância", exact: true }).click();
     const instId = async () => Object.values((await doc()).nodes).find((n) => (n as { instanceOf?: string }).instanceOf === "plano")?.id;
     await expect.poll(instId).toBeTruthy();
     const inst = (await instId())!;
@@ -858,7 +858,7 @@ describe("E2E: canvas + agente via MCP", () => {
     if (shots) await page.screenshot({ path: join(shots, "09-instancia.png") });
 
     await page.locator(`[data-layer-id="${inst}"]`).click();
-    await page.getByRole("button", { name: "Desanexar" }).click();
+    await page.getByRole("button", { name: "Desanexar", exact: true }).click();
     await expect.poll(async () => ((await doc()).nodes[inst] as { instanceOf?: string }).instanceOf).toBeUndefined();
     expect(((await doc()).nodes[pro] as { text: string; sourceId?: string })).toMatchObject({ text: "Equipe" });
   });

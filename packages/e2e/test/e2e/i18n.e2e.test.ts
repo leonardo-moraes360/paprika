@@ -38,7 +38,7 @@ describe.skipIf(!existsSync(webDist))("E2E: i18n en + pt-BR", () => {
     await page.getByRole("complementary", { name: "Painel de camadas" }).waitFor();
     await expect.poll(() => page.getByText("Nenhuma página ainda.").count()).toBe(1);
     await expect.poll(() => page.getByText(/^Vazio\. Desenhe um frame/).count()).toBe(1);
-    await expect.poll(() => page.getByRole("button", { name: "Retângulo" }).count()).toBe(1);
+    await expect.poll(() => page.getByRole("button", { name: "Retângulo", exact: true }).count()).toBe(1);
     await page.close();
   }, 60_000);
 
@@ -52,11 +52,11 @@ describe.skipIf(!existsSync(webDist))("E2E: i18n en + pt-BR", () => {
     await page.getByRole("complementary", { name: "Layers panel" }).waitFor();
     await expect.poll(() => page.getByText("No pages yet.").count()).toBe(1);
     await expect.poll(() => page.getByText(/^Empty\. Draw a frame/).count()).toBe(1);
-    await expect.poll(() => page.getByRole("button", { name: "Rectangle" }).count()).toBe(1);
+    await expect.poll(() => page.getByRole("button", { name: "Rectangle", exact: true }).count()).toBe(1);
     await page.getByRole("button", { name: /^Language:/ }).click();
     await page.getByRole("menuitemradio", { name: "Português (Brasil)" }).click();
     await expect.poll(() => page.getByText("Nenhuma página ainda.").count()).toBe(1);
-    await expect.poll(() => page.getByRole("button", { name: "Retângulo" }).count()).toBe(1);
+    await expect.poll(() => page.getByRole("button", { name: "Retângulo", exact: true }).count()).toBe(1);
     await expect.poll(() => page.getByRole("button", { name: /^Idioma:/ }).innerText()).toBe("PT");
     await page.close();
   }, 60_000);

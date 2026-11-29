@@ -1267,3 +1267,20 @@ Tarefa: desenhar "Seguir agente" no workspace "App · nova interface (nov/2026)"
 | 277 | Pôr uma instância nova numa posição | `create_instance` não tem `index`; precisou de `move_nodes` depois | `index` em `create_instance`, como em `create_nodes` | P3 |
 
 - Funcionou bem: `duplicate_nodes {parentId, place: "none"}` copiou uma tela inteira do editor com as instâncias; `bind.variant` + `bind.visible` em frames-invólucro trocaram o botão de ícone entre normal e pressionado pelo prop externo; slots aceitaram ícones lucide novos; `export_image` em escala 2; `lint_design` na página e nos frames da biblioteca em 0 depois dos ajustes; um id de origem errado deu erro claro e o script re-executável recuperou.
+
+## 2026-11-29 · Prancha da atividade clicável e da pílula de ativos (Paprika local, Remote Control)
+
+Tarefa: desenhar a linha clicável da "Atividade" (PR #293) e a pílula de agentes que acompanha os pontos (PR #295) no workspace "App · nova interface (nov/2026)", página "4c · Atividade e pílula", escuro e claro, com três componentes novos na biblioteca. Notas completas em `docs/en-US/design/activity-go/mcp-feedback.md`.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 278 | Chamar `get_design_guide` como as outras ferramentas | Recusa `workspaceId` (`unknown argument`) | Aceitar e ignorar | P3 |
+| 279 | Listar os componentes da biblioteca | `find_nodes` não filtra componentes; foi preciso ler um export fora do MCP | Filtros `component: true` e `instanceOf` devolvendo `componentProps` | P2 |
+| 280 | Fazer backup do workspace inteiro | `GET /api/export` devolveu só as páginas carregadas (1.612 de 25.655 nós) sem avisar que estava incompleto; foi preciso `paprika export` no container | Carregar todas as páginas no export (ou `?full=1`) e marcar `partial: true` com os ids que faltam | P1 |
+| 281 | Uma pilha de pontos sobrepostos que acompanha a quantidade | Não há `gap` negativo, então foram espaçadores invisíveis por variante | Aceitar `gap` negativo em linha e coluna | P3 |
+| 282 | Passar uma prop do componente para uma instância aninhada | Cada instância precisou de um segundo `update_nodes` na cópia aninhada | `bind` de prop para prop de instância aninhada | P2 |
+| 283 | Voltar a cor de um chip aninhado ao padrão dele | Um override igual ao padrão interno foi descartado e o override do componente de fora apareceu (bug) | Guardar o override quando difere do valor resolvido, ou responder "sem mudança" | P2 |
+| 284 | Saber se um nome em `lintIgnore` existe | Qualquer nome é aceito sem checagem | Recusar regra desconhecida ou listar as regras no guia | P3 |
+| 285 | Saber qual parte do componente falhou no contraste | O achado traz só o id da cópia profunda | Incluir o nome do nó e a parte do componente | P3 |
+
+- Funcionou: `overlapping-boards` pegou uma prancha de 2.048 px por baixo do card de notas e sugeriu um lugar livre; `contrast` pegou um chip real de 3,62:1 numa instância aninhada.

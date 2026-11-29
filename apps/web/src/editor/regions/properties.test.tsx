@@ -35,7 +35,7 @@ async function mount(rig: LiveRig = createLiveRig()) {
   const socket = await rig.connect();
   rig.deliver(docMessage(doc, 1));
   const ids = Object.keys(doc.nodes).filter((id) => id.startsWith("n"));
-  return { ...view, rig, socket, doc, ids, select: (next: string[]) => act(() => actions.select(next)), selection: () => store.state.selection };
+  return { ...view, rig, socket, doc, ids, select: (next: string[]) => act(() => actions.select(next)), selection: () => store.state.selection, editor: () => store.state };
 }
 
 describe("Properties region", () => {
@@ -192,6 +192,25 @@ describe("Properties region", () => {
     expect(list.textContent).toContain("claude");
     expect(list.textContent).toContain("You");
     expect(list.textContent).toContain("move");
+    view.unmount();
+  });
+
+  it("an activity row goes to the nodes of its step: their page, selected and centred, as a click on an agent does", async () => {
+    const view = await mount();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const target = view.ids[25] as string;
+    view.rig.deliver(nodeDelta(view.doc, target, { x: 9 }, 2, { actor: "agent:node", label: "update 1 node(s)" }));
+    act(() => void vi.advanceTimersByTime(ACTIVITY_REFRESH_MS + 20));
+    vi.useRealTimers();
+    expect(view.rig.client.store.state.activity[0]?.nodes).toEqual([target]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Go to update 1 node(s) by node" }));
+    await waitFor(() => expect(view.editor().focusRequest).toMatchObject({ nodes: [target] }));
+    expect(view.selection()).toEqual([target]);
+    const page = (id: string): string => {
+      const node = view.doc.nodes[id] as { parentId?: string | null; type: string };
+      return node.type === "page" ? id : page(node.parentId as string);
+    };
+    expect(view.editor().pageId ?? "page-0").toBe(page(target));
     view.unmount();
   });
 

@@ -855,6 +855,16 @@ describe("Document", () => {
     expect(within(list).getByLabelText("now")).toBeInTheDocument();
   });
 
+  it("an activity row that goes somewhere shows a tooltip with its node count", async () => {
+    const onSelectActivity = vi.fn();
+    setup({ activity: [{ id: "g", author: "claude", label: "update_nodes", time: "1 min", goes: true, nodeCount: 3 }], onSelectActivity });
+    const row = screen.getByRole("button", { name: "Go to update_nodes by claude" });
+    await userEvent.setup().hover(row);
+    expect(await screen.findByText("Go to 3 nodes by claude")).toBeInTheDocument();
+    await userEvent.setup().click(row);
+    expect(onSelectActivity).toHaveBeenCalledWith("g");
+  });
+
   it("shows an empty activity", () => {
     setup({ activity: [] });
     expect(screen.getByText("No edits yet.")).toBeInTheDocument();

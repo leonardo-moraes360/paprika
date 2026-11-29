@@ -39,6 +39,7 @@ function PropertiesPanelView({
   renderFontPicker,
   onApply,
   onSelect,
+  onSelectActivity,
   onError,
   onSampleColor,
   pickNode,
@@ -75,7 +76,7 @@ function PropertiesPanelView({
   } else if (selected.length > 1) {
     body = <MultiPanel doc={doc} ids={selected} shortcuts={shortcuts} onApply={onApply} onSelect={onSelect} onError={onError} />;
   } else if (!node) {
-    body = <DocumentPanel doc={doc} lint={lint} activity={activity} activityMarker={activityMarker} onApply={onApply} onSelect={onSelect} />;
+    body = <DocumentPanel doc={doc} lint={lint} activity={activity} activityMarker={activityMarker} onApply={onApply} onSelect={onSelect} onSelectActivity={onSelectActivity} />;
   } else if (node.type === "page") {
     body = <PagePanel {...base} doc={doc} node={node} set={setFor(node)} />;
   } else if (copyOwner(doc, node as SceneNode)) {

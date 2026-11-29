@@ -154,7 +154,7 @@ export function Properties({ header }: { header?: ReactNode } = {}) {
     };
   }, [flush]);
   const documentView = input.selected.length === 0;
-  const { activity, marker } = usePanelActivity(documentView);
+  const { activity, marker, onSelectActivity } = usePanelActivity(documentView);
   const lint = useDocLint(documentView);
   const shortcuts = usePanelShortcuts();
   // One clock for the relative times of the activity rows: they tick together, in one commit.
@@ -208,6 +208,7 @@ export function Properties({ header }: { header?: ReactNode } = {}) {
         lint={lint?.top}
         activity={activity}
         activityMarker={marker}
+        onSelectActivity={onSelectActivity}
         header={header}
         renderFontPicker={renderFontPicker}
         onApply={onApply}

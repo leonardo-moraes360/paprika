@@ -1,7 +1,7 @@
 import type { Document, Op } from "@paprika/core";
 import { createStore, type Store } from "@tanstack/react-store";
 import { fetchTeamStatus } from "../api";
-import { applyDelta } from "./doc-delta";
+import { applyDelta, touchedNodes } from "./doc-delta";
 import {
   isFullDocFrame,
   type AckMessage,
@@ -29,6 +29,8 @@ export type Activity = {
   at: number;
   /** The nodes a delta created, kept per entry so a batch of steps from several actors can still be told apart; absent for a full snapshot. */
   created?: string[];
+  /** The nodes the step is about (`touchedNodes`), to take the camera there from the activity list; absent for a full snapshot. */
+  nodes?: string[];
 };
 
 export type { WorkspaceNotice };
@@ -317,9 +319,9 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
     armStale(staleResyncMs);
   };
 
-  const record = (state: LiveState, doc: Document, message: DocMessage | DeltaMessage, created?: string[]): LiveState => {
+  const record = (state: LiveState, doc: Document, message: DocMessage | DeltaMessage, created?: string[], nodes?: string[]): LiveState => {
     const quiet = message.kind === "reload" && message.actor === "server";
-    const entry: Activity = { id: message.version, actor: message.actor, label: message.label, kind: message.kind, at: now(), ...(created ? { created } : {}) };
+    const entry: Activity = { id: message.version, actor: message.actor, label: message.label, kind: message.kind, at: now(), ...(created ? { created } : {}), ...(nodes && nodes.length > 0 ? { nodes } : {}) };
     return {
       ...state,
       doc,
@@ -410,7 +412,7 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
           break;
         }
         const result = applyDelta(current.doc, message, owned);
-        current = record(current, result.doc, message, result.created);
+        current = record(current, result.doc, message, result.created, touchedNodes(result.doc, result));
         if (message.loaded && current.loadedPages !== null) current = { ...current, loadedPages: message.loaded };
       }
       // Who is where: every presence of the frame, in order, in the same update as the document (one commit per region, not one per message).

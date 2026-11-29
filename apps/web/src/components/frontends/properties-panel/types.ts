@@ -14,6 +14,10 @@ export type ActivityEntry = {
   time: ReactNode;
   undone?: boolean;
   batch?: boolean;
+  /** The step has nodes to go to: the row is a button that calls `onSelectActivity` with its id. */
+  goes?: boolean;
+  /** How many nodes the step goes to, for the row's tooltip. */
+  nodeCount?: number;
 };
 
 /** Key labels the owner has bound, e.g. `["Ctrl", "G"]`. Without one, the panel shows no hint for that action. */
@@ -38,6 +42,8 @@ export type PropertiesPanelProps = {
   renderFontPicker?: FontPickerSlot;
   onApply: (ops: Op[], label: string) => ApplyResult;
   onSelect: (ids: string[]) => void;
+  /** Goes to the nodes of an activity entry (`ActivityEntry.goes`). */
+  onSelectActivity?: (id: string) => void;
   onError?: (message: string) => void;
   /** Lets a colour picker read a colour from the canvas when the browser has no eyedropper of its own (the picker closes and the next click on the canvas is the colour). */
   onSampleColor?: (onColor: (color: string) => void) => void;

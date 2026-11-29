@@ -249,6 +249,7 @@ export const appEn = {
   properties: {
     you: "You",
     editFallback: "Edit",
+    activityNodesGone: "The elements of this step are gone.",
     applyFailed: "Could not apply the change",
     stale: {
       title: "An agent changed this a moment ago",
@@ -509,6 +510,7 @@ export const appPtBR: typeof appEn = {
   properties: {
     you: "Você",
     editFallback: "Edição",
+    activityNodesGone: "Os elementos desta etapa não existem mais.",
     applyFailed: "Não foi possível aplicar a alteração",
     stale: {
       title: "Um agente mudou isto agora há pouco",

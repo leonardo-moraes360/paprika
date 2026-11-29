@@ -109,4 +109,22 @@ describe.skipIf(!existsSync(webDist))("E2E: ir até o agente centraliza o alvo",
     await page.waitForTimeout(600);
     expect(await centerOff("follow-1")).toBeGreaterThan(50);
   }, 60_000);
+
+  it("atividade: clicar numa linha vai até a página dos nós e centraliza", async () => {
+    const agent = await connectAgent(session.url, "historico", clients);
+    const doc = await session.external.doc();
+    const first = doc.rootIds[0] as string;
+    await page.getByRole("button", { name: (doc.nodes[first] as { name: string }).name, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await callTool(agent, "update_nodes", { updates: [{ id: "focus-far", props: { notes: "atividade" } }] });
+    const row = page.getByRole("list", { name: "Atividade" }).getByRole("button").first();
+    await expect.poll(() => row.getAttribute("aria-label")).toMatch(/historico/);
+    await row.hover();
+    await expect.poll(() => page.getByText("Ir até 1 nó de historico", { exact: true }).isVisible()).toBe(true);
+    await page.waitForTimeout(250);
+    if (shots) await page.screenshot({ path: `${shots}/activity-tooltip.png` });
+    await row.click();
+    await expect.poll(() => centerOff("focus-far"), { timeout: 5000 }).toBeLessThan(2);
+    if (shots) await page.screenshot({ path: `${shots}/activity-go.png` });
+  }, 60_000);
 });
