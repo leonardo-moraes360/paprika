@@ -172,6 +172,6 @@ Cores do diff: vermelho = um canal acima de 40, âmbar = acima de 8, azul = fora
 
 ## Em aberto
 
-- **PAP-A-012**: não reproduzido aqui (de novo). A pintura sai completa em WebGPU em todas as cenas. A correção acima não explica um quadro inteiro em branco, então o item continua aberto para uma nova tentativa na máquina onde aconteceu, agora com o `pnpm test:gpu` e a fixture da baleia.
+- **PAP-A-012**: não reproduzido aqui (de novo). A pintura sai completa em WebGPU em todas as cenas. A correção acima não explica um quadro inteiro em branco, então o item ficou aberto para uma nova tentativa na máquina onde aconteceu. Atualização de 2026-11-29: o mantenedor confirmou que foi esta mesma RTX 5090, então o PAP-A-012 foi fechado como não reproduzível; a fixture da baleia fica no `pnpm test:gpu`.
 - **PAP-A-105 (novo)**: DOM × vello em zoom fracionário. Até 2,15 % dos pixels (0,9 % depois do desfoque) diferem em traços internos de 1–2 px, formas rotacionadas e bordas fracionárias a 180–195 %, iguais no vello_cpu e na GPU. O Chrome alinha bordas a pixels do dispositivo sob a transformação de escala, e o vello as cobre de forma analítica. O `wasm.e2e` só verifica perto de 100 %.
 - **PAP-A-106 (novo)**: uma rodada de paridade de GPU no CI. Isso precisa de um runner com GPU e tela. Até lá, o `pnpm test:gpu` é um passo manual do checklist de release (PAP-A-097).
