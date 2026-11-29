@@ -2709,6 +2709,30 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
     expect(unknown.body.error).toMatchObject({ code: -32602, message: "Unknown tool: nope" });
   });
 
+  it("PAPRIKA_MCP_TOKEN exige Authorization: Bearer no /mcp, nas duas eras, e deixa o resto aberto", async () => {
+    const guarded = await startServer({ env: { PAPRIKA_MCP_TOKEN: "e2e-token" } });
+    try {
+      const open = new Client({ name: "no-token", version: "0" });
+      await expect(open.connect(new StreamableHTTPClientTransport(new URL(`${guarded.url}/mcp`)))).rejects.toThrow();
+      const authed = new Client({ name: "with-token", version: "0" });
+      await authed.connect(
+        new StreamableHTTPClientTransport(new URL(`${guarded.url}/mcp`), { requestInit: { headers: { Authorization: "Bearer e2e-token" } } }),
+      );
+      expect((await authed.listTools()).tools.length).toBeGreaterThan(0);
+      await authed.close();
+      const res = await fetch(`${guarded.url}/mcp`, {
+        method: "POST",
+        headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: meta } }),
+      });
+      expect(res.status).toBe(401);
+      expect(res.headers.get("www-authenticate")).toMatch(/^Bearer/);
+      expect((await fetch(`${guarded.url}/api/health`)).status).toBe(200);
+    } finally {
+      await guarded.stop();
+    }
+  });
+
   it("2025-11-25: o caminho com initialize continua, sem lote e sem listChanged", async () => {
     expect(client.getServerCapabilities()).toEqual({ tools: {} });
     const res = await fetch(`${srv.url}/mcp`, {

@@ -14,6 +14,13 @@ Claude Code:
 claude mcp add --transport http paprika http://127.0.0.1:4777/mcp
 ```
 
+**Token (opcional).** Por padrão o `/mcp` responde a quem alcança a porta, o que basta em `127.0.0.1`. Quando o servidor escuta em outros endereços (`--host 0.0.0.0` com a porta publicada para fora da máquina) ou roda com `--team`, defina `PAPRIKA_MCP_TOKEN` antes do `paprika serve` (ou do `docker compose up -d`): o `/mcp` passa a exigir `Authorization: Bearer <token>` e responde 401 com `WWW-Authenticate: Bearer` sem ele, nas duas eras do protocolo. O canvas, o `/api` e o `/ws` não entram; eles seguem com a checagem de Host/Origin. O log da subida diz qual modo está ligado.
+
+```bash
+export PAPRIKA_MCP_TOKEN="$(openssl rand -hex 32)"
+claude mcp add --transport http paprika http://127.0.0.1:4777/mcp --header "Authorization: Bearer $PAPRIKA_MCP_TOKEN"
+```
+
 **stdio** (agentes que só falam stdio). O processo também sobe o canvas na porta 4777, se estiver livre:
 
 ```json

@@ -16,6 +16,10 @@ services:
       - "127.0.0.1:4777:4777"
     volumes:
       - paprika-data:/data
+    # Empty by default: /mcp answers without a token. Set it (PAPRIKA_MCP_TOKEN=... docker compose up -d) to require
+    # Authorization: Bearer <token> on /mcp, which is worth it once the port is reachable from other machines or with --team.
+    environment:
+      PAPRIKA_MCP_TOKEN: ${PAPRIKA_MCP_TOKEN:-}
     restart: unless-stopped
     read_only: true
     tmpfs:
