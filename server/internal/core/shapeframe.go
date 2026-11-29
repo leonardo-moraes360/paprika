@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -10,16 +11,22 @@ import (
 	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
 )
 
+var contourKeys = map[string]bool{"children": true, "clip": true, "contour": true, "contourPath": true}
+
+var pathOnlyKeys = []string{"d", "fillRule", "strokeCap", "strokeJoin", "viewBox"}
+
 func frameOnlyKeys() []string {
 	shape := KnownKeys("rect")
 	var out []string
 	for _, k := range NodeSchemas["frame"].Keys() {
-		if !shape[k] && k != "children" && k != "clip" {
+		if !shape[k] && !contourKeys[k] {
 			out = append(out, k)
 		}
 	}
 	return out
 }
+
+func IsFlatShape(typ string) bool { return typ == "rect" || typ == "ellipse" || typ == "path" }
 
 func siblingList(doc *Document, parentID any) []string {
 	pid, ok := parentID.(string)
@@ -56,11 +63,84 @@ func showSize(v any) string {
 	return fmt.Sprint(v)
 }
 
+func sameAspect(w, h, vw, vh float64) bool {
+	return math.Abs(w*vh-h*vw) <= 1e-9*math.Max(w*vh, h*vw)
+}
+
+func boxOf(node *Node, what string) (float64, float64, error) {
+	wv, _ := node.Get("width")
+	hv, _ := node.Get("height")
+	w, wok := wv.(float64)
+	h, hok := hv.(float64)
+	if !wok || !hok {
+		return 0, 0, fmt.Errorf(`"%s" is sized %s × %s; give it a width and height in px before %s`, node.Str("id"), showSize(wv), showSize(hv), what)
+	}
+	return w, h, nil
+}
+
+func scaledStroke(node *Node, s float64, what string) (any, error) {
+	width, _ := node.Obj("stroke").Get("width")
+	if s == 1 {
+		return width, nil
+	}
+	n, ok := width.(float64)
+	if !ok {
+		return nil, fmt.Errorf(`"%s" has the stroke width %s, and its viewBox scales the stroke by %s; set the width as a number before %s`, node.Str("id"), showSize(width), jsonv.FormatNumber(Round4(s)), what)
+	}
+	return Round4(n * s), nil
+}
+
+func frameFromPath(node *Node) (*jsonv.Object, error) {
+	w, h, err := boxOf(node, "it becomes a frame")
+	if err != nil {
+		return nil, err
+	}
+	viewBox := []any{0.0, 0.0, w, h}
+	s := 1.0
+	if vb := node.Arr("viewBox"); vb != nil {
+		vx, vy, vw, vh := vb[0].(float64), vb[1].(float64), vb[2].(float64), vb[3].(float64)
+		s = math.Min(w/vw, h/vh)
+		if sameAspect(w, h, vw, vh) {
+			viewBox = vb
+		} else {
+			viewBox = []any{Round4(vx - (w/s-vw)/2), Round4(vy - (h/s-vh)/2), Round4(w / s), Round4(h / s)}
+		}
+	}
+	next := node.Spread()
+	next.Set("type", "frame")
+	next.Set("children", []any{})
+	next.Set("clip", true)
+	next.Set("contour", "path")
+	for _, k := range pathOnlyKeys {
+		next.Delete(k)
+	}
+	d, _ := node.Get("d")
+	rule, _ := node.Get("fillRule")
+	capV, _ := node.Get("strokeCap")
+	join, _ := node.Get("strokeJoin")
+	next.Set("contourPath", jsonv.NewObject("d", d, "viewBox", viewBox, "fillRule", rule, "strokeCap", capV, "strokeJoin", join))
+	if st := node.Obj("stroke"); st != nil {
+		position := "center"
+		if fill, ok := node.Get("fill"); StrokePositionOf(node) == "outside" && ok && fill != nil && fill != "" {
+			position = "outside"
+		}
+		width, err := scaledStroke(node, s, "it becomes a frame")
+		if err != nil {
+			return nil, err
+		}
+		ns := st.Spread()
+		ns.Set("position", position)
+		ns.Set("width", width)
+		next.Set("stroke", ns)
+	}
+	return next, nil
+}
+
 func frameFromShape(doc *Document, node *Node) (*jsonv.Object, error) {
 	id := node.Str("id")
 	typ := node.Str("type")
-	if typ != "rect" && typ != "ellipse" {
-		return nil, fmt.Errorf(`"%s" is %s; only a rect or ellipse can become a frame`, id, typ)
+	if !IsFlatShape(typ) {
+		return nil, fmt.Errorf(`"%s" is %s; only a rect, ellipse or path can become a frame`, id, typ)
 	}
 	if owner := CopyOwner(doc, node); owner != nil {
 		return nil, fmt.Errorf(`"%s" is a copy inside the instance "%s"; edit the component or detach it`, id, owner.Str("id"))
@@ -68,24 +148,76 @@ func frameFromShape(doc *Document, node *Node) (*jsonv.Object, error) {
 	if host := InstanceOwner(doc, id); host != nil {
 		return nil, fmt.Errorf("%s", inInstance(host.Str("id")))
 	}
+	if typ == "path" {
+		return frameFromPath(node)
+	}
 	next := node.Spread()
 	next.Set("type", "frame")
 	next.Set("children", []any{})
 	next.Set("clip", true)
 	if typ == "ellipse" {
-		wv, _ := node.Get("width")
-		hv, _ := node.Get("height")
-		w, wok := wv.(float64)
-		h, hok := hv.(float64)
-		if !wok || !hok || w != h {
-			return nil, fmt.Errorf(`"%s" is an ellipse that is not a circle (width %s, height %s); only a circle has a frame with the same outline, so draw it as a rect with a radius or keep it an ellipse`, id, showSize(wv), showSize(hv))
-		}
-		next.Set("radius", w/2)
+		next.Set("contour", "ellipse")
 	}
 	return next, nil
 }
 
-func shapeFromFrame(doc *Document, node *Node, shape string, radius any, hasRadius bool) (*jsonv.Object, error) {
+func contourOf(node *Node) string {
+	if c := node.Str("contour"); c != "" {
+		return c
+	}
+	return "rect"
+}
+
+func contourMismatch(node *Node, shape string) string {
+	contour := contourOf(node)
+	if shape == "ellipse" && contour == "rect" {
+		w, wok := node.Get("width")
+		h, _ := node.Get("height")
+		r, _ := node.Get("radius")
+		if wf, ok := w.(float64); ok && wok && w == h && r == wf/2 {
+			return ""
+		}
+	}
+	if contour == shape {
+		return ""
+	}
+	return fmt.Sprintf(`"%s" has the contour "%s", so it converts back to a %s, not a %s`, node.Str("id"), contour, contour, shape)
+}
+
+func pathFromFrame(node *Node, next *jsonv.Object) error {
+	cp := node.Obj("contourPath")
+	w, h, err := boxOf(node, "it becomes a path")
+	if err != nil {
+		return err
+	}
+	vb := cp.Arr("viewBox")
+	vw, vh := vb[2].(float64), vb[3].(float64)
+	if !sameAspect(w, h, vw, vh) {
+		return fmt.Errorf(`"%s" is %s × %s but its contour viewBox is %s × %s; a path keeps the proportions of its viewBox, so give the frame the same proportions first`,
+			node.Str("id"), jsonv.FormatNumber(w), jsonv.FormatNumber(h), jsonv.FormatNumber(vw), jsonv.FormatNumber(vh))
+	}
+	for _, k := range []string{"d", "fillRule", "strokeCap", "strokeJoin", "viewBox"} {
+		v, _ := cp.Get(k)
+		next.Set(k, v)
+	}
+	st := node.Obj("stroke")
+	if st == nil {
+		return nil
+	}
+	if StrokePositionOf(node) == "inside" {
+		return fmt.Errorf(`"%s" has an inside stroke, and a path has no inside; set stroke.position to "center" or "outside" first`, node.Str("id"))
+	}
+	width, err := scaledStroke(node, vw/w, "it becomes a path")
+	if err != nil {
+		return err
+	}
+	ns := st.Spread()
+	ns.Set("width", width)
+	next.Set("stroke", ns)
+	return nil
+}
+
+func shapeFromFrame(doc *Document, node *Node, shape string, radius any, hasRadius bool, props *jsonv.Object) (*jsonv.Object, error) {
 	id := node.Str("id")
 	if node.Str("type") != "frame" {
 		return nil, fmt.Errorf(`"%s" is %s; convert_to_shape needs a frame`, id, node.Str("type"))
@@ -108,42 +240,72 @@ func shapeFromFrame(doc *Document, node *Node, shape string, radius any, hasRadi
 	if len(busy) > 0 {
 		return nil, fmt.Errorf(`"%s" has frame content (%s); empty it first, only a plain frame converts back to a %s`, id, strings.Join(busy, ", "), shape)
 	}
+	if msg := contourMismatch(node, shape); msg != "" {
+		return nil, fmt.Errorf("%s", msg)
+	}
+	if hasRadius && shape != "ellipse" {
+		return nil, fmt.Errorf("radius only restores an ellipse")
+	}
 	next := node.Spread()
 	next.Set("type", shape)
-	next.Delete("children")
-	next.Delete("clip")
-	if shape == "ellipse" {
-		wv, _ := node.Get("width")
-		hv, _ := node.Get("height")
-		rv, _ := node.Get("radius")
-		w, wok := wv.(float64)
-		h, hok := hv.(float64)
-		r, rok := rv.(float64)
-		if !wok || w != h || !hok || !rok || r != w/2 {
-			return nil, fmt.Errorf(`"%s" is not a circle frame (radius half of an equal width and height), so it is not an ellipse`, id)
-		}
+	for k := range contourKeys {
+		next.Delete(k)
+	}
+	switch {
+	case shape == "ellipse" && contourOf(node) == "rect":
 		if hasRadius {
 			next.Set("radius", radius)
 		} else {
 			next.Set("radius", 0.0)
 		}
-	} else if hasRadius {
-		return nil, fmt.Errorf("radius only restores an ellipse")
+	case hasRadius:
+		next.Set("radius", radius)
+	}
+	if shape == "path" {
+		if err := pathFromFrame(node, next); err != nil {
+			return nil, err
+		}
+	}
+	if props != nil {
+		allowed := KnownKeys(shape)
+		var bad []string
+		for _, k := range props.Keys() {
+			if !allowed[k] || k == "id" || k == "type" || k == "parentId" {
+				bad = append(bad, k)
+			}
+		}
+		if len(bad) > 0 {
+			return nil, fmt.Errorf("props cannot set %s on a %s", strings.Join(bad, ", "), shape)
+		}
+		for _, k := range props.Keys() {
+			v, _ := props.Get(k)
+			if v == nil {
+				next.Delete(k)
+			} else {
+				next.Set(k, v)
+			}
+		}
 	}
 	return next, nil
 }
 
 func shapeInverse(node *Node) *jsonv.Object {
 	op := jsonv.NewObject("op", "convert_to_shape", "id", node.Str("id"), "shape", node.Str("type"))
-	if node.Str("type") == "ellipse" {
-		if r, ok := node.Get("radius"); ok && r != 0.0 {
-			op.Set("radius", r)
+	if node.Str("type") == "path" {
+		vb, ok := node.Get("viewBox")
+		if !ok {
+			vb = nil
 		}
+		props := jsonv.NewObject("viewBox", vb)
+		if st, has := node.Get("stroke"); has && st != nil {
+			props.Set("stroke", st)
+		}
+		op.Set("props", props)
 	}
 	return op
 }
 
-func adoptPlan(doc *Document, shape *Node, adopt []string) ([]any, error) {
+func adoptPlan(doc *Document, shape *Node, adopt []string, frame *jsonv.Object) ([]any, error) {
 	if len(adopt) == 0 {
 		return nil, nil
 	}
@@ -190,12 +352,9 @@ func adoptPlan(doc *Document, shape *Node, adopt []string) ([]any, error) {
 		return slices.Index(siblings, a.Str("id")) - slices.Index(siblings, b.Str("id"))
 	})
 	stroke := 0.0
-	if s := shape.Obj("stroke"); s != nil {
-		pos := s.Str("position")
-		if pos == "" || pos == "inside" {
-			sw, _ := s.Get("width")
-			stroke, _ = ResolveLength(doc, sw, ModeOf(doc, shape))
-		}
+	if s := frame.Obj("stroke"); s != nil && frame.Str("contour") != "path" && StrokePositionOf(frame) == "inside" {
+		sw, _ := s.Get("width")
+		stroke, _ = ResolveLength(doc, sw, ModeOf(doc, shape))
 	}
 	var ops []any
 	for _, n := range picked {
@@ -220,7 +379,7 @@ func convertToFrame(doc *Document, op *jsonv.Object, i int, created *[]string) (
 	if err != nil {
 		return nil, opErr(i, "%s", err.Error())
 	}
-	plan, err := adoptPlan(doc, node, op.Strings("adopt"))
+	plan, err := adoptPlan(doc, node, op.Strings("adopt"), next)
 	if err != nil {
 		return nil, opErr(i, "%s", err.Error())
 	}
@@ -251,7 +410,7 @@ func convertToShape(doc *Document, op *jsonv.Object, i int) (any, error) {
 		return nil, opErr(i, `node "%s" does not exist`, id)
 	}
 	radius, hasRadius := op.Get("radius")
-	next, err := shapeFromFrame(doc, node, op.Str("shape"), radius, hasRadius)
+	next, err := shapeFromFrame(doc, node, op.Str("shape"), radius, hasRadius, op.Obj("props"))
 	if err != nil {
 		return nil, opErr(i, "%s", err.Error())
 	}

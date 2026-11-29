@@ -6,6 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- Qualquer elipse e qualquer path agora podem virar um frame que guarda conteúdo: `convert_to_frame` dá a um oval `contour: "ellipse"` e a um path `contour: "path"`, mantendo a rotação, o lugar num fluxo de layout auto e o visual, e o desfazer restaura a forma exatamente. Um agente também pode passar `children` a um `rect`, uma `ellipse` ou um `path` no `create_nodes`: ele é criado como frame com esse contorno e o resultado avisa. O contorno de path agora guarda as pontas e junções do traço do path (`strokeCap`, `strokeJoin`, round por padrão).
 - Um frame pode ter qualquer contorno: `contour: "path"` com `contourPath {d, viewBox}` pinta, contorna e recorta o frame como esse path, esticado sobre a caixa dele, no canvas, no screenshot e em todos os exports. O contorno acompanha a escala do frame e o traço mantém a largura. Sombra e gradiente conic ainda não são suportados nele.
 - O aninhamento tem limite de 64 níveis para todo contêiner (frame, grupo, página), no canvas e no servidor: uma escrita que põe um nó mais fundo é recusada com uma mensagem que diz qual nó e como resolver. Um documento que já passa disso continua abrindo e aceita escritas que não o deixam mais fundo.
 - Um frame pode ser oval: `contour: "ellipse"` pinta, contorna e recorta o frame como a elipse inscrita na caixa dele, no canvas, no screenshot e em todos os exports, então texto e outro conteúdo podem ficar dentro de uma elipse que não é círculo.

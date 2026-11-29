@@ -44,7 +44,7 @@ describe("frame with a path contour", () => {
     const css = nodeStyle(doc, doc.nodes.f!);
     const svg = decode(css.backgroundImage);
     expect(svg).toContain('<clipPath id="c">');
-    expect(svg).toContain('stroke="#111111" stroke-width="6" vector-effect="non-scaling-stroke" clip-path="url(#c)"');
+    expect(svg).toContain('stroke="#111111" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" clip-path="url(#c)"');
     expect(css.border).toBeUndefined();
     expect(css.maskImage).toBeUndefined();
   });
@@ -52,8 +52,8 @@ describe("frame with a path contour", () => {
   it("keeps a center stroke inside the clip mask", () => {
     const doc = star({ stroke: { color: "#111111", width: 4, position: "center", style: "dashed" } });
     const css = nodeStyle(doc, doc.nodes.f!);
-    expect(decode(css.backgroundImage)).toContain('stroke-width="4" stroke-dasharray="12 10" vector-effect="non-scaling-stroke"/>');
-    expect(decode(css.maskImage)).toContain('stroke="#000" stroke-width="4" vector-effect="non-scaling-stroke"');
+    expect(decode(css.backgroundImage)).toContain('stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="12 10" vector-effect="non-scaling-stroke"/>');
+    expect(decode(css.maskImage)).toContain('stroke="#000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"');
   });
 
   it("SVG export draws the path scaled to the frame and clips the children with it", () => {

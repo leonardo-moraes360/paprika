@@ -2,7 +2,7 @@
 
 # ADR 0010: Any shape holds children through a frame outline
 
-- **Status:** Accepted (maintainer's choice, 2026-11-29); not implemented yet
+- **Status:** Accepted (maintainer's choice, 2026-11-29); steps 1 and 2 implemented, step 3 (interface) pending
 - **Date:** 2026-11-29
 - **Code:** `packages/core` (`schema.ts`, `style.ts`, `displayList.ts`, `shapeFrame.ts`, exports), its Go port in `server/internal/core`, `server/contract/mcp.json`, `apps/web` (frame inspector)
 - **Backlog:** PAP-A-069 (this ADR), PAP-A-067 (shape-to-frame conversion, #254), PAP-A-107 item 1 (frame outline)
@@ -46,6 +46,9 @@ Option A.
   - `rect`, `ellipse` of any proportions, and `path` become a frame with the matching `contour`.
   - Rotation and the place in an auto-layout flow are kept.
   - A copy inside an instance is still refused, with a message that says to edit the component.
+  - A path keeps its look (amended in step 2): the frame's `contourPath` takes the path's `d`, `fillRule`, `strokeCap` and `strokeJoin` (so `contourPath` gained the last two, round by default as on a path), and its `viewBox`, or the box when there is none. When the box proportions differ from the `viewBox`, the `viewBox` is widened so the stretched contour draws the centered path where it was. The stroke becomes `center` (`outside` on a filled path) and its width is scaled to px; a token width that the `viewBox` would scale is refused.
+  - Undo is exact: the inverse `convert_to_shape` carries `props` with the path's original `viewBox` and stroke.
+  - `adopt` (moving siblings in) is still refused on a rotated shape and in an auto-layout parent, because those siblings would move. Converting such a shape without `adopt` works.
 - **Nesting limit:** one maximum depth for every container, 64 levels. `applyOps` enforces it in both cores with an error that says what to do, and the MCP guide documents it.
 - **Agents:** `create_nodes` accepts a `rect`, `ellipse` or `path` with `children` and creates a frame with the matching outline. The result reports the change, so the agent needs no separate conversion step.
 

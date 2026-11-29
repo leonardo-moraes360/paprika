@@ -671,6 +671,40 @@ describe("API: MCP", () => {
     expect(textOf(badWidth)).toMatch(/only valid on a root frame/);
   });
 
+  it("forma com filhos vira frame com contorno: create_nodes avisa, convert_to_frame aceita oval e path e o desfazer volta exato (PAP-A-069)", async () => {
+    const c = client;
+    const star = "M50 0L61 35L98 35L68 57L79 91L50 70L21 91L32 57L2 35L39 35Z";
+    const made = (await call(c, "create_nodes", {
+      nodes: [{
+        type: "frame", id: "f", width: 500, height: 300,
+        children: [
+          { type: "ellipse", id: "badge", x: 10, y: 10, width: 160, height: 80, fill: "#224488", children: [{ type: "text", id: "bt", text: "Novo", x: 40, y: 30 }] },
+          { type: "path", id: "p", x: 200, y: 10, width: 140, height: 70, d: star, viewBox: [0, 0, 100, 100], fill: "#f0c000", stroke: { color: "#111111", width: 2 }, rotation: 10 },
+          { type: "ellipse", id: "oval", x: 10, y: 150, width: 120, height: 60, fill: "#c43d27" },
+        ],
+      }],
+    })) as ToolResult & { structuredContent?: Record<string, unknown> };
+    const sc = made.structuredContent!;
+    assertOutput("create_nodes", sc);
+    expect(sc.converted).toEqual([{ id: "badge", from: "ellipse", contour: "ellipse" }]);
+    expect((sc.warnings as string[]).join("\n")).toMatch(/"badge" was given children, so it was created as a frame with contour "ellipse"/);
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["badge", "bt"] })))).toMatchObject([
+      { type: "frame", contour: "ellipse", children: ["bt"] },
+      { parentId: "badge" },
+    ]);
+    const before = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["p", "oval"] })));
+    expect((await call(c, "apply_ops", { ops: [{ op: "convert_to_frame", id: "p" }, { op: "convert_to_frame", id: "oval" }] })).isError).toBeFalsy();
+    const [p, oval] = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["p", "oval"] })));
+    expect(p).toMatchObject({ type: "frame", contour: "path", rotation: 10, contourPath: { d: star, viewBox: [-50, 0, 200, 100] }, stroke: { width: 1.4, position: "center" } });
+    expect(oval).toMatchObject({ type: "frame", contour: "ellipse", width: 120, height: 60 });
+    const svg = textOf(await call(c, "export_code", { rootId: "f", format: "svg" }));
+    expect(svg).toContain(star);
+    await call(c, "undo");
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["p", "oval"] })))).toEqual(before);
+    const copyRefused = await call(c, "apply_ops", { ops: [{ op: "convert_to_frame", id: "f", adopt: [] }] });
+    expect(textOf(copyRefused)).toMatch(/only a rect, ellipse or path can become a frame/);
+  });
+
   it("alinha, distribui, envolve e revela num desfazer cada", async () => {
     const c = client;
     await call(c, "create_nodes", {

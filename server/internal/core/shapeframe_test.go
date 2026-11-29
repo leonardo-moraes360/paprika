@@ -27,7 +27,7 @@ func shapeFrameDoc(t *testing.T) *Document {
 func TestConvertToFrameAdoptsAndUndoesExactly(t *testing.T) {
 	doc := shapeFrameDoc(t)
 	start := jsonv.Stringify(doc, "")
-	for _, c := range []struct{ id, child string }{{"r", "t"}, {"e", "p"}} {
+	for _, c := range []struct{ id, child string }{{"r", "t"}, {"e", "p"}, {"p", "t"}} {
 		res, err := ApplyOps(doc, []any{
 			jsonv.NewObject("op", "convert_to_frame", "id", c.id, "adopt", []any{c.child}),
 			jsonv.NewObject("op", "update", "id", c.id, "props", jsonv.NewObject("layout", jsonv.NewObject("mode", "row", "justify", "center", "align", "center", "padding", 0.0))),
@@ -42,8 +42,8 @@ func TestConvertToFrameAdoptsAndUndoesExactly(t *testing.T) {
 		if got := GetNode(res.Doc, c.child); got.Str("parentId") != c.id {
 			t.Fatalf("%s not adopted: %s", c.child, jsonv.Stringify(got, ""))
 		}
-		if c.id == "e" && n.Num("radius") != 60 {
-			t.Fatalf("ellipse radius %v", n.Num("radius"))
+		if c.id == "e" && (n.Str("contour") != "ellipse" || n.Num("radius") != 5) {
+			t.Fatalf("ellipse frame %s", jsonv.Stringify(n, ""))
 		}
 		back, err := ApplyOps(res.Doc, res.Inverse)
 		if err != nil {
@@ -83,7 +83,7 @@ func TestConvertToFrameRefusals(t *testing.T) {
 		op   *jsonv.Object
 		want string
 	}{
-		{jsonv.NewObject("op", "convert_to_frame", "id", "board"), "only a rect or ellipse"},
+		{jsonv.NewObject("op", "convert_to_frame", "id", "board"), "only a rect, ellipse or path"},
 		{jsonv.NewObject("op", "convert_to_frame", "id", "nope"), "does not exist"},
 		{jsonv.NewObject("op", "convert_to_frame", "id", "r", "adopt", []any{"r"}), "cannot adopt itself"},
 		{jsonv.NewObject("op", "convert_to_frame", "id", "r", "adopt", []any{"board"}), "not a sibling"},
@@ -98,7 +98,7 @@ func TestConvertToFrameRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ApplyOps(oval.Doc, []any{jsonv.NewObject("op", "convert_to_frame", "id", "e")}); err == nil || !strings.Contains(err.Error(), "not a circle") {
+	if res, err := ApplyOps(oval.Doc, []any{jsonv.NewObject("op", "convert_to_frame", "id", "e")}); err != nil || GetNode(res.Doc, "e").Str("contour") != "ellipse" {
 		t.Errorf("oval: %v", err)
 	}
 	spun, err := ApplyOps(doc, []any{jsonv.NewObject("op", "update", "id", "r", "props", jsonv.NewObject("rotation", 10.0))})
@@ -129,5 +129,41 @@ func TestConvertToShapeOnlyPlainFrames(t *testing.T) {
 	}
 	if _, err := ApplyOps(busy.Doc, []any{jsonv.NewObject("op", "convert_to_shape", "id", "r", "shape", "rect")}); err == nil || !strings.Contains(err.Error(), "frame content") {
 		t.Errorf("busy frame: %v", err)
+	}
+}
+
+func TestConvertPathToFrameUndoesExactlyAndCreateSugar(t *testing.T) {
+	doc := shapeFrameDoc(t)
+	star := "M50 0L61 35L98 35L68 57L79 91L50 70L21 91L32 57L2 35L39 35Z"
+	setup, err := ApplyOps(doc, []any{
+		jsonv.NewObject("op", "create", "parentId", "board", "node", jsonv.NewObject("type", "path", "id", "s", "x", 10.0, "y", 10.0, "width", 300.0, "height", 150.0,
+			"d", star, "viewBox", []any{0.0, 0.0, 100.0, 100.0}, "stroke", jsonv.NewObject("color", "#111111", "width", 1.5))),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := jsonv.Stringify(setup.Doc, "")
+	res, err := ApplyOps(setup.Doc, []any{jsonv.NewObject("op", "convert_to_frame", "id", "s")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := GetNode(res.Doc, "s")
+	if f.Str("contour") != "path" || jsonv.Stringify(f.Obj("contourPath").Arr("viewBox"), "") != "[-50,0,200,100]" || f.Obj("stroke").Num("width") != 2.25 {
+		t.Fatalf("frame %s", jsonv.Stringify(f, ""))
+	}
+	back, err := ApplyOps(res.Doc, res.Inverse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jsonv.Stringify(back.Doc, "") != start {
+		t.Fatalf("undo differs\n%s\n%s", jsonv.Stringify(back.Doc, ""), start)
+	}
+	made, err := ApplyOps(doc, []any{jsonv.NewObject("op", "create", "parentId", "board", "node", jsonv.NewObject("type", "ellipse", "id", "b", "width", 160.0, "height", 80.0,
+		"children", []any{jsonv.NewObject("type", "text", "id", "bt", "text", "Novo")}))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := GetNode(made.Doc, "b"); b.Str("type") != "frame" || b.Str("contour") != "ellipse" || strings.Join(b.Strings("children"), ",") != "bt" {
+		t.Fatalf("sugar %s", jsonv.Stringify(b, ""))
 	}
 }

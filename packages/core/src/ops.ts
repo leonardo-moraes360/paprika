@@ -35,7 +35,7 @@ import { normalizePath as shiftPathToOrigin, parsePath, pathBounds, serializePat
 import { addPageOps, alignOps, distributeOps, groupOps, localBox, revealOps, ungroupOps, wrapOps } from "./structure.js";
 import { combinePathsOps } from "./boolean.js";
 import { convertToPathOps } from "./convert.js";
-import { adoptPlan, frameFromShape, shapeFromFrame, shapeInverse } from "./shapeFrame.js";
+import { adoptPlan, frameFromShape, isFlatShape, shapeFromFrame, shapeInverse, type FlatShape } from "./shapeFrame.js";
 import { round4 } from "./num.js";
 import { PlaceSpecSchema, resolvePlace } from "./placement.js";
 import { ConnectorError, connectorsAttachedTo, routeConnectors, shapeDefaults } from "./diagram.js";
@@ -220,8 +220,9 @@ export const ConvertToFrameOp = z.object({
 export const ConvertToShapeOp = z.object({
   op: z.literal("convert_to_shape"),
   id: z.string(),
-  shape: z.enum(["rect", "ellipse"]),
+  shape: z.enum(["rect", "ellipse", "path"]),
   radius: z.union([z.number(), z.string()]).optional(),
+  props: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const SetAssetsOp = z.object({
@@ -431,8 +432,8 @@ function createNode(
   const id = input.id ?? newId();
   if (id === "__proto__") throw new OpError(`id "__proto__" is reserved`, i);
   if (nodeAt(doc, id)) throw new OpError(`id "${id}" already exists`, i);
-  if (children && !CONTAINER_TYPES.has(input.type))
-    throw new OpError(`only frame, group and page take children (got ${input.type})`, i);
+  if (children && !CONTAINER_TYPES.has(input.type) && !isFlatShape(input.type))
+    throw new OpError(`only frame, group and page take children, and a rect, ellipse or path with children becomes a frame with that contour (got ${input.type})`, i);
   const allowed = knownKeys(input.type);
   const unknown = Object.keys(rest).filter((k) => !allowed.has(k));
   if (unknown.length) throw new OpError(`unknown fields for ${input.type}: ${unknown.join(", ")}`, i);
@@ -492,8 +493,18 @@ function createNode(
       props.overrides = { ...ov, [props.instanceOf]: { ...(ov[props.instanceOf] ?? {}), fill } };
     }
   }
-  const parsed = Node.safeParse({ ...props, id, parentId, children: CONTAINER_TYPES.has(input.type) ? [] : undefined });
+  let parsed = Node.safeParse({ ...props, id, parentId, children: CONTAINER_TYPES.has(input.type) ? [] : undefined });
   if (!parsed.success) throw new OpError(`invalid node: ${formatZod(parsed.error)}`, i);
+  if (children && isFlatShape(input.type)) {
+    let framed: Record<string, unknown>;
+    try {
+      framed = frameFromShape(doc, parsed.data);
+    } catch (e) {
+      throw new OpError((e as Error).message, i);
+    }
+    parsed = Node.safeParse(framed);
+    if (!parsed.success) throw new OpError(`invalid node: ${formatZod(parsed.error)}`, i);
+  }
   doc.nodes[id] = parsed.data;
   insertAt(list, id, index);
   created.push(id);
@@ -709,7 +720,7 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       let plan: Op[];
       try {
         next = frameFromShape(doc, node);
-        plan = adoptPlan(doc, node as Extract<NodeT, { type: "rect" | "ellipse" }>, op.adopt ?? []);
+        plan = adoptPlan(doc, node as Extract<NodeT, { type: FlatShape }>, op.adopt ?? [], next);
       } catch (e) {
         throw new OpError((e as Error).message, i);
       }
@@ -725,7 +736,7 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       if (!node) throw new OpError(`node "${op.id}" does not exist`, i);
       let next: Record<string, unknown>;
       try {
-        next = shapeFromFrame(doc, node, op.shape, op.radius);
+        next = shapeFromFrame(doc, node, op.shape, op.radius, op.props);
       } catch (e) {
         throw new OpError((e as Error).message, i);
       }
