@@ -1281,3 +1281,16 @@ Task: draw the clickable "Atividade" row (PR #293) and the agents pill that hugs
 | 285 | Know which component part failed contrast | The finding names only the deep copy id | Add the node name and the component part | P3 |
 
 - Fine: `overlapping-boards` caught a 2,048 px board running under its notes card and suggested a free spot; `contrast` caught a real 3.62:1 chip in a nested instance.
+
+## 2026-11-29 · PAP-A-037 measure with Alt board (cloud draft, local Paprika over Remote Control)
+
+Task: draw the Alt measurement overlay (parent, ancestor, aligned sibling, diagonal, overlap, no Alt) in workspace "App · nova interface (nov/2026)", page "PAP-A-037 · Medir com Alt", dark and light, with `docs/en-US/design/draw-measure.mjs`. Iterated against a throwaway `paprika serve` in the cloud, then run once on the local Paprika.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 286 | Draw a mock of canvas chrome (selection ring, hover ring, measure lines) over a mock layout | `lint_design` (cloud run) flagged every overlay piece as `covered-by-overlay` and asked to bring the mock card `front`, which is the opposite of the intent | A board-level `lintIgnore` for mock chrome, or skip the rule inside a frame named or tagged as a mock | P3 |
+| 287 | A dashed guide line that paints on WASM·GPU too | A dashed stroke is CSS only (`non-solid-stroke-style` sends it to the DOM), so the guide was drawn as 3 px segment rects | Paint dashed and dotted strokes in `displayList` | P3 |
+| 288 | Find a guide component for a key cap or a value badge | The guide has none; the closest is the nested "Item de menu · atalho" row inside `p7d-menu-item`, which cannot be instanced alone | Promote key cap and badge to library components | P3 |
+| 289 | Draw in the local Paprika from a cloud session | The built-in browser was not available to the thread, so a Remote Control session had to fetch the branch into a worktree and run the script | Let the cloud reach the local `/mcp` through the linked device (or ship the board as an importable file) | P3 |
+
+- Fine: `create_nodes` with absolute children inside `layout: none` frames placed every measure line exactly; `render_screenshot` matched the canvas.
