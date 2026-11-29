@@ -1,7 +1,7 @@
 import { copyOwner, instanceOwner } from "./component.js";
 import { layout } from "./layout.js";
 import { localBox } from "./structure.js";
-import { inFlow, siblingList } from "./shapeFrame.js";
+import { frameFromShape, inFlow, isFlatNode, siblingList } from "./shapeFrame.js";
 import { isContainer, isScene, type Document, type Node, type SceneNode } from "./schema.js";
 
 export const ADOPT_SCAN_LIMIT = 64;
@@ -71,10 +71,14 @@ const within = (inner: Box, outer: Box) =>
   inner.minX >= outer.minX - EPS && inner.minY >= outer.minY - EPS && inner.maxX <= outer.maxX + EPS && inner.maxY <= outer.maxY + EPS;
 
 function compute(doc: Document, shape: Node): string[] {
-  if (shape.type !== "rect" && shape.type !== "ellipse") return [];
+  if (!isFlatNode(shape)) return [];
   if (copyOwner(doc, shape) || instanceOwner(doc, shape.id)) return [];
   if (shape.rotation || typeof shape.width !== "number" || typeof shape.height !== "number") return [];
-  if (shape.type === "ellipse" && shape.width !== shape.height) return [];
+  try {
+    frameFromShape(doc, shape);
+  } catch {
+    return [];
+  }
   if (inFlow(doc, shape.parentId)) return [];
   const list = siblingList(doc, shape.parentId);
   const at = list.indexOf(shape.id);

@@ -151,8 +151,9 @@ func init() {
 		z.Option("convert_to_shape", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("convert_to_shape")},
 			z.Field{Name: "id", Schema: z.String()},
-			z.Field{Name: "shape", Schema: z.Enum("rect", "ellipse")},
+			z.Field{Name: "shape", Schema: z.Enum("rect", "ellipse", "path")},
 			z.Field{Name: "radius", Schema: z.Optional(z.Union(z.Number(), z.String()))},
+			z.Field{Name: "props", Schema: z.Optional(z.Record(z.String(), z.Unknown()))},
 		)),
 		z.Option("set_assets", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("set_assets")},
@@ -532,8 +533,8 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 	if GetNode(doc, idStr) != nil {
 		return opErr(i, `id "%s" already exists`, idStr)
 	}
-	if hasChildren && !IsContainer(typ) {
-		return opErr(i, "only frame, group and page take children (got %s)", typ)
+	if hasChildren && !IsContainer(typ) && !IsFlatShape(typ) {
+		return opErr(i, "only frame, group and page take children, and a rect, ellipse or path with children becomes a frame with that contour (got %s)", typ)
 	}
 	doNormalize := typ == "path" && !rest.Has("width") && !rest.Has("height") && !rest.Has("viewBox")
 	if rest.Has("normalize") {
@@ -695,6 +696,15 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 	parsed, perr := z.Parse(NodeSchema, props)
 	if perr != nil {
 		return opErr(i, "invalid node: %s", formatZod(perr))
+	}
+	if hasChildren && IsFlatShape(typ) {
+		framed, ferr := frameFromShape(doc, parsed.(*jsonv.Object))
+		if ferr != nil {
+			return opErr(i, "%s", ferr.Error())
+		}
+		if parsed, perr = z.Parse(NodeSchema, framed); perr != nil {
+			return opErr(i, "invalid node: %s", formatZod(perr))
+		}
 	}
 	Nodes(doc).Set(idStr, parsed)
 	list.insertAt(idStr, index)

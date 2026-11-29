@@ -1524,7 +1524,8 @@ func ContourMarkup(doc *Document, node *Node, cp *jsonv.Object, prefix string) (
 			if v := StrokeDasharray(sw, StrokeStyleOf(st)); v != "" {
 				dash = ` stroke-dasharray="` + v + `"`
 			}
-			line := `<path d="` + d + `" fill="none" stroke="` + xmlEscape(jsString(ResolveValue(doc, st.Str("color"), mode))) + `" stroke-width="` + ws + `"` + dash + ` vector-effect="non-scaling-stroke"`
+			ends := ` stroke-linecap="` + cp.Str("strokeCap") + `" stroke-linejoin="` + cp.Str("strokeJoin") + `"`
+			line := `<path d="` + d + `" fill="none" stroke="` + xmlEscape(jsString(ResolveValue(doc, st.Str("color"), mode))) + `" stroke-width="` + ws + `"` + ends + dash + ` vector-effect="non-scaling-stroke"`
 			switch pos {
 			case "inside":
 				defs += `<clipPath id="` + prefix + `c"><path d="` + d + `" clip-rule="` + rule + `"/></clipPath>`
@@ -1537,7 +1538,7 @@ func ContourMarkup(doc *Document, node *Node, cp *jsonv.Object, prefix string) (
 				} else {
 					body += line + `/>`
 				}
-				mask += `<path d="` + d + `" fill="none" stroke="#000" stroke-width="` + ws + `" vector-effect="non-scaling-stroke"/>`
+				mask += `<path d="` + d + `" fill="none" stroke="#000" stroke-width="` + ws + `"` + ends + ` vector-effect="non-scaling-stroke"/>`
 			}
 		}
 	}

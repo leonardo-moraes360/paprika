@@ -460,7 +460,8 @@ export function contourMarkup(doc: Document, node: FrameNode, cp: ContourPath, p
     const pos = strokePositionOf(node);
     const width = round(pos === "center" ? sw : sw * 2);
     const dash = strokeDasharray(sw, strokeStyleOf(node.stroke));
-    const line = `<path d="${d}" fill="none" stroke="${xmlEscape(String(resolveValue(doc, node.stroke.color, mode)))}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash}"` : ""} vector-effect="non-scaling-stroke"`;
+    const ends = ` stroke-linecap="${cp.strokeCap}" stroke-linejoin="${cp.strokeJoin}"`;
+    const line = `<path d="${d}" fill="none" stroke="${xmlEscape(String(resolveValue(doc, node.stroke.color, mode)))}" stroke-width="${width}"${ends}${dash ? ` stroke-dasharray="${dash}"` : ""} vector-effect="non-scaling-stroke"`;
     if (pos === "inside") {
       defs += `<clipPath id="${prefix}c"><path d="${d}" clip-rule="${rule}"/></clipPath>`;
       body += `${line} clip-path="url(#${prefix}c)"/>`;
@@ -470,7 +471,7 @@ export function contourMarkup(doc: Document, node: FrameNode, cp: ContourPath, p
         defs += `<mask id="${prefix}m" maskUnits="userSpaceOnUse" ${big}><rect ${big} fill="#fff"/><path d="${d}" fill="#000" fill-rule="${rule}"/></mask>`;
         body += `${line} mask="url(#${prefix}m)"/>`;
       } else body += `${line}/>`;
-      mask += `<path d="${d}" fill="none" stroke="#000" stroke-width="${width}" vector-effect="non-scaling-stroke"/>`;
+      mask += `<path d="${d}" fill="none" stroke="#000" stroke-width="${width}"${ends} vector-effect="non-scaling-stroke"/>`;
     }
   }
   return { paint: body ? `${defs}${body}` : "", mask };

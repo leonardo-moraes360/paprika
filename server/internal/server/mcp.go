@@ -740,6 +740,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			r.Set("content", append(content, jsonv.NewObject("type", "text", "text", "warnings: "+strings.Join(warnings, "; "))))
 		}
 		appendOverlap(r, wrote)
+		reportContours(r, wrote, nodes)
 		return r, nil
 	})
 
@@ -2813,6 +2814,62 @@ func appendOverlap(r ToolResult, doc *core.Document) {
 	}
 	if o, ok := content[0].(*jsonv.Object); ok && o.Str("type") == "text" {
 		o.Set("text", jsonv.Stringify(sc, "  "))
+	}
+}
+
+type shapeHolder struct {
+	at  int
+	typ string
+}
+
+func shapeHolders(nodes []any, at *int, out *[]shapeHolder) {
+	for _, n := range nodes {
+		o, ok := n.(*jsonv.Object)
+		if !ok {
+			continue
+		}
+		kids, has := o.Get("children")
+		if has && core.IsFlatShape(o.Str("type")) {
+			*out = append(*out, shapeHolder{*at, o.Str("type")})
+		}
+		*at++
+		if list, isList := kids.([]any); isList {
+			shapeHolders(list, at, out)
+		}
+	}
+}
+
+func reportContours(r ToolResult, doc *core.Document, nodes []any) {
+	var holders []shapeHolder
+	at := 0
+	shapeHolders(nodes, &at, &holders)
+	sc := r.Obj("structuredContent")
+	if len(holders) == 0 || sc == nil {
+		return
+	}
+	ids := sc.Strings("ids")
+	converted := []any{}
+	cur := sc.Arr("warnings")
+	for _, h := range holders {
+		if h.at >= len(ids) {
+			continue
+		}
+		id := ids[h.at]
+		if n := core.GetNode(doc, id); n == nil || n.Str("type") != "frame" {
+			continue
+		}
+		converted = append(converted, jsonv.NewObject("id", id, "from", h.typ, "contour", h.typ))
+		cur = append(cur, fmt.Sprintf(`%q was given children, so it was created as a frame with contour %q instead of a %s; edit it as a frame`, id, h.typ, h.typ))
+	}
+	if len(converted) == 0 {
+		return
+	}
+	sc.Set("converted", converted)
+	sc.Set("warnings", cur)
+	if content := r.Arr("content"); len(content) > 0 {
+		if o, ok := content[0].(*jsonv.Object); ok && o.Str("type") == "text" {
+			o.Set("text", jsonv.Stringify(sc, "  "))
+		}
 	}
 }
 

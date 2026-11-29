@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- Any ellipse and any path can now become a frame that holds content: `convert_to_frame` gives an oval `contour: "ellipse"` and a path `contour: "path"`, keeping the rotation, the place in an auto-layout flow and the look, and undo restores the shape exactly. An agent can also give `children` to a `rect`, `ellipse` or `path` in `create_nodes`: it is created as a frame with that contour and the result says so. A path contour now keeps the path's stroke caps and joins (`strokeCap`, `strokeJoin`, round by default).
 - A frame can take any outline: `contour: "path"` with `contourPath {d, viewBox}` paints, strokes and clips the frame as that path, stretched over its box, in the canvas, the screenshot and every export. The outline scales with the frame and the stroke keeps its width. A shadow or a conic gradient is not supported on it yet.
 - Nesting is limited to 64 levels for every container (frame, group, page) in both the canvas and the server: a write that puts a node deeper is refused with a message that names the node and how to fix it. A document that is already deeper still opens and accepts writes that do not make it deeper.
 - A frame can be an oval: `contour: "ellipse"` paints, strokes and clips the frame as the ellipse inscribed in its box, in the canvas, the screenshot and every export, so text and other content can sit inside a non-circular ellipse.

@@ -286,6 +286,8 @@ export const ContourPath = z.object({
   d: pathData(),
   viewBox: z.tuple([z.number(), z.number(), z.number().positive(), z.number().positive()]),
   fillRule: z.enum(["nonzero", "evenodd"]).default("nonzero"),
+  strokeCap: z.enum(["butt", "round", "square"]).default("round"),
+  strokeJoin: z.enum(["miter", "round", "bevel"]).default("round"),
 });
 export type ContourPath = z.infer<typeof ContourPath>;
 

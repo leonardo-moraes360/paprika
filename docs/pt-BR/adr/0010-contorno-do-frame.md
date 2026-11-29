@@ -2,7 +2,7 @@
 
 # ADR 0010: Qualquer forma pode ter filhos por meio do contorno do frame
 
-- **Status:** Aceito (escolha do mantenedor, 2026-11-29); ainda não implementado
+- **Status:** Aceito (escolha do mantenedor, 2026-11-29); etapas 1 e 2 implementadas, etapa 3 (interface) pendente
 - **Data:** 2026-11-29
 - **Código:** `packages/core` (`schema.ts`, `style.ts`, `displayList.ts`, `shapeFrame.ts`, exports), o port em Go em `server/internal/core`, `server/contract/mcp.json`, `apps/web` (inspetor do frame)
 - **Backlog:** PAP-A-069 (este ADR), PAP-A-067 (conversão de forma em frame, #254), PAP-A-107 item 1 (contorno do frame)
@@ -46,6 +46,9 @@ Opção A.
   - `rect`, `ellipse` de qualquer proporção e `path` viram um frame com o `contour` correspondente.
   - A rotação e o lugar no fluxo do auto layout são mantidos.
   - Uma cópia dentro de instância continua recusada, com uma mensagem que diz para editar o componente.
+  - Um path mantém o visual (emenda da etapa 2): o `contourPath` do frame recebe `d`, `fillRule`, `strokeCap` e `strokeJoin` do path (então o `contourPath` ganhou os dois últimos, round por padrão como no path) e o `viewBox` dele, ou a caixa quando não tem. Quando a proporção da caixa é outra, o `viewBox` é alargado para o contorno esticado desenhar o path centralizado onde estava. O traço vira `center` (`outside` num path preenchido) e a largura é escalada para px; uma largura em token que o `viewBox` escalaria é recusada.
+  - O desfazer é exato: o `convert_to_shape` inverso leva `props` com o `viewBox` e o traço originais do path.
+  - O `adopt` (trazer irmãos para dentro) continua recusado numa forma girada e num pai com auto layout, porque esses irmãos mudariam de lugar. Converter essa forma sem `adopt` funciona.
 - **Limite de aninhamento:** uma profundidade máxima única para todo contêiner, 64 níveis. O `applyOps` aplica o limite nos dois cores, com um erro que diz o que fazer, e o guia do MCP documenta.
 - **Agentes:** o `create_nodes` aceita `rect`, `ellipse` ou `path` com `children` e cria um frame com o contorno correspondente. O resultado informa a troca, então o agente não precisa de um passo de conversão à parte.
 

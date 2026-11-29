@@ -51,15 +51,28 @@ describe("convert_to_frame", () => {
     expect(now.parentId).toBe("board");
   });
 
-  it("turns a circle ellipse into a frame whose radius reproduces it", () => {
+  it("turns an ellipse of any proportion into a frame with an ellipse contour", () => {
     const out = applyOps(seal(), [{ op: "convert_to_frame", id: "e" }]);
-    expect(asFrame(out, "e")).toMatchObject({ type: "frame", radius: 60, width: 120, height: 120, fill: "#224488", name: "Selo" });
+    expect(asFrame(out, "e")).toMatchObject({ type: "frame", contour: "ellipse", radius: 0, width: 120, height: 120, fill: "#224488", name: "Selo" });
+    const oval = applyOps(seal(), [{ op: "update", id: "e", props: { height: 60 } }]);
+    expect(asFrame(applyOps(oval, [{ op: "convert_to_frame", id: "e" }]), "e")).toMatchObject({ contour: "ellipse", width: 120, height: 60 });
   });
 
-  it("refuses an ellipse that is not a circle, copies and non-shapes", () => {
-    const doc = applyOps(seal(), [{ op: "create", parentId: "board", node: { type: "ellipse", id: "oval", width: 80, height: 40 } }]);
-    expect(() => applyRaw(doc, [{ op: "convert_to_frame", id: "oval" }])).toThrow(/not a circle/);
-    expect(() => applyRaw(doc, [{ op: "convert_to_frame", id: "board" }])).toThrow(/only a rect or ellipse/);
+  it("keeps the rotation and the place in an auto layout flow", () => {
+    const doc = applyOps(button({ rotation: 15 }), [{ op: "update", id: "board", props: { layout: { mode: "row", gap: 8 } } }]);
+    const out = applyOps(doc, [{ op: "convert_to_frame", id: "r" }]);
+    expect(asFrame(out, "r")).toMatchObject({ type: "frame", rotation: 15 });
+    expect(asFrame(out, "board").children).toEqual(["r", "t"]);
+  });
+
+  it("refuses copies inside an instance and non-shapes, pointing at the component", () => {
+    const doc = applyOps(seal(), [
+      { op: "update", id: "board", props: { component: true } },
+      { op: "create", node: { type: "frame", id: "inst", instanceOf: "board", x: 700, y: 0 } },
+    ]);
+    const copy = Object.values(doc.nodes).find((n) => n.parentId === "inst" && n.type === "ellipse")!;
+    expect(() => applyRaw(doc, [{ op: "convert_to_frame", id: copy.id }])).toThrow(/copy inside the instance "inst"; edit the component/);
+    expect(() => applyRaw(doc, [{ op: "convert_to_frame", id: "board" }])).toThrow(/only a rect, ellipse or path/);
     expect(() => applyRaw(doc, [{ op: "convert_to_frame", id: "nope" }])).toThrow(/does not exist/);
   });
 
@@ -130,7 +143,9 @@ describe("convert_to_shape", () => {
     expect(() => applyRaw(busy, [{ op: "convert_to_shape", id: "r", shape: "rect" }])).toThrow(/frame content/);
     const withChild = applyOps(button(), [{ op: "convert_to_frame", id: "r", adopt: ["t"] }]);
     expect(() => applyRaw(withChild, [{ op: "convert_to_shape", id: "r", shape: "rect" }])).toThrow(/children/);
-    expect(() => applyRaw(doc, [{ op: "convert_to_shape", id: "r", shape: "ellipse" }])).toThrow(/not a circle/);
+    expect(() => applyRaw(doc, [{ op: "convert_to_shape", id: "r", shape: "ellipse" }])).toThrow(/contour "rect", so it converts back to a rect/);
+    const circle = applyOps(button({ width: 80, height: 80, radius: 40 }), [{ op: "convert_to_frame", id: "r" }]);
+    expect(applyOps(circle, [{ op: "convert_to_shape", id: "r", shape: "ellipse", radius: 3 }]).nodes.r).toMatchObject({ type: "ellipse", radius: 3 });
     expect(() => applyRaw(button(), [{ op: "convert_to_shape", id: "r", shape: "rect" }])).toThrow(/needs a frame/);
   });
 });
@@ -163,12 +178,15 @@ describe("adoptableContent", () => {
     expect(adoptableContent(stacked, "r")).toEqual([]);
   });
 
-  it("returns nothing for a rotated shape, a flow parent, an oval, an instance copy or a non-shape", () => {
+  it("takes content into an oval too", () => {
+    const oval = applyOps(seal(), [{ op: "update", id: "e", props: { height: 100 } }]);
+    expect(adoptableContent(oval, "e")).toEqual(["ic"]);
+  });
+
+  it("returns nothing for a rotated shape, a flow parent, an instance copy or a non-shape", () => {
     expect(adoptableContent(applyOps(button(), [{ op: "update", id: "r", props: { rotation: 5 } }]), "r")).toEqual([]);
     const flow = applyOps(button(), [{ op: "update", id: "board", props: { layout: { mode: "row" } } }]);
     expect(adoptableContent(flow, "r")).toEqual([]);
-    const oval = applyOps(seal(), [{ op: "update", id: "e", props: { height: 100 } }]);
-    expect(adoptableContent(oval, "e")).toEqual([]);
     expect(adoptableContent(button(), "t")).toEqual([]);
     expect(adoptableContent(button(), "board")).toEqual([]);
     expect(adoptableContent(button(), "missing")).toEqual([]);

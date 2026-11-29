@@ -461,6 +461,8 @@ func contourPathSchema() z.Schema {
 		z.Field{Name: "d", Schema: pathDataSchema()},
 		z.Field{Name: "viewBox", Schema: z.Tuple(z.Number(), z.Number(), z.Number().Positive(), z.Number().Positive())},
 		z.Field{Name: "fillRule", Schema: z.Default(z.Enum("nonzero", "evenodd"), "nonzero")},
+		z.Field{Name: "strokeCap", Schema: z.Default(z.Enum("butt", "round", "square"), "round")},
+		z.Field{Name: "strokeJoin", Schema: z.Default(z.Enum("miter", "round", "bevel"), "round")},
 	)
 }
 
