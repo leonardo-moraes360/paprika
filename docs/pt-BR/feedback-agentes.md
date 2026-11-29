@@ -1224,3 +1224,15 @@ Tarefa: desenhar o estado "página carregando" (linha da página e canvas, escur
 | 261 | Desenhar o spinner do app | Não há primitiva de arco: desenhei como `path` com comando `A` de SVG e traço, funciona mas não é óbvio | Citar arcos nos exemplos de `path` do guia | P3 |
 
 - Funcionou bem: o mesmo formato de script do `draw-links.mjs` (`create_workspace`, `create_page {ensure}`, um `create_nodes` por tema), `lint_design` limpo de primeira, `paprika export --doc`.
+
+## 2026-11-29 · Prancha do painel atrasado do PAP-A-108 (sessão na nuvem)
+
+Tarefa: desenhar o que o painel de propriedades faz quando um agente grava no nó selecionado logo antes do clique da pessoa (dois cenários, escuro e claro), com `docs/en-US/design/draw-stale-panel.mjs`, usando o Menu dropdown e o Campo numérico do guia, num `paprika serve` novo com o export do guia importado.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 262 | Um aviso (toast) com ação vindo do guia | O guia (página 07) não tem aviso nem botão de texto; o aviso foi desenhado à mão a partir do `StatusToast` do app e marcado "novo" | Levar ao guia um aviso (ícone de status, título, descrição, ação, fechar) e um botão secundário de texto | P2 |
+| 263 | Confiar no `lint_design` numa coluna hug com texto que quebra | `layout-overflow` diz que a coluna de texto do aviso (altura hug) deixa o último filho de fora, mas o screenshot mostra que cabe: falso positivo numa altura `hug` com texto quebrado | Medir a altura hug depois da quebra do texto antes de acusar overflow | P2 |
+| 264 | `render_screenshot` num `paprika serve` iniciado sem `PAPRIKA_CHROMIUM` | A primeira rodada falhou com a mensagem 1243/1255 (#260); definir `PAPRIKA_CHROMIUM` pede reiniciar o servidor, então a prancha foi desenhada duas vezes | Deixar o servidor em execução achar o navegador (ou avisar na partida que o screenshot está desligado e como ligar) | P3 |
+
+- Funcionou bem: um `create_nodes` por tema com instâncias do guia e `propValues`; os screenshots bateram com o toast do app na primeira.

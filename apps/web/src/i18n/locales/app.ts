@@ -246,6 +246,11 @@ export const appEn = {
     you: "You",
     editFallback: "Edit",
     applyFailed: "Could not apply the change",
+    stale: {
+      title: "An agent changed this a moment ago",
+      description: "The panel was still showing the older value, so the newer one was kept.",
+      apply: "Apply mine anyway",
+    },
     ago: { now: "now", seconds: "{{count}}s", minutes: "{{count}} min", hours: "{{count}} h", days: "{{count}} d" },
   },
 };
@@ -497,6 +502,11 @@ export const appPtBR: typeof appEn = {
     you: "Você",
     editFallback: "Edição",
     applyFailed: "Não foi possível aplicar a alteração",
+    stale: {
+      title: "Um agente mudou isto agora há pouco",
+      description: "O painel ainda mostrava o valor antigo, então o mais novo foi mantido.",
+      apply: "Aplicar o meu mesmo assim",
+    },
     ago: { now: "agora", seconds: "{{count}} s", minutes: "{{count}} min", hours: "{{count}} h", days: "{{count}} d" },
   },
 };

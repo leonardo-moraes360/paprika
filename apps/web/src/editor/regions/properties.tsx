@@ -1,7 +1,8 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
-import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { documentFonts } from "@/adapters/doc-fonts";
+import { rebasePanelOps, rememberWrites, type OwnWrites } from "@/adapters/panel-rebase";
 import { panelInput, type PanelInput } from "@/adapters/properties";
 import { FontPicker } from "@/components/frontends/font-picker";
 import { PropertiesPanel, type FontPickerSlot, type PropertiesPanelProps, type PropertiesPanelShortcuts } from "@/components/frontends/properties-panel";
@@ -19,6 +20,7 @@ const MemoPanel = memo(PropertiesPanel);
 const STORAGE_KEY = "properties.sections";
 const LEGACY_STORAGE_KEY = "paprika.properties.sections";
 const ERROR_TOAST_ID = "properties:error";
+const STALE_TOAST_ID = "properties:stale";
 
 /** Moves the collapsed sections from the key that was stored under a doubled prefix to the current one, once. */
 export function migrateSectionsKey() {
@@ -31,18 +33,27 @@ export function migrateSectionsKey() {
 /** Shortest gap between two renders of the panel caused by document deltas (a burst of edits to what it shows). */
 export const PANEL_REFRESH_MS = 100;
 
+export type PanelView = {
+  input: PanelInput;
+  /** Shows the latest document now when a refresh is waiting for the rest of its interval (nothing otherwise). */
+  flush: () => void;
+};
+
 /**
  * The editor's selection and the live document, as one input that keeps its identity while the panel's view of them
  * does not change. A new selection is applied at once; a change to the document is applied at once when the panel has
  * been still for `refreshMs`, otherwise it waits for the rest of the interval and then shows the latest document (a
  * burst of 200 edits to the selected node renders the whole panel about ten times a second, not on every frame).
+ * `flush` cuts the wait short: the panel calls it before the person acts on it, so a click never lands on a value the
+ * document no longer has.
  */
-export function usePanelInput(refreshMs = PANEL_REFRESH_MS): PanelInput {
+export function usePanelInput(refreshMs = PANEL_REFRESH_MS): PanelView {
   const live = useLiveClient().store;
   const editor = useEditorStore();
   const [input, setInput] = useState(() => panelInput(null, live.state.doc, editor.state.selection));
   const held = useRef(input);
   const shownAt = useRef(0);
+  const pending = useRef<(() => void) | null>(null);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     // A new selection is shown in a transition: the layer's highlight (and the canvas) paint first and the panel's fields mount in slices after.
@@ -53,7 +64,9 @@ export function usePanelInput(refreshMs = PANEL_REFRESH_MS): PanelInput {
       else setInput(next);
     };
     const refresh = () => {
+      clearTimeout(timer);
       timer = undefined;
+      pending.current = null;
       const next = panelInput(held.current, live.state.doc, editor.state.selection);
       if (next !== held.current) show(next);
     };
@@ -65,19 +78,25 @@ export function usePanelInput(refreshMs = PANEL_REFRESH_MS): PanelInput {
       if (selectionChanged || next.doc?.id !== held.current.doc?.id || wait <= 0) {
         clearTimeout(timer);
         timer = undefined;
+        pending.current = null;
         show(next, selectionChanged && next.doc?.id === held.current.doc?.id);
-      } else if (timer === undefined) timer = setTimeout(refresh, wait);
+      } else if (timer === undefined) {
+        timer = setTimeout(refresh, wait);
+        pending.current = refresh;
+      }
     };
     onChange();
     const a = live.subscribe(onChange);
     const b = editor.subscribe(onChange);
     return () => {
       clearTimeout(timer);
+      pending.current = null;
       a.unsubscribe();
       b.unsubscribe();
     };
   }, [live, editor, refreshMs]);
-  return input;
+  const flush = useCallback(() => pending.current?.(), []);
+  return { input, flush };
 }
 
 /** Font picker for the typography section: the document's families come from a memoized function of the live document. */
@@ -113,7 +132,25 @@ export function Properties({ header }: { header?: ReactNode } = {}) {
   const { apply } = useLiveActions();
   const { select, beginSampling } = useEditorActions();
   useState(migrateSectionsKey);
-  const input = usePanelInput();
+  const { input, flush } = usePanelInput();
+  const liveStore = useLiveClient().store;
+  // What the controls were rendered from: the base their ops were built on, even when a flush is already on its way.
+  const rendered = useRef(input);
+  const own = useRef<OwnWrites>(new Map());
+  useLayoutEffect(() => {
+    // The panel's own writes only matter for the selection they were made on.
+    if (rendered.current.selected !== input.selected) own.current = new Map();
+    rendered.current = input;
+  }, [input]);
+
+  // Any press, key or focus may be the start of an edit: the panel shows the latest document before the control handles it.
+  useEffect(() => {
+    const events = ["pointerdown", "keydown", "focusin"] as const;
+    for (const type of events) window.addEventListener(type, flush, true);
+    return () => {
+      for (const type of events) window.removeEventListener(type, flush, true);
+    };
+  }, [flush]);
   const documentView = input.selected.length === 0;
   const { activity, marker } = usePanelActivity(documentView);
   const lint = useDocLint(documentView);
@@ -123,8 +160,8 @@ export function Properties({ header }: { header?: ReactNode } = {}) {
 
   // What the stable callbacks read at call time.
   const failure = useFailureText();
-  const texts = useRef({ title: "", failure });
-  texts.current = { title: t("app.properties.applyFailed"), failure };
+  const texts = useRef({ title: "", failure, staleTitle: "", staleDescription: "", staleApply: "" });
+  texts.current = { title: t("app.properties.applyFailed"), failure, staleTitle: t("app.properties.stale.title"), staleDescription: t("app.properties.stale.description"), staleApply: t("app.properties.stale.apply") };
 
   const report = useCallback((error: unknown) => {
     // The panel hands its own `onError` only the message of the rejection: the text of `LiveOfflineError` and of `LiveInterruptedError` tell the two connection failures apart.
@@ -135,12 +172,28 @@ export function Properties({ header }: { header?: ReactNode } = {}) {
 
   const onApply = useCallback<PropertiesPanelProps["onApply"]>(
     (ops, label) => {
-      const result = apply(ops, label);
-      // The panel only awaits what it must (select after a group); a plain field edit would otherwise drop the rejection.
-      result.catch(report);
-      return result;
+      // The control built its ops from what it showed: only what the person changed is sent, on top of the live document.
+      const { ops: rebased, conflicts, forced } = rebasePanelOps(ops, rendered.current.doc, liveStore.state.doc, own.current);
+      const send = (next: typeof ops) => {
+        rememberWrites(own.current, next);
+        const result = apply(next, label);
+        // The panel only awaits what it must (select after a group); a plain field edit would otherwise drop the rejection.
+        result.catch(report);
+        return result;
+      };
+      if (conflicts.length > 0) {
+        showStatusToast({
+          status: "warning",
+          id: STALE_TOAST_ID,
+          title: texts.current.staleTitle,
+          description: texts.current.staleDescription,
+          action: { label: texts.current.staleApply, onAction: () => void send(forced) },
+        });
+      }
+      if (rebased.length === 0) return Promise.resolve();
+      return send(rebased);
     },
-    [apply, report],
+    [apply, report, liveStore],
   );
   const onError = useCallback((message: string) => report(message), [report]);
 

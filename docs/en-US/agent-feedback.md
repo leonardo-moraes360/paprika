@@ -1221,3 +1221,15 @@ Task: draw the "page loading" state (page row and canvas, dark and light) with `
 | 261 | Draw the app's spinner | No arc primitive: drew it as a `path` with an SVG arc `A` command and a stroke, which works but is not obvious | Mention arcs in `path` examples of the guide | P3 |
 
 - Fine: the same script shape as `draw-links.mjs` (`create_workspace`, `create_page {ensure}`, one `create_nodes` per theme), `lint_design` clean on the first run, `paprika export --doc`.
+
+## 2026-11-29 · PAP-A-108 stale panel board (cloud session)
+
+Task: draw what the properties panel does when an agent writes to the selected node right before the person's click (two scenarios, dark and light), with `docs/en-US/design/draw-stale-panel.mjs`, using the guide's Menu dropdown and Campo numérico, on a fresh `paprika serve` with the guide export imported.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 262 | A warning toast with an action from the guide | The guide (page 07) has no toast or notice, nor a text button; the notice was drawn by hand from the app's `StatusToast` and marked "novo" | Add a notice (status icon, title, description, action, close) and a secondary text button to the guide | P2 |
+| 263 | Trust `lint_design` on a hug column with wrapped text | `layout-overflow` says the toast text column (hug height) leaves its last child out, but the screenshot shows the column fits it: a false positive on a `hug` height whose text wraps | Measure the hug height after text wrapping before reporting overflow | P2 |
+| 264 | `render_screenshot` on a `paprika serve` started without `PAPRIKA_CHROMIUM` | The first run failed with the build 1243/1255 message (#260); setting `PAPRIKA_CHROMIUM` needs a server restart, so the board had to be drawn twice | Let a running server pick the browser up (or say at start-up that screenshots are off and how to turn them on) | P3 |
+
+- Fine: one `create_nodes` per theme with guide instances and `propValues`; the screenshots matched the app's toast on the first try.
