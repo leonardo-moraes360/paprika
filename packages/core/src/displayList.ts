@@ -1,6 +1,6 @@
 import { variantHidden } from "./component.js";
 import { parseColor } from "./lint.js";
-import { listShadows, pageRoots, type Document, type Node, type SceneNode } from "./schema.js";
+import { isOval, listShadows, pageRoots, type Document, type Node, type SceneNode } from "./schema.js";
 import { modeOf, nodeGradient, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
 
 export const DISPLAY_STRIDE = 25;
@@ -65,6 +65,8 @@ function underAncestor(doc: Document, n: Node, test: (p: Node) => boolean): bool
 }
 
 const underUnevenFrame = (doc: Document, n: Node) => underAncestor(doc, n, (p) => p.type === "frame" && unevenCorners(doc, p));
+const ovalFrame = (n: Node) => n.type === "frame" && isOval(n);
+const underOvalFrame = (doc: Document, n: Node) => underAncestor(doc, n, (p) => p.type === "frame" && p.clip && ovalFrame(p));
 const underRotated = (doc: Document, n: Node) => underAncestor(doc, n, (p) => rotationOf(p) !== 0);
 
 export interface WasmRule {
@@ -78,6 +80,8 @@ const strokeWidthOf = (doc: Document, n: Node): number => ("stroke" in n && n.st
 export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "non-shape", reason: "only frame, rect, ellipse and path are drawn by the WASM layer; text, image, group, connector and shape stay on the DOM", blocks: (_doc, n) => !isShape(n) },
   { id: "uneven-corners", reason: "per-corner radii differ: the Rust renderer takes a single radius", blocks: (doc, n) => unevenCorners(doc, n) },
+  { id: "oval-frame", reason: "a frame with an ellipse contour paints and clips an oval; the Rust renderer draws frames as rounded rectangles", blocks: (_doc, n) => ovalFrame(n) },
+  { id: "under-oval-frame", reason: "an ancestor frame has an ellipse contour and clips its content with an oval mask the WASM layer cannot draw", blocks: underOvalFrame },
   { id: "under-uneven-frame", reason: "an ancestor frame has uneven corners and clips its content with a rounded mask the WASM layer cannot draw", blocks: underUnevenFrame },
   { id: "under-rotated-ancestor", reason: "an ancestor is rotated: the display list rotates a box about its own centre only, so a descendant would be drawn unrotated", blocks: underRotated },
   { id: "gradient", reason: "structured gradients (linear, radial, conic) are CSS only", blocks: (_doc, n) => !!nodeGradient(n) },
@@ -297,7 +301,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const childPivots = rot ? [{ cx: originX, cy: originY, rad: (rot * Math.PI) / 180 }, ...pivots] : pivots;
     switch (n.type) {
       case "frame": {
-        const clip = n.clip && !unevenCorners(doc, n);
+        const clip = n.clip && !unevenCorners(doc, n) && !ovalFrame(n);
         if (clip) emit(KIND.pushClip, n, b, o, onWasm);
         else if (onWasm) emit(KIND.rect, n, b, o, true);
         if (n.clip) clips.push(placed({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }, originX, originY, rot, pivots));

@@ -221,6 +221,71 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
     expect(errors).toEqual([]);
   });
 
+  it("frame com contorno oval desenha igual a uma elipse com texto por cima, no DOM e no WASM", async () => {
+    const ring = { fill: "#fbbf24", stroke: { color: "#111111", width: 4 } };
+    await agent.callTool({
+      name: "create_nodes",
+      arguments: {
+        nodes: [
+          {
+            type: "frame",
+            id: "oval-stage",
+            x: 240,
+            y: 590,
+            width: 440,
+            height: 150,
+            fill: "#ffffff",
+            children: [
+              { type: "ellipse", id: "oval-shape", x: 20, y: 15, width: 260, height: 120, ...ring },
+              { type: "text", id: "oval-text", text: "Oval", x: 110, y: 58, color: "#111111", fontSize: 22, fontWeight: 700 },
+            ],
+          },
+        ],
+      },
+    });
+    let n = 0;
+    const view = async (renderer: Renderer, id: string) => {
+      await open(renderer);
+      await page.waitForSelector(`[data-paprika-id="${id}"]`);
+      const png = await shot();
+      if (shots) await (await import("node:fs/promises")).writeFile(join(shots, `oval-${renderer}-${++n}.png`), png);
+      return png;
+    };
+    const domBefore = await view("dom", "oval-shape");
+    const wasmBefore = await view("cpu", "oval-shape");
+    await agent.callTool({
+      name: "apply_ops",
+      arguments: {
+        ops: [
+          { op: "delete", id: "oval-shape" },
+          { op: "delete", id: "oval-text" },
+          {
+            op: "create",
+            parentId: "oval-stage",
+            node: {
+              type: "frame",
+              id: "oval-frame",
+              x: 20,
+              y: 15,
+              width: 260,
+              height: 120,
+              contour: "ellipse",
+              ...ring,
+              children: [{ type: "text", id: "oval-label", text: "Oval", x: 86, y: 39, color: "#111111", fontSize: 22, fontWeight: 700 }],
+            },
+          },
+        ],
+      },
+    });
+    const domAfter = await view("dom", "oval-frame");
+    const wasmAfter = await view("cpu", "oval-frame");
+    await agent.callTool({ name: "delete_nodes", arguments: { ids: ["oval-stage"] } });
+    expect(await diffRatio(page, domBefore, domAfter, 8)).toBeLessThan(0.0005);
+    expect(await diffRatio(page, wasmBefore, wasmAfter)).toBeLessThan(0.005);
+    expect(await diffRatio(page, domAfter, wasmAfter)).toBeLessThan(0.005);
+    expect(errors).toEqual([]);
+  });
+
   it("render_screenshot renderer wasm captura o que a camada WASM pinta", async () => {
     await open("dom");
     // The board sits at a fractional offset in the new layout, so an element screenshot grows to 481 px: cut the 480 x 360 box at the rounded corner instead.

@@ -222,6 +222,28 @@ const corners = () =>
     { op: "create", node: { type: "frame", id: "inst", instanceOf: "btn", x: 260, y: 120, scale: 2 } },
   ]).doc;
 
+const oval = () =>
+  applyOps(base(), [
+    {
+      op: "create",
+      node: {
+        type: "frame", id: "badge", name: "Oval", width: 200, height: 120, fill: "#ffcc00", radius: 12, contour: "ellipse",
+        stroke: { color: "#222222", width: 4 }, outline: { color: "#0000ff", width: 2, offset: 2 }, shadow: { x: 0, y: 2, blur: 6, spread: 0, color: "rgba(0,0,0,0.3)" },
+        layout: { mode: "row", gap: 0, padding: 24, align: "center", justify: "center" },
+        children: [{ type: "text", id: "label", text: "Oval", fontSize: 20 }],
+      },
+    },
+    {
+      op: "create",
+      node: {
+        type: "frame", id: "halo", x: 240, width: 80, height: 80, contour: "ellipse", clip: true,
+        gradient: { type: "linear", angle: 90, stops: [{ color: "#ff0000", offset: 0 }, { color: "#0000ff", offset: 1 }] },
+        children: [{ type: "rect", id: "spill", x: -10, y: -10, width: 50, height: 50, fill: "#00ff00" }],
+      },
+    },
+    { op: "create", node: { type: "frame", id: "plain", x: 360, width: 40, height: 40, contour: "rect", fill: "#111111" } },
+  ]).doc;
+
 const absflow = () =>
   applyOps(base(), [
     {
@@ -387,6 +409,7 @@ const docs = {
   corners: corners(),
   grad: grad(),
   wrapped: wrapped(),
+  oval: oval(),
 };
 
 const R = (extra) => ({ op: "create", node: { type: "rect", id: "r", ...extra } });
@@ -407,6 +430,9 @@ const opCases = [
   ["card", [{ op: "update", id: "toString", props: { name: "x" } }]],
   ["card", [{ op: "delete", id: "__proto__" }]],
   ["card", [{ op: "move", id: "card", parentId: "__proto__", index: 0 }]],
+  ["empty", [{ op: "create", node: { type: "frame", id: "f", contour: "diamond" } }]],
+  ["empty", [{ op: "create", node: { type: "rect", id: "r", contour: "ellipse" } }]],
+  ["oval", [{ op: "update", id: "badge", props: { contour: null } }]],
   ["empty", [R({ layoutPositioning: "pinned" })]],
   ["empty", [R({ layoutPositioning: "absolute", x: 3, y: 4 })]],
   ["empty", [R({ constraints: { horizontal: "stretch" } })]],

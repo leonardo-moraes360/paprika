@@ -277,6 +277,7 @@ export const FrameNode = z.object({
   type: z.literal("frame"),
   children: z.array(z.string()).default([]),
   clip: z.boolean().default(true),
+  contour: z.enum(["rect", "ellipse"]).optional(),
   layout: Layout.optional(),
   component: z.boolean().optional(),
   instanceOf: z.string().optional(),
@@ -559,6 +560,10 @@ export const NODE_SCHEMAS = {
 
 export function isContainer(n: Node | undefined): n is ContainerNode {
   return n?.type === "frame" || n?.type === "group" || n?.type === "page";
+}
+
+export function isOval(n: Node | undefined): boolean {
+  return n?.type === "ellipse" || (n?.type === "frame" && n.contour === "ellipse");
 }
 
 export function isScene(n: Node | undefined): n is SceneNode {

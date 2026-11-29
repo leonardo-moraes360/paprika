@@ -25,9 +25,9 @@ Scope measured on `main` 3502274:
 
 | | A. Frame with an outline (chosen) | B. Children on every shape | C. Only extend the conversion |
 |---|---|---|---|
-| Model | Only frames, groups and pages keep `children`. A frame gets `outline`: `rect` (the default), `ellipse` or `path` with `d`. Fill, stroke and clip follow that outline. | `rect`, `ellipse` and `path` also get `children`. | Unchanged. |
-| Non-circular ellipse | `outline: "ellipse"` | Works natively | Still refused |
-| Path with children | `outline: "path"` | Works natively | Still refused |
+| Model | Only frames, groups and pages keep `children`. A frame gets `contour`: `rect` (the default), `ellipse` or `path` with `d`. Fill, stroke and clip follow that outline. | `rect`, `ellipse` and `path` also get `children`. | Unchanged. |
+| Non-circular ellipse | `contour: "ellipse"` | Works natively | Still refused |
+| Path with children | `contour: "path"` | Works natively | Still refused |
 | Rotated, in auto layout, in an instance | Converted, keeping rotation and the place in the flow; in an instance, edit the component | Works natively | Converted |
 | What it touches | One new frame field: `nodeStyle`, `displayList` and `wasmPaintable`, exports, schema, MCP docs, golden. The ~92 `isContainer` call sites stay as they are | All ~92 `isContainer` call sites, both renderers, exports, MCP schemas, sync and fixtures | The conversion only |
 | PAP-A-107 (1), the frame outline | Solved by the same field | Still needs its own work | Not solved |
@@ -36,14 +36,14 @@ Scope measured on `main` 3502274:
 
 Option A.
 
-- **The field:** `frame.outline?: "rect" | "ellipse" | "path"`, with `rect` as the default. It is called `outline`, not `shape`, because `shape` is already the diagram node type. With `"path"`, the frame also carries `d` in its local coordinates, and `d` scales with the frame.
+- **The field:** `frame.contour?: "rect" | "ellipse" | "path"`, with `rect` as the default. It is called `contour` because `shape` is already the diagram node type and `outline` is already the CSS-style outline every node can carry (amended on 2026-11-29, when the first implementation found that clash; the draft said `outline`). With `"path"`, the frame also carries `d` in its local coordinates, and `d` scales with the frame.
 - **How each outline is painted and clipped:**
   - `rect` keeps using `radius`.
   - `ellipse` uses `border-radius: 50%` in `nodeStyle`, and an ellipse in `displayList`.
   - `path` uses `clip-path: path()` in the DOM and the same outline in `displayList`. `wasmPaintable` returns false for it until the WASM renderer matches the DOM pixel for pixel, so until then the DOM paints it (AGENTS rule 3).
 - **Layout:** auto layout and padding work as they do on a rectangular frame. The outline clips the content but does not change how it flows.
 - **Conversion (PAP-A-067):**
-  - `rect`, `ellipse` of any proportions, and `path` become a frame with the matching `outline`.
+  - `rect`, `ellipse` of any proportions, and `path` become a frame with the matching `contour`.
   - Rotation and the place in an auto-layout flow are kept.
   - A copy inside an instance is still refused, with a message that says to edit the component.
 - **Nesting limit:** one maximum depth for every container, 64 levels. `applyOps` enforces it in both cores with an error that says what to do, and the MCP guide documents it.
@@ -53,7 +53,7 @@ Option A.
 
 - **The model:** the invariant holds: only frames, groups and pages hold children. The document contract and team sync see one new field, not a new kind of container.
 - **Exports:** HTML and React put `border-radius` or `clip-path` on the frame's element. SVG uses a `<clipPath>`.
-- **Old documents:** they need no migration, because a frame without `outline` is a rectangle, as today.
+- **Old documents:** they need no migration, because a frame without `contour` is a rectangle, as today.
 - **Why not B:** it would change about 92 call sites in both cores and every renderer to reach the same result.
 - **Why not C:** it leaves the oval, the path and PAP-A-107 unsolved.
 
@@ -61,6 +61,6 @@ Option A.
 
 One PR per step:
 
-1. **Core:** TS, the Go port and golden. The `outline` field, `nodeStyle`, `displayList` and `wasmPaintable`, the depth limit, tests, and DOM×WASM parity in the E2E suite.
+1. **Core**, split in three PRs: (a) `contour: "ellipse"` in TS, the Go port and golden, with `nodeStyle`, SVG export, `displayList` and `wasmPaintable` (an oval frame and the content it clips stay on the DOM), tests and DOM×WASM parity in the E2E suite; (b) the depth limit; (c) `contour: "path"`, which needs its own answer for how `d` scales with the frame (CSS `clip-path: path()` does not scale).
 2. **Conversion and agents:** the conversion and the `create_nodes` shortcut, the MCP contract, the scenarios in `packages/e2e/test/api.test.ts`, the MCP tables, and docs in EN and pt-BR.
 3. **Interface:** designed first in Paprika. An outline picker in the frame inspector, with performance measured before and after.

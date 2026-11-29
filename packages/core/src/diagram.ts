@@ -1,4 +1,5 @@
 import { round4 } from "./num.js";
+import { isOval } from "./schema.js";
 import type { ConnectorEnd, ConnectorNode, Document, Node, ShapeKind, ShapeNode } from "./schema.js";
 
 export interface Pt {
@@ -198,8 +199,7 @@ function resolveEnd(doc: Document, c: ConnectorNode, key: "from" | "to", origin:
     if (n.type === "page" || n.type === "connector")
       throw new ConnectorError(`connector "${c.id}": ${key}.nodeId "${e.nodeId}" is a ${n.type}; attach to a shape or another node on the canvas`);
     const box = canvasBox(doc, n);
-    const outline =
-      n.type === "ellipse"
+    const outline = isOval(n)
         ? "ellipse"
         : n.type === "shape" && (n.shape === "ellipse" || n.shape === "diamond" || n.shape === "triangle" || n.shape === "parallelogram")
           ? n.shape

@@ -118,7 +118,11 @@ func svgGradientInner(doc *Document, node *Node, w, h float64, vars bool) (fill,
 		css := xmlEscape(gradientCSS(doc, g, mode, vars))
 		maskID := xmlEscape("paprika-gm-" + node.Str("id"))
 		mask, maskAttr := "", ""
-		switch node.Str("type") {
+		kind := node.Str("type")
+		if IsOval(node) {
+			kind = "ellipse"
+		}
+		switch kind {
 		case "path":
 			mask = `<mask id="` + maskID + `"><path d="` + xmlEscape(node.Str("d")) + `" fill="white" fill-rule="` + node.Str("fillRule") + `"/></mask>`
 			maskAttr = ` mask="url(#` + maskID + `)"`

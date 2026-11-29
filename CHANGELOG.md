@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- A frame can be an oval: `contour: "ellipse"` paints, strokes and clips the frame as the ellipse inscribed in its box, in the canvas, the screenshot and every export, so text and other content can sit inside a non-circular ellipse.
 - Editing a component master no longer sends the whole document to every open tab: the instance copies keep their place, so the tabs get only the copies that changed (384 KB instead of 5.9 MB on a document with 1,000 instances), and the server write is about 20% faster.
 
 ## 0.1.0 - 2026-11-29

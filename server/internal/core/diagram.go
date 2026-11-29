@@ -219,7 +219,7 @@ func resolveEnd(doc *Document, c *Node, key string, origin Pt) (dend, error) {
 		}
 		b := canvasBox(doc, n)
 		outline := "rect"
-		if n.Str("type") == "ellipse" {
+		if IsOval(n) {
 			outline = "ellipse"
 		} else if n.Str("type") == "shape" && (n.Str("shape") == "ellipse" || n.Str("shape") == "diamond" || n.Str("shape") == "triangle" || n.Str("shape") == "parallelogram") {
 			outline = n.Str("shape")
