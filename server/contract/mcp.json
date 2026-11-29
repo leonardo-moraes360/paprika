@@ -724,6 +724,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -961,6 +966,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -1051,6 +1061,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -1126,7 +1141,9 @@
         "additionalProperties": false
       },
       "annotations": {
-        "destructiveHint": true
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -1233,6 +1250,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -1318,6 +1340,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -1447,6 +1474,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -1547,6 +1579,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -1784,6 +1821,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -1901,6 +1943,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -2192,6 +2239,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -2265,6 +2317,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -2374,6 +2431,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
       "execution": {"taskSupport": "forbidden"}
     },
     {
@@ -2453,6 +2515,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -2509,6 +2576,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
       "execution": {"taskSupport": "forbidden"}
     },
     {
@@ -2554,6 +2626,11 @@
         "required": ["created", "version", "workspaceId", "workspaceName"],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
       },
       "execution": {"taskSupport": "forbidden"}
     },
@@ -2603,6 +2680,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
       "execution": {"taskSupport": "forbidden"}
     },
     {
@@ -2643,6 +2725,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
       "execution": {"taskSupport": "forbidden"}
     },
     {
@@ -2682,6 +2769,11 @@
         "required": ["ids", "created", "version", "workspaceId", "workspaceName"],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
       },
       "execution": {"taskSupport": "forbidden"}
     },
@@ -2763,6 +2855,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -2851,6 +2948,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -2989,6 +3091,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -3069,6 +3176,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -3172,6 +3284,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -5837,6 +5954,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -5909,6 +6031,9 @@
         "additionalProperties": false
       },
       "annotations": {"readOnlyHint": true},
+      "annotations": {
+        "readOnlyHint": true
+      },
       "execution": {"taskSupport": "forbidden"}
     },
     {
@@ -6010,6 +6135,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -6088,6 +6218,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -6145,6 +6280,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -6201,6 +6341,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -6651,6 +6796,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -6750,6 +6900,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -6789,6 +6944,11 @@
         "required": ["folder"],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -6834,6 +6994,11 @@
         "required": ["folder"],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -6934,6 +7099,11 @@
         "required": ["workspace"],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -7069,6 +7239,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -7175,6 +7350,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -7241,6 +7421,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
       "execution": { "taskSupport": "forbidden" }
     },
     {
@@ -7304,6 +7489,11 @@
         "required": ["workspace", "active"],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
       },
       "execution": { "taskSupport": "forbidden" }
     },
@@ -7449,7 +7639,9 @@
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {
-        "destructiveHint": true
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -7561,6 +7753,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -8300,6 +8497,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -8491,6 +8693,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -8681,6 +8888,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -8928,6 +9140,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -9001,6 +9218,11 @@
         "required": ["id", "frameId", "locked", "opacity", "x", "y", "width", "height", "warnings", "version", "workspaceId", "workspaceName"],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -9835,6 +10057,9 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -10775,6 +11000,11 @@
         "additionalProperties": false,
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -11348,6 +11578,11 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
       },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
       "execution": {
         "taskSupport": "forbidden"
       }
@@ -11543,6 +11778,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -11762,6 +12002,11 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
       },
       "execution": {
         "taskSupport": "forbidden"

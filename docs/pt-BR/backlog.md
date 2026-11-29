@@ -419,7 +419,7 @@ Do estudo do Paper 0.5.19 ([pesquisa](research/paper-mcp-0.5.19.md), propostas 1
 
 | Ticket | Capacidade | Paprika hoje | Status | Pri. |
 |---|---|---|---|---|
-| PAP-A-025 | Anotações MCP em todas as ferramentas | 23 de 71 ferramentas têm `readOnlyHint`/`destructiveHint`/`idempotentHint` (conferido em 2026-11-28); nenhuma das ferramentas de escrita, importação ou workspace adicionadas desde a seção T. Anotar todas e pôr a coluna nas duas tabelas do MCP | ⬜ | P1 |
+| PAP-A-025 | Anotações MCP em todas as ferramentas | 23 de 71 ferramentas têm `readOnlyHint`/`destructiveHint`/`idempotentHint` (conferido em 2026-11-28); nenhuma das ferramentas de escrita, importação ou workspace adicionadas desde a seção T. Anotar todas e pôr a coluna nas duas tabelas do MCP. Feito: as 71 ferramentas têm anotações (18 só de leitura; as que escrevem marcam `destructiveHint` e `idempotentHint`), o `TestEveryToolCarriesAnnotations` falha quando uma ferramenta entra sem elas, e a regra e uma tabela por combinação estão na página do MCP (uma tabela em vez de coluna, porque a tabela de ferramentas junta numa linha ferramentas com anotações diferentes) | ✅ | P1 |
 | PAP-A-026 | O loop de desenho e os critérios de revisão nas instruções do servidor | O guia traz o fluxo de referência, mas não "um grupo visual por escrita, screenshot a cada seção, seis critérios de revisão nomeados" | ⬜ | P1 |
 | PAP-A-027 | Tokens de mudança por domínio | Só há a versão do documento; o agente não sabe se tokens, nós ou páginas mudaram desde a última leitura | ⬜ | P2 |
 | PAP-A-028 | Orientação de ordem para tokens | `set_tokens` aceita qualquer coisa; o guia pode dizer semânticos primeiro, depois paletas, valores menores primeiro | ⬜ | P3 |
