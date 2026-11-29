@@ -19,12 +19,13 @@ const (
 )
 
 type Presence struct {
-	Agent string
-	Actor string
-	Tool  string
-	Nodes []string
-	Pages []string
-	Idle  time.Duration
+	Agent    string
+	Actor    string
+	Tool     string
+	Nodes    []string
+	Pages    []string
+	Idle     time.Duration
+	Released bool
 }
 
 func (p Presence) Message() string {
@@ -40,6 +41,9 @@ func (p Presence) Message() string {
 			pages[i] = pg
 		}
 		o.Set("pages", pages)
+	}
+	if p.Released {
+		o.Set("released", true)
 	}
 	return jsonv.Stringify(o, "")
 }
@@ -177,6 +181,23 @@ func (h *PresenceHub) ReportOn(agent, actor, tool string, nodes, pages []string)
 	for _, fn := range ls {
 		fn(p)
 	}
+}
+
+func (h *PresenceHub) Release(agent, actor string) bool {
+	h.mu.Lock()
+	_, had := h.last[agent]
+	delete(h.last, agent)
+	h.order = slices.DeleteFunc(h.order, func(a string) bool { return a == agent })
+	ls := make([]func(Presence), 0, len(h.listeners))
+	for _, fn := range h.listeners {
+		ls = append(ls, fn)
+	}
+	h.mu.Unlock()
+	p := Presence{Agent: agent, Actor: actor, Tool: "release_nodes", Nodes: []string{}, Released: true}
+	for _, fn := range ls {
+		fn(p)
+	}
+	return had
 }
 
 func (h *PresenceHub) Recent() []Presence {

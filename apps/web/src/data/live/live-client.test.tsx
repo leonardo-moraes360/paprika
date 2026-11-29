@@ -706,6 +706,16 @@ describe("workspaceOp", () => {
 describe("presence, pins and team", () => {
   const presence = (agent: string, extra: Record<string, unknown> = {}) => ({ type: "presence" as const, agent, actor: "agent:claude", tool: "create_nodes", nodes: [a], idle: 0, ...extra });
 
+  it("drops an agent at once when it releases its nodes, and shows it again on its next call", async () => {
+    const rig = createLiveRig();
+    await rig.connect();
+    rig.push(presence("s:1"), presence("s:2", { actor: "agent:codex" }));
+    rig.push(presence("s:1", { tool: "release_nodes", nodes: [], released: true }));
+    expect(rig.client.store.state.agents.map((x) => x.agent)).toEqual(["s:2"]);
+    rig.push(presence("s:1", { tool: "get_nodes" }));
+    expect(rig.client.store.state.agents.map((x) => x.agent)).toEqual(["s:2", "s:1"]);
+  });
+
   it("keeps the agents in order of arrival, updates one in place and drops the ones past the TTL", async () => {
     let now = 1_000_000;
     const rig = createLiveRig({ now: () => now });

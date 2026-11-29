@@ -197,6 +197,7 @@ const withPages = (pages: string[] | undefined) => (pages && pages.length > 0 ? 
 export function applyPresence(list: AgentPresence[], message: PresenceMessage, now: number): AgentPresence[] {
   const at = now - Math.max(0, message.idle || 0);
   const live = list.filter((a) => now - a.at < AGENT_TTL_MS || a.agent === message.agent);
+  if (message.released) return live.filter((a) => a.agent !== message.agent);
   const previous = live.find((a) => a.agent === message.agent);
   if (previous) {
     return live.map((a) =>
