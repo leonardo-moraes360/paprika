@@ -30,14 +30,26 @@ claude mcp add --transport http paprika http://127.0.0.1:4777/mcp
 ## Tool annotations and safe calls
 
 Every tool in `server/contract/mcp.json` is served verbatim to the agent, including its MCP
-annotations. Clients use them to decide what needs a confirmation before running. Today the contract
-carries 63 tools: **16 `readOnlyHint`** (all getters), **2 `destructiveHint`** (`delete_nodes`,
-`delete_workspace`) and **1 `idempotentHint`**; 42 mutating tools carry no annotation, so a client cannot
-tell `import_document` from `get_nodes`. Annotating them is tracked in
-[the agent MCP study](research/paper-mcp-0.5.19.md).
+annotations, and every one of the 71 tools carries them (a Go test, `TestEveryToolCarriesAnnotations`,
+fails when a tool is added without them). Clients use them to decide what needs a confirmation before
+running. A read-only tool sets only `readOnlyHint: true`; a writing tool sets all three hints:
 
-Until then, treat any tool not marked `readOnlyHint` as a change to the user's document, and read with
-the narrowest ladder that answers the question:
+- `destructiveHint: true` when the tool can change or remove something that already exists: nodes,
+  fields, geometry, tokens, assets, a cover, the undo position or a workspace. Every document write can
+  still be undone with `undo`, except `delete_workspace`.
+- `destructiveHint: false` when it only adds (new nodes, pages, copies, imports, workspaces, folders, pin
+  replies) or only changes which workspace is active, listed, named or in which folder.
+- `idempotentHint: true` when repeating the same call with the same arguments changes nothing more.
+
+| Hints | Tools |
+|---|---|
+| read-only (18) | `get_design_guide`, `get_document_outline`, `get_nodes`, `get_bounds`, `find_nodes`, `path_info`, `propose_tokens`, `get_history`, `list_workspaces`, `list_workspace_ops`, `lint_design`, `render_screenshot`, `export_image`, `export_code`, `analyze_image`, `compare_reference`, `list_pins`, `wait_for_pins` |
+| writes, destructive, idempotent (14) | `delete_nodes`, `convert_to_path`, `normalize_paths`, `align_nodes`, `distribute_nodes`, `show_all`, `unlock_all`, `create_component`, `detach_instance`, `detach_tokens`, `set_tokens`, `set_assets`, `delete_workspace`, `set_workspace_cover` |
+| writes, destructive, not idempotent (16) | `edit_path`, `update_nodes`, `move_nodes`, `group_nodes`, `combine_paths`, `outline_stroke`, `round_path_corners`, `ungroup_nodes`, `wrap_nodes`, `create_page`, `apply_ops`, `undo`, `redo`, `draw_diagram`, `fit_to_reference`, `resize_image` |
+| writes, not destructive, idempotent (8) | `open_workspace`, `rename_folder`, `move_workspace`, `rename_workspace`, `archive_workspace`, `unarchive_workspace`, `claim_pin`, `update_pin` |
+| writes, not destructive, not idempotent (15) | `create_nodes`, `repeat_nodes`, `create_shape_path`, `create_instance`, `create_workspace`, `create_folder`, `import_document`, `import_svg`, `import_html`, `import_image`, `place_reference`, `trace_image`, `duplicate_nodes`, `resolve_pin`, `reply_pin` |
+
+Read with the narrowest ladder that answers the question:
 
 `get_document_outline` → `find_nodes` (one filter) → `get_nodes` for the ids you need → `get_bounds`.
 Wide dumps of the tree are the usual way a design session runs out of context.

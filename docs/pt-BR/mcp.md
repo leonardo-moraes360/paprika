@@ -29,15 +29,28 @@ claude mcp add --transport http paprika http://127.0.0.1:4777/mcp
 
 ## Anotações das ferramentas e chamadas seguras
 
-Toda ferramenta em `server/contract/mcp.json` é entregue verbatim ao agente, com suas anotações MCP.
-Os clientes usam essas anotações para decidir o que precisa de confirmação antes de rodar. Hoje o
-contract tem 63 ferramentas: **16 com `readOnlyHint`** (todos os getters), **2 com `destructiveHint`**
-(`delete_nodes`, `delete_workspace`) e **1 com `idempotentHint`**; 42 ferramentas que alteram o documento
-não têm anotação alguma, então um cliente não distingue `import_document` de `get_nodes`. Anotá-las está
-no [estudo de MCP de agente](research/paper-mcp-0.5.19.md).
+Toda ferramenta em `server/contract/mcp.json` é entregue verbatim ao agente, com suas anotações MCP, e
+todas as 71 ferramentas as têm (um teste em Go, `TestEveryToolCarriesAnnotations`, falha quando uma
+ferramenta entra sem elas). Os clientes usam essas anotações para decidir o que precisa de confirmação
+antes de rodar. Uma ferramenta só de leitura marca apenas `readOnlyHint: true`; uma que escreve marca as
+três:
 
-Enquanto isso, trate qualquer ferramenta sem `readOnlyHint` como uma mudança no documento do usuário, e
-leia com a escada mais estreita que responde à pergunta:
+- `destructiveHint: true` quando a ferramenta pode mudar ou remover algo que já existe: nós, campos,
+  geometria, tokens, assets, uma capa, a posição do desfazer ou um workspace. Toda escrita no documento
+  ainda pode ser desfeita com `undo`, menos o `delete_workspace`.
+- `destructiveHint: false` quando ela só acrescenta (nós, páginas, cópias, importações, workspaces,
+  pastas, respostas em pinos) ou só muda qual workspace está ativo, listado, com que nome ou em que pasta.
+- `idempotentHint: true` quando repetir a mesma chamada com os mesmos argumentos não muda mais nada.
+
+| Anotações | Ferramentas |
+|---|---|
+| só leitura (18) | `get_design_guide`, `get_document_outline`, `get_nodes`, `get_bounds`, `find_nodes`, `path_info`, `propose_tokens`, `get_history`, `list_workspaces`, `list_workspace_ops`, `lint_design`, `render_screenshot`, `export_image`, `export_code`, `analyze_image`, `compare_reference`, `list_pins`, `wait_for_pins` |
+| escreve, destrutiva, idempotente (14) | `delete_nodes`, `convert_to_path`, `normalize_paths`, `align_nodes`, `distribute_nodes`, `show_all`, `unlock_all`, `create_component`, `detach_instance`, `detach_tokens`, `set_tokens`, `set_assets`, `delete_workspace`, `set_workspace_cover` |
+| escreve, destrutiva, não idempotente (16) | `edit_path`, `update_nodes`, `move_nodes`, `group_nodes`, `combine_paths`, `outline_stroke`, `round_path_corners`, `ungroup_nodes`, `wrap_nodes`, `create_page`, `apply_ops`, `undo`, `redo`, `draw_diagram`, `fit_to_reference`, `resize_image` |
+| escreve, não destrutiva, idempotente (8) | `open_workspace`, `rename_folder`, `move_workspace`, `rename_workspace`, `archive_workspace`, `unarchive_workspace`, `claim_pin`, `update_pin` |
+| escreve, não destrutiva, não idempotente (15) | `create_nodes`, `repeat_nodes`, `create_shape_path`, `create_instance`, `create_workspace`, `create_folder`, `import_document`, `import_svg`, `import_html`, `import_image`, `place_reference`, `trace_image`, `duplicate_nodes`, `resolve_pin`, `reply_pin` |
+
+Leia com a escada mais estreita que responde à pergunta:
 
 `get_document_outline` → `find_nodes` (um filtro) → `get_nodes` dos ids que interessam → `get_bounds`.
 Despejar a árvore inteira é o jeito usual de estourar o contexto numa sessão de design.

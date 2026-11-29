@@ -382,8 +382,8 @@ From the Paper 0.5.19 study ([research](research/paper-mcp-0.5.19.md), proposals
 
 | Ticket | Capability | Paprika today | Status | Pri. |
 |---|---|---|---|---|
-| PAP-A-025 | MCP annotations on every tool | 23 of 71 tools carry `readOnlyHint`/`destructiveHint`/`idempotentHint` (checked 2026-11-28); none of the write, import or workspace tools added since section T do. Annotate all, add the column to both MCP tables | ⬜ | P1 |
-| PAP-A-026 | The drawing loop and review criteria in the server instructions | The guide ships the reference workflow, but not "one visual group per write, screenshot after each section, six named review criteria" | ⬜ | P1 |
+| PAP-A-025 | MCP annotations on every tool | 23 of 71 tools carry `readOnlyHint`/`destructiveHint`/`idempotentHint` (checked 2026-11-28); none of the write, import or workspace tools added since section T do. Annotate all, add the column to both MCP tables. Done: all 71 tools carry them (18 read-only; the writing ones set `destructiveHint` and `idempotentHint`), `TestEveryToolCarriesAnnotations` fails on a tool without them, and the rule plus a table per hint combination is in the MCP page (one table instead of a column, because the tool table groups tools with different hints in one row) | ✅ | P1 |
+| PAP-A-026 | The drawing loop and review criteria in the server instructions | The guide ships the reference workflow, but not "one visual group per write, screenshot after each section, six named review criteria". Done: a "Drawing loop" paragraph in the server instructions and the pt-BR guide (ask for the brief, one visual group per call, screenshot after each section, review by spacing, typography, contrast, alignment, frame fit and repetition); `TestGuideShipsTheDrawingLoop` holds both | ✅ | P1 |
 | PAP-A-027 | Per-domain change tokens | Only a document version; an agent cannot tell whether tokens, nodes or pages moved since its last read | ⬜ | P2 |
 | PAP-A-028 | Token ordering advice | `set_tokens` accepts anything; the guide could say semantic tokens first, then palettes, smaller values first | ⬜ | P3 |
 | PAP-A-029 | Release what an agent is working on | Presence clears on a TTL; add `release_nodes` (or `done: true` on the last write) | ⬜ | P2 |
@@ -419,7 +419,7 @@ What stayed open after the batch of fixes for the friction logged in the agent f
 | PAP-A-052 | An explicit `wasmPaintable` rule list, with a test | What the WASM renderer does not paint like the DOM falls back to the DOM by an explicit rule, covered by a test. Follow-up of R1(d); PR #235 covers the stroke scaling and the parity E2E but not an explicit rule list | ✅ #242 | P1 |
 | PAP-A-053 | `htmlImport` maps flex-grow to `layoutGrow` | `layoutGrow` exists on nodes, but pasted or imported HTML drops `flex-grow` | ⬜ | P3 |
 | PAP-A-054 | Inspector control for `layoutGrow` (UI) | Only settable over MCP; the inspector has no control. Design-first | ⬜ | P3 |
-| PAP-A-055 | `apply_ops` node schema lists `layoutPositioning`, `constraints` and `layoutGrow` | The node schema in the `apply_ops` contract omits these fields, so agents cannot discover them | ⬜ | P2 |
+| PAP-A-055 | `apply_ops` node schema lists `layoutPositioning`, `constraints` and `layoutGrow` | The node schema in the `apply_ops` contract omits these fields, so agents cannot discover them. Done: the node schema of `create_nodes` and `apply_ops` lists the three, with the same enums and bounds as `packages/core/src/schema.ts`; `TestNodeSchemaListsLayoutChildFields` holds it | ✅ | P2 |
 | PAP-A-056 | History steps cleared on re-import | Re-importing a document leaves the recorded steps (actor, redo) of the old one. Cause (2026-11-28): `ImportDocument` with `replace` (`server/internal/server/store.go`) deletes `history` but not `history_steps` | ⬜ | P3 |
 
 ## W. Canvas performance and stabilization (2026-11-25)
