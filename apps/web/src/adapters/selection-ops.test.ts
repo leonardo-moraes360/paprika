@@ -1,6 +1,6 @@
 import type { Document } from "@paprika/core";
 import { describe, expect, it } from "vitest";
-import { centerPlan, convertToPathPlan, deletePlan, duplicatePlan, escapeSelection, groupPlan, nudgePlan, rememberNudges, selectAllIds, ungroupPlan, wrapPlan } from "./selection-ops";
+import { centerPlan, convertToFramePlan, convertToFrameTarget, convertToPathPlan, deletePlan, duplicatePlan, escapeSelection, groupPlan, nudgePlan, rememberNudges, selectAllIds, ungroupPlan, wrapPlan } from "./selection-ops";
 
 const n = (id: string, type: string, parentId: string, extra: Record<string, unknown> = {}) => ({ id, name: id, type, parentId, visible: true, locked: false, x: 5, y: 6, width: 10, height: 10, rotation: 0, opacity: 1, ...extra });
 const doc = {
@@ -90,5 +90,24 @@ describe("selection ops", () => {
     expect(centerPlan(doc, ["r1"]).plan).toBeNull();
     expect(convertToPathPlan(doc, ["r1"])).toMatchObject({ ops: [{ op: "convert_to_path", ids: ["r1"] }] });
     expect(convertToPathPlan(doc, ["f"])).toBeNull();
+  });
+
+  it("converts the first rectangle, oval or path to a frame, and not a copy inside an instance", () => {
+    const shapes = {
+      ...doc,
+      nodes: {
+        ...doc.nodes,
+        f: { ...doc.nodes.f, children: ["r1", "r2", "o", "s"] },
+        o: n("o", "ellipse", "f"),
+        s: n("s", "path", "f", { d: "M0 0L10 10" }),
+        c: n("c", "rect", "f", { sourceId: "r1" }),
+      },
+    } as unknown as Document;
+    expect(convertToFramePlan(shapes, ["o"])).toEqual({ ops: [{ op: "convert_to_frame", id: "o" }], label: "toFrame", select: ["o"] });
+    expect(convertToFramePlan(shapes, ["f", "s"])).toMatchObject({ ops: [{ op: "convert_to_frame", id: "s" }] });
+    expect(convertToFramePlan(shapes, ["f"])).toBeNull();
+    expect(convertToFrameTarget(shapes, ["f"])).toBeNull();
+    expect(convertToFrameTarget(shapes, ["c"])).toEqual({ id: "c", copy: true });
+    expect(convertToFramePlan(shapes, ["c"])).toBeNull();
   });
 });

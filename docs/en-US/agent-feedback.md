@@ -1233,3 +1233,18 @@ Task: draw what the properties panel does when an agent writes to the selected n
 | 264 | `render_screenshot` on a `paprika serve` started without `PAPRIKA_CHROMIUM` | The first run failed with the build 1243/1255 message (#260); setting `PAPRIKA_CHROMIUM` needs a server restart, so the board had to be drawn twice | Let a running server pick the browser up (or say at start-up that screenshots are off and how to turn them on) | P3 |
 
 - Fine: one `create_nodes` per theme with guide instances and `propValues`; the screenshots matched the app's toast on the first try.
+
+## 2026-11-29 · PAP-A-069 contour picker board (local Paprika over Remote Control)
+
+Task: draw the contour picker of the frame inspector (picker, path row, inspector notes, dark and light) and add its three components to the brand guide, over the MCP of the maintainer's local Paprika in Docker.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 265 | Keep the local server up while drawing | The container was killed by the kernel (OOM) on the first write under the `mem_limit: 1g` of `compose.yaml`: about 977 MiB idle, 1.42 GiB at peak. It only ran with a local override at 4g | Tracked as PAP-A-118 (measure, fix what grows with the document, add a memory budget check, set a limit with margin) | P1 |
+| 266 | `bind` a prop on a component created in the same call | It needs `component: true` and `componentProps` on the node itself, and the error does not say so | Say in the error which field is missing and where it goes | P2 |
+| 267 | Silence a lint rule on one instance copy | `lintIgnore` is not accepted as an override on an instance copy | Allow `lintIgnore` in instance overrides | P3 |
+| 268 | Know the ids of the copies made by `duplicate_nodes` | Its `map` does not include the copies of instance parts | List the part copies in `map` too | P2 |
+| 269 | Trust the size of a hug parent with wrapped text | Hug with wrapped text measures differently in the parent and in the child (the false positive of #263) | Measure the hug height after text wrapping, the same way in both | P2 |
+| 270 | A menu item without its shortcut | The guide's menu item cannot hide the shortcut without an override on the part's inner id | Give the menu item a `shortcut` prop that can be empty | P3 |
+
+- Fine: `lint_design` on both boards of guide page 07 gave no errors or warnings after the three components went in.

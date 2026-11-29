@@ -324,12 +324,14 @@ describe("LayersPanel", () => {
     const contextActions = vi.fn(() => [
       { id: "center", label: "Center content", checked: true, separatorBefore: true },
       { id: "convert", label: "Convert to path" },
+      { id: "toFrame", label: "Convert to frame", disabled: true, hint: "Edit the component" },
     ]);
     setup({ onContextAction, contextActions });
     await user.pointer({ keys: "[MouseRight]", target: within(item("Title")).getByText("Title") });
     const menu = await screen.findByRole("menu", { name: "Layer actions" });
     expect(contextActions).toHaveBeenCalledWith(["title"]);
     expect(within(menu).getByRole("menuitemcheckbox", { name: "Center content" })).toBeChecked();
+    expect(within(menu).getByRole("menuitem", { name: "Convert to frame Edit the component" })).toHaveAttribute("aria-disabled", "true");
     await user.click(within(menu).getByRole("menuitem", { name: "Convert to path" }));
     expect(onContextAction).toHaveBeenCalledWith("convert", ["title"]);
   });

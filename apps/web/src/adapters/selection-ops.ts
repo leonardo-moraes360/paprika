@@ -1,5 +1,8 @@
 import {
   centerContentOps,
+  copyOwner,
+  instanceOwner,
+  isFlatNode,
   groupOps,
   isContainer,
   isScene,
@@ -16,7 +19,7 @@ import {
 
 /** What the editor does with the selection (menu and keyboard share it): the ops, the label of the history step, and the selection after. */
 
-export type SelectionLabel = "group" | "wrap" | "ungroup" | "duplicate" | "delete" | "nudge" | "center" | "convert";
+export type SelectionLabel = "group" | "wrap" | "ungroup" | "duplicate" | "delete" | "nudge" | "center" | "convert" | "toFrame";
 
 export type SelectionPlan = { ops: Op[]; label: SelectionLabel; select?: string[] };
 
@@ -170,6 +173,20 @@ export function centerPlan(doc: Document, ids: readonly string[]): { plan: Selec
 export function convertToPathPlan(doc: Document, ids: readonly string[]): SelectionPlan | null {
   const target = sceneNodes(doc, ids).find((n) => (n.type === "rect" || n.type === "ellipse") && n.sourceId === undefined);
   return target ? { ops: [{ op: "convert_to_path", ids: [target.id] }], label: "convert", select: [target.id] } : null;
+}
+
+/**
+ * "Convert to frame" on the first rectangle, oval or path among the ids (ADR 0010: it becomes a frame with that contour and keeps
+ * its look). `copy` when that layer is a copy inside an instance: the menu shows the item disabled, since only the component changes it.
+ */
+export function convertToFrameTarget(doc: Document, ids: readonly string[]): { id: string; copy: boolean } | null {
+  const target = sceneNodes(doc, ids).find(isFlatNode);
+  return target ? { id: target.id, copy: target.sourceId !== undefined || copyOwner(doc, target) !== undefined || instanceOwner(doc, target.id) !== undefined } : null;
+}
+
+export function convertToFramePlan(doc: Document, ids: readonly string[]): SelectionPlan | null {
+  const target = convertToFrameTarget(doc, ids);
+  return target && !target.copy ? { ops: [{ op: "convert_to_frame", id: target.id }], label: "toFrame", select: [target.id] } : null;
 }
 
 /** Ctrl+A: every layer next to the first selected one (or on the page in view when nothing is selected). */

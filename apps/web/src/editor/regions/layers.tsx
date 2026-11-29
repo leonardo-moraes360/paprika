@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { LayersPanel, type LayerAgent, type LayerContextItem, type LayerMove, type LayerRowData, type LayerSelectMode } from "@/components/frontends/layers-panel";
 import { createLayerRowsCache, deriveLayerRows, moveOps, resolveLayerSelection } from "@/adapters/layer-rows";
-import { centerPlan, convertToPathPlan, groupPlan, sceneNodes, ungroupPlan, wrapPlan } from "@/adapters/selection-ops";
+import { centerPlan, convertToFrameTarget, convertToPathPlan, groupPlan, sceneNodes, ungroupPlan, wrapPlan } from "@/adapters/selection-ops";
 import { useLiveClient } from "@/data/live";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 import { useActiveAgents } from "../use-active-agents";
@@ -127,6 +127,8 @@ function LayersBody() {
       const center = centerPlan(doc, ids);
       if (center.plan) items.push({ id: "center", label: t("app.shell.layerMenu.center"), checked: !center.centered });
       if (convertToPathPlan(doc, ids)) items.push({ id: "convert", label: t("app.shell.layerMenu.convert") });
+      const toFrame = convertToFrameTarget(doc, ids);
+      if (toFrame) items.push({ id: "toFrame", label: t("app.shell.layerMenu.toFrame"), disabled: toFrame.copy, hint: toFrame.copy ? t("app.shell.layerMenu.toFrameCopy") : undefined });
       items.push({ id: "delete", label: t("app.shell.layerMenu.delete"), destructive: true, separatorBefore: true });
       return items;
     },
@@ -134,7 +136,7 @@ function LayersBody() {
   );
   const onContextAction = useCallback(
     (action: string, ids: readonly string[]) => {
-      const run = { group: actions.group, wrap: actions.wrap, ungroup: actions.ungroup, duplicate: actions.duplicate, center: actions.center, convert: actions.convert, delete: actions.remove }[action];
+      const run = { group: actions.group, wrap: actions.wrap, ungroup: actions.ungroup, duplicate: actions.duplicate, center: actions.center, convert: actions.convert, toFrame: actions.toFrame, delete: actions.remove }[action];
       void run?.(ids);
     },
     [actions],

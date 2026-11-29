@@ -52,6 +52,8 @@ export type EditorState = {
   focusRequest: FocusRequest | null;
   /** The eyedropper armed over the canvas: the colour of the next click goes to this callback (the picker that asked for it). */
   sampler: ((color: string) => void) | null;
+  /** The node picker armed over the canvas: the next click hands the layer under the pointer (or `null`) to this callback, which answers `true` once it took it. */
+  picker: ((id: string | null) => boolean) | null;
 };
 
 export type PinPoint = { nodeId: string | null; region: { x: number; y: number; width: number; height: number } };
@@ -84,6 +86,9 @@ export type EditorActions = {
   /** Arms the canvas eyedropper; `onColor` is called with the colour of the click, and the eyedropper disarms. */
   beginSampling: (onColor: (color: string) => void) => void;
   endSampling: () => void;
+  /** Arms the canvas node picker (and disarms the eyedropper): see `picker`. Escape disarms it. */
+  beginPicking: (onNode: (id: string | null) => boolean) => void;
+  endPicking: () => void;
 };
 
 type AgentColor = AgentEntry["tone"];
@@ -110,6 +115,7 @@ export function initialEditorState(overrides: Partial<EditorState> = {}): Editor
     pinPoint: null,
     focusRequest: null,
     sampler: null,
+    picker: null,
     ...overrides,
   };
 }
@@ -142,8 +148,10 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
   setPin: (pinId) => setState((s) => (s.pinId === pinId ? s : { ...s, pinId })),
   setPinPoint: (pinPoint) => setState((s) => (s.pinPoint === pinPoint ? s : { ...s, pinPoint })),
   focus: (target) => setState((s) => ({ ...s, focusRequest: { ...target, seq: (s.focusRequest?.seq ?? 0) + 1 } })),
-  beginSampling: (onColor) => setState((s) => ({ ...s, sampler: onColor })),
+  beginSampling: (onColor) => setState((s) => ({ ...s, sampler: onColor, picker: null })),
   endSampling: () => setState((s) => (s.sampler === null ? s : { ...s, sampler: null })),
+  beginPicking: (onNode) => setState((s) => ({ ...s, picker: onNode, sampler: null })),
+  endPicking: () => setState((s) => (s.picker === null ? s : { ...s, picker: null })),
   assignAgentTones: (actors) =>
     setState((s) => {
       const fresh = actors.filter((actor, i) => !(actor in s.agentTones) && actors.indexOf(actor) === i);
