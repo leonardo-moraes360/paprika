@@ -385,6 +385,9 @@ func (d *derivedScope) webSemanticsError() string {
 	draft := d.draft
 	for _, id := range d.present {
 		n := GetNode(draft, id)
+		if contourError(n) != "" {
+			return webSemanticsError(draft)
+		}
 		if n.Str("type") == "frame" {
 			_, hasMin := n.Get("minWidth")
 			_, hasMax := n.Get("maxWidth")

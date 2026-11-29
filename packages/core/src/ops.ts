@@ -27,6 +27,7 @@ import {
   isRootFrame,
   isScene,
   knownKeys,
+  listShadows,
 } from "./schema.js";
 import { newId } from "./id.js";
 import { defaultUntitledName } from "./names.js";
@@ -39,7 +40,7 @@ import { round4 } from "./num.js";
 import { PlaceSpecSchema, resolvePlace } from "./placement.js";
 import { ConnectorError, connectorsAttachedTo, routeConnectors, shapeDefaults } from "./diagram.js";
 import { parseColor } from "./lint.js";
-import { lengthTokenError, modeOf, resolveValue } from "./style.js";
+import { lengthTokenError, modeOf, nodeGradient, resolveValue } from "./style.js";
 import { applyConstraints } from "./constraints.js";
 import {
   COPY_OVERRIDES,
@@ -1203,8 +1204,21 @@ export function nestingError(prev: DocumentT | null, doc: DocumentT): string | n
   return `"${first}" would be nested ${MAX_NESTING + 1} levels deep; the limit is ${MAX_NESTING} levels (a top-level node is level 1). Ungroup wrapper groups or frames, or move the content to a shallower parent`;
 }
 
+function contourError(n: NodeT): string | null {
+  if (n.type !== "frame") return null;
+  if (n.contour === "path") {
+    if (!n.contourPath) return `frame "${n.id}" has contour "path" but no contourPath {d, viewBox}`;
+    if (listShadows(n.shadow).length)
+      return `frame "${n.id}" has contour "path": shadow is not supported on it yet; put a path with the same d behind the frame and give it the shadow`;
+    if (nodeGradient(n)?.type === "conic") return `frame "${n.id}" has contour "path": use a linear or radial gradient, a conic gradient is not supported on it yet`;
+  } else if (n.contourPath) return `frame "${n.id}" has contourPath but its contour is not "path"`;
+  return null;
+}
+
 function webSemanticsError(doc: DocumentT): string | null {
   for (const n of Object.values(doc.nodes)) {
+    const contourErr = contourError(n);
+    if (contourErr) return contourErr;
     if (n.type === "frame" && (n.minWidth != null || n.maxWidth != null)) {
       if (!isRootFrame(doc, n)) return `minWidth and maxWidth are only valid on a root frame ("${n.id}")`;
       if (n.minWidth != null && n.maxWidth != null && n.minWidth > n.maxWidth)

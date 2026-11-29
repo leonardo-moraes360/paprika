@@ -1,5 +1,5 @@
 import { variantHidden } from "./component.js";
-import { firstPage, listShadows, pageRoots, resolveAsset, isContainer, isOval, type Document, type Node, type ShadowSpec, type TextNode } from "./schema.js";
+import { contourPathOf, firstPage, listShadows, pageRoots, resolveAsset, isContainer, isOval, type Document, type Node, type ShadowSpec, type TextNode } from "./schema.js";
 import { canvasBounds, escapeHtml, svgAttrs } from "./render.js";
 import {
   connectorAttrs,
@@ -17,6 +17,7 @@ import {
   usedCornerRadii,
   uniformCorner,
   shapeAttrs,
+  contourMarkup,
   strokeDasharray,
   strokePositionOf,
   strokeStyleOf,
@@ -245,8 +246,9 @@ export function exportSVG(
     const fillAttr = ` fill="${escapeHtml(fill ?? "none")}"`;
     const insetBy = pos === "inside" ? sw / 2 : pos === "outside" ? -sw / 2 : 0;
     const inset = `x="${f(insetBy)}" y="${f(insetBy)}" width="${f(Math.max(0, w - insetBy * 2))}" height="${f(Math.max(0, h - insetBy * 2))}"`;
+    const cp = contourPathOf(n);
     const boxRadius =
-      isOval(n) || n.type === "path" || !("radius" in n)
+      cp || isOval(n) || n.type === "path" || !("radius" in n)
         ? undefined
         : usedCornerRadii(w, h, resolveCorners(doc, n.radius, mode));
     const even = !boxRadius || uniformCorner(boxRadius) !== undefined;
@@ -258,7 +260,9 @@ export function exportSVG(
       return roundedRectD(insetBy, insetBy, Math.max(0, w - insetBy * 2), Math.max(0, h - insetBy * 2), insetR);
     };
     const bleed = n.type === "frame" && n.clip ? outlineBleed(doc, n, mode) : 0;
+    const cpTransform = cp ? ` transform="matrix(${f(w / cp.viewBox[2])} 0 0 ${f(h / cp.viewBox[3])} ${f((-cp.viewBox[0] * w) / cp.viewBox[2])} ${f((-cp.viewBox[1] * h) / cp.viewBox[3])})"` : "";
     const clipDef = (clipId: string) => {
+      if (cp) return `<clipPath id="${clipId}"><path d="${escapeHtml(cp.d)}" clip-rule="${cp.fillRule}"${cpTransform}/></clipPath>`;
       if (isOval(n)) {
         return `<clipPath id="${clipId}"><ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(w / 2 + bleed)}" ry="${f(h / 2 + bleed)}"/></clipPath>`;
       }
@@ -281,7 +285,10 @@ export function exportSVG(
     };
     switch (n.type) {
       case "frame":
-        if (!isOval(n)) boxBody();
+        if (cp && n.type === "frame") {
+          const m = contourMarkup(doc, n, cp, `paprika-cp-${id}-`);
+          if (m.paint) body += `<svg width="${f(w)}" height="${f(h)}" viewBox="${cp.viewBox.map(f).join(" ")}" preserveAspectRatio="none" overflow="visible">${m.paint}</svg>`;
+        } else if (!isOval(n)) boxBody();
         else if (fill || sw || shadowAttr) body += ovalBody();
         break;
       case "rect":

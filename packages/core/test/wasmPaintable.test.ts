@@ -20,6 +20,8 @@ const fallbacks: Array<[string, string, Spec, Spec?]> = [
   ["under-uneven-frame", "child of an uneven frame", rect(), { fill: "#fff", radius: [8, 0, 8, 0] }],
   ["oval-frame", "frame with an ellipse contour", { type: "frame", width: 60, height: 40, fill: "#fff", contour: "ellipse" }],
   ["under-oval-frame", "child of a clipping oval frame", rect(), { fill: "#fff", contour: "ellipse", clip: true }],
+  ["path-contour-frame", "frame with a path contour", { type: "frame", width: 60, height: 40, fill: "#fff", contour: "path", contourPath: { d: "M0 0L10 0L5 10Z", viewBox: [0, 0, 10, 10] } }],
+  ["under-path-contour-frame", "child of a clipping path-contour frame", rect(), { fill: "#fff", contour: "path", contourPath: { d: "M0 0L10 0L5 10Z", viewBox: [0, 0, 10, 10] }, clip: true }],
   ["under-rotated-ancestor", "child of a rotated frame", rect(), { fill: "#fff", rotation: 12 }],
   ["gradient", "linear gradient", rect({ gradient: { type: "linear", angle: 90, stops: [{ color: "#000", offset: 0 }, { color: "#fff", offset: 1 }] } })],
   ["non-solid-fill", "oklch fill", rect({ fill: "oklch(0.7 0.1 200)" })],

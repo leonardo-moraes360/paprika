@@ -1370,11 +1370,35 @@ func NestingError(prev, doc *Document) string {
 	return fmt.Sprintf(`"%s" would be nested %d levels deep; the limit is %d levels (a top-level node is level 1). Ungroup wrapper groups or frames, or move the content to a shallower parent`, first, MaxNesting+1, MaxNesting)
 }
 
+func contourError(n *Node) string {
+	if n.Str("type") != "frame" {
+		return ""
+	}
+	id := n.Str("id")
+	if n.Str("contour") == "path" {
+		if n.Obj("contourPath") == nil {
+			return fmt.Sprintf(`frame "%s" has contour "path" but no contourPath {d, viewBox}`, id)
+		}
+		if len(shadowNodes(n)) > 0 {
+			return fmt.Sprintf(`frame "%s" has contour "path": shadow is not supported on it yet; put a path with the same d behind the frame and give it the shadow`, id)
+		}
+		if g := nodeGradient(n); g != nil && g.Str("type") == "conic" {
+			return fmt.Sprintf(`frame "%s" has contour "path": use a linear or radial gradient, a conic gradient is not supported on it yet`, id)
+		}
+	} else if n.Has("contourPath") {
+		return fmt.Sprintf(`frame "%s" has contourPath but its contour is not "path"`, id)
+	}
+	return ""
+}
+
 func webSemanticsError(doc *Document) string {
 	for _, id := range Nodes(doc).Keys() {
 		n := GetNode(doc, id)
 		if n == nil {
 			continue
+		}
+		if msg := contourError(n); msg != "" {
+			return msg
 		}
 		if n.Str("type") == "frame" {
 			_, hasMin := n.Get("minWidth")

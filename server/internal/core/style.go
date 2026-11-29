@@ -486,42 +486,14 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 		textCSS(css, doc, node, themeMode, vars, paint)
 		return css
 	}
-	if g := nodeGradient(node); g != nil {
-		css.Set("background", gradientCSS(doc, g, themeMode, vars))
-	} else if fill, ok := node.Get("fill"); ok {
-		css.Set("background", jsString(paint(fill)))
-	}
-	if st := node.Obj("stroke"); st != nil {
-		wRaw, _ := st.Get("width")
-		w := cssLen(doc, wRaw, themeMode, vars)
-		c := jsString(paint(st.Str("color")))
-		style := StrokeStyleOf(st)
-		pos := StrokePositionOf(node)
-		if pos == "inside" {
-			css.Set("border", w+" "+style+" "+c)
-		} else {
-			css.Set("outline", w+" "+style+" "+c)
-			if pos == "center" {
-				if ref, ok := lengthVar(doc, wRaw, vars); ok {
-					css.Set("outlineOffset", "calc("+ref+" / -2)")
-				} else {
-					n, _ := ResolveLength(doc, wRaw, themeMode)
-					css.Set("outlineOffset", "-"+jsonv.FormatNumber(round2(n/2))+"px")
-				}
-			} else {
-				css.Set("outlineOffset", "0px")
-			}
+	if cp := ContourPathOf(node); cp != nil {
+		if paintSVG, _ := ContourMarkup(doc, node, cp, ""); paintSVG != "" {
+			css.Set("backgroundImage", contourURL(paintSVG, cp))
+			css.Set("backgroundSize", "100% 100%")
+			css.Set("backgroundRepeat", "no-repeat")
 		}
-	}
-	if IsOval(node) {
-		css.Set("borderRadius", "50%")
-	} else if rv, ok := node.Get("radius"); ok {
-		if cssR, ok := radiusCSS(doc, rv, themeMode, vars); ok {
-			css.Set("borderRadius", cssR)
-		}
-	}
-	if boxes := shadowBoxesCSS(doc, node, themeMode, vars, paint); boxes != "" {
-		css.Set("boxShadow", boxes)
+	} else {
+		paintBox(css, doc, node, themeMode, vars, paint)
 	}
 	applyOutline(css, doc, node, themeMode, vars, paint)
 	applyLayerFilter(css, doc, node, themeMode, vars)
@@ -535,6 +507,12 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 				css.Set("overflowClipMargin", jsString(bleed)+"px")
 			} else {
 				css.Set("overflow", "hidden")
+			}
+			if cp := ContourPathOf(node); cp != nil {
+				_, mask := ContourMarkup(doc, node, cp, "")
+				css.Set("maskImage", contourURL(mask, cp))
+				css.Set("maskSize", "100% 100%")
+				css.Set("maskRepeat", "no-repeat")
 			}
 		}
 		if l := node.Obj("layout"); l != nil && l.Str("mode") != "none" {
@@ -1443,4 +1421,128 @@ func LengthTokenError(doc *Document) string {
 		}
 	}
 	return ""
+}
+
+func paintBox(css *CSS, doc *Document, node *Node, themeMode string, vars bool, paint func(any) any) {
+	if g := nodeGradient(node); g != nil {
+		css.Set("background", gradientCSS(doc, g, themeMode, vars))
+	} else if fill, ok := node.Get("fill"); ok {
+		css.Set("background", jsString(paint(fill)))
+	}
+	if st := node.Obj("stroke"); st != nil {
+		wRaw, _ := st.Get("width")
+		w := cssLen(doc, wRaw, themeMode, vars)
+		c := jsString(paint(st.Str("color")))
+		style := StrokeStyleOf(st)
+		pos := StrokePositionOf(node)
+		if pos == "inside" {
+			css.Set("border", w+" "+style+" "+c)
+		} else {
+			css.Set("outline", w+" "+style+" "+c)
+			if pos == "center" {
+				if ref, ok := lengthVar(doc, wRaw, vars); ok {
+					css.Set("outlineOffset", "calc("+ref+" / -2)")
+				} else {
+					n, _ := ResolveLength(doc, wRaw, themeMode)
+					css.Set("outlineOffset", "-"+jsonv.FormatNumber(round2(n/2))+"px")
+				}
+			} else {
+				css.Set("outlineOffset", "0px")
+			}
+		}
+	}
+	if IsOval(node) {
+		css.Set("borderRadius", "50%")
+	} else if rv, ok := node.Get("radius"); ok {
+		if cssR, ok := radiusCSS(doc, rv, themeMode, vars); ok {
+			css.Set("borderRadius", cssR)
+		}
+	}
+	if boxes := shadowBoxesCSS(doc, node, themeMode, vars, paint); boxes != "" {
+		css.Set("boxShadow", boxes)
+	}
+}
+
+var svgURLEscaper = strings.NewReplacer("%", "%25", "#", "%23", "<", "%3C", ">", "%3E", `"`, "%22")
+
+func viewBoxString(cp *jsonv.Object, f func(float64) string) string {
+	vb := cp.Arr("viewBox")
+	parts := make([]string, len(vb))
+	for i, v := range vb {
+		n, _ := v.(float64)
+		parts[i] = f(n)
+	}
+	return strings.Join(parts, " ")
+}
+
+func contourURL(inner string, cp *jsonv.Object) string {
+	vb := viewBoxString(cp, func(n float64) string { return jsonv.FormatNumber(round2(n)) })
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="` + vb + `" preserveAspectRatio="none">` + inner + `</svg>`
+	return `url("data:image/svg+xml,` + svgURLEscaper.Replace(svg) + `")`
+}
+
+func ContourMarkup(doc *Document, node *Node, cp *jsonv.Object, prefix string) (paintSVG, mask string) {
+	mode := ModeOf(doc, node)
+	d := xmlEscape(cp.Str("d"))
+	rule := cp.Str("fillRule")
+	if rule == "" {
+		rule = "nonzero"
+	}
+	w, h := 1.0, 1.0
+	if v, ok := node.Get("width"); ok {
+		if n, ok := v.(float64); ok {
+			w = n
+		}
+	}
+	if v, ok := node.Get("height"); ok {
+		if n, ok := v.(float64); ok {
+			h = n
+		}
+	}
+	fill := "none"
+	defs := ""
+	if painted, extra, ok := svgGradientInner(doc, node, w, h, false); ok {
+		fill, defs = painted, extra
+	} else if fv, ok := node.Get("fill"); ok {
+		fill = xmlEscape(jsString(ResolveValue(doc, fv, mode)))
+	}
+	body := ""
+	if fill != "none" {
+		body = `<path d="` + d + `" fill="` + fill + `" fill-rule="` + rule + `"/>`
+	}
+	mask = `<path d="` + d + `" fill="#000" fill-rule="` + rule + `"/>`
+	if st := node.Obj("stroke"); st != nil {
+		wRaw, _ := st.Get("width")
+		if sw, ok := ResolveLength(doc, wRaw, mode); ok && sw > 0 {
+			pos := StrokePositionOf(node)
+			width := sw * 2
+			if pos == "center" {
+				width = sw
+			}
+			ws := jsonv.FormatNumber(round2(width))
+			dash := ""
+			if v := StrokeDasharray(sw, StrokeStyleOf(st)); v != "" {
+				dash = ` stroke-dasharray="` + v + `"`
+			}
+			line := `<path d="` + d + `" fill="none" stroke="` + xmlEscape(jsString(ResolveValue(doc, st.Str("color"), mode))) + `" stroke-width="` + ws + `"` + dash + ` vector-effect="non-scaling-stroke"`
+			switch pos {
+			case "inside":
+				defs += `<clipPath id="` + prefix + `c"><path d="` + d + `" clip-rule="` + rule + `"/></clipPath>`
+				body += line + ` clip-path="url(#` + prefix + `c)"/>`
+			default:
+				if pos == "outside" {
+					big := `x="-100000" y="-100000" width="200000" height="200000"`
+					defs += `<mask id="` + prefix + `m" maskUnits="userSpaceOnUse" ` + big + `><rect ` + big + ` fill="#fff"/><path d="` + d + `" fill="#000" fill-rule="` + rule + `"/></mask>`
+					body += line + ` mask="url(#` + prefix + `m)"/>`
+				} else {
+					body += line + `/>`
+				}
+				mask += `<path d="` + d + `" fill="none" stroke="#000" stroke-width="` + ws + `" vector-effect="non-scaling-stroke"/>`
+			}
+		}
+	}
+	if body == "" {
+		return "", mask
+	}
+	return defs + body, mask
 }

@@ -447,6 +447,26 @@ var ConnectorSideSchema = z.Enum("auto", "top", "right", "bottom", "left")
 
 func IsContainer(typ string) bool { return typ == "frame" || typ == "group" || typ == "page" }
 
+func contourPathSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "d", Schema: z.String().Min(1).Max(200_000).Refine(func(v string) string {
+			if msg := PathErrorMessage(v); msg != "" {
+				return "invalid d: " + msg
+			}
+			return ""
+		})},
+		z.Field{Name: "viewBox", Schema: z.Tuple(z.Number(), z.Number(), z.Number().Positive(), z.Number().Positive())},
+		z.Field{Name: "fillRule", Schema: z.Default(z.Enum("nonzero", "evenodd"), "nonzero")},
+	)
+}
+
+func ContourPathOf(n *Node) *jsonv.Object {
+	if n == nil || n.Str("type") != "frame" || n.Str("contour") != "path" {
+		return nil
+	}
+	return n.Obj("contourPath")
+}
+
 func IsOval(n *Node) bool {
 	if n == nil {
 		return false
@@ -490,7 +510,8 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 	"frame": nodeSchema("frame",
 		z.Field{Name: "children", Schema: z.Default(z.Array(z.String()), []any{})},
 		z.Field{Name: "clip", Schema: z.Default(z.Bool(), true)},
-		z.Field{Name: "contour", Schema: z.Optional(z.Enum("rect", "ellipse"))},
+		z.Field{Name: "contour", Schema: z.Optional(z.Enum("rect", "ellipse", "path"))},
+		z.Field{Name: "contourPath", Schema: z.Optional(contourPathSchema())},
 		z.Field{Name: "layout", Schema: z.Optional(layoutSchema)},
 		z.Field{Name: "component", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "instanceOf", Schema: z.Optional(z.String())},
