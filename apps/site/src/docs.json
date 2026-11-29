@@ -208,6 +208,20 @@
       },
       {
         "title": [
+          "Releases",
+          "Lançamentos"
+        ],
+        "src": [
+          "docs/en-US/release.md",
+          "docs/pt-BR/lancamento.md"
+        ],
+        "out": [
+          "release.html",
+          "lancamento.html"
+        ]
+      },
+      {
+        "title": [
           "Performance",
           "Desempenho"
         ],

@@ -1,4 +1,4 @@
-paprika 0.1.0 (Go): ferramenta de design local para agentes de IA, com MCP embutido e dados em SQLite.
+paprika dev (Go): ferramenta de design local para agentes de IA, com MCP embutido e dados em SQLite.
 
 Uso:
   paprika [flags]

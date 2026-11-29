@@ -108,7 +108,7 @@ docker build --target slim -t paprika:slim .
 
 Os dois rodam como uid/gid 65532, então um volume pode passar de um para o outro.
 
-Os rótulos (`org.opencontainers.image.source`, `.licenses`, `.version`, `.revision`, `.created`) vêm de build args: `docker build --build-arg VERSION=1.2.3 --build-arg REVISION=$(git rev-parse HEAD) .` (o Compose lê `PAPRIKA_VERSION` e `PAPRIKA_REVISION`).
+Os rótulos (`org.opencontainers.image.source`, `.licenses`, `.version`, `.revision`, `.created`) vêm de build args: `docker build --build-arg VERSION=1.2.3 --build-arg REVISION=$(git rev-parse HEAD) .` (o Compose lê `PAPRIKA_VERSION` e `PAPRIKA_REVISION`). O `VERSION` também define a versão do binário (`paprika --version`, `serverInfo.version` do MCP); sem ele os dois dizem `dev`. Como cortar uma versão: [lançamentos](lancamento.md).
 
 ## Como a imagem é montada
 

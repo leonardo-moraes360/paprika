@@ -108,7 +108,7 @@ docker build --target slim -t paprika:slim .
 
 Both run as uid/gid 65532, so a volume can move between them.
 
-Labels (`org.opencontainers.image.source`, `.licenses`, `.version`, `.revision`, `.created`) come from build arguments: `docker build --build-arg VERSION=1.2.3 --build-arg REVISION=$(git rev-parse HEAD) .` (Compose reads `PAPRIKA_VERSION` and `PAPRIKA_REVISION`).
+Labels (`org.opencontainers.image.source`, `.licenses`, `.version`, `.revision`, `.created`) come from build arguments: `docker build --build-arg VERSION=1.2.3 --build-arg REVISION=$(git rev-parse HEAD) .` (Compose reads `PAPRIKA_VERSION` and `PAPRIKA_REVISION`). `VERSION` also sets the binary's version (`paprika --version`, MCP `serverInfo.version`); without it both say `dev`. Cutting a release: [releases](release.md).
 
 ## How the image is built
 

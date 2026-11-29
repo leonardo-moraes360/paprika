@@ -152,10 +152,12 @@ RUN go build $(cat /deps.txt)
 
 FROM go-deps AS server
 COPY server/ ./
+# The release tag without the leading v (docs/en-US/release.md); "dev" for every other build.
+ARG VERSION=dev
 # The cache mount starts from the compiled dependencies above and then keeps the server's own
 # packages between local builds.
 RUN --mount=type=cache,target=/root/.cache/go-build,from=go-deps,source=/root/.cache/go-build \
-    go build -ldflags="-s -w" -o /out/paprika ./cmd/paprika \
+    go build -ldflags="-s -w -X github.com/leonardo-moraes360/paprika/server/internal/server.Version=${VERSION}" -o /out/paprika ./cmd/paprika \
  && mkdir -p /out/data
 
 # `docker` HEALTHCHECK has no curl or shell to call in these images: a 1.2 MB static client of
