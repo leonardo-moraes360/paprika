@@ -359,7 +359,7 @@ func listedBlobs(raws []rawRegion, owner []int, n int) []int {
 	var pick []int
 	inPhoto := map[int]int{}
 	for i := range n {
-		if raws[owner[i]].kind == KindPhoto {
+		if raws[owner[i]].kind == KindPhoto && raws[owner[i]].smooth == nil {
 			if inPhoto[owner[i]]++; inPhoto[owner[i]] > maxPhotoBlobs {
 				continue
 			}
@@ -408,7 +408,9 @@ func buildRegions(raws []rawRegion, owner []int, comps []comp, blobs []Blob, ids
 		prim := b.Fit.Kind != "freeform" && b.Fit.IoU >= primitiveIoU
 		switch r.kind {
 		case KindPhoto:
-			b.Suggest = "skip-in-photo"
+			if r.smooth == nil || onRamp(ids, aw, comps[i], r.smooth) {
+				b.Suggest = "skip-in-photo"
+			}
 		case KindText:
 			b.Suggest = "text"
 		case KindGradient:

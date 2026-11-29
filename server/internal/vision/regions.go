@@ -68,6 +68,10 @@ const (
 	innerRampShare = 0.03
 	gradientClaim  = 0.35
 	sharpStep      = 14
+	flatSpan       = 1
+	fieldMinSpan   = 24
+	fieldShare     = 0.15
+	fieldFill      = 0.85
 )
 
 type tileStat struct {
@@ -75,6 +79,7 @@ type tileStat struct {
 	n              int
 	grain, cover   float64
 	edge           float64
+	span           int
 	photo, smooth  bool
 	weak           bool
 	photoComp      int
@@ -260,10 +265,10 @@ func classifyRegions(px, hi *pixels, comps []comp) []rawRegion {
 			if !tiles[a].smooth {
 				continue
 			}
-			if i+1 < tx && tiles[a+1].smooth && seamOK(px, tiles[a], tiles[a+1], true) {
+			if i+1 < tx && tiles[a+1].smooth && sameFlatness(tiles[a], tiles[a+1]) && seamOK(px, tiles[a], tiles[a+1], true) {
 				parent[find(a+1)] = find(a)
 			}
-			if j+1 < ty && tiles[a+tx].smooth && seamOK(px, tiles[a], tiles[a+tx], false) {
+			if j+1 < ty && tiles[a+tx].smooth && sameFlatness(tiles[a], tiles[a+tx]) && seamOK(px, tiles[a], tiles[a+tx], false) {
 				parent[find(a+tx)] = find(a)
 			}
 		}
@@ -295,6 +300,7 @@ func classifyRegions(px, hi *pixels, comps []comp) []rawRegion {
 		return a
 	}
 	var cands []*gradGroup
+	var fields []smoothField
 	for _, r := range roots {
 		ms := groupTiles[r]
 		if len(ms) < 2 {
@@ -302,7 +308,17 @@ func classifyRegions(px, hi *pixels, comps []comp) []rawRegion {
 		}
 		if fit := fitRamp(px, tiles, ms, tx); fit != nil {
 			cands = append(cands, &gradGroup{fit: fit, tiles: ms})
+		} else if span := meanSpan(px, tiles, ms); span >= fieldMinSpan && float64(tileArea(ms)) >= fieldShare*float64(w*h) {
+			f := smoothField{tiles: ms, in: map[int]bool{}, span: span, rect: image.Rectangle{Min: image.Pt(w, h)}}
+			for _, m := range ms {
+				f.in[m] = true
+				f.rect = f.rect.Union(image.Rect(tiles[m].x0, tiles[m].y0, tiles[m].x1, tiles[m].y1))
+			}
+			fields = append(fields, f)
 		}
+	}
+	for fi := range fields {
+		fields[fi].settle(tiles, tx, ty, ts)
 	}
 	compatible := func(a, b *rampFit) bool {
 		if a.radial != b.radial || !a.bbox.Inset(-ts).Overlaps(b.bbox) {
@@ -386,6 +402,10 @@ func classifyRegions(px, hi *pixels, comps []comp) []rawRegion {
 			ys[g.claim.Min.Y], ys[g.claim.Max.Y] = true, true
 		}
 	}
+	for _, f := range fields {
+		xs[f.rect.Min.X], xs[f.rect.Max.X] = true, true
+		ys[f.rect.Min.Y], ys[f.rect.Max.Y] = true, true
+	}
 	for _, p := range photos {
 		if p.box {
 			xs[p.rect.Min.X], xs[p.rect.Max.X] = true, true
@@ -400,6 +420,7 @@ func classifyRegions(px, hi *pixels, comps []comp) []rawRegion {
 		labPhoto = 1000
 		labText  = 2000
 		labGrad  = 3000
+		labField = 4000
 	)
 	for j := range ny {
 		for i := range nx {
@@ -418,6 +439,14 @@ func classifyRegions(px, hi *pixels, comps []comp) []rawRegion {
 				}
 				if l == labFlat && t.gradient {
 					l = labGrad + t.group
+				}
+				if l == labFlat {
+					for fi, f := range fields {
+						if f.in[min(cy/ts, ty-1)*tx+min(cx/ts, tx-1)] {
+							l = labField + fi
+							break
+						}
+					}
 				}
 				if l == labFlat {
 					for gi, g := range groups {
@@ -444,6 +473,20 @@ func classifyRegions(px, hi *pixels, comps []comp) []rawRegion {
 		}
 	}
 
+	for fi, f := range fields {
+		if !f.box {
+			continue
+		}
+		for j := range ny {
+			for i := range nx {
+				l := label[j*nx+i]
+				if (l < labText || l >= labGrad) && image.Pt((X[i]+X[i+1])/2, (Y[j]+Y[j+1])/2).In(f.rect) {
+					label[j*nx+i] = labField + fi
+				}
+			}
+		}
+	}
+
 	var out []rawRegion
 	for _, cell := range decompose(label, nx, ny) {
 		r := image.Rect(X[cell.x0], Y[cell.y0], X[cell.x1], Y[cell.y1])
@@ -452,6 +495,11 @@ func classifyRegions(px, hi *pixels, comps []comp) []rawRegion {
 		}
 		rr := rawRegion{rect: r}
 		switch {
+		case cell.label >= labField:
+			f := fields[cell.label-labField]
+			rr.kind = KindPhoto
+			rr.smooth = func(x, y int) bool { return f.in[min(y/ts, ty-1)*tx+min(x/ts, tx-1)] }
+			rr.why = fmt.Sprintf("smooth colour field (%.0f levels across it) that no linear or radial ramp explains: tracing would band it and one gradient would flatten it; crop it and use import_image or place_reference, and draw the sharp shapes on top yourself", f.span)
 		case cell.label >= labGrad:
 			rr.kind = KindGradient
 			g := groups[cell.label-labGrad]
@@ -489,6 +537,85 @@ func classifyRegions(px, hi *pixels, comps []comp) []rawRegion {
 		return ai > aj
 	})
 	return out
+}
+
+type smoothField struct {
+	tiles []int
+	in    map[int]bool
+	span  float64
+	rect  image.Rectangle
+	box   bool
+}
+
+func (f *smoothField) settle(tiles []tileStat, tx, ty, ts int) {
+	i0, j0, i1, j1 := f.rect.Min.X/ts, f.rect.Min.Y/ts, (f.rect.Max.X+ts-1)/ts, (f.rect.Max.Y+ts-1)/ts
+	covered := func(i, j int) bool { m := j*tx + i; return f.in[m] || !tiles[m].smooth }
+	n, in := 0, 0
+	for j := j0; j < j1; j++ {
+		for i := i0; i < i1; i++ {
+			n++
+			if covered(i, j) {
+				in++
+			}
+		}
+	}
+	if float64(in) < fieldFill*float64(n) {
+		return
+	}
+	f.box = true
+	rough := func(ia, ib, ja, jb int) bool {
+		for j := ja; j < jb; j++ {
+			for i := ia; i < ib; i++ {
+				if tiles[j*tx+i].smooth {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	if i0 > 0 && rough(i0-1, i0, j0, j1) {
+		i0--
+	}
+	if i1 < tx && rough(i1, i1+1, j0, j1) {
+		i1++
+	}
+	if j0 > 0 && rough(i0, i1, j0-1, j0) {
+		j0--
+	}
+	if j1 < ty && rough(i0, i1, j1, j1+1) {
+		j1++
+	}
+	f.rect = image.Rect(tiles[j0*tx+i0].x0, tiles[j0*tx+i0].y0, tiles[(j1-1)*tx+i1-1].x1, tiles[(j1-1)*tx+i1-1].y1)
+}
+
+func sameFlatness(a, b tileStat) bool { return (a.span <= flatSpan) == (b.span <= flatSpan) }
+
+func meanSpan(px *pixels, tiles []tileStat, members []int) float64 {
+	lo := [3]float64{255, 255, 255}
+	var up [3]float64
+	for _, m := range members {
+		t := tiles[m]
+		var sum [3]float64
+		n := 0
+		for y := t.y0; y < t.y1; y++ {
+			for x := t.x0; x < t.x1; x++ {
+				if i := y*px.w + x; px.opaque[i] {
+					for c := range 3 {
+						sum[c] += float64(px.rgb[i*3+c])
+					}
+					n++
+				}
+			}
+		}
+		if n == 0 {
+			continue
+		}
+		for c := range 3 {
+			v := sum[c] / float64(n)
+			lo[c], up[c] = math.Min(lo[c], v), math.Max(up[c], v)
+		}
+	}
+	return math.Max(up[0]-lo[0], math.Max(up[1]-lo[1], up[2]-lo[2]))
 }
 
 func growRamp(px *pixels, r image.Rectangle, limit int) image.Rectangle {
@@ -646,6 +773,8 @@ func gaussBlur(src []float32, w, h int, sigma float64) []float32 {
 func tileFeatures(px *pixels, t *tileStat) {
 	w := px.w
 	pairs, sharp := 0, 0
+	lo := [3]int{255, 255, 255}
+	var up [3]int
 	for y := t.y0; y < t.y1; y++ {
 		for x := t.x0; x < t.x1; x++ {
 			i := y*w + x
@@ -653,6 +782,10 @@ func tileFeatures(px *pixels, t *tileStat) {
 				continue
 			}
 			t.n++
+			for c := range 3 {
+				v := int(px.rgb[i*3+c])
+				lo[c], up[c] = min(lo[c], v), max(up[c], v)
+			}
 			if x+1 < t.x1 && px.opaque[i+1] {
 				pairs++
 				if chanDiff(px, i, i+1) > sharpStep {
@@ -669,6 +802,9 @@ func tileFeatures(px *pixels, t *tileStat) {
 	}
 	if pairs > 0 {
 		t.edge = float64(sharp) / float64(pairs)
+	}
+	if t.n > 0 {
+		t.span = max(up[0]-lo[0], up[1]-lo[1], up[2]-lo[2])
 	}
 }
 
