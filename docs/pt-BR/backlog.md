@@ -34,7 +34,7 @@ A meta é estabilizar e cortar a v0.1.0. A release é manual e só sai com o ok 
    5. ✅ PAP-A-093: diálogo de exportar com todos os formatos (#268).
    6. ✅ PAP-A-071: abrir o workspace uma página por vez (ADR 0008, #267).
    7. ✅ PAP-A-108: o inspector nunca grava por cima de uma mudança mais nova de um agente (#274; a sobra no servidor é o PAP-A-117, P2).
-   8. Cortar a v0.1.0 (com o ok do mantenedor).
+   8. ✅ Cortar a v0.1.0 (ok do mantenedor, 2026-11-29): tag [`v0.1.0`](https://github.com/leonardo-moraes360/paprika/releases/tag/v0.1.0) em 09cb1974.
 2. **Logo depois da v0.1.0:** o que sobra do PAP-A-068 e do PAP-A-060 (layout incremental, custo de editar o master de um componente); PAP-A-069 (qualquer forma com filhos, ADR antes, já marcado para depois da v0.1.0).
 3. **Fila P2**, sem ordem fixa: I "Servir as duas eras do protocolo MCP", PAP-A-031, PAP-A-088, PAP-A-089, PAP-A-041, PAP-A-042, PAP-A-047, PAP-A-049, PAP-A-027, PAP-A-029, PAP-A-036, PAP-A-032, PAP-A-072, PAP-A-073, M "papéis de aprovação", I "Comentários para humanos e agentes", os estilos da seção Z (PAP-A-099, PAP-A-100, PAP-A-101, A "Layout CSS Grid").
 4. **Parados pelo mantenedor**, ficam até ele pedir: o trabalho cancelado da leva 4 (PAP-B-053..060: chat no canvas, página de design system, biblioteca publicada, fontes nos exports, aviso de versão, OTA, animações mais ricas, importar PDF vetorial) e as linhas P3/a definir da leva 4.

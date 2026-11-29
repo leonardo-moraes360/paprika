@@ -34,7 +34,7 @@ The goal is to stabilize and cut v0.1.0. The release is manual, cut only with th
    5. ✅ PAP-A-093: export dialog with every format (#268).
    6. ✅ PAP-A-071: open a workspace one page at a time (ADR 0008, #267).
    7. ✅ PAP-A-108: the inspector never writes over a newer change from an agent (#274; the server-side remainder is PAP-A-117, P2).
-   8. Cut v0.1.0 (maintainer's ok).
+   8. ✅ Cut v0.1.0 (maintainer's ok, 2026-11-29): tag [`v0.1.0`](https://github.com/leonardo-moraes360/paprika/releases/tag/v0.1.0) on 09cb1974.
 2. **Right after v0.1.0:** what is left of PAP-A-068 and PAP-A-060 (incremental layout, cost of a component-master edit); PAP-A-069 (any shape owns children, ADR first, already scheduled after v0.1.0).
 3. **P2 pool**, no fixed order: I "Serve both MCP protocol eras", PAP-A-031, PAP-A-088, PAP-A-089, PAP-A-041, PAP-A-042, PAP-A-047, PAP-A-049, PAP-A-027, PAP-A-029, PAP-A-036, PAP-A-032, PAP-A-072, PAP-A-073, M "approval roles", I "Comments for humans and agents", the section Z styles (PAP-A-099, PAP-A-100, PAP-A-101, A "CSS Grid layout").
 4. **Parked by the maintainer**, kept until asked: the cancelled batch-4 work (PAP-B-053..060: canvas chat, design system page, published library, fonts in exports, version notice, OTA, richer animations, vector PDF import) and the batch-4 P3/TBD rows.
