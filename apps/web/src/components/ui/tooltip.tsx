@@ -21,7 +21,9 @@ const arrowBoxes: Record<TooltipSide, string> = {
 };
 
 const liveArrowClasses =
-  "absolute bg-fg forced-colors:bg-[CanvasText] data-[side=right]:h-3 data-[side=right]:w-1.5 data-[side=left]:h-3 data-[side=left]:w-1.5 data-[side=bottom]:h-1.5 data-[side=bottom]:w-3 data-[side=top]:h-1.5 data-[side=top]:w-3 data-[side=right]:[clip-path:polygon(100%_0,0_50%,100%_100%)] data-[side=left]:[clip-path:polygon(0_0,100%_50%,0_100%)] data-[side=bottom]:[clip-path:polygon(0_100%,50%_0,100%_100%)] data-[side=top]:[clip-path:polygon(0_0,50%_100%,100%_0)] data-[side=right]:right-full data-[side=right]:top-(--arrow-offset) data-[side=right]:-translate-y-1/2 data-[side=left]:left-full data-[side=left]:top-(--arrow-offset) data-[side=left]:-translate-y-1/2 data-[side=bottom]:bottom-full data-[side=bottom]:left-(--arrow-offset) data-[side=bottom]:-translate-x-1/2 data-[side=top]:top-full data-[side=top]:left-(--arrow-offset) data-[side=top]:-translate-x-1/2";
+  "absolute bg-fg forced-colors:bg-[CanvasText] data-[side=right]:h-3 data-[side=right]:w-1.5 data-[side=left]:h-3 data-[side=left]:w-1.5 data-[side=bottom]:h-1.5 data-[side=bottom]:w-3 data-[side=top]:h-1.5 data-[side=top]:w-3 data-[side=right]:[clip-path:polygon(100%_0,0_50%,100%_100%)] data-[side=left]:[clip-path:polygon(0_0,100%_50%,0_100%)] data-[side=bottom]:[clip-path:polygon(0_100%,50%_0,100%_100%)] data-[side=top]:[clip-path:polygon(0_0,50%_100%,100%_0)] data-[side=right]:right-full data-[side=left]:left-full data-[side=bottom]:bottom-full data-[side=top]:top-full";
+
+const arrowPadding = 6;
 
 export type TooltipProps = Omit<ComponentProps<typeof TooltipPrimitive>, "children"> & {
   content: ReactNode;
@@ -40,6 +42,7 @@ export function Tooltip({ content, children, side = "top", arrow = true, delay =
       <TooltipContent
         side={side}
         sideOffset={arrow ? 10 : 4}
+        arrowPadding={arrowPadding}
         className={slot(
           `${bodyClasses} transition-opacity duration-150 motion-reduce:transition-none data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:transition-none`,
           className,
