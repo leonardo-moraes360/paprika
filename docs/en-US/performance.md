@@ -24,7 +24,7 @@ The numbers live in one file, `packages/e2e/test/perf/budgets.ts`.
 | Doc snapshots on open | 1 | 1 (enforced; was 2) | PAP-A-057 |
 | Wire bytes of the snapshot on open, as % of its JSON | 25% | 9% on the worst case (enforced; was 100%: `/ws` had no permessage-deflate). The maintainer's real workspace (17,139 nodes) goes from 8.4 MB to 1.25 MB | PAP-A-070 |
 | Server time per one-prop write | 50 ms | 2 to 7 ms over a small document (enforced; was 1.08 s) on a plain node | PAP-A-060 |
-| Server time per one-prop write on a component master with 1,000 instances | 50 ms | 0.4 s (report-only; was 2.2 s). The floor is about 0.35 s: the 1,000 copies are rebuilt and about 4,000 rows are written | PAP-A-060 |
+| Server time per one-prop write on a component master with 1,000 instances | 50 ms | 0.29–0.34 s (report-only; was 0.35–0.42 s before the copies kept their place in the node map, and 2.2 s before that). The same write now sends 384 KB over `/ws` instead of the whole document (5.9 MB). What is left is rebuilding the 1,000 copies and writing their rows | PAP-A-060 |
 | Server time to create a frame with 200 children | 50 ms | 31 ms over a small document (report-only; was about 450 ms) | PAP-A-060 |
 | Server time to delete a frame with 200 children | 50 ms | 14 ms over a small document (enforced; was about 430 ms) | PAP-A-060 |
 | Script time in the tab on one incoming write | 50 ms | 7–26 ms over the small document in 11 runs on `main` 3502274 (enforced; was about 0.1 s on the old app and 2.5 s before that, when the inspector linted the whole document on the main thread for every version) | PAP-A-068 |

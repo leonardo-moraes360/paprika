@@ -64,7 +64,7 @@ export const BUDGETS: Record<string, Budget> = {
     unit: "ms",
     kind: "relative",
     limit: 50,
-    today: "0.4 s (about 1,000 instance copies rebuilt and persisted)",
+    today: "0.29-0.34 s (1,000 instance copies rebuilt and persisted; was 0.35-0.42 s)",
     enforce: false,
     ticket: "PAP-A-060",
   },

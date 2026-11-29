@@ -501,6 +501,7 @@ function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): {
     n.parentId = parentId;
     n.sourceId = srcId;
     delete n.component;
+    delete n.componentProps;
     scaleGeometry(n, s, true);
     if (n.type === "connector") {
       for (const k of ["from", "to"] as const) n[k] = copyEnd(n[k] as ConnectorEnd, inst.id, inComp, s);
@@ -534,6 +535,7 @@ function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): {
     n.parentId = parentId;
     n.sourceId = srcId;
     delete n.component;
+    delete n.componentProps;
     const own = (overrides[srcId] ?? {}) as Record<string, unknown>;
     const prefix = `${srcId}/`;
     const nested: Record<string, Record<string, unknown>> = {};
@@ -586,6 +588,7 @@ function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): {
       n.parentId = parent;
       n.sourceId = path;
       delete n.component;
+    delete n.componentProps;
       scaleGeometry(n, s, true);
       if (n.type === "connector") {
         for (const k of ["from", "to"] as const) {
@@ -644,7 +647,8 @@ function buildInstance(doc: Document, inst: FrameNode & { instanceOf: string }) 
   const same =
     jsonEqual(root, inst) && old.length === nodes.length && nodes.every((n, k) => old[k] === n.id && jsonEqual(doc.nodes[n.id], n));
   if (same) return;
-  for (const id of old) delete doc.nodes[id];
+  const keep = new Set(nodes.map((n) => n.id));
+  for (const id of old) if (!keep.has(id)) delete doc.nodes[id];
   doc.nodes[inst.id] = root;
   for (const n of nodes) doc.nodes[n.id] = n;
 }

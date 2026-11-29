@@ -309,3 +309,52 @@ describe("componentes e instâncias", () => {
     expect(nodeStyle(doc, doc.nodes[copyId("inst", "v1")]!).display).not.toBe("none");
   });
 });
+
+describe("instance copies on a master edit", () => {
+  const seed = (): Document =>
+    applyOps(createDocument("T", "d"), [
+      {
+        op: "create",
+        node: {
+          type: "frame",
+          id: "btn",
+          component: true,
+          width: 120,
+          height: 40,
+          componentProps: [{ name: "label", type: "text", default: "OK" }],
+          children: [
+            { type: "text", id: "lbl", text: "OK", bind: { text: "label" } },
+            { type: "frame", id: "icon", slot: "icon", width: 16, height: 16 },
+          ],
+        },
+      },
+      {
+        op: "create",
+        node: {
+          type: "frame",
+          id: "box",
+          x: 300,
+          width: 40,
+          height: 40,
+          children: [{ type: "frame", id: "inner", component: true, width: 20, height: 20, componentProps: [{ name: "tone", type: "text", default: "a" }] }],
+        },
+      },
+      { op: "create", node: { type: "frame", id: "i1", instanceOf: "btn", x: 0, y: 100, slots: { icon: ["box"] } } },
+      { op: "create", node: { type: "frame", id: "i2", instanceOf: "btn", x: 0, y: 200 } },
+    ] as never).doc;
+
+  it("keeps the copies where they were in the node map", () => {
+    const doc = seed();
+    const before = Object.keys(doc.nodes);
+    const next = applyOps(doc, [{ op: "update", id: "lbl", props: { opacity: 0.5 } }]).doc;
+    expect(Object.keys(next.nodes)).toEqual(before);
+    expect(next.nodes[copyId("i2", "lbl")]?.opacity).toBe(0.5);
+  });
+
+  it("drops componentProps from the copy of a component in slot content", () => {
+    const doc = seed();
+    const copies = Object.values(doc.nodes).filter((n) => "sourceId" in n && n.sourceId !== undefined);
+    expect(copies.length).toBeGreaterThan(0);
+    for (const n of copies) expect("componentProps" in n).toBe(false);
+  });
+});
