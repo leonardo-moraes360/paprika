@@ -10,7 +10,7 @@ import { useDocLint } from "@/data/lint";
 import { shallow, useLive, useLiveActions, useLiveClient } from "@/data/live";
 import { showStatusToast } from "@/lib/notify";
 import { readPersisted, writePersisted } from "@/lib/persist";
-import { useEditorActions, useEditorStore } from "../editor-store";
+import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 import { createRelativeClock, RelativeClockProvider } from "../relative-time";
 import { useFailureText } from "../use-apply";
 import { usePanelActivity } from "./activity";
@@ -130,7 +130,9 @@ function usePanelShortcuts(): PropertiesPanelShortcuts {
 export function Properties({ header }: { header?: ReactNode } = {}) {
   const { t } = useTranslation();
   const { apply } = useLiveActions();
-  const { select, beginSampling } = useEditorActions();
+  const { select, beginSampling, beginPicking, endPicking } = useEditorActions();
+  const picking = useEditor((s) => s.picker !== null);
+  const pickNode = useMemo(() => ({ begin: beginPicking, cancel: endPicking, active: picking }), [beginPicking, endPicking, picking]);
   useState(migrateSectionsKey);
   const { input, flush } = usePanelInput();
   const liveStore = useLiveClient().store;
@@ -213,6 +215,7 @@ export function Properties({ header }: { header?: ReactNode } = {}) {
         onSelect={select}
         onError={onError}
         onSampleColor={beginSampling}
+        pickNode={pickNode}
         storageKey={STORAGE_KEY}
         shortcuts={shortcuts}
       />

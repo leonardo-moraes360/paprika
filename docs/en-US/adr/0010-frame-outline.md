@@ -2,7 +2,7 @@
 
 # ADR 0010: Any shape holds children through a frame outline
 
-- **Status:** Accepted (maintainer's choice, 2026-11-29); steps 1 and 2 implemented, step 3 (interface) pending
+- **Status:** Accepted (maintainer's choice, 2026-11-29); steps 1, 2 and 3 implemented
 - **Date:** 2026-11-29
 - **Code:** `packages/core` (`schema.ts`, `style.ts`, `displayList.ts`, `shapeFrame.ts`, exports), its Go port in `server/internal/core`, `server/contract/mcp.json`, `apps/web` (frame inspector)
 - **Backlog:** PAP-A-069 (this ADR), PAP-A-067 (shape-to-frame conversion, #254), PAP-A-107 item 1 (frame outline)
@@ -66,4 +66,4 @@ One PR per step:
 
 1. **Core**, split in three PRs: (a) `contour: "ellipse"` in TS, the Go port and golden, with `nodeStyle`, SVG export, `displayList` and `wasmPaintable` (an oval frame and the content it clips stay on the DOM), tests and DOM×WASM parity in the E2E suite; (b) the depth limit; (c) `contour: "path"` with `contourPath {d, viewBox}` stretched over the box (answer chosen on 2026-11-29).
 2. **Conversion and agents:** the conversion and the `create_nodes` shortcut, the MCP contract, the scenarios in `packages/e2e/test/api.test.ts`, the MCP tables, and docs in EN and pt-BR.
-3. **Interface:** designed first in Paprika. An outline picker in the frame inspector, with performance measured before and after.
+3. **Interface:** designed first in Paprika. An outline picker in the frame inspector, with performance measured before and after. Amended in step 3 (design approved on 2026-11-29, workspace "App · nova interface", page "PAP-A-069 · Contorno do frame"): Rectangle, Ellipse and Path in "Fill and border"; Ellipse hides the radius; Path shows the outline, a "replace with selected path" pick on the canvas and refuses the conic kind; "Convert to frame" in the layers menu. So that switching contours is lossless, `contourPath` may stay stored while `contour` is `rect` or `ellipse` (only `contour: "path"` reads it); the earlier "contourPath but its contour is not path" error is gone in both cores.

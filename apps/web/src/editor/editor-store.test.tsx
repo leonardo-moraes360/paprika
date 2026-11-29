@@ -28,7 +28,27 @@ describe("editor store", () => {
       pinPoint: null,
       focusRequest: null,
       sampler: null,
+      following: null,
+      picker: null,
     });
+  });
+
+  it("arms the node picker or the eyedropper, never both, and disarms them", () => {
+    const { result } = setup();
+    const { store, actions } = result.current;
+    const onColor = () => {};
+    const onNode = () => true;
+    act(() => actions.beginSampling(onColor));
+    act(() => actions.beginPicking(onNode));
+    expect(store.state).toMatchObject({ picker: onNode, sampler: null });
+    act(() => actions.beginSampling(onColor));
+    expect(store.state).toMatchObject({ picker: null, sampler: onColor });
+    act(() => actions.beginPicking(onNode));
+    act(() => actions.endPicking());
+    const state = store.state;
+    expect(state.picker).toBeNull();
+    act(() => actions.endPicking());
+    expect(store.state).toBe(state);
   });
 
   it("selects, toggles, adds and clears, and a selection with the same ids is not a new state", () => {

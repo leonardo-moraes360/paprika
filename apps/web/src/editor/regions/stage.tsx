@@ -15,6 +15,7 @@ import { useHistoryActions } from "../use-history-actions";
 import { wasmAvailable } from "../wasm-module";
 import { useActivePageReady } from "../use-active-page";
 import { CanvasRegion } from "./canvas";
+import { FollowOverlay } from "./follow";
 
 /** The page in view is on its way from the server (ADR 0008): the strip of the design (`PAP-A-071`), over an empty canvas. */
 const PageLoading = memo(function PageLoading() {
@@ -179,6 +180,7 @@ export function Stage() {
           <CanvasRegion />
         </RegionProfiler>
       </div>
+      <FollowOverlay />
       <PageLoading />
       <StageToolbar />
       <StageZoom />

@@ -27,6 +27,7 @@ export const appEn = {
   },
   canvas: {
     order: { front: "bring to front", forward: "bring forward", back: "send to back", backward: "send backward" },
+    follow: { stopped: "You stopped following {{name}}", left: "{{name}} left the workspace" },
     renderer: {
       failedTitle: "The WASM renderer stopped",
       failed: "The canvas went back to {{back}}, which draws the same page.",
@@ -121,6 +122,7 @@ export const appEn = {
       nudge: "move",
       center: "center content",
       convert: "convert to path",
+      toFrame: "convert to frame",
     },
     layerMenu: {
       group: "Group",
@@ -129,6 +131,8 @@ export const appEn = {
       duplicate: "Duplicate",
       center: "Center content",
       convert: "Convert to path",
+      toFrame: "Convert to frame",
+      toFrameCopy: "Edit the component",
       delete: "Delete",
     },
     tools: {
@@ -284,6 +288,7 @@ export const appPtBR: typeof appEn = {
   },
   canvas: {
     order: { front: "trazer para frente", forward: "avançar", back: "enviar para fundo", backward: "recuar" },
+    follow: { stopped: "Você parou de seguir {{name}}", left: "{{name}} saiu do workspace" },
     renderer: {
       failedTitle: "O renderizador WASM parou",
       failed: "O canvas voltou para {{back}}, que desenha a mesma página.",
@@ -378,6 +383,7 @@ export const appPtBR: typeof appEn = {
       nudge: "mover",
       center: "centralizar conteúdo",
       convert: "converter em caminho",
+      toFrame: "converter em frame",
     },
     layerMenu: {
       group: "Agrupar",
@@ -386,6 +392,8 @@ export const appPtBR: typeof appEn = {
       duplicate: "Duplicar",
       center: "Centralizar conteúdo",
       convert: "Converter em caminho",
+      toFrame: "Converter em frame",
+      toFrameCopy: "Edite o componente",
       delete: "Apagar",
     },
     tools: {

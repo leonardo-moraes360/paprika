@@ -99,4 +99,23 @@ describe("Agents", () => {
   it("renders on the server", () => {
     expect(renderToString(<Agents agents={agents} now={NOW} onFocusAgent={vi.fn()} />)).toContain("2 active");
   });
+  it("each row has Follow; the followed row shows it pressed and a second press stops", async () => {
+    const onFollowAgent = vi.fn();
+    const { rerender } = setup({ onFollowAgent });
+    const follow = screen.getByRole("button", { name: "Follow Claude" });
+    expect(follow).toHaveAttribute("aria-pressed", "false");
+    await userEvent.setup().click(follow);
+    expect(onFollowAgent).toHaveBeenLastCalledWith("a1");
+    rerender(<Agents agents={agents} now={NOW} defaultOpen onFocusAgent={vi.fn()} onFollowAgent={onFollowAgent} followingId="a1" />);
+    const pressed = screen.getByRole("button", { name: "Follow Claude" });
+    expect(pressed).toHaveAttribute("aria-pressed", "true");
+    expect(pressed.closest("li")).toHaveAttribute("data-following", "true");
+    await userEvent.setup().click(pressed);
+    expect(onFollowAgent).toHaveBeenLastCalledWith(null);
+  });
+
+  it("without onFollowAgent there is no Follow button", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: /^Follow/ })).not.toBeInTheDocument();
+  });
 });

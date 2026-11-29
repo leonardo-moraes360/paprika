@@ -35,7 +35,8 @@ function fresh(type: Gradient["type"], fill: string | undefined): Gradient {
   };
 }
 
-export function GradientKindControl({ node, fill, set }: Pick<GradientFieldsProps, "node" | "fill" | "set">) {
+/** `noConic`: the conic kind is shown but cannot be picked (a frame with a path contour has no conic gradient, ADR 0010). */
+export function GradientKindControl({ node, fill, set, noConic = false }: Pick<GradientFieldsProps, "node" | "fill" | "set"> & { noConic?: boolean }) {
   const { t } = useTranslation();
   const gradient = nodeGradient(node);
   const current = gradient ? gradient.type : "solid";
@@ -45,14 +46,14 @@ export function GradientKindControl({ node, fill, set }: Pick<GradientFieldsProp
       stretch
       value={current}
       onValueChange={(next) => {
-        if (next === null || next === current) return;
+        if (next === null || next === current || (noConic && next === "conic")) return;
         const label = t("frontends.propertiesPanel.ops.fill");
         if (next === "solid") set({ gradient: null }, label);
         else set({ gradient: gradient ? { ...gradient, type: next as Gradient["type"] } : fresh(next as Gradient["type"], fill) }, label);
       }}
     >
       {KINDS.map((kind) => (
-        <SegmentedControlItem key={kind} value={kind}>
+        <SegmentedControlItem key={kind} value={kind} disabled={noConic && kind === "conic" && current !== "conic"}>
           {t(`frontends.propertiesPanel.fill.kinds.${kind}`)}
         </SegmentedControlItem>
       ))}

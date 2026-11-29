@@ -9,6 +9,7 @@ export const pan: Gesture = {
     const y0 = event.clientY;
     const start = rt.view.getTarget();
     rt.setPan("panning");
+    rt.cameraGesture();
     const done = () => rt.setPan(rt.input.space ? "ready" : "off");
     return {
       move: (e) => rt.view.set({ ...start, x: start.x + e.clientX - x0, y: start.y + e.clientY - y0 }),

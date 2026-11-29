@@ -18,6 +18,8 @@ export function Agents({
   activeWindowMs = agentActiveWindowMs,
   onFocusAgent,
   onOpenPage,
+  followingId = null,
+  onFollowAgent,
   open,
   defaultOpen,
   onOpenChange,
@@ -43,7 +45,7 @@ export function Agents({
         </h3>
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
           {list.map((agent) => (
-            <AgentRow key={agent.id} agent={agent} idle={isIdle} since={relativeParts(agent.lastActiveAt, now)} onFocusAgent={onFocusAgent} onOpenPage={onOpenPage} />
+            <AgentRow key={agent.id} agent={agent} idle={isIdle} since={relativeParts(agent.lastActiveAt, now)} onFocusAgent={onFocusAgent} onOpenPage={onOpenPage} following={followingId === agent.id} onFollowAgent={onFollowAgent} />
           ))}
         </ul>
       </section>
@@ -55,7 +57,7 @@ export function Agents({
       defaultOpen={defaultOpen}
       onOpenChange={onOpenChange}
       align="end"
-      contentProps={{ className: "w-76 p-3 gap-2" }}
+      contentProps={{ className: "w-90 p-3 gap-2" }}
       trigger={
         <AgentsTrigger
           className={className}

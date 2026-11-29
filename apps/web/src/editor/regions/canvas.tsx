@@ -35,6 +35,7 @@ export function CanvasRegion() {
   const onSelect = useCallback((ids: readonly string[]) => editor.actions.select(ids), [editor]);
   const onHover = useCallback((id: string | null) => editor.actions.setHovered(id), [editor]);
   const onZoomChange = useCallback((zoom: number) => editor.actions.setZoom(zoom), [editor]);
+  const onCameraGesture = useCallback(() => editor.actions.follow(null), [editor]);
   const onToolDone = useCallback(() => editor.actions.setTool("select"), [editor]);
   const onError = useCallback((message: string) => showStatusToast({ status: "danger", title: t("app.shell.actionFailedTitle"), description: message }), [t]);
   // The renderer reports to the editor's store, where the zoom bar's menu reads it. A build without the renderer cannot hold the choice;
@@ -100,16 +101,27 @@ export function CanvasRegion() {
     [editor],
   );
 
+  const onPick = useCallback(
+    (id: string | null) => {
+      const pick = editor.state.picker;
+      if (pick && pick(id)) editor.actions.endPicking();
+    },
+    [editor],
+  );
+
   // The screenshot asks for a page along with the node.
   useEffect(() => {
     if (capture?.page) editor.actions.setPage(capture.page);
   }, [capture, editor]);
-  // The eyedropper has no other way out than a colour: Escape disarms it.
+  // The eyedropper and the node picker have no other way out than a click they take: Escape disarms them.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || editor.state.sampler === null) return;
+      if (event.key !== "Escape" || (editor.state.sampler === null && editor.state.picker === null)) return;
       event.preventDefault();
+      // The picker was started from the panel: its Escape is only the picker's, and keeps the selection.
+      if (editor.state.picker !== null) event.stopPropagation();
       editor.actions.endSampling();
+      editor.actions.endPicking();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -124,6 +136,7 @@ export function CanvasRegion() {
         onSelect={onSelect}
         onHover={onHover}
         onZoomChange={onZoomChange}
+        onCameraGesture={onCameraGesture}
         onApply={apply}
         defaults={canvasDefaults}
         wasm={wasm}
@@ -137,6 +150,7 @@ export function CanvasRegion() {
         onPinPoint={onPinPoint}
         onPinSelect={onPinSelect}
         onSample={onSample}
+        onPick={onPick}
       />
       {source}
     </>

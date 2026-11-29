@@ -109,6 +109,7 @@ export function useCamera(rt: CanvasRuntime, viewportRef: RefObject<HTMLElement 
     if (!viewport) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      rt.cameraGesture();
       if (e.ctrlKey || e.metaKey) {
         const rect = viewport.getBoundingClientRect();
         rt.view.set((v) => wheelZoom(v, e.clientX - rect.left, e.clientY - rect.top, e.deltaY));

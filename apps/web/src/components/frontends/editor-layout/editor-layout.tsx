@@ -180,7 +180,7 @@ export function EditorLayout({
     `${clamp(remembered[side] ?? defaultValue?.[side] ?? limits[side].initial, limits[side])}px` as const;
 
   return (
-    <div ref={root} className={cn("relative size-full min-w-0", className)}>
+    <div ref={root} className={cn("relative size-full min-w-0 overflow-x-clip", className)}>
       <Resizable
         controller={controller}
         autoSaveId={value ? undefined : storageKey}
