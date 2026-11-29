@@ -10220,7 +10220,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 5000000,
-            "description": "The reference: a data URL, raw base64, a local path under PAPRIKA_IMPORT_DIRS, or the id of an image node of the workspace (hidden while rendering). PNG, JPEG, GIF and WebP; AVIF is refused"
+            "description": "The reference: a data URL, raw base64, a local path under PAPRIKA_IMPORT_DIRS, SVG markup, or the id of an image node of the workspace (hidden while rendering). PNG, JPEG, GIF, WebP and SVG (rasterized at about twice the frame size; text and filters in it are left out, with a warning); AVIF is refused"
           },
           "rootId": {
             "type": "string",
@@ -10896,7 +10896,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 5000000,
-            "description": "The reference: a data URL, raw base64, a local path under PAPRIKA_IMPORT_DIRS, or the id of an image node of the workspace (hidden while rendering). PNG, JPEG, GIF and WebP; AVIF is refused"
+            "description": "The reference: a data URL, raw base64, a local path under PAPRIKA_IMPORT_DIRS, SVG markup, or the id of an image node of the workspace (hidden while rendering). PNG, JPEG, GIF, WebP and SVG (rasterized at about twice the frame size; text and filters in it are left out, with a warning); AVIF is refused"
           },
           "params": {
             "type": "array",

@@ -1,6 +1,7 @@
 package export
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"math"
@@ -255,4 +256,22 @@ func fillPageBackground(doc *core.Document, rgba *image.RGBA) {
 		rgba.Pix[i+2] = b
 		rgba.Pix[i+3] = a
 	}
+}
+
+func RasterizeSVG(svg string, longSide int) (*image.RGBA, error) {
+	icon, err := oksvg.ReadIconStream(strings.NewReader(prepareSVG(svg)))
+	if err != nil {
+		return nil, fmt.Errorf("svg rasterize: %w", err)
+	}
+	vw, vh := icon.ViewBox.W, icon.ViewBox.H
+	if !(vw > 0) || !(vh > 0) {
+		return nil, errors.New("the SVG has no size: give it a viewBox or width and height")
+	}
+	s := float64(longSide) / math.Max(vw, vh)
+	w, h := max(1, int(math.Round(vw*s))), max(1, int(math.Round(vh*s)))
+	icon.SetTarget(0, 0, float64(w), float64(h))
+	rgba := image.NewRGBA(image.Rect(0, 0, w, h))
+	scanner := rasterx.NewScannerGV(w, h, rgba, rgba.Bounds())
+	icon.Draw(rasterx.NewDasher(w, h, scanner), 1)
+	return rgba, nil
 }
