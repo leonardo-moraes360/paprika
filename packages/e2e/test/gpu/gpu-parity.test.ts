@@ -22,7 +22,13 @@ import { repoRoot, webDist } from "../e2e/seededCanvas.js";
 import { HIDE_FLOATING, hasWasmAsset } from "../e2e/support-e2.js";
 import { scenes } from "./scenes.js";
 
-const enabled = process.env.PAPRIKA_GPU === "1" && existsSync(webDist) && hasWasmAsset();
+const enabled = process.env.PAPRIKA_GPU === "1";
+/** Why the run cannot start: `pnpm test:gpu` is a release gate, so a missing build fails it instead of skipping every scene. */
+const missingBuild = !existsSync(webDist)
+  ? `no web build in ${webDist}: run \`pnpm --filter ./apps/web build:wasm\`, then \`pnpm build\``
+  : !hasWasmAsset()
+    ? `the web build in ${webDist} has no WASM renderer: run \`pnpm --filter ./apps/web build:wasm\`, then \`pnpm build\``
+    : null;
 const dpr = Number(process.env.PAPRIKA_GPU_DPR ?? 1);
 /** Same measure as `wasm.e2e`: a pixel differs when a channel is off by more than 40. */
 const TOLERANCE = 40;
@@ -281,6 +287,7 @@ describe.skipIf(!enabled)("GPU parity: DOM × WASM on a real GPU", () => {
   let adapter: unknown;
 
   beforeAll(async () => {
+    if (missingBuild) throw new Error(missingBuild);
     report = process.env.PAPRIKA_GPU_REPORT ?? (await mkdtemp(join(tmpdir(), "paprika-gpu-parity-")));
     mkdirSync(report, { recursive: true });
     browser = await chromium.launch({ headless: false, executablePath: browserPath(), args: ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });

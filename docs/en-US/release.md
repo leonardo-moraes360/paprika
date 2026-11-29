@@ -18,7 +18,7 @@ Run the whole list on the commit you are going to tag. A step that fails stops t
 1. **The gate is closed.** Every item that the backlog's priority order puts before the release is done (for v0.1.0: the "v0.1.0 gate" in [the backlog](backlog.md#priority-order-reconciled-2026-11-28)).
 2. **A release PR.** Open one PR that moves the **Unreleased** section of `CHANGELOG.md` (and [its pt-BR copy](../pt-BR/CHANGELOG.md)) to `## <version> - <date>`. Put the `ci:full` label on it before the last push, so CI runs every job instead of the ones the change selects ([CI](ci.md)). It merges only green.
 3. **The full local check.** `pnpm check` on that commit, on a clean checkout (`pnpm install --frozen-lockfile`).
-4. **GPU parity on a real GPU.** `pnpm test:gpu` on a machine with a hardware WebGPU adapter and a headed browser (CI has neither). No scene may end `gpu-divergent`. How to run it and read the report: [GPU parity run](research/gpu-parity-2026-11-28/README.md).
+4. **GPU parity on a real GPU.** Build the WASM renderer and the app first (`pnpm --filter ./apps/web build:wasm`, then `pnpm build`; the run fails without them), then `pnpm test:gpu` on a machine with a hardware WebGPU adapter and a headed browser (CI has neither). No scene may end `gpu-divergent`. How to run it and read the report: [GPU parity run](research/gpu-parity-2026-11-28/README.md).
 5. **Performance.** `pnpm test:perf`: no budget with `enforce: true` may fail ([performance](performance.md)).
 6. **The images.** Build both targets with the version and check what they report:
 

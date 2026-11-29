@@ -18,7 +18,7 @@ Rode a lista inteira no commit que vai receber a tag. Um passo que falha para o 
 1. **O portão está fechado.** Todo item que a ordem de prioridade do backlog põe antes da versão está feito (na v0.1.0: o "Portão da v0.1.0" do [backlog](backlog.md#ordem-de-prioridade-reconciliada-em-2026-11-28)).
 2. **Um PR de versão.** Abra um PR que move a seção **Unreleased** do `CHANGELOG.md` (e da [cópia em inglês](../../CHANGELOG.md)) para `## <versão> - <data>`. Ponha o rótulo `ci:full` nele antes do último push, para a CI rodar todos os jobs em vez dos que a mudança seleciona ([CI](ci.md)). Ele só entra verde.
 3. **A verificação local completa.** `pnpm check` nesse commit, num checkout limpo (`pnpm install --frozen-lockfile`).
-4. **Paridade numa GPU real.** `pnpm test:gpu` numa máquina com adaptador WebGPU de hardware e navegador com janela (a CI não tem nenhum dos dois). Nenhuma cena pode terminar `gpu-divergent`. Como rodar e ler o relatório: [rodada de paridade de GPU](research/gpu-parity-2026-11-28/README.md).
+4. **Paridade numa GPU real.** Antes, faça o build do renderizador WASM e do app (`pnpm --filter ./apps/web build:wasm`, depois `pnpm build`; sem eles a rodada falha), e então rode `pnpm test:gpu` numa máquina com adaptador WebGPU de hardware e navegador com janela (a CI não tem nenhum dos dois). Nenhuma cena pode terminar `gpu-divergent`. Como rodar e ler o relatório: [rodada de paridade de GPU](research/gpu-parity-2026-11-28/README.md).
 5. **Desempenho.** `pnpm test:perf`: nenhum orçamento com `enforce: true` pode falhar ([desempenho](desempenho.md)).
 6. **As imagens.** Gere os dois alvos com a versão e confira o que eles informam:
 
