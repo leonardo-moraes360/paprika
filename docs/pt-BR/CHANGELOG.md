@@ -4,6 +4,8 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## Unreleased
+
 ## 0.1.0 - 2026-11-29
 
 A primeira versão. O que ela traz:

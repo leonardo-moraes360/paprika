@@ -4,6 +4,8 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
 ## 0.1.0 - 2026-11-29
 
 The first release. What it brings:
