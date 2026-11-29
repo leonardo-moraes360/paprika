@@ -1264,3 +1264,20 @@ Task: draw "Follow an agent" in workspace "App · nova interface (nov/2026)" (pa
 | 277 | Place a new instance at an index | `create_instance` has no `index`; a `move_nodes` followed | `index` on `create_instance`, as on `create_nodes` | P3 |
 
 - Fine: `duplicate_nodes {parentId, place: "none"}` copied a whole editor screen with its instances; `bind.variant` + `bind.visible` on wrapper frames let a nested icon button switch between normal and pressed from the outer prop; slots took new lucide icons; `export_image` at scale 2; `lint_design` on page + library frames at 0 after the fixes; a wrong source id gave a clear error and the re-runnable script recovered.
+
+## 2026-11-29 · Clickable activity and agents pill board (local Paprika, Remote Control)
+
+Task: draw the clickable "Atividade" row (PR #293) and the agents pill that hugs its dots (PR #295) in workspace "App · nova interface (nov/2026)", page "4c · Atividade e pílula", dark and light, with three new library components. Full notes in `docs/en-US/design/activity-go/mcp-feedback.md`.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 278 | Call `get_design_guide` like every other tool | It refuses `workspaceId` (`unknown argument`) | Accept and ignore it | P3 |
+| 279 | List the library's components | `find_nodes` has no component filter; read an export offline | `component: true` and `instanceOf` filters returning `componentProps` | P2 |
+| 280 | Back up a whole workspace | `GET /api/export` returned only loaded pages (1,612 of 25,655 nodes) with no sign it was partial; `paprika export` in the container was needed | Load every page on export (or `?full=1`) and flag `partial: true` with the missing page ids | P1 |
+| 281 | A dot stack that hugs a variable count of overlapping dots | No negative `gap`, so invisible spacer rects bound per variant | Allow a negative `gap` in row and column layout | P3 |
+| 282 | Pass a component prop to a nested instance | Each instance needed a second `update_nodes` on the nested copy | `bind` a prop to a nested instance prop | P2 |
+| 283 | Override a nested chip colour back to its own default | An override equal to the inner default was dropped, so the outer component's override showed through (bug) | Store an override when it differs from the resolved value, or answer "no change" | P2 |
+| 284 | Know whether a `lintIgnore` name is real | Any name is accepted without a check | Refuse unknown rule names or list them in the guide | P3 |
+| 285 | Know which component part failed contrast | The finding names only the deep copy id | Add the node name and the component part | P3 |
+
+- Fine: `overlapping-boards` caught a 2,048 px board running under its notes card and suggested a free spot; `contrast` caught a real 3.62:1 chip in a nested instance.
