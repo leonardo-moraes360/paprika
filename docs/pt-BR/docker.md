@@ -28,14 +28,14 @@ A imagem foi feita para rodar com o sistema de arquivos da raiz somente leitura 
 docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data \
   --read-only --tmpfs /tmp:size=256m,mode=1777 \
   --cap-drop=ALL --security-opt no-new-privileges \
-  --memory 1g --pids-limit 512 \
+  --memory 2g --pids-limit 512 \
   paprika
 ```
 
 - **Caminhos graváveis: dois.** `/data` (o volume: banco, tokens, histórico de desfazer, chave do time) e `/tmp` (perfil e cache de fontes do Chrome; `HOME=/tmp`). O resto é somente leitura, e os binários são `0555`.
 - **Sem capabilities.** O servidor escuta a porta 4777 (acima de 1024) e o Chrome roda sem o sandbox próprio (veja abaixo), então nada precisa de uma. Com `--cap-drop=ALL`, `CapEff` e `CapBnd` ficam em zero.
 - **Sem root.** `USER 65532:65532` nos dois alvos (numérico, para o `runAsNonRoot` do Kubernetes poder conferir). Um bind mount em `/data` precisa pertencer a esse uid: `chown 65532:65532 ./data`. Um volume nomeado já nasce com o dono certo.
-- **Memória e processos.** Ocioso, o servidor usa uns 12 MiB. O `render_screenshot` sobe o Chrome no primeiro uso e o mantém: cerca de 90 MiB e 70 processos depois do primeiro screenshot de um frame 1600x1200 (medido com `docker stats`; frames maiores pedem mais), por isso os exemplos dão 1 GiB e 512 pids.
+- **Memória e processos.** Com o banco vazio, o servidor usa uns 12 MiB. Ele guarda na memória o workspace ativo e os dois workspaces lidos por último (por uma aba ou um agente); um que fica parado por cinco minutos volta para o banco. Um workspace ocupa bem mais na memória do que no disco: um com 15 mil nós (2,8 MB de JSON) leva cerca de 75 MiB de heap do Go com o histórico de desfazer. O `render_screenshot` sobe o Chrome no primeiro uso e o mantém: cerca de 90 MiB e 70 processos depois do primeiro screenshot de um frame 1600x1200 (medido com `docker stats`; frames maiores pedem mais). Por isso os exemplos dão 2 GiB e 512 pids. Num container, o servidor dá ao heap do Go um limite suave de 60% do limite de memória, para o coletor de lixo trabalhar mais antes de o kernel matar o processo. O `GOMEMLIMIT` muda esse limite. Passando de 80% dele, o servidor avisa no log, no máximo a cada dez minutos.
 - **Sem shell, sem gerenciador de pacotes.** Nenhum dos alvos tem `sh`, `apt`, `curl` ou `tar` (a base do `slim` é distroless; o `runtime` parte de `scratch`). Para olhar dentro de um container rodando, use `docker cp` / `docker export`; para depurar os dados, monte o volume num container descartável seu. Não ponha um shell na imagem para isso.
 - **Parar.** O `docker stop` manda `SIGTERM`; o servidor encerra sozinho (código de saída 0, bem abaixo de um segundo; o `tini` repassa o sinal no `runtime`).
 - **Saúde.** O `HEALTHCHECK` chama `/app/healthcheck`, um clientezinho estático de `GET /api/health` (não há `curl` para chamar). Ele confere a porta 4777; se você mudar o servidor (`--port 5000`), defina `-e PAPRIKA_HEALTH_PORT=5000` (no Compose, `healthcheck.test: ["CMD", "/app/healthcheck", "5000"]` também serve). Para comandos de uma vez só (`mcp`, `import`, `export`), passe `--no-healthcheck`.

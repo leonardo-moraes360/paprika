@@ -28,14 +28,14 @@ The image is built to run with a read-only root file system and no privileges. `
 docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data \
   --read-only --tmpfs /tmp:size=256m,mode=1777 \
   --cap-drop=ALL --security-opt no-new-privileges \
-  --memory 1g --pids-limit 512 \
+  --memory 2g --pids-limit 512 \
   paprika
 ```
 
 - **Writable paths: two.** `/data` (the volume: database, tokens, undo history, team key) and `/tmp` (Chrome's profile and font cache; `HOME=/tmp`). Everything else is read-only, and the binaries are `0555`.
 - **No capabilities.** The server binds port 4777 (above 1024) and Chrome runs without its own sandbox (see below), so nothing needs one. `--cap-drop=ALL` leaves `CapEff`/`CapBnd` at zero.
 - **Non-root.** `USER 65532:65532` in both targets (numeric, so Kubernetes `runAsNonRoot` can verify it). A bind mount for `/data` must belong to that uid: `chown 65532:65532 ./data`. A named volume is created with the right owner.
-- **Memory and processes.** Idle, the server uses about 12 MiB. `render_screenshot` starts Chrome on first use and keeps it: about 90 MiB and 70 processes after a first screenshot of a 1600x1200 frame (measured with `docker stats`; larger frames need more), which is why the examples allow 1 GiB and 512 pids.
+- **Memory and processes.** With an empty database, the server uses about 12 MiB. It holds the active workspace in memory, plus the two workspaces read most recently (by a tab or an agent); one left alone for five minutes goes back to the database. A workspace costs much more in memory than on disk: one with 15,000 nodes (2.8 MB of JSON) takes about 75 MiB of Go heap with its undo history. `render_screenshot` starts Chrome on first use and keeps it: about 90 MiB and 70 processes after a first screenshot of a 1600x1200 frame (measured with `docker stats`; larger frames need more). That is why the examples allow 2 GiB and 512 pids. In a container, the server gives the Go heap a soft limit of 60% of the memory limit, so the garbage collector works harder before the kernel would kill it. `GOMEMLIMIT` overrides that limit. Past 80% of it, the server logs a warning, at most every ten minutes.
 - **No shell, no package manager.** Neither target has `sh`, `apt`, `curl` or `tar` (the `slim` base is distroless; `runtime` starts from `scratch`). To look inside a running container use `docker cp` / `docker export`; to debug the data, mount the volume in a throwaway container of your own. Do not add a shell to the image for it.
 - **Stop.** `docker stop` sends `SIGTERM`; the server shuts down by itself (exit code 0, well under a second; `tini` forwards the signal in `runtime`).
 - **Health.** `HEALTHCHECK` calls `/app/healthcheck`, a small static client of `GET /api/health` (there is no `curl` to call). It checks port 4777; if you move the server (`--port 5000`), set `-e PAPRIKA_HEALTH_PORT=5000` (in Compose, `healthcheck.test: ["CMD", "/app/healthcheck", "5000"]` also works). For one-shot commands (`mcp`, `import`, `export`) pass `--no-healthcheck`.
