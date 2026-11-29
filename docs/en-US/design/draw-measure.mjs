@@ -68,7 +68,7 @@ const NOTE = { x: 210, y: 84, w: 120, h: 20 };
 const S = (r) => ({ x: r.x * Z, y: r.y * Z, w: r.w * Z, h: r.h * Z });
 
 function scene(c, name, hoverRect, overlay, extra = []) {
-  const card = S(CARD), head = S(HEAD), sel = S(SEL), plus = S(PLUS), chev = S(CHEV), note = S(NOTE);
+  const card = S(CARD), head = S(HEAD), sel = S(SEL), plus = S(PLUS), chev = S(CHEV);
   const kids = [
     box(`${name} · card`, card.x, card.y, card.w, card.h, { fill: c.card, radius: 24 }),
     box(`${name} · cabeçalho`, head.x, head.y, head.w, head.h, { fill: c.header, radius: 12 }),

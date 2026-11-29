@@ -26,7 +26,14 @@ function useMeasureKeys(): Keys {
   const [keys, setKeys] = useState<Keys>(NO_KEYS);
   useEffect(() => {
     let pressed = false;
-    const write = (alt: boolean, ctrl: boolean) => setKeys((k) => (k.alt === alt && k.ctrl === ctrl ? k : alt ? { alt, ctrl } : NO_KEYS));
+    let current = NO_KEYS;
+    // Most pointer events change nothing: only a real change reaches React, so a drag or a click costs no render here.
+    const write = (alt: boolean, ctrl: boolean) => {
+      const next = alt ? { alt, ctrl } : NO_KEYS;
+      if (next.alt === current.alt && next.ctrl === current.ctrl) return;
+      current = next;
+      setKeys(next);
+    };
     const fromKey = (e: KeyboardEvent) => {
       if (typing(e.target)) return write(false, false);
       if (e.key === "Alt" && e.type === "keyup" && rt.selection().length > 0) e.preventDefault();
