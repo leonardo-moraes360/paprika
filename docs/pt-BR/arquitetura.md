@@ -67,7 +67,8 @@ O `server/` é o único servidor; o servidor TypeScript do qual ele foi portado 
 
 - [ADR 0001: Servidor em Go com SQLite](adr/0001-servidor-go-sqlite.md): aceito.
 - [ADR 0002: Renderizador do canvas em Rust/WASM (WebGPU com fallback para CPU)](adr/0002-renderizador-canvas-rust-wasm.md): aceito como renderizador híbrido opcional; o DOM continua padrão.
-- [ADR 0003: Tailwind CSS na interface do app do canvas](adr/0003-tailwind-css.md): aceito; Tailwind v4 sem Preflight, para o CSS do app nunca mudar como um documento é renderizado.
+- [ADR 0003: Tailwind CSS na interface do app do canvas](adr/0003-tailwind-css.md): aceito; Tailwind v4, escolhido sem Preflight para o CSS do app nunca mudar como um documento é renderizado. Emendado pelo ADR 0009: o `apps/web` liga o Preflight e protege o documento no mundo do canvas.
 - [ADR 0004: Sincronização P2P de time (Iroh, Loro, sidecar em Rust)](adr/0004-sincronizacao-p2p-de-time.md): aceito; protocolo em [sincronizacao-time.md](sincronizacao-time.md).
-- [ADR 0005: componentes shadcn sobre o tema fechado do Paprika](adr/0005-shadcn-ui.md): aceito; emenda o ADR 0003 — componentes copiados e tokens semânticos `ui-*`, continua sem Preflight; o app que ele descrevia, o `web-legacy`, foi substituído pelo `apps/web`, que não usa shadcn.
-- [ADR 0008: Abrir o workspace uma página por vez](adr/0008-snapshot-por-pagina.md): proposto; o snapshot de abertura leva a página aberta e os másters que ela usa, as outras páginas sob demanda, aditivo ao contrato do `/ws`.
+- [ADR 0005: componentes shadcn sobre o tema fechado do Paprika](adr/0005-shadcn-ui.md): substituído pelo ADR 0009; emendava o ADR 0003 — componentes copiados e tokens semânticos `ui-*`, continua sem Preflight; o app que ele descrevia, o `web-legacy`, foi substituído pelo `apps/web`, que não usa shadcn.
+- [ADR 0008: Abrir o workspace uma página por vez](adr/0008-snapshot-por-pagina.md): aceito, implementado (PAP-A-071); o snapshot de abertura leva a página aberta e os másters que ela usa, as outras páginas sob demanda, aditivo ao contrato do `/ws`.
+- [ADR 0009: O app web sobre TanStack Start e UI SDK](adr/0009-app-web-tanstack-ui-sdk.md): aceito; `apps/web` como SPA TanStack Start servida pelo servidor Go, dados só por `src/data/`, stores TanStack por instância, UI SDK headless nos tokens da marca (sem shadcn), Tailwind com Preflight, i18next.
