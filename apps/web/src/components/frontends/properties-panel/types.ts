@@ -16,6 +16,8 @@ export type ActivityEntry = {
   batch?: boolean;
   /** The step has nodes to go to: the row is a button that calls `onSelectActivity` with its id. */
   goes?: boolean;
+  /** How many nodes the step goes to, for the row's tooltip. */
+  nodeCount?: number;
 };
 
 /** Key labels the owner has bound, e.g. `["Ctrl", "G"]`. Without one, the panel shows no hint for that action. */

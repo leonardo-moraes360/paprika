@@ -119,6 +119,10 @@ describe.skipIf(!existsSync(webDist))("E2E: ir até o agente centraliza o alvo",
     await callTool(agent, "update_nodes", { updates: [{ id: "focus-far", props: { notes: "atividade" } }] });
     const row = page.getByRole("list", { name: "Atividade" }).getByRole("button").first();
     await expect.poll(() => row.getAttribute("aria-label")).toMatch(/historico/);
+    await row.hover();
+    await expect.poll(() => page.getByText("Ir até 1 nó de historico", { exact: true }).isVisible()).toBe(true);
+    await page.waitForTimeout(250);
+    if (shots) await page.screenshot({ path: `${shots}/activity-tooltip.png` });
     await row.click();
     await expect.poll(() => centerOff("focus-far"), { timeout: 5000 }).toBeLessThan(2);
     if (shots) await page.screenshot({ path: `${shots}/activity-go.png` });

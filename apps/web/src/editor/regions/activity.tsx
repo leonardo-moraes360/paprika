@@ -79,7 +79,7 @@ export function usePanelActivity(enabled: boolean): { activity: readonly Activit
   const you = t("app.properties.you");
   const fallback = t("app.properties.editFallback");
   const view = useMemo((): PanelActivity => toPanelActivity(toActivityEntries(list, tones), you, fallback), [list, tones, you, fallback]);
-  const withNodes = useMemo(() => new Set(list.filter((item) => (item.nodes?.length ?? 0) > 0).map((item) => String(item.id))), [list]);
+  const withNodes = useMemo(() => new Map(list.filter((item) => (item.nodes?.length ?? 0) > 0).map((item) => [String(item.id), item.nodes!.length])), [list]);
   const store = useLiveClient().store;
   const goTo = useGoToNodes();
   const gone = t("app.properties.activityNodesGone");
@@ -104,6 +104,7 @@ export function usePanelActivity(enabled: boolean): { activity: readonly Activit
         undone: row.undone,
         batch: row.batch,
         goes: withNodes.has(row.id),
+        nodeCount: withNodes.get(row.id),
       })),
       marker: view.rows.length > 0 ? view.marker : undefined,
     }),
