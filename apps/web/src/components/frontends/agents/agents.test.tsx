@@ -99,4 +99,21 @@ describe("Agents", () => {
   it("renders on the server", () => {
     expect(renderToString(<Agents agents={agents} now={NOW} onFocusAgent={vi.fn()} />)).toContain("2 active");
   });
+  it("the pill hugs its dots: none takes no room, and pt-BR says 0 ativos", async () => {
+    const idleOnly = agents.map((agent) => ({ ...agent, lastActiveAt: NOW - 60_000 }));
+    const { unmount } = setup({ agents: idleOnly, defaultOpen: false });
+    const trigger = screen.getByRole("button", { name: /0 active/ });
+    expect(trigger.querySelector("[role=img]")).toBeNull();
+    unmount();
+    setup({ defaultOpen: false });
+    const stack = screen.getByRole("img", { name: "2 active agents" });
+    expect(stack.style.width).toBe("24.5px");
+    await i18n.changeLanguage("pt-BR");
+    try {
+      expect(i18n.t("frontends.agents.activeCount", { count: 0 })).toBe("0 ativos");
+      expect(i18n.t("frontends.agents.activeCount", { count: 1 })).toBe("1 ativo");
+    } finally {
+      await i18n.changeLanguage("en");
+    }
+  });
 });
