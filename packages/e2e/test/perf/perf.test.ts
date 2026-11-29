@@ -302,6 +302,52 @@ describe("perf: worst-case document", () => {
       return { ms: median(ms), cost };
     };
 
+    // Alt held with a node selected: each step moves the pointer onto another node, so the measure finds a new target and places its lines.
+    const measureSteps = async (page: Page) => {
+      const raf2 = () => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+      const points = await page.evaluate(
+        (world) => {
+          const vp = document.querySelector('[data-testid="viewport"]')!.getBoundingClientRect();
+          const seen = new Set<string>();
+          const out: { x: number; y: number }[] = [];
+          for (const el of document.querySelectorAll<HTMLElement>(`${world} [data-paprika-id]`)) {
+            const nid = el.dataset.paprikaId!;
+            const r = el.getBoundingClientRect();
+            if (seen.has(nid) || r.width < 4 || r.height < 4) continue;
+            const x = r.x + 2, y = r.y + 2;
+            if (x < vp.left || y < vp.top || x > vp.right || y > vp.bottom) continue;
+            if (document.elementFromPoint(x, y)?.closest("[data-paprika-id]") !== el) continue;
+            seen.add(nid);
+            out.push({ x, y });
+            if (out.length === 13) break;
+          }
+          return out;
+        },
+        WORLD,
+      );
+      if (points.length < 5) return null;
+      const [first, ...rest] = points;
+      await page.keyboard.down("Control");
+      await page.mouse.click(first!.x, first!.y);
+      await page.keyboard.up("Control");
+      await page.keyboard.down("Alt");
+      const ms: number[] = [];
+      let shown = 0;
+      const cost = await cdpDelta(page, async () => {
+        for (const p of rest) {
+          const t = performance.now();
+          await page.mouse.move(p.x, p.y);
+          await raf2();
+          ms.push(performance.now() - t);
+          if (await page.getByTestId("measure").count()) shown++;
+        }
+      });
+      await page.keyboard.up("Alt");
+      await page.keyboard.press("Escape");
+      expect(shown, "the measure showed while Alt was held").toBeGreaterThan(0);
+      return { ms: median(ms), cost };
+    };
+
     const canvasMetrics = async (page: Page, srv: ExternalServer, textId: string) => {
       const vp = (await page.getByTestId("viewport").boundingBox())!;
       await page.mouse.move(vp.x + vp.width / 2, vp.y + vp.height / 2);
@@ -328,6 +374,8 @@ describe("perf: worst-case document", () => {
       const zoom = await gesture(40, 30, true);
       log("resize");
       const resize = await resizeSteps(page);
+      log("measure");
+      const measure = await measureSteps(page);
       log("write");
       let cost: Awaited<ReturnType<typeof cdpDelta>> | undefined;
       const write = await longTasks(page, async () => {
@@ -340,7 +388,7 @@ describe("perf: worst-case document", () => {
           await page.waitForTimeout(2500);
         });
       });
-      return { writeCost: cost, frameP95: Math.max(pan.p95, zoom.p95), pan, zoom, resize, longestTask: write.maxMs, longTaskCount: write.count };
+      return { writeCost: cost, frameP95: Math.max(pan.p95, zoom.p95), pan, zoom, resize, measure, longestTask: write.maxMs, longTaskCount: write.count };
     };
 
     let heavyPage: Page;
@@ -360,6 +408,7 @@ describe("perf: worst-case document", () => {
       notes.browser = { small: smallMetrics, heavy: heavyMetrics };
       const rs = [record("wsSnapshotsOnOpen", opened), record("frameP95Ms", heavyMetrics.frameP95, smallMetrics.frameP95), record("tabWriteScriptMs", heavyMetrics.writeCost!.scriptMs, smallMetrics.writeCost!.scriptMs)];
       if (heavyMetrics.resize !== null && smallMetrics.resize !== null) rs.push(record("panelResizeStepMs", heavyMetrics.resize.ms, smallMetrics.resize.ms));
+      if (heavyMetrics.measure !== null && smallMetrics.measure !== null) rs.push(record("altMeasureStepMs", heavyMetrics.measure.ms, smallMetrics.measure.ms));
       assertWithinBudgets(rs);
     }, 420_000);
 

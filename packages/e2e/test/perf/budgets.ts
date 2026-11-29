@@ -134,6 +134,17 @@ export const BUDGETS: Record<string, Budget> = {
     enforce: true,
     ticket: "PAP-A-063",
   },
+  altMeasureStepMs: {
+    id: "altMeasureStepMs",
+    scenario: "alt-measure",
+    label: "Alt measure step onto a new node",
+    unit: "ms",
+    kind: "relative",
+    limit: 20,
+    today: "TBD",
+    enforce: true,
+    ticket: "PAP-A-037",
+  },
   agentNodeVisibleMs: {
     id: "agentNodeVisibleMs",
     scenario: "agent-build",

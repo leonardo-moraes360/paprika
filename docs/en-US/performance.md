@@ -53,6 +53,7 @@ The `browser` block of `packages/e2e/test/perf/perf.test.ts` opens the app (`/w/
 
 - `pan-zoom`: wheel pan and ctrl+wheel zoom on the heavy page, p95 frame (budget `frameP95Ms`, enforced).
 - `panel-resize`: five steps of dragging the first `separator` of the workspace, measured to the second animation frame (`panelResizeStepMs`, enforced).
+- `alt-measure`: with a visible node selected (`Ctrl`-click) and `Alt` held, the pointer steps onto up to 12 other visible nodes, each step measured to the second animation frame (`altMeasureStepMs`, enforced).
 - `tab-incoming-write`: script time in the tab, from the CDP metrics, when another client writes one property (`tabWriteScriptMs`, enforced), together with the longest task and the number of long tasks. The same test checks that opening the page receives one snapshot (`wsSnapshotsOnOpen`).
 - `agent-build`: time from an MCP `create_nodes` of a 200-node frame until all 200 elements are in the DOM and painted, on the small document and on the heavy page (`agentNodeVisibleSmallMs` enforced, `agentNodeVisibleMs` enforced).
 

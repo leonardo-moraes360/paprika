@@ -53,6 +53,7 @@ O bloco `browser` de `packages/e2e/test/perf/perf.test.ts` abre o app (`/w/<doc>
 
 - `pan-zoom`: pan com a roda e zoom com ctrl+roda na página pesada, p95 de quadro (orçamento `frameP95Ms`, imposto).
 - `panel-resize`: cinco passos de arrasto do primeiro `separator` do workspace, medidos até o segundo quadro de animação (`panelResizeStepMs`, imposto).
+- `alt-measure`: com um nó visível selecionado (`Ctrl`+clique) e `Alt` pressionado, o ponteiro passa por até 12 outros nós visíveis, cada passo medido até o segundo quadro de animação (`altMeasureStepMs`, imposto).
 - `tab-incoming-write`: tempo de script na aba, pelas métricas do CDP, quando outro cliente escreve uma propriedade (`tabWriteScriptMs`, imposto), junto com a tarefa mais longa e o número de tarefas longas. O mesmo teste confere que abrir a página recebe um snapshot (`wsSnapshotsOnOpen`).
 - `agent-build`: tempo desde um `create_nodes` MCP de um frame de 200 nós até os 200 elementos estarem no DOM e pintados, no documento pequeno e na página pesada (`agentNodeVisibleSmallMs` imposto, `agentNodeVisibleMs` imposto).
 

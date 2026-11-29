@@ -1284,3 +1284,16 @@ Tarefa: desenhar a linha clicável da "Atividade" (PR #293) e a pílula de agent
 | 285 | Saber qual parte do componente falhou no contraste | O achado traz só o id da cópia profunda | Incluir o nome do nó e a parte do componente | P3 |
 
 - Funcionou: `overlapping-boards` pegou uma prancha de 2.048 px por baixo do card de notas e sugeriu um lugar livre; `contrast` pegou um chip real de 3,62:1 numa instância aninhada.
+
+## 2026-11-29 · Prancha do PAP-A-037 medir com Alt (rascunho na nuvem, Paprika local por Remote Control)
+
+Tarefa: desenhar o overlay de medida com Alt (pai, ancestral, irmão alinhado, diagonal, sobreposição, sem Alt) no workspace "App · nova interface (nov/2026)", página "PAP-A-037 · Medir com Alt", escuro e claro, com `docs/en-US/design/draw-measure.mjs`. Iterado num `paprika serve` descartável na nuvem e rodado uma vez no Paprika local.
+
+| # | Necessidade | O que aconteceu | Proposta | Pri. |
+|---|-------------|-----------------|----------|------|
+| 286 | Desenhar um mock da interface do canvas (contorno de seleção, hover, linhas de medida) sobre um layout de mock | O `lint_design` (na nuvem) marcou cada peça do overlay como `covered-by-overlay` e pediu `front` no card do mock, o contrário da intenção | `lintIgnore` no nível da prancha para mock, ou pular a regra dentro de um frame marcado como mock | P3 |
+| 287 | Uma guia tracejada que pinte também no WASM·GPU | Borda tracejada é só CSS (`non-solid-stroke-style` manda para o DOM), então a guia virou retângulos de 3 px | Pintar bordas tracejadas e pontilhadas no `displayList` | P3 |
+| 288 | Achar no guia um componente de tecla ou de selo de valor | O guia não tem; o mais perto é a linha aninhada "Item de menu · atalho" dentro do `p7d-menu-item`, que não vira instância sozinha | Promover tecla e selo a componentes da biblioteca | P3 |
+| 289 | Desenhar no Paprika local a partir de uma sessão na nuvem | O navegador embutido não estava disponível na thread; foi preciso uma sessão Remote Control buscar o branch num worktree e rodar o script | Deixar a nuvem alcançar o `/mcp` local pelo dispositivo ligado (ou entregar a prancha como arquivo importável) | P3 |
+
+- Funcionou: `create_nodes` com filhos absolutos dentro de frames `layout: none` posicionou cada linha de medida certinho; o `render_screenshot` bateu com o canvas.
