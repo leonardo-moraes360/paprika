@@ -849,8 +849,7 @@ describe("API: MCP", () => {
     expect(await srv.version()).toBe(before);
     const v = await call(client, "get_nodes", { ids: [] });
     expect(textOf(v)).toBe("MCP error -32602: Input validation error: Invalid arguments for tool get_nodes: Too small: expected array to have >=1 items at ids");
-    const nf = await call(client, "nope");
-    expect(textOf(nf)).toBe("MCP error -32602: Tool nope not found");
+    await expect(call(client, "nope")).rejects.toThrow("MCP error -32602: Unknown tool: nope");
     const ops = await call(client, "apply_ops", { ops: [{ op: "move", id: "x" }] });
     expect(textOf(ops)).toBe(
       "MCP error -32602: Input validation error: Invalid arguments for tool apply_ops: Invalid input: expected string, received undefined at ops[0].parentId",
@@ -2639,6 +2638,87 @@ describe("API: MCP", () => {
     expect(pair.issues.some((i: { rule: string; nodeId: string }) => i.rule === "near-gap" && i.nodeId === "right")).toBe(true);
     expect(textOf(await call(c, "lint_design", { rootIds: ["missing"] }))).toBe('node "missing" does not exist');
   }, 30_000);
+});
+
+describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
+  const meta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": { name: "modern-e2e", version: "1" },
+    "io.modelcontextprotocol/clientCapabilities": {},
+  };
+  const modern = async (method: string, params: Record<string, unknown> = {}, headers: Record<string, string> = {}) => {
+    const res = await fetch(`${srv.url}/mcp`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json, text/event-stream",
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": method,
+        ...(typeof params.name === "string" ? { "Mcp-Name": params.name } : {}),
+        ...headers,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta: meta } }),
+    });
+    return { status: res.status, session: res.headers.get("mcp-session-id"), body: (await res.json()) as any };
+  };
+
+  it("2026-07-28: server/discover, tools/list e tools/call sem initialize e sem sessão", async () => {
+    const contract = JSON.parse(readFileSync(join(repoRoot, "server/contract/mcp.json"), "utf8"));
+    const discover = await modern("server/discover");
+    expect(discover.status).toBe(200);
+    expect(discover.session).toBeNull();
+    expect(discover.body.result).toMatchObject({
+      resultType: "complete",
+      supportedVersions: ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"],
+      capabilities: { tools: {} },
+      cacheScope: "public",
+      instructions: contract.instructions,
+      _meta: { "io.modelcontextprotocol/serverInfo": { name: "paprika" } },
+    });
+    expect(discover.body.result.ttlMs).toBeGreaterThan(0);
+    const list = await modern("tools/list");
+    expect(list.body.result.tools).toEqual(contract.tools);
+    expect(list.body.result).toMatchObject({ resultType: "complete", cacheScope: "public" });
+    const write = await modern("tools/call", { name: "create_nodes", arguments: { nodes: [{ type: "rect", id: "era", width: 8, height: 8 }] } });
+    expect(write.status).toBe(200);
+    expect(write.body.result.resultType).toBe("complete");
+    expect(write.body.result.isError).toBeUndefined();
+    expect((await srv.doc()).nodes.era).toBeDefined();
+    const history = await call(client, "get_history", {});
+    expect(JSON.parse(textOf(history)).map((h: { actor: string }) => h.actor)).toContain("agent:modern-e2e");
+  });
+
+  it("2026-07-28: erros modernos que um cliente das duas eras reconhece", async () => {
+    const old = await modern("tools/list", {}, { "MCP-Protocol-Version": "2025-11-25" });
+    expect(old.status).toBe(400);
+    expect(old.body.error.code).toBe(-32020);
+    const res = await fetch(`${srv.url}/mcp`, {
+      method: "POST",
+      headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2099-01-01", "Mcp-Method": "tools/list" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: { ...meta, "io.modelcontextprotocol/protocolVersion": "2099-01-01" } } }),
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as any).error).toMatchObject({ code: -32022, data: { requested: "2099-01-01", supported: expect.arrayContaining(["2026-07-28", "2025-11-25"]) } });
+    const wrongName = await modern("tools/call", { name: "get_nodes", arguments: { ids: ["x"] } }, { "Mcp-Name": "delete_nodes" });
+    expect(wrongName.status).toBe(400);
+    expect(wrongName.body.error.code).toBe(-32020);
+    const ping = await modern("ping");
+    expect(ping.status).toBe(404);
+    expect(ping.body.error.code).toBe(-32601);
+    const unknown = await modern("tools/call", { name: "nope" });
+    expect(unknown.body.error).toMatchObject({ code: -32602, message: "Unknown tool: nope" });
+  });
+
+  it("2025-11-25: o caminho com initialize continua, sem lote e sem listChanged", async () => {
+    expect(client.getServerCapabilities()).toEqual({ tools: {} });
+    const res = await fetch(`${srv.url}/mcp`, {
+      method: "POST",
+      headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2025-11-25" },
+      body: JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "ping" }, { jsonrpc: "2.0", id: 2, method: "tools/list" }]),
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as any).error.code).toBe(-32600);
+  });
 });
 
 describe("API: HTTP + WebSocket", () => {

@@ -20,7 +20,7 @@ import (
 
 var Version = "dev"
 
-var supportedProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", "2024-10-07"}
+var supportedProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
 const latestProtocolVersion = "2025-11-25"
 
@@ -2678,6 +2678,10 @@ func (m *MCP) Handle(ctx context.Context, msg any) *jsonv.Object {
 		return nil
 	}
 	params := o.Obj("params")
+	if ms != "initialize" && params.Obj("_meta").Has(metaProtocolVersion) {
+		res, _ := m.HandleModern(ctx, o)
+		return res
+	}
 	switch ms {
 	case "initialize":
 		if ci := params.Obj("clientInfo"); ci != nil {
@@ -2702,6 +2706,9 @@ func (m *MCP) Handle(ctx context.Context, msg any) *jsonv.Object {
 	case "tools/call":
 		if params == nil || !params.Has("name") {
 			return rpcError(id, codeInvalidParams, "Invalid params")
+		}
+		if _, ok := m.tools[params.Str("name")]; !ok {
+			return rpcError(id, codeInvalidParams, "Unknown tool: "+params.Str("name"))
 		}
 		args, present := params.Get("arguments")
 		return rpcResult(id, m.CallTool(ctx, params.Str("name"), args, present))

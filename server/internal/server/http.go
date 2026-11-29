@@ -1301,8 +1301,17 @@ func serveMCPHTTP(w http.ResponseWriter, r *http.Request, m *MCP, clients *clien
 		jsonRPCHTTPError(w, 400, codeParseError, "Parse error: Invalid JSON", nil)
 		return
 	}
+	header := r.Header.Get("Mcp-Protocol-Version")
 	batch, isBatch := raw.([]any)
+	if isBatch && header != "" {
+		jsonRPCHTTPError(w, 400, codeInvalidRequest, "Invalid Request: JSON-RPC batches are not supported since protocol version 2025-06-18", nil)
+		return
+	}
 	if !isBatch {
+		if o, ok := raw.(*jsonv.Object); ok && o.Str("jsonrpc") == "2.0" && isModernRequest(header, o) {
+			serveModernHTTP(w, r, m, o)
+			return
+		}
 		batch = []any{raw}
 	}
 	hasInit := false
@@ -1320,15 +1329,10 @@ func serveMCPHTTP(w http.ResponseWriter, r *http.Request, m *MCP, clients *clien
 		jsonRPCHTTPError(w, 400, codeInvalidRequest, "Invalid Request: Only one initialization request is allowed", nil)
 		return
 	}
-	if v := r.Header.Get("Mcp-Protocol-Version"); v != "" && !hasInit {
-		ok := false
-		for _, s := range supportedProtocolVersions {
-			ok = ok || s == v
-		}
-		if !ok {
-			jsonRPCHTTPError(w, 400, -32000, fmt.Sprintf("Bad Request: Unsupported protocol version: %s (supported versions: %s)", v, strings.Join(supportedProtocolVersions, ", ")), nil)
-			return
-		}
+	if header != "" && !hasInit && !slices.Contains(supportedProtocolVersions, header) {
+		id, _ := batch[0].(*jsonv.Object).Get("id")
+		writeRPC(w, http.StatusBadRequest, unsupportedVersion(id, header))
+		return
 	}
 	initName, hasInitName := "", false
 	for _, msg := range batch {
