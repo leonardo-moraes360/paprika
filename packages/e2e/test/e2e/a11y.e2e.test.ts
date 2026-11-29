@@ -77,10 +77,10 @@ describe.skipIf(!existsSync(webDist))("E2E: acessibilidade do editor pelo teclad
     };
     await walk("Retângulo", "ArrowRight");
     await page.keyboard.press("Enter");
-    await expect.poll(() => page.getByRole("button", { name: "Retângulo" }).getAttribute("aria-pressed")).toBe("true");
+    await expect.poll(() => page.getByRole("button", { name: "Retângulo", exact: true }).getAttribute("aria-pressed")).toBe("true");
     await walk("Frame", "ArrowLeft");
     await page.keyboard.press(" ");
-    await expect.poll(() => page.getByRole("button", { name: "Frame" }).getAttribute("aria-pressed")).toBe("true");
+    await expect.poll(() => page.getByRole("button", { name: "Frame", exact: true }).getAttribute("aria-pressed")).toBe("true");
     await page.keyboard.press("Escape");
   });
 
@@ -163,7 +163,7 @@ describe.skipIf(!existsSync(webDist))("E2E: acessibilidade do editor pelo teclad
       await page.keyboard.press("Shift");
       await page.getByRole("toolbar", { name: toolbar }).getByRole("button", { name: label, exact: true }).focus();
     };
-    const rect = page.getByRole("button", { name: "Retângulo" });
+    const rect = page.getByRole("button", { name: "Retângulo", exact: true });
     await expect(rect.getAttribute("aria-label")).resolves.toBe("Retângulo");
     await expect(rect.getAttribute("title")).resolves.toBeNull();
     await reach("Ferramentas", "Retângulo");
