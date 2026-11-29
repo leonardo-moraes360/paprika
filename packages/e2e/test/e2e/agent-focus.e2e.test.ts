@@ -69,4 +69,44 @@ describe.skipIf(!existsSync(webDist))("E2E: ir até o agente centraliza o alvo",
     await expect.poll(() => centerOff("focus-far"), { timeout: 5000 }).toBeLessThan(2);
     if (shots) await page.screenshot({ path: `${shots}/focus-other-page.png` });
   }, 60_000);
+
+  it("seguir: a câmera acompanha cada alvo novo do agente e um pan encerra", async () => {
+    const agent = await connectAgent(session.url, "seguido", clients);
+    const doc = await session.external.doc();
+    const second = doc.rootIds[1] as string;
+    await callTool(agent, "create_nodes", {
+      parentId: second,
+      nodes: [
+        { type: "frame", id: "follow-1", name: "Um", x: -2000, y: -1500, width: 120, height: 80, fill: "#3b82f6" },
+        { type: "frame", id: "follow-2", name: "Dois", x: 2500, y: 1800, width: 120, height: 80, fill: "#22c55e" },
+      ],
+    });
+    await callTool(agent, "update_nodes", { updates: [{ id: "follow-1", props: { notes: "1" } }] });
+    const toggle = page.getByRole("banner").getByRole("button", { name: /agentes? ativos?/ });
+    await toggle.click();
+    const roster = page.getByRole("dialog", { name: /agentes? ativos?/ });
+    const follow = roster.getByRole("button", { name: "Seguir seguido" });
+    await follow.click();
+    await expect.poll(() => follow.getAttribute("aria-pressed")).toBe("true");
+    await expect.poll(() => centerOff("follow-1"), { timeout: 5000 }).toBeLessThan(2);
+    if (shots) await page.screenshot({ path: `${shots}/follow-roster.png` });
+    await page.keyboard.press("Escape");
+    await expect.poll(() => page.getByTestId("follow-chip").count()).toBe(1);
+    await expect.poll(() => page.getByTestId("follow-outline").count()).toBe(1);
+    const selected = await page.locator("[data-selected]").count();
+    await callTool(agent, "update_nodes", { updates: [{ id: "follow-2", props: { notes: "2" } }] });
+    await expect.poll(() => centerOff("follow-2"), { timeout: 5000 }).toBeLessThan(2);
+    await expect.poll(() => page.getByTestId("follow-chip").innerText()).toMatch(/Seguindo seguido/);
+    expect(await page.locator("[data-selected]").count()).toBe(selected);
+    if (shots) await page.screenshot({ path: `${shots}/follow-chip.png` });
+    const vp = (await page.getByTestId("viewport").boundingBox())!;
+    await page.mouse.move(vp.x + vp.width / 2, vp.y + vp.height / 2);
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => page.getByTestId("follow-chip").count()).toBe(0);
+    await expect.poll(() => page.getByText("Você parou de seguir seguido").count()).toBeGreaterThan(0);
+    if (shots) await page.screenshot({ path: `${shots}/follow-stopped.png` });
+    await callTool(agent, "update_nodes", { updates: [{ id: "follow-1", props: { notes: "3" } }] });
+    await page.waitForTimeout(600);
+    expect(await centerOff("follow-1")).toBeGreaterThan(50);
+  }, 60_000);
 });

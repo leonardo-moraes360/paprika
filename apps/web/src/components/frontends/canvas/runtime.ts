@@ -42,6 +42,8 @@ export type CanvasRuntime = {
   /** The node an event target belongs to, if the document has it. */
   nodeAt: (target: EventTarget | null) => string | null;
   setPan: (mode: PanMode) => void;
+  /** The person moved the camera (wheel pan or zoom, or a drag): the owner hears it once per gesture or wheel event. */
+  cameraGesture: () => void;
   select: (ids: readonly string[]) => void;
   hover: (id: string | null) => void;
   /** `true` once the server took the ops. Never throws. */
@@ -83,6 +85,7 @@ export type RuntimeParts = {
     pinPoint?: (point: CanvasPinPoint) => void;
     pinSelect?: (id: string) => void;
     sample?: (color: string | null) => void;
+    cameraGesture?: () => void;
   };
 };
 
@@ -129,6 +132,7 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
       if (mode === "off") delete vp.dataset.pan;
       else vp.dataset.pan = mode;
     },
+    cameraGesture: () => callbacks().cameraGesture?.(),
     select: (ids) => callbacks().select(ids),
     hover: (id) => callbacks().hover?.(id),
     apply: async (ops, label) => {

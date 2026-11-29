@@ -411,6 +411,18 @@ describe("taking the camera somewhere", () => {
     expect(v.x + 3050 * v.zoom).not.toBeCloseTo(500, 0);
   });
 
+  it("tells the owner when the person moves the camera (wheel pan or zoom), never when the owner asked for the move", () => {
+    const onCameraGesture = vi.fn();
+    const { world, feed } = mount({}, { onCameraGesture });
+    act(() => feed.update({ focusRequest: { seq: 1, nodes: ["box"] } }));
+    frames(2);
+    expect(onCameraGesture).not.toHaveBeenCalled();
+    fireEvent.wheel(world.parentElement as HTMLElement, { deltaX: 50, deltaY: 0 });
+    expect(onCameraGesture).toHaveBeenCalledTimes(1);
+    fireEvent.wheel(world.parentElement as HTMLElement, { deltaY: -100, ctrlKey: true });
+    expect(onCameraGesture).toHaveBeenCalledTimes(2);
+  });
+
   it("waits for nodes that are not there yet (another page) and gives up after a while", () => {
     const { world, feed } = mount();
     act(() => feed.update({ focusRequest: { seq: 1, nodes: ["nowhere"] } }));

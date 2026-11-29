@@ -28,6 +28,7 @@ describe("editor store", () => {
       pinPoint: null,
       focusRequest: null,
       sampler: null,
+      following: null,
     });
   });
 

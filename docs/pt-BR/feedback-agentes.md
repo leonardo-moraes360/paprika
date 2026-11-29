@@ -1236,3 +1236,19 @@ Tarefa: desenhar o que o painel de propriedades faz quando um agente grava no n�
 | 264 | `render_screenshot` num `paprika serve` iniciado sem `PAPRIKA_CHROMIUM` | A primeira rodada falhou com a mensagem 1243/1255 (#260); definir `PAPRIKA_CHROMIUM` pede reiniciar o servidor, então a prancha foi desenhada duas vezes | Deixar o servidor em execução achar o navegador (ou avisar na partida que o screenshot está desligado e como ligar) | P3 |
 
 - Funcionou bem: um `create_nodes` por tema com instâncias do guia e `propValues`; os screenshots bateram com o toast do app na primeira.
+
+## 2026-11-29 · Prancha de seguir agente (Paprika local, Remote Control)
+
+Tarefa: desenhar "Seguir agente" no workspace "App · nova interface (nov/2026)" (página "4b · Seguir agente": roster com Seguir, seguindo, seguindo em outra página, ocioso, parou; escuro e claro) com os componentes do guia, mais dois componentes novos na biblioteca ("Linha do agente · seguir", "Chip de seguir"). Frames em `docs/en-US/design/follow-agent/`.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 265 | Uma instância de "Linha da equipe" (280 px fixos) esticada dentro de um componente novo `fill` | `update_nodes {width: "fill"}` na instância é recusado ("width … come from the component"); a instância não estica no auto layout do pai | Aceitar `width`/`height` (`fill`, `hug`, número) como override de instância (#256) | P2 |
+| 266 | Um componente "contorno de seguir" (anel de 2 px) sobre uma viewport de 870 × 851 | Mesma causa: a instância mantém o tamanho e `scale` mantém a proporção. O anel virou `outline {width: 2, offset: -2}` no frame Canvas | Mesmo conserto do #265; o erro poderia sugerir `outline` com offset negativo quando só se quer um anel | P3 |
+| 267 | Trocar textos e cores de uma instância aninhada (linha do time dentro da linha do agente) | O componente externo não repassa props (nome, ferramenta, página) para a instância interna, e o formato de chave aninhada de `overrides` em `create_instance` não está documentado; foram `create_instance` + `find_nodes` + `update_nodes`, 5 chamadas por linha | Ligar um prop externo a um prop da instância aninhada; exemplo de chave aninhada em `create_instance` | P2 |
+| 268 | Altura `hug` de um cartão de notas (linhas com texto `fill` que quebra) | `lint_design` acusou `layout-overflow` nos 10 cartões, com o PNG certo: o pai mede 399,6 px e os filhos vão até ~690 px. É o #263 de novo; a altura foi fixada à mão pelo `get_bounds` | Medir texto quebrado igual no pai e no filho (#263) | P1 |
+| 269 | Saber se `update_nodes` aceita `propValues` numa instância | Aceita, mas a descrição não diz; descoberto tentando, porque `create_instance` tem | Citar `propValues` (e `slots`) na descrição de `update_nodes` | P3 |
+| 270 | Achar nós por nome numa cópia de prancha de 470 nós | `find_nodes {exact: true}` funciona, mas é uma chamada por nome (~25 por prancha) | `find_nodes` com `names: [...]` devolvendo `{nome: [ids]}` | P3 |
+| 271 | Pôr uma instância nova numa posição | `create_instance` não tem `index`; precisou de `move_nodes` depois | `index` em `create_instance`, como em `create_nodes` | P3 |
+
+- Funcionou bem: `duplicate_nodes {parentId, place: "none"}` copiou uma tela inteira do editor com as instâncias; `bind.variant` + `bind.visible` em frames-invólucro trocaram o botão de ícone entre normal e pressionado pelo prop externo; slots aceitaram ícones lucide novos; `export_image` em escala 2; `lint_design` na página e nos frames da biblioteca em 0 depois dos ajustes; um id de origem errado deu erro claro e o script re-executável recuperou.

@@ -35,6 +35,7 @@ export function CanvasRegion() {
   const onSelect = useCallback((ids: readonly string[]) => editor.actions.select(ids), [editor]);
   const onHover = useCallback((id: string | null) => editor.actions.setHovered(id), [editor]);
   const onZoomChange = useCallback((zoom: number) => editor.actions.setZoom(zoom), [editor]);
+  const onCameraGesture = useCallback(() => editor.actions.follow(null), [editor]);
   const onToolDone = useCallback(() => editor.actions.setTool("select"), [editor]);
   const onError = useCallback((message: string) => showStatusToast({ status: "danger", title: t("app.shell.actionFailedTitle"), description: message }), [t]);
   // The renderer reports to the editor's store, where the zoom bar's menu reads it. A build without the renderer cannot hold the choice;
@@ -124,6 +125,7 @@ export function CanvasRegion() {
         onSelect={onSelect}
         onHover={onHover}
         onZoomChange={onZoomChange}
+        onCameraGesture={onCameraGesture}
         onApply={apply}
         defaults={canvasDefaults}
         wasm={wasm}

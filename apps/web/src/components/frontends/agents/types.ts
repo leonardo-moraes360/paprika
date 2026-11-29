@@ -22,6 +22,10 @@ export type AgentsProps = {
   activeWindowMs?: number;
   onFocusAgent: (id: string) => void;
   onOpenPage?: (pageId: string, agentId: string) => void;
+  /** The agent the camera follows (`null`: none). */
+  followingId?: string | null;
+  /** Follows an agent, or stops (`null`) when its button is pressed again. */
+  onFollowAgent?: (id: string | null) => void;
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;

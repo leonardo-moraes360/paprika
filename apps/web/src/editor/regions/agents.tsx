@@ -36,8 +36,9 @@ export const AgentsRoster = memo(function AgentsRoster() {
   const pages = useLive(pagesKey, sameStrings);
   const tones = useAgentTones();
   const open = useEditor((s) => s.dialogs.agents);
+  const following = useEditor((s) => s.following);
   const client = useLiveClient();
-  const { openDialog, closeDialog, select, setPage, focus } = useEditorActions();
+  const { openDialog, closeDialog, select, setPage, focus, follow } = useEditorActions();
   useAssignTones(useMemo(() => presenceActors(agents), [agents]));
   const entries = useMemo(
     () =>
@@ -71,7 +72,17 @@ export const AgentsRoster = memo(function AgentsRoster() {
     [client, focus, select, setPage],
   );
   const onOpenPage = useCallback((pageId: string) => setPage(pageId), [setPage]);
-  return <AgentsFrontend agents={entries} open={open} onOpenChange={onOpenChange} onFocusAgent={onFocusAgent} onOpenPage={onOpenPage} />;
+  return (
+    <AgentsFrontend
+      agents={entries}
+      open={open}
+      onOpenChange={onOpenChange}
+      onFocusAgent={onFocusAgent}
+      onOpenPage={onOpenPage}
+      followingId={following}
+      onFollowAgent={follow}
+    />
+  );
 });
 
 /**
