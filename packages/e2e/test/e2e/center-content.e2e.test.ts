@@ -280,18 +280,18 @@ describe.skipIf(!existsSync(webDist))("E2E: centralizar o conteúdo de uma forma
     await expect.poll(async () => (await node("rbtn")).type).toBe("rect");
   });
 
-  it("B2: elipse redonda com ícone: vira frame com radius metade do tamanho, o ícone vai ao centro e Ctrl+Z restaura a elipse", async () => {
+  it("B2: elipse redonda com ícone: vira frame com contorno de elipse, o ícone vai ao centro e Ctrl+Z restaura a elipse", async () => {
     const original = await node("selo");
     await select("selo");
     await expect.poll(() => summary()).toBe("1 filho, posicionado à mão");
     await centerButton().click();
     await expect.poll(async () => (await node("selo")).type).toBe("frame");
-    expect(await node("selo")).toMatchObject({ radius: 60, fill: "#fbbf24", children: ["selo-icon"], layout: { justify: "center", align: "center" } });
+    expect(await node("selo")).toMatchObject({ contour: "ellipse", fill: "#fbbf24", children: ["selo-icon"], layout: { justify: "center", align: "center" } });
     await expect.poll(async () => Math.abs((await centerOffset("selo-icon", "selo")).dx)).toBeLessThan(1.5);
     expect(Math.abs((await centerOffset("selo-icon", "selo")).dy)).toBeLessThan(1.5);
     await expect
       .poll(() => page.evaluate(() => getComputedStyle(document.querySelector<HTMLElement>('[data-canvas-world] [data-paprika-id="selo"]')!).borderRadius))
-      .toBe("60px");
+      .toBe("50%");
     await page.keyboard.press("Control+z");
     await expect.poll(async () => (await node("selo")).type).toBe("ellipse");
     expect(await node("selo")).toEqual(original);
