@@ -208,6 +208,20 @@
       },
       {
         "title": [
+          "Releases",
+          "Lançamentos"
+        ],
+        "src": [
+          "docs/en-US/release.md",
+          "docs/pt-BR/lancamento.md"
+        ],
+        "out": [
+          "release.html",
+          "lancamento.html"
+        ]
+      },
+      {
+        "title": [
           "Performance",
           "Desempenho"
         ],
@@ -422,6 +436,20 @@
         "out": [
           "adr/0006-astro-site.html",
           "adr/0006-site-astro.html"
+        ]
+      },
+      {
+        "title": [
+          "ADR 0009: Web app on TanStack Start and the UI SDK",
+          "ADR 0009: App web sobre TanStack Start e UI SDK"
+        ],
+        "src": [
+          "docs/en-US/adr/0009-web-app-tanstack-ui-sdk.md",
+          "docs/pt-BR/adr/0009-app-web-tanstack-ui-sdk.md"
+        ],
+        "out": [
+          "adr/0009-web-app-tanstack-ui-sdk.html",
+          "adr/0009-app-web-tanstack-ui-sdk.html"
         ]
       },
       {

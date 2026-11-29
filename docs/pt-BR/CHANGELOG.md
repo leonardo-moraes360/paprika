@@ -1,0 +1,18 @@
+[🇺🇸 English](../../CHANGELOG.md) | 🇧🇷 Português
+
+# Changelog
+
+Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
+
+## Unreleased
+
+A primeira versão, a v0.1.0, está sendo preparada. O que ela traz:
+
+- **Um canvas no navegador** (`http://localhost:4777`): workspaces num overview com pastas e capas, páginas, frames com auto layout, formas, texto, imagens, paths com edição de bézier, componentes e instâncias, tokens de design com modos de tema e um histórico de desfazer compartilhado com os agentes.
+- **Um servidor MCP embutido** (HTTP em `/mcp` e stdio): 71 ferramentas para ler, desenhar, conferir e exportar um design, todas com anotações MCP. Os agentes e a pessoa se veem ao vivo no canvas, e a pessoa pode apontar no canvas para pedir uma mudança a um agente.
+- **Verificações e exports:** `lint_design` (contraste, transbordo, tokens, texto pequeno e mais), `render_screenshot`, export em PNG, JPEG, WebP, AVIF, PDF e SVG, e export de código em HTML, React, Tailwind, CSS Modules, Angular e Svelte.
+- **Dados locais:** um binário Go com SQLite; arquivos `.paprika.json` entram e saem com `paprika import` e `paprika export`.
+- **Renderizadores:** o DOM por padrão e um renderizador opcional em Rust/WASM (WebGPU, com fallback para CPU), conferido pixel a pixel contra o DOM.
+- **Modo time** (`paprika serve --team`): sincronização ponto a ponto entre as máquinas de um time.
+- **Imagens Docker:** `runtime` (com Chrome para screenshots) e `slim`.
+- **Interface em inglês e português do Brasil.**

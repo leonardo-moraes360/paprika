@@ -68,7 +68,8 @@
 
 - [ADR 0001: Go server with SQLite](adr/0001-go-server-sqlite.md): accepted.
 - [ADR 0002: Canvas renderer in Rust/WASM (WebGPU with a CPU fallback)](adr/0002-canvas-renderer-rust-wasm.md): accepted as an opt-in hybrid renderer; the DOM stays the default.
-- [ADR 0003: Tailwind CSS for the canvas app UI](adr/0003-tailwind-css.md): accepted; Tailwind v4 without Preflight, so the app CSS never changes how a document renders.
+- [ADR 0003: Tailwind CSS for the canvas app UI](adr/0003-tailwind-css.md): accepted; Tailwind v4, chosen without Preflight so the app CSS never changes how a document renders. Amended by ADR 0009: `apps/web` turns Preflight on and protects the document in the canvas world instead.
 - [ADR 0004: Peer-to-peer team sync (Iroh, Loro, Rust sidecar)](adr/0004-p2p-team-sync.md): accepted; protocol in [team-sync.md](team-sync.md).
-- [ADR 0005: shadcn components on Paprika's closed theme](adr/0005-shadcn-ui.md): accepted; amends ADR 0003 — copied primitives and `ui-*` semantic tokens, still no Preflight; the app it described, `web-legacy`, was replaced by `apps/web`, which does not use shadcn.
-- [ADR 0008: Open a workspace one page at a time](adr/0008-page-snapshots.md): proposed; snapshot on open carries the open page and the masters it uses, other pages on demand, additive to the `/ws` contract.
+- [ADR 0005: shadcn components on Paprika's closed theme](adr/0005-shadcn-ui.md): superseded by ADR 0009; amended ADR 0003 — copied primitives and `ui-*` semantic tokens, still no Preflight; the app it described, `web-legacy`, was replaced by `apps/web`, which does not use shadcn.
+- [ADR 0008: Open a workspace one page at a time](adr/0008-page-snapshots.md): accepted, implemented (PAP-A-071); snapshot on open carries the open page and the masters it uses, other pages on demand, additive to the `/ws` contract.
+- [ADR 0009: The web app on TanStack Start and the UI SDK](adr/0009-web-app-tanstack-ui-sdk.md): accepted; `apps/web` as a TanStack Start SPA served by the Go server, data only through `src/data/`, per-instance TanStack stores, UI SDK headless on the brand tokens (no shadcn), Tailwind with Preflight, i18next.

@@ -15,6 +15,8 @@ type Shown = { at: () => Promise<ElementHandle<HTMLElement>>; read: "value" | "t
 
 const STALE_TOAST = "Um agente mudou isto agora há pouco";
 const APPLY_ANYWAY = "Aplicar o meu mesmo assim";
+/** Longer than the panel's interval (`PANEL_REFRESH_MS`, 100 ms), so the first agent write of a race is shown at once. */
+const PANEL_IDLE_MS = 150;
 
 describe.skipIf(!existsSync(webDist))("E2E: o painel nunca grava por cima de uma escrita mais nova de agente (PAP-A-108)", { timeout: 60_000 }, () => {
   let session!: CanvasSession;
@@ -39,11 +41,14 @@ describe.skipIf(!existsSync(webDist))("E2E: o painel nunca grava por cima de uma
   };
 
   /**
-   * Makes the panel stale and acts on it inside that window, deterministically: a first agent write (the name) is shown at
-   * once, which starts the panel's interval; a second one (`props`, plus a unique opacity the canvas paints without
-   * waiting) then arrives inside it. The moment the canvas paints that opacity, the page runs `action` on `control` in
-   * the same task, before the panel's timer can fire, and reports whether the panel still showed the old value then
-   * (`stale(control)`). Runs again with a fresh write when the canvas painted too late to be inside the window.
+   * Makes the panel stale and acts on it inside that window. Everything else that talks to the page (finding the control,
+   * opening a combobox, arming the observer) happens first, while the panel is idle; then two agent writes go out: the
+   * name, which the panel shows at once and which starts its interval, and, as soon as the page shows it, `props` plus a
+   * unique opacity the canvas paints without waiting. Waiting for the name keeps the two writes in different frames (one
+   * batch would be shown at once); nothing else runs between them, so the second reaches the page inside the interval
+   * even on a slow runner. The moment the canvas paints that opacity, the page runs `action` on `control` in
+   * the same task, before the panel's timer can fire, and reports whether the panel still showed the old value then.
+   * Runs again with a fresh write when the canvas painted too late to be inside the window.
    */
   const raceAgent = async (
     id: string,
@@ -57,18 +62,14 @@ describe.skipIf(!existsSync(webDist))("E2E: o painel nunca grava por cima de uma
       await reset();
       await select(id);
       const name = `w-${++mark}`;
-      await update(id, { name });
-      const nameInput = (await nameField().elementHandle()) as ElementHandle<HTMLInputElement>;
-      await page.waitForFunction(([input, n]) => input.value === n, [nameInput, name] as const, { polling: "raf", timeout: 5000 }).catch(async (error) => {
-        throw new Error(`name never shown: ${await nameField().inputValue().catch(() => "?")} (${error})`);
-      });
       const opacity = Number((0.9 + (mark % 9) / 100).toFixed(2));
+      const nameInput = (await nameField().elementHandle()) as ElementHandle<HTMLInputElement>;
       const el = await control();
       const shownEl = await caughtUp.at();
       const { read, shows } = caughtUp;
-      const ran = el.evaluate(
-        (target, { nodeId, opacity, action, shownEl, read, shows }) =>
-          new Promise<boolean>((resolve, reject) => {
+      await el.evaluate(
+        (target, { nodeId, opacity, action, shownEl, read, shows }) => {
+          (window as unknown as { __staleRace?: Promise<boolean> }).__staleRace = new Promise<boolean>((resolve, reject) => {
             const stale = () => {
               const el = shownEl;
               const checked = el.querySelector('[aria-checked="true"], [data-state="on"], [aria-pressed="true"]');
@@ -80,6 +81,7 @@ describe.skipIf(!existsSync(webDist))("E2E: o painel nunca grava por cima de uma
               return !!box && Math.abs(Number(getComputedStyle(box).opacity) - opacity) < 0.001;
             };
             const run = () => {
+              if (!target.isConnected) return reject(new Error("the control left the page before the agent write was painted"));
               const wasStale = stale();
               if (action.kind === "click") target.click();
               else {
@@ -101,12 +103,18 @@ describe.skipIf(!existsSync(webDist))("E2E: o painel nunca grava por cima de uma
             setTimeout(() => {
               observer.disconnect();
               reject(new Error("the canvas never painted the agent write"));
-            }, 5000);
-          }),
+            }, 10_000);
+          });
+        },
         { nodeId: id, opacity, action, shownEl, read, shows },
       );
+      await page.waitForTimeout(PANEL_IDLE_MS);
+      await update(id, { name });
+      await page.waitForFunction(([input, n]) => input.value === n, [nameInput, name] as const, { polling: "raf", timeout: 5000 }).catch(async (error) => {
+        throw new Error(`name never shown: ${await nameField().inputValue().catch(() => "?")} (${error})`);
+      });
       await update(id, { ...props, opacity });
-      if (await ran) return;
+      if (await page.evaluate(() => (window as unknown as { __staleRace: Promise<boolean> }).__staleRace)) return;
     }
     throw new Error("the agent write never landed inside the panel's interval in 5 tries");
   };

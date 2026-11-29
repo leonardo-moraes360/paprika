@@ -1,0 +1,59 @@
+[🇺🇸 English](../en-US/release.md) | 🇧🇷 Português
+
+# Lançamentos
+
+O Paprika é lançado à mão. Nada cria tag, publica ou envia imagem sozinho: uma versão só sai depois que o mantenedor diz explicitamente que sim, para aquela versão.
+
+## Versões
+
+- As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). A tag é `v<versão>` (`v0.1.0`), e a versão dentro do build é o mesmo número sem o `v`.
+- O binário recebe a versão no build: `server.Version` em `server/internal/server/mcp.go` vale `"dev"`, a menos que o build passe `-ldflags "-X github.com/leonardo-moraes360/paprika/server/internal/server.Version=<versão>"`. O `paprika --version` mostra esse valor, e a resposta do `initialize` do MCP o informa em `serverInfo.version`.
+- A imagem Docker recebe a versão pelo argumento de build `VERSION`, que define tanto a versão do binário quanto o rótulo `org.opencontainers.image.version` ([docker](docker.md)). Todo build que não o passa diz `dev`.
+- O [`CHANGELOG.md`](CHANGELOG.md) mantém uma seção **Unreleased** (não lançado), onde entra toda mudança visível para quem usa. Cortar uma versão transforma essa seção na seção da versão.
+
+## Antes do corte
+
+Rode a lista inteira no commit que vai receber a tag. Um passo que falha para o lançamento até ser corrigido.
+
+1. **O portão está fechado.** Todo item que a ordem de prioridade do backlog põe antes da versão está feito (na v0.1.0: o "Portão da v0.1.0" do [backlog](backlog.md#ordem-de-prioridade-reconciliada-em-2026-11-28)).
+2. **Um PR de versão.** Abra um PR que move a seção **Unreleased** do `CHANGELOG.md` (e da [cópia em inglês](../../CHANGELOG.md)) para `## <versão> - <data>`. Ponha o rótulo `ci:full` nele antes do último push, para a CI rodar todos os jobs em vez dos que a mudança seleciona ([CI](ci.md)). Ele só entra verde.
+3. **A verificação local completa.** `pnpm check` nesse commit, num checkout limpo (`pnpm install --frozen-lockfile`).
+4. **Paridade numa GPU real.** `pnpm test:gpu` numa máquina com adaptador WebGPU de hardware e navegador com janela (a CI não tem nenhum dos dois). Nenhuma cena pode terminar `gpu-divergent`. Como rodar e ler o relatório: [rodada de paridade de GPU](research/gpu-parity-2026-11-28/README.md).
+5. **Desempenho.** `pnpm test:perf`: nenhum orçamento com `enforce: true` pode falhar ([desempenho](desempenho.md)).
+6. **As imagens.** Gere os dois alvos com a versão e confira o que eles informam:
+
+   ```bash
+   VERSION=0.1.0   # a versão que você está cortando
+   docker build --target runtime \
+     --build-arg VERSION=$VERSION \
+     --build-arg REVISION=$(git rev-parse HEAD) \
+     --build-arg CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+     -t paprika:$VERSION .
+   docker build --target slim \
+     --build-arg VERSION=$VERSION \
+     --build-arg REVISION=$(git rev-parse HEAD) \
+     --build-arg CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+     -t paprika:$VERSION-slim .
+   docker run --rm --no-healthcheck paprika:$VERSION --version        # mostra a versão, não "dev"
+   .github/scripts/docker-smoke.sh paprika:$VERSION                   # o mesmo smoke test da CI
+   SCREENSHOT=0 .github/scripts/docker-smoke.sh paprika:$VERSION-slim
+   ```
+
+7. **O ok do mantenedor.** Peça com a lista acima e os resultados. Sem um sim explícito para esta versão, pare aqui.
+
+## O corte
+
+```bash
+VERSION=0.1.0                     # a versão que você está cortando
+git fetch origin main
+git switch --detach origin/main   # o commit de merge do PR de versão
+git tag -a v$VERSION -m "Paprika $VERSION"
+git push origin v$VERSION
+```
+
+Depois crie a release no GitHub a partir dessa tag, com a seção da versão do `CHANGELOG.md` como notas. Guarde as imagens do passo 6; publicá-las num registry ainda não está configurado.
+
+## Depois do corte
+
+- No PR seguinte, volte a pôr uma seção **Unreleased** vazia no topo dos dois changelogs.
+- Se uma versão sair com problema, corrija numa nova versão de patch. Uma tag nunca é movida nem reaproveitada.

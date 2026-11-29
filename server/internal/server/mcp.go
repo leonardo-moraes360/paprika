@@ -18,7 +18,7 @@ import (
 	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
 )
 
-const Version = "0.1.0"
+var Version = "dev"
 
 var supportedProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", "2024-10-07"}
 
@@ -41,6 +41,10 @@ var mcpContract = func() Contract {
 }()
 
 var DesignGuide = mcpContract.Instructions
+
+func serverInfo() *jsonv.Object {
+	return jsonv.NewObject("name", mcpContract.ServerInfo.Str("name"), "version", Version)
+}
 
 type ToolResult = *jsonv.Object
 
@@ -2685,7 +2689,7 @@ func (m *MCP) Handle(ctx context.Context, msg any) *jsonv.Object {
 				version = requested
 			}
 		}
-		res := jsonv.NewObject("protocolVersion", version, "capabilities", mcpContract.Capabilities, "serverInfo", mcpContract.ServerInfo)
+		res := jsonv.NewObject("protocolVersion", version, "capabilities", mcpContract.Capabilities, "serverInfo", serverInfo())
 		if mcpContract.Instructions != "" {
 			res.Set("instructions", mcpContract.Instructions)
 		}
