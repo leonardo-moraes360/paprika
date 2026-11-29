@@ -1319,6 +1319,43 @@ func (s *Store) RecentHistory(limit int) []HistorySummary {
 type wsLive struct {
 	history *core.History
 	version int64
+	used    time.Time
+}
+
+// A workspace other than the active one stays in memory after it is read, so the next read or write does not reload it from
+// SQLite. It holds the whole document and its undo history (tens of MB for a large workspace), so only the most recent ones are
+// kept, and one left alone for asideIdle goes back to the database (PAP-A-118).
+const (
+	maxAside  = 2
+	asideIdle = 5 * time.Minute
+)
+
+func (s *Store) trimAsideLocked(keep string) {
+	for len(s.aside) > maxAside {
+		oldest := ""
+		for id, live := range s.aside {
+			if id != keep && (oldest == "" || live.used.Before(s.aside[oldest].used)) {
+				oldest = id
+			}
+		}
+		if oldest == "" {
+			return
+		}
+		delete(s.aside, oldest)
+	}
+}
+
+func (s *Store) dropIdleAside(now time.Time) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for id, live := range s.aside {
+		if now.Sub(live.used) >= asideIdle {
+			delete(s.aside, id)
+			n++
+		}
+	}
+	return n
 }
 
 type WorkspaceHead struct {
@@ -1458,6 +1495,7 @@ func (s *Store) ensureAsideLocked(id string) (*wsLive, error) {
 		s.aside = map[string]*wsLive{}
 	}
 	if live, ok := s.aside[id]; ok && live.version == dbVersion {
+		live.used = time.Now()
 		return live, nil
 	}
 	doc, version, err := s.loadDoc(id)
@@ -1468,8 +1506,9 @@ func (s *Store) ensureAsideLocked(id string) (*wsLive, error) {
 	if err != nil {
 		return nil, err
 	}
-	live := &wsLive{history: core.Restore(doc, undo, redo), version: version}
+	live := &wsLive{history: core.Restore(doc, undo, redo), version: version, used: time.Now()}
 	s.aside[id] = live
+	s.trimAsideLocked(id)
 	return live, nil
 }
 
@@ -2013,6 +2052,8 @@ func (s *Store) ReloadIfChanged() (bool, error) {
 func (s *Store) watch(every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
+	sweep := time.NewTicker(time.Minute)
+	defer sweep.Stop()
 	for {
 		select {
 		case <-s.stop:
@@ -2021,6 +2062,8 @@ func (s *Store) watch(every time.Duration) {
 			if _, err := s.ReloadIfChanged(); err != nil && s.errHandler != nil {
 				s.errHandler(err)
 			}
+		case now := <-sweep.C:
+			s.dropIdleAside(now)
 		}
 	}
 }
@@ -2184,7 +2227,7 @@ func (s *Store) OpenWorkspace(id, actor string) (WorkspaceInfo, error) {
 		s.aside = map[string]*wsLive{}
 	}
 	oldID := s.docID
-	s.aside[oldID] = &wsLive{history: s.history, version: s.version}
+	s.aside[oldID] = &wsLive{history: s.history, version: s.version, used: time.Now()}
 	switched := false
 	if live, ok := s.aside[id]; ok {
 		var dbVersion int64
@@ -2212,6 +2255,7 @@ func (s *Store) OpenWorkspace(id, actor string) (WorkspaceInfo, error) {
 		}
 	}
 	delete(s.aside, s.docID)
+	s.trimAsideLocked(oldID)
 	ls := s.listenersLocked()
 	doc := s.history.Doc()
 	ev := ChangeEvent{doc, s.version, actor, "abrir workspace: " + doc.Str("name"), "open", s.docID, 0, nil}
