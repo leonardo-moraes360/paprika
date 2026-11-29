@@ -91,6 +91,8 @@ export type CanvasProps = {
   onHover?: (id: string | null) => void;
   /** The zoom at rest (140 ms after the last camera change). */
   onZoomChange?: (zoom: number) => void;
+  /** The person moved the camera: the wheel (pan or zoom) or a drag with Space or the middle button. Once per event or drag. */
+  onCameraGesture?: () => void;
   /** Sends ops; resolves `false` when the server did not take them (the owner already told the person). */
   onApply?: (ops: Op[], label: string) => Promise<boolean>;
   onToolDone?: () => void;
