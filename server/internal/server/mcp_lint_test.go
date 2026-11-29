@@ -121,3 +121,59 @@ func TestLintDesignPoints(t *testing.T) {
 		t.Fatalf("lintIgnore: %s", ignored)
 	}
 }
+
+func TestLintDesignContrastReportAndNonTextRule(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	if out, isErr := callText(t, m, "create_nodes", obj("nodes", []any{
+		obj("type", "frame", "id", "panel", "name", "Panel", "width", 300.0, "height", 200.0, "fill", "#ffffff",
+			"children", []any{
+				obj("type", "text", "id", "ok", "text", "Dark", "color", "#111111"),
+				obj("type", "rect", "id", "faint", "name", "Faint", "x", 10.0, "y", 40.0, "width", 40.0, "height", 40.0, "stroke", obj("color", "#dddddd", "width", 1.0)),
+				obj("type", "rect", "id", "solid", "name", "Solid", "x", 60.0, "y", 40.0, "width", 40.0, "height", 40.0, "stroke", obj("color", "#767676", "width", 1.0)),
+				obj("type", "rect", "id", "filled", "name", "Filled", "x", 110.0, "y", 40.0, "width", 40.0, "height", 40.0, "fill", "#1e2336", "stroke", obj("color", "#eeeeee", "width", 1.0)),
+				obj("type", "rect", "id", "deco", "name", "Deco", "x", 160.0, "y", 40.0, "width", 40.0, "height", 40.0, "stroke", obj("color", "#eeeeee", "width", 1.0), "lintIgnore", []any{"non-text-contrast"}),
+			}),
+	})); isErr {
+		t.Fatal(out)
+	}
+	out, isErr := callText(t, m, "lint_design", obj("rootId", "panel", "report", "contrast"))
+	if isErr {
+		t.Fatal(out)
+	}
+	parsed, _ := jsonv.Parse([]byte(out))
+	res := parsed.(*jsonv.Object)
+	var flagged []string
+	for _, it := range res.Arr("issues") {
+		if i := it.(*jsonv.Object); i.Str("rule") == "non-text-contrast" {
+			flagged = append(flagged, i.Str("nodeId"))
+			if !strings.Contains(i.Str("message"), "against #ffffff") {
+				t.Fatalf("message: %s", i.Str("message"))
+			}
+		}
+	}
+	if len(flagged) != 1 || flagged[0] != "faint" {
+		t.Fatalf("non-text-contrast: %v", flagged)
+	}
+	pairs := map[string]*jsonv.Object{}
+	for _, p := range res.Arr("contrast") {
+		po := p.(*jsonv.Object)
+		pairs[po.Str("nodeId")] = po
+	}
+	if len(pairs) != 3 || pairs["ok"].Str("kind") != "text" || !pairs["ok"].Bool("pass") || pairs["ok"].Num("min") != 4.5 {
+		t.Fatalf("pairs: %s", out)
+	}
+	if f := pairs["faint"]; f.Bool("pass") || f.Str("foreground") != "#dddddd" || f.Num("ratio") != 1.35 || f.Num("min") != 3 {
+		t.Fatalf("faint: %s", jsonv.Stringify(f, ""))
+	}
+	if !pairs["solid"].Bool("pass") || pairs["filled"] != nil || pairs["deco"] != nil {
+		t.Fatalf("solid/filled/deco: %s", out)
+	}
+	plain, _ := callText(t, m, "lint_design", obj("rootId", "panel"))
+	if strings.Contains(plain, `"contrast":[`) {
+		t.Fatalf("contrast without report: %s", plain)
+	}
+	if skipped, _ := callText(t, m, "lint_design", obj("rootId", "panel", "report", "contrast", "ignoreRules", []any{"non-text-contrast"})); strings.Contains(skipped, `"kind":"non-text"`) {
+		t.Fatalf("ignoreRules: %s", skipped)
+	}
+}

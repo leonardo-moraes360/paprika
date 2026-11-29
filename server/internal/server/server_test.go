@@ -1012,7 +1012,7 @@ func TestMCPDuplicateNodes(t *testing.T) {
 	if conn.Obj("from").Str("nodeId") != sc.Obj("map").Str("a") || conn.Obj("to").Str("nodeId") != sc.Obj("map").Str("b") {
 		t.Fatalf("connector not re-pointed: %s", jsonv.Stringify(conn, ""))
 	}
-	if out, isErr := callText(t, m, "lint_design", obj()); isErr || !strings.Contains(out, `"issues": []`) {
+	if out, isErr := callText(t, m, "lint_design", obj("ignoreRules", []any{"non-text-contrast"})); isErr || !strings.Contains(out, `"issues": []`) {
 		t.Fatalf("lint: %q", out)
 	}
 

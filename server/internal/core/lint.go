@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"math"
 	"math/big"
 	"regexp"
@@ -113,13 +114,14 @@ func ContrastRatio(a, b RGBA) float64 {
 }
 
 func EffectiveBackground(doc *Document, node *Node) (RGBA, bool) {
-	var layers []RGBA
-	var cur *Node
 	if t := node.Str("type"); t == "text" || t == "shape" {
-		cur = node
-	} else {
-		cur = parentOf(doc, node)
+		return backgroundFrom(doc, node)
 	}
+	return backgroundFrom(doc, parentOf(doc, node))
+}
+
+func backgroundFrom(doc *Document, cur *Node) (RGBA, bool) {
+	var layers []RGBA
 	for cur != nil {
 		if nodeGradient(cur) != nil {
 			return RGBA{}, false
@@ -281,6 +283,26 @@ type LintOpts struct {
 	RootIDs     []string
 	MinSeverity string
 	MinFontSize float64
+	Contrast    *[]ContrastPair
+}
+
+type ContrastPair struct {
+	NodeID     string  `json:"nodeId"`
+	Kind       string  `json:"kind"`
+	Foreground string  `json:"foreground"`
+	Background string  `json:"background"`
+	Ratio      float64 `json:"ratio"`
+	Min        float64 `json:"min"`
+	Pass       bool    `json:"pass"`
+}
+
+func hexColor(c RGBA) string {
+	clamp := func(v float64) int { return int(math.Round(math.Max(0, math.Min(255, v)))) }
+	return fmt.Sprintf("#%02x%02x%02x", clamp(c.R), clamp(c.G), clamp(c.B))
+}
+
+func roundRatio(r float64) float64 {
+	return math.Floor(r*100) / 100
 }
 
 type LintGroup struct {
@@ -357,6 +379,9 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 				if large {
 					min = 3
 				}
+				if opts.Contrast != nil && !ignoredRule(node, "contrast") {
+					*opts.Contrast = append(*opts.Contrast, ContrastPair{id, "text", hexColor(blend(fg, bg)), hexColor(bg), roundRatio(ratio), min, ratio >= min})
+				}
 				if ratio < min {
 					extra := ""
 					if large {
@@ -380,6 +405,16 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 			}
 			if !hasFill && nodeGradient(node) == nil && !(sw > 0) {
 				add("invisible-path", "warning", id, "a path without fill or stroke is invisible; set fill or stroke {color,width}")
+			}
+		}
+
+		if fg, bg, ok := nonTextPair(doc, node); ok {
+			ratio := ContrastRatio(fg, bg)
+			if opts.Contrast != nil && !ignoredRule(node, "non-text-contrast") {
+				*opts.Contrast = append(*opts.Contrast, ContrastPair{id, "non-text", hexColor(fg), hexColor(bg), roundRatio(ratio), 3, ratio >= 3})
+			}
+			if ratio < 3 {
+				add("non-text-contrast", "warning", id, "border contrast "+toFixed(ratio, 2)+":1 below 3:1 against "+hexColor(bg)+" (WCAG 1.4.11); darken the stroke, or lintIgnore it if it is decorative")
 			}
 		}
 
@@ -452,6 +487,43 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 	issues = append(issues, layoutLint(doc, ids)...)
 	issues = append(issues, geometryLint(doc, ids)...)
 	return finishLint(doc, issues, opts)
+}
+
+func nonTextPair(doc *Document, node *Node) (RGBA, RGBA, bool) {
+	switch node.Str("type") {
+	case "frame", "rect", "ellipse", "path", "shape":
+	default:
+		return RGBA{}, RGBA{}, false
+	}
+	if !node.Bool("visible") || variantHidden(doc, node) {
+		return RGBA{}, RGBA{}, false
+	}
+	st := node.Obj("stroke")
+	if st == nil {
+		return RGBA{}, RGBA{}, false
+	}
+	mode := ModeOf(doc, node)
+	w, _ := st.Get("width")
+	if sw, _ := ResolveLength(doc, w, mode); !(sw > 0) {
+		return RGBA{}, RGBA{}, false
+	}
+	cv, _ := st.Get("color")
+	sc, ok := ParseColor(jsString(ResolveValue(doc, cv, mode)))
+	if !ok || sc.A == 0 {
+		return RGBA{}, RGBA{}, false
+	}
+	bg, ok := backgroundFrom(doc, parentOf(doc, node))
+	if !ok {
+		return RGBA{}, RGBA{}, false
+	}
+	if nodeGradient(node) == nil {
+		if fv, has := node.Get("fill"); has {
+			if fc, ok := ParseColor(jsString(ResolveValue(doc, fv, mode))); ok && fc.A > 0 && ContrastRatio(blend(fc, bg), bg) >= 3 {
+				return RGBA{}, RGBA{}, false
+			}
+		}
+	}
+	return blend(sc, bg), bg, true
 }
 
 func mustNum(n *Node, k string) (float64, bool) {

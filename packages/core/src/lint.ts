@@ -75,8 +75,12 @@ export function contrastRatio(a: RGBA, b: RGBA): number {
 }
 
 export function effectiveBackground(doc: Document, node: Node): RGBA | undefined {
+  return backgroundFrom(doc, node.type === "text" || node.type === "shape" ? node : node.parentId ? doc.nodes[node.parentId] : undefined);
+}
+
+function backgroundFrom(doc: Document, start: Node | undefined): RGBA | undefined {
   const layers: RGBA[] = [];
-  let cur: Node | undefined = node.type === "text" || node.type === "shape" ? node : node.parentId ? doc.nodes[node.parentId] : undefined;
+  let cur = start;
   while (cur) {
     if (cur.type !== "group" && cur.type !== "connector" && "gradient" in cur && cur.gradient) return undefined;
     if (cur.type !== "group" && cur.type !== "connector" && cur.fill) {
@@ -223,6 +227,18 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
         message: "a path without fill or stroke is invisible; set fill or stroke {color,width}",
       });
 
+    const nonText = nonTextPair(doc, node);
+    if (nonText) {
+      const ratio = contrastRatio(nonText.fg, nonText.bg);
+      if (ratio < 3)
+        issues.push({
+          rule: "non-text-contrast",
+          severity: "warning",
+          nodeId: id,
+          message: `border contrast ${ratio.toFixed(2)}:1 below 3:1 against ${hexColor(nonText.bg)} (WCAG 1.4.11); darken the stroke, or lintIgnore it if it is decorative`,
+        });
+    }
+
     if (node.type === "image" && !node.decorative && !node.alt.trim())
       issues.push({ rule: "missing-alt", severity: "warning", nodeId: id, message: "image without alternative text (alt)" });
 
@@ -357,6 +373,27 @@ type Box = { x: number; y: number; w: number; h: number };
 const TOUCH = 0.5;
 const NEAR = 4;
 const GEOM_TYPES = new Set(["rect", "ellipse", "path", "shape", "image"]);
+
+export function hexColor(c: RGBA): string {
+  const ch = (v: number) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0");
+  return `#${ch(c.r)}${ch(c.g)}${ch(c.b)}`;
+}
+
+function nonTextPair(doc: Document, node: Node): { fg: RGBA; bg: RGBA } | undefined {
+  if (node.type !== "frame" && node.type !== "rect" && node.type !== "ellipse" && node.type !== "path" && node.type !== "shape") return undefined;
+  if (!shown(doc, node) || !node.stroke) return undefined;
+  const mode = modeOf(doc, node);
+  if (!((resolveLength(doc, node.stroke.width, mode) ?? 0) > 0)) return undefined;
+  const stroke = parseColor(String(resolveValue(doc, node.stroke.color, mode)));
+  if (!stroke || stroke.a === 0) return undefined;
+  const bg = backgroundFrom(doc, node.parentId ? doc.nodes[node.parentId] : undefined);
+  if (!bg) return undefined;
+  if (!("gradient" in node && node.gradient) && node.fill) {
+    const fill = parseColor(String(resolveValue(doc, node.fill, mode)));
+    if (fill && fill.a > 0 && contrastRatio(blend(fill, bg), bg) >= 3) return undefined;
+  }
+  return { fg: blend(stroke, bg), bg };
+}
 
 function nodeLabel(n: Node | undefined): string {
   if (!n) return "";

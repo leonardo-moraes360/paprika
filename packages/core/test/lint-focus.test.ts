@@ -205,4 +205,31 @@ describe("lint that points at what matters", () => {
     ]);
     expect(lintDocument(doc, { rootIds: ["glyph"] }).filter((i) => i.rule === "fully-hidden")).toEqual([]);
   });
+
+  it("warns on borders under 3:1 unless the fill already stands out", () => {
+    const doc = draw([
+      {
+        type: "frame",
+        id: "panel",
+        name: "Panel",
+        width: 300,
+        height: 120,
+        fill: "#ffffff",
+        children: [
+          { type: "rect", id: "faint", x: 10, y: 10, width: 40, height: 40, stroke: { color: "#dddddd", width: 1 } },
+          { type: "rect", id: "solid", x: 60, y: 10, width: 40, height: 40, stroke: { color: "#767676", width: 1 } },
+          { type: "rect", id: "filled", x: 110, y: 10, width: 40, height: 40, fill: "#1e2336", stroke: { color: "#eeeeee", width: 1 } },
+        ],
+      },
+    ]);
+    const hits = lintDocument(doc).filter((i) => i.rule === "non-text-contrast");
+    expect(hits).toEqual([
+      {
+        rule: "non-text-contrast",
+        severity: "warning",
+        nodeId: "faint",
+        message: "border contrast 1.36:1 below 3:1 against #ffffff (WCAG 1.4.11); darken the stroke, or lintIgnore it if it is decorative",
+      },
+    ]);
+  });
 });

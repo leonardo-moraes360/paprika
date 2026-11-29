@@ -1697,6 +1697,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "maxIds", Schema: z.Default(z.Int().Min(1).Max(50), 8.0)},
 		z.Field{Name: "issues", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "ignoreRules", Schema: z.Optional(z.Array(z.String()).Max(100))},
+		z.Field{Name: "report", Schema: z.Optional(z.Enum("contrast"))},
 		workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
 		d, err := docOf(a)
@@ -1727,6 +1728,11 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if _, ok := a.Get("minFontSize"); ok {
 			opts.MinFontSize = a.Num("minFontSize")
 		}
+		var pairs []core.ContrastPair
+		if a.Str("report") == "contrast" {
+			pairs = []core.ContrastPair{}
+			opts.Contrast = &pairs
+		}
 		issues := core.LintDocumentOpts(d, opts)
 		if skip := a.Strings("ignoreRules"); len(skip) > 0 {
 			kept := issues[:0:0]
@@ -1750,6 +1756,20 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		)
 		if show, has := a.Get("issues"); !has || show != false {
 			out.Set("issues", jsonv.FromGo(issues))
+		}
+		if pairs != nil {
+			skip := a.Strings("ignoreRules")
+			kept := []core.ContrastPair{}
+			for _, p := range pairs {
+				rule := "contrast"
+				if p.Kind == "non-text" {
+					rule = "non-text-contrast"
+				}
+				if !slices.Contains(skip, rule) {
+					kept = append(kept, p)
+				}
+			}
+			out.Set("contrast", jsonv.FromGo(kept))
 		}
 		return jsonResult(out), nil
 	})
