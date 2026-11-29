@@ -176,6 +176,20 @@ if [[ "$screenshot" = "1" ]]; then
     [[ "$inked" != "$(png "$(frame "Script $label tofu" "$tofu")")" ]] || fail "render_screenshot drew $label text as missing-glyph boxes: the image has no font for it"
   done
   echo "ok   render_screenshot draws Latin, CJK, Arabic, Devanagari and Thai text"
+
+  # Korean is not in the image: the server fetches it from Google Fonts (PAP-A-088). Offline, the result
+  # says so in warnings and the check is skipped instead of failed.
+  made=$(tool 12 create_nodes '{"nodes":[{"type":"frame","name":"Script Korean","x":400,"y":200,"width":400,"height":90,"fill":"#ffffff","children":[{"type":"text","name":"T","text":"한국어","fontFamily":"Noto Sans KR","x":16,"y":16,"fontSize":40,"color":"#000000"}]}]}')
+  korean=$(json 'r.result.structuredContent.ids?.[0] ?? ""' <<<"$made")
+  kshot=$(tool 13 render_screenshot "{\"rootId\":\"$korean\"}")
+  kwarn=$(json '(r.result.structuredContent.warnings||[]).join("; ")' <<<"$kshot")
+  if grep -q 'could not be fetched' <<<"$kwarn"; then
+    echo "skip render_screenshot Google Fonts: offline ($kwarn)"
+  else
+    [[ -z "$kwarn" ]] || fail "render_screenshot of Noto Sans KR warned: $kwarn"
+    [[ "$(json 'r.result.content.find(c=>c.type==="image")?.data ?? ""' <<<"$kshot")" != "$(png "$(frame "Script Korean tofu" "͸͸͸")")" ]] || fail "render_screenshot drew Korean as missing-glyph boxes after fetching Noto Sans KR"
+    echo "ok   render_screenshot fetches Noto Sans KR from Google Fonts for Korean text"
+  fi
 fi
 
 start

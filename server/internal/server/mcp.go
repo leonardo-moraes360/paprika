@@ -1802,6 +1802,12 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if err != nil {
 			return nil, err
 		}
+		var fontWarnings []any
+		if fn, ok := m.shot.(fontNoter); ok && a.Str("renderer") != "wasm" {
+			for _, n := range fn.FontNotes(d, a.Str("rootId"), a.Str("mode")) {
+				fontWarnings = append(fontWarnings, n)
+			}
+		}
 		grid, err := parseGridArg(a)
 		if err != nil {
 			return nil, err
@@ -1839,6 +1845,9 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			shotText += fmt.Sprintf(", region x=%s y=%s %s×%s", formatGridValue(usedRegion.X), formatGridValue(usedRegion.Y), formatGridValue(usedRegion.W), formatGridValue(usedRegion.H))
 		}
 		extras := func(o *jsonv.Object) {
+			if len(fontWarnings) > 0 {
+				o.Set("warnings", fontWarnings)
+			}
 			if gridStep > 0 {
 				o.Set("grid", jsonv.NewObject("step", gridStep))
 			}
@@ -1869,6 +1878,13 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			structured.Set("compare", true)
 		}
 		extras(structured)
+		if len(fontWarnings) > 0 {
+			parts := make([]string, len(fontWarnings))
+			for i, w := range fontWarnings {
+				parts[i] = w.(string)
+			}
+			shotText += "\nwarnings: " + strings.Join(parts, "; ")
+		}
 		return jsonv.NewObject("content", []any{
 			jsonv.NewObject("type", "image", "data", base64.StdEncoding.EncodeToString(png), "mimeType", "image/png"),
 			jsonv.NewObject("type", "text", "text", shotText),

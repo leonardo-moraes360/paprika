@@ -36,6 +36,8 @@ type Chrome struct {
 	saved      map[string][]byte
 	savedOrder []string
 	canvas     string
+	Fonts      *WebFonts
+	Log        func(string)
 }
 
 const maxSide = 4096.0
@@ -254,6 +256,13 @@ func (c *Chrome) ScreenshotScaled(ctx context.Context, doc *core.Document, rootI
 		return nil, 0, 0, 0, err
 	}
 	html = withInterFaces(html)
+	if c.Fonts != nil {
+		css, notes := c.Fonts.Faces(ctx, doc, rootID, mode)
+		html = withWebFaces(html, css)
+		if len(notes) > 0 && c.Log != nil {
+			c.Log(strings.Join(notes, "; "))
+		}
+	}
 	measureW, measureH := false, false
 	if n := core.GetNode(doc, rootID); rootID != "" && n != nil && n.Str("type") != "page" {
 		w, _ := n.Get("width")

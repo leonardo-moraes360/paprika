@@ -129,7 +129,7 @@ func openRun(db, doc, host, web string, port int) (*serverRun, string, error) {
 	}
 	store.OnError(func(e error) { logf(e.Error()) })
 	logf(fmt.Sprintf("banco: %s · documento %q (%s)", dbPath, store.Doc().Str("name"), store.DocID()))
-	return &serverRun{store: store, shot: &server.Chrome{}, host: host, port: port, web: web}, dbPath, nil
+	return &serverRun{store: store, shot: &server.Chrome{Fonts: server.NewWebFonts(filepath.Join(filepath.Dir(dbPath), "font-cache")), Log: logf}, host: host, port: port, web: web}, dbPath, nil
 }
 
 func runServe(o serveOptions) error {
