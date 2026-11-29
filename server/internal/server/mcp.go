@@ -737,6 +737,8 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "index", Schema: z.Optional(z.Int().Min(0))},
 		z.Field{Name: "nodes", Schema: z.Array(core.NodeInputSchema).Min(1).Max(500)},
 		z.Field{Name: "place", Schema: placeSchema},
+		z.Field{Name: "upsert", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "prune", Schema: z.Optional(z.Bool())},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
 		doc, err := docOf(a)
@@ -746,6 +748,38 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		nodes := a.Arr("nodes")
 		warnings := stripConnectorDerived(nodes)
 		parentID, _ := a.Get("parentId")
+		if a.Bool("prune") && !a.Bool("upsert") {
+			return nil, fmt.Errorf("prune only works with upsert: true")
+		}
+		if a.Bool("upsert") && anyExisting(doc, nodes) {
+			plan := &upsertPlan{doc: doc, prune: a.Bool("prune"), listed: map[string]bool{}}
+			listedIDs(nodes, plan.listed)
+			for i, n := range nodes {
+				o, ok := n.(*jsonv.Object)
+				if !ok {
+					continue
+				}
+				var at any
+				if a.Has("index") {
+					at = a.Num("index") + float64(i)
+				}
+				if err := plan.node(o, parentID, at); err != nil {
+					return nil, err
+				}
+			}
+			if len(plan.ops) == 0 {
+				return nil, fmt.Errorf("upsert: nothing to write (every node exists and gives no field)")
+			}
+			r, _, err := shapedWrite(a, plan.ops, labelOr(a, "upsert "+count(len(nodes))+" node(s)"),
+				"updated", jsonv.FromGo(plan.updated), "deleted", jsonv.FromGo(plan.pruned))
+			if err != nil {
+				return nil, err
+			}
+			if len(warnings) > 0 {
+				r.Set("content", append(r.Arr("content"), jsonv.NewObject("type", "text", "text", "warnings: "+strings.Join(warnings, "; "))))
+			}
+			return r, nil
+		}
 		ops := make([]any, len(nodes))
 		for i, n := range nodes {
 			op := jsonv.NewObject("op", "create", "node", n, "parentId", parentID)
