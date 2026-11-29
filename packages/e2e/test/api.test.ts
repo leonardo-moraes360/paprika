@@ -2203,7 +2203,7 @@ describe("API: MCP", () => {
     expect(copy[0]).toMatchObject({ id: sc.copies[0], mode: "dark", name: "Board dark", x: 340 });
     expect(copy[1]!.from?.nodeId).toBe(sc.map.a);
     expect(copy[1]!.to?.nodeId).toBe(sc.map.b);
-    expect(JSON.parse(textOf(await call(c, "lint_design", {}))).issues).toEqual([]);
+    expect(JSON.parse(textOf(await call(c, "lint_design", { ignoreRules: ["non-text-contrast"] }))).issues).toEqual([]);
     expect(textOf(await call(c, "duplicate_nodes", { ids: ["board"], props: { id: "x" } }))).toMatch(/props cannot set id/);
     expect(textOf(await call(c, "duplicate_nodes", { ids: ["nope"] }))).toBe("nodes do not exist: nope");
     await call(c, "undo");

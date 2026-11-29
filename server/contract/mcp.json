@@ -7861,7 +7861,7 @@
     {
       "name": "lint_design",
       "title": "Review design",
-      "description": "Checks WCAG AA contrast, missing tokens and theme modes, overflow, small or empty text, images without alt, colors outside the tokens, row/column children that leave their frame, a default 100×100 layout frame (hug-was-meant), geometry (siblings that do not touch, gaps under 4px, fully hidden shapes), overlapping boards and text covered by an overlay. rootIds (or rootId) lints only those subtrees. The result always has groups: each rule folded to a count and the first maxIds node ids (default 8), ordered by severity; groups is not an argument. It also has issues, every finding; pass issues: false to leave it out and keep only the groups. ignoreRules: [rule, …] skips those rules for this call (lintIgnore on a node does it for good). minSeverity drops quieter findings. minFontSize raises the small-text floor (default 12).",
+      "description": "Checks WCAG AA text contrast, border and stroke contrast (non-text-contrast, 3:1, WCAG 1.4.11), missing tokens and theme modes, overflow, small or empty text, images without alt, colors outside the tokens, row/column children that leave their frame, a default 100×100 layout frame (hug-was-meant), geometry (siblings that do not touch, gaps under 4px, fully hidden shapes), overlapping boards and text covered by an overlay. rootIds (or rootId) lints only those subtrees. The result always has groups: each rule folded to a count and the first maxIds node ids (default 8), ordered by severity; groups is not an argument. It also has issues, every finding; pass issues: false to leave it out and keep only the groups. ignoreRules: [rule, …] skips those rules for this call (lintIgnore on a node does it for good). minSeverity drops quieter findings. minFontSize raises the small-text floor (default 12). report: \"contrast\" adds contrast, every text and border pair measured (passing ones too) with its colors, ratio and the minimum it needs.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -7911,6 +7911,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "report": {
+            "type": "string",
+            "enum": ["contrast"],
+            "description": "\"contrast\" adds a contrast list: each text and border pair with foreground, background, ratio, min and pass."
           },
           "workspaceId": {
             "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
@@ -7991,6 +7996,24 @@
                 "nodeIds",
                 "message"
               ],
+              "additionalProperties": false
+            }
+          },
+          "contrast": {
+            "description": "Only with report: \"contrast\".",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nodeId": { "type": "string" },
+                "kind": { "type": "string", "enum": ["text", "non-text"] },
+                "foreground": { "type": "string" },
+                "background": { "type": "string" },
+                "ratio": { "type": "number" },
+                "min": { "type": "number" },
+                "pass": { "type": "boolean" }
+              },
+              "required": ["nodeId", "kind", "foreground", "background", "ratio", "min", "pass"],
               "additionalProperties": false
             }
           },
