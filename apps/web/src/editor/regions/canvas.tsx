@@ -100,16 +100,27 @@ export function CanvasRegion() {
     [editor],
   );
 
+  const onPick = useCallback(
+    (id: string | null) => {
+      const pick = editor.state.picker;
+      if (pick && pick(id)) editor.actions.endPicking();
+    },
+    [editor],
+  );
+
   // The screenshot asks for a page along with the node.
   useEffect(() => {
     if (capture?.page) editor.actions.setPage(capture.page);
   }, [capture, editor]);
-  // The eyedropper has no other way out than a colour: Escape disarms it.
+  // The eyedropper and the node picker have no other way out than a click they take: Escape disarms them.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || editor.state.sampler === null) return;
+      if (event.key !== "Escape" || (editor.state.sampler === null && editor.state.picker === null)) return;
       event.preventDefault();
+      // The picker was started from the panel: its Escape is only the picker's, and keeps the selection.
+      if (editor.state.picker !== null) event.stopPropagation();
       editor.actions.endSampling();
+      editor.actions.endPicking();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -137,6 +148,7 @@ export function CanvasRegion() {
         onPinPoint={onPinPoint}
         onPinSelect={onPinSelect}
         onSample={onSample}
+        onPick={onPick}
       />
       {source}
     </>

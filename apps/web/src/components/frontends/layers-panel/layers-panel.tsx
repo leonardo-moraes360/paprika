@@ -364,6 +364,12 @@ function ExtraItem({ item, onChange }: { item: LayerContextItem; onChange: () =>
       {item.checked === undefined ? (
         <MenuItem value={`extra:${item.id}`} disabled={item.disabled} icon={item.icon} data-destructive={item.destructive ? "" : undefined}>
           {item.label}
+          {item.hint ? (
+            <>
+              {" "}
+              <span className="ms-1 text-xs font-normal text-muted">{item.hint}</span>
+            </>
+          ) : null}
         </MenuItem>
       ) : (
         <MenuCheckboxItem value={`extra:${item.id}`} checked={item.checked} disabled={item.disabled} onCheckedChange={onChange}>

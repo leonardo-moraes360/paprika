@@ -1236,3 +1236,18 @@ Tarefa: desenhar o que o painel de propriedades faz quando um agente grava no n�
 | 264 | `render_screenshot` num `paprika serve` iniciado sem `PAPRIKA_CHROMIUM` | A primeira rodada falhou com a mensagem 1243/1255 (#260); definir `PAPRIKA_CHROMIUM` pede reiniciar o servidor, então a prancha foi desenhada duas vezes | Deixar o servidor em execução achar o navegador (ou avisar na partida que o screenshot está desligado e como ligar) | P3 |
 
 - Funcionou bem: um `create_nodes` por tema com instâncias do guia e `propValues`; os screenshots bateram com o toast do app na primeira.
+
+## 2026-11-29 · Prancha do seletor de contorno do PAP-A-069 (Paprika local por Remote Control)
+
+Tarefa: desenhar o seletor de contorno do inspector do frame (seletor, linha do path, notas do inspector, escuro e claro) e levar os três componentes ao guia da marca, pelo MCP do Paprika local do mantenedor em Docker.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 265 | Manter o servidor local de pé enquanto desenha | O kernel matou o container (OOM) na primeira escrita com o `mem_limit: 1g` do `compose.yaml`: cerca de 977 MiB parado, 1,42 GiB no pico. Só rodou com um override local de 4g | Virou o PAP-A-118 (medir, corrigir o que cresce com o documento, um teste de orçamento de memória, um limite com folga) | P1 |
+| 266 | `bind` de uma prop num componente criado na mesma chamada | Exige `component: true` e `componentProps` no próprio nó, e o erro não diz isso | Dizer no erro qual campo falta e onde ele vai | P2 |
+| 267 | Calar uma regra do lint numa cópia de instância | `lintIgnore` não é aceito como override numa cópia de instância | Aceitar `lintIgnore` nos overrides de instância | P3 |
+| 268 | Saber os ids das cópias feitas pelo `duplicate_nodes` | O `map` dele não traz as cópias das partes de instância | Listar também as cópias das partes no `map` | P2 |
+| 269 | Confiar no tamanho de um pai hug com texto que quebra | Hug com texto quebrado mede diferente no pai e no filho (o falso positivo do #263) | Medir a altura hug depois da quebra do texto, do mesmo jeito nos dois | P2 |
+| 270 | Um item de menu sem o atalho | O item de menu do guia não tem como esconder o atalho sem override no id interno da parte | Dar ao item de menu uma prop `shortcut` que pode ficar vazia | P3 |
+
+- Funcionou bem: o `lint_design` nas duas pranchas da página 07 do guia deu zero erros e zero avisos depois que os três componentes entraram.

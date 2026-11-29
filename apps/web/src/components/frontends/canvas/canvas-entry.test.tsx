@@ -25,7 +25,7 @@ function mount(extra: Partial<Parameters<typeof createCanvasFeed>[0]> = {}, prop
   const feed = createCanvasFeed({ doc, pageId: "page", ...extra });
   const collab = createCollabStore();
   const onSelect = vi.fn((ids: readonly string[]) => feed.update({ selection: ids }));
-  const handlers = { onPinPoint: vi.fn(), onPinSelect: vi.fn(), onSample: vi.fn(), onInput: vi.fn() };
+  const handlers = { onPinPoint: vi.fn(), onPinSelect: vi.fn(), onSample: vi.fn(), onPick: vi.fn(), onInput: vi.fn() };
   const view = render(<Canvas feed={feed} collab={collab} defaults={testDefaults} onSelect={onSelect} {...handlers} {...props} />);
   const viewport = view.getByTestId("viewport");
   const world = view.getByTestId("canvas-world");
@@ -164,6 +164,28 @@ describe("the eyedropper", () => {
     const { viewport, feed } = mount({ sampling: true });
     act(() => feed.update({ sampling: false }));
     expect(viewport).not.toHaveAttribute("data-sampling");
+  });
+});
+
+describe("the node picker", () => {
+  it("hands the layer under the click to the owner instead of selecting or moving it", () => {
+    const onApply = vi.fn(async () => true);
+    const { world, viewport, onPick, onSelect } = mount({ picking: true }, { onApply });
+    expect(viewport).toHaveAttribute("data-picking");
+    fireEvent.pointerDown(node(world, "squiggle"), { button: 0, pointerId: 1, clientX: 5, clientY: 5 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 60, clientY: 60 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 60, clientY: 60 });
+    expect(onPick).toHaveBeenCalledWith("squiggle");
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it("says null on empty canvas and disarms when the owner says so", () => {
+    const { viewport, feed, onPick } = mount({ picking: true });
+    fireEvent.pointerDown(viewport, { button: 0, pointerId: 1 });
+    expect(onPick).toHaveBeenLastCalledWith(null);
+    act(() => feed.update({ picking: false }));
+    expect(viewport).not.toHaveAttribute("data-picking");
   });
 });
 

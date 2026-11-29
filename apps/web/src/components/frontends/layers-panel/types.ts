@@ -43,6 +43,8 @@ export type LayerContextItem = {
   destructive?: boolean;
   separatorBefore?: boolean;
   icon?: ReactNode;
+  /** Why the item is disabled, or what it will do, shown after the label in a quieter tone. */
+  hint?: string;
 };
 
 export type LayersPanelProps = {

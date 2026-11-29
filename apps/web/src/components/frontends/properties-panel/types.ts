@@ -1,6 +1,7 @@
 import type { Document, LintIssue, Node, Op } from "@paprika/core";
 import type { ReactNode } from "react";
 import type { AgentTone } from "@/components/ui/agent-tone";
+import type { PickNode } from "./pick-context";
 import type { PropertiesPanelStore } from "./store";
 import type { FontPickerSlot } from "./sections/typography-section";
 
@@ -40,6 +41,8 @@ export type PropertiesPanelProps = {
   onError?: (message: string) => void;
   /** Lets a colour picker read a colour from the canvas when the browser has no eyedropper of its own (the picker closes and the next click on the canvas is the colour). */
   onSampleColor?: (onColor: (color: string) => void) => void;
+  /** Lets a field take a layer from the canvas (the contour's "replace with a path"): see `PickNode`. Absent, no such button. */
+  pickNode?: PickNode;
   storageKey?: string;
   shortcuts?: PropertiesPanelShortcuts;
   store?: PropertiesPanelStore;

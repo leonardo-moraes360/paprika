@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyOps, createDocument, exportSVG, nodeStyle, wasmFallbackRule, type Document } from "../src/index.js";
+import { applyOps, contourPathFromPath, createDocument, exportSVG, nodeStyle, wasmFallbackRule, type Document, type PathNode } from "../src/index.js";
 
 const STAR = "M50 0L61 35L98 35L68 57L79 91L50 70L21 91L32 57L2 35L39 35Z";
 
@@ -72,10 +72,40 @@ describe("frame with a path contour", () => {
 
   it("refuses an incomplete or unsupported path contour", () => {
     expect(() => star({ contourPath: undefined })).toThrow(/contour "path" but no contourPath/);
-    expect(() => star({ contour: "rect" })).toThrow(/contourPath but its contour is not "path"/);
     expect(() => star({ contourPath: { d: STAR } })).toThrow(/viewBox/);
     expect(() => star({ contourPath: { d: "M0 0 Q", viewBox: [0, 0, 10, 10] } })).toThrow(/invalid d/);
     expect(() => star({ shadow: { x: 0, y: 2, blur: 4, color: "#0004" } })).toThrow(/shadow is not supported/);
     expect(() => star({ gradient: { type: "conic", stops: [{ color: "#fff", offset: 0 }, { color: "#000", offset: 1 }] } })).toThrow(/conic/);
+  });
+
+  it("keeps the stored contourPath when the contour goes back to rect or ellipse, and paints only the chosen contour", () => {
+    const rect = star({ contour: "rect" });
+    expect(rect.nodes.f).toMatchObject({ contour: "rect", contourPath: { d: STAR } });
+    const css = nodeStyle(rect, rect.nodes.f!);
+    expect(css.backgroundImage).toBeUndefined();
+    expect(css.maskImage).toBeUndefined();
+    expect(css.borderRadius).toBe("8px");
+    const oval = applyOps(rect, [{ op: "update", id: "f", props: { contour: "ellipse" } }]).doc;
+    expect(nodeStyle(oval, oval.nodes.f!).borderRadius).toBe("50%");
+    const back = applyOps(oval, [{ op: "update", id: "f", props: { contour: "path" } }]).doc;
+    expect(back.nodes.f).toEqual(star().nodes.f);
+  });
+});
+
+describe("contourPathFromPath", () => {
+  const path = (extra: Partial<PathNode> = {}) => ({ id: "p", type: "path", d: STAR, width: 50, height: 50, fillRule: "evenodd", strokeCap: "butt", strokeJoin: "miter", ...extra }) as PathNode;
+
+  it("takes the d, the rules and the path box as the viewBox", () => {
+    expect(contourPathFromPath(path())).toEqual({ d: STAR, viewBox: [0, 0, 50, 50], fillRule: "evenodd", strokeCap: "butt", strokeJoin: "miter" });
+    expect(contourPathFromPath(path({ viewBox: [0, 0, 100, 100] })).viewBox).toEqual([0, 0, 100, 100]);
+  });
+
+  it("widens the viewBox to the frame proportions, so the path keeps its look centred", () => {
+    expect(contourPathFromPath(path({ viewBox: [0, 0, 100, 100] }), { width: 200, height: 100 }).viewBox).toEqual([-50, 0, 200, 100]);
+    expect(contourPathFromPath(path(), { width: "hug", height: 100 }).viewBox).toEqual([0, 0, 50, 50]);
+  });
+
+  it("refuses a path without a size or a viewBox", () => {
+    expect(() => contourPathFromPath(path({ width: "hug" as never }))).toThrow(/width and height in px/);
   });
 });

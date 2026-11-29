@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   centerPlan,
+  convertToFramePlan,
   convertToPathPlan,
   deletePlan,
   duplicatePlan,
@@ -68,6 +69,7 @@ export function useSelectionActions() {
       remove: on(deletePlan),
       center: on((d, ids) => centerPlan(d, ids).plan),
       convert: on(convertToPathPlan),
+      toFrame: on(convertToFramePlan),
       nudge: (dx: number, dy: number) => {
         const d = doc();
         if (!d) return Promise.resolve();
