@@ -1141,6 +1141,8 @@ export function applyOps(doc: DocumentT, ops: readonly Op[]): ApplyResult {
     if (lengthErr) throw new OpError(lengthErr, last);
     const webErr = webSemanticsError(draft);
     if (webErr) throw new OpError(webErr, last);
+    const nestErr = nestingError(doc, draft);
+    if (nestErr) throw new OpError(nestErr, last);
     try {
       routeConnectors(draft);
     } catch (e) {
@@ -1177,6 +1179,28 @@ export function parseDocument(input: unknown): DocumentT {
   const webErr = webSemanticsError(doc);
   if (webErr) throw new Error(`inconsistent document: ${webErr}`);
   return doc;
+}
+
+export const MAX_NESTING = 64;
+
+function nesting(doc: DocumentT): { max: number; first: string | null } {
+  let max = 0;
+  let first: string | null = null;
+  const visit = (id: string, level: number) => {
+    const n = doc.nodes[id];
+    if (!n) return;
+    if (level > max) max = level;
+    if (level > MAX_NESTING && first === null) first = id;
+    if (isContainer(n)) for (const c of n.children) visit(c, level + 1);
+  };
+  for (const id of doc.rootIds) visit(id, 1);
+  return { max, first };
+}
+
+export function nestingError(prev: DocumentT | null, doc: DocumentT): string | null {
+  const { max, first } = nesting(doc);
+  if (first === null || (prev && nesting(prev).max >= max)) return null;
+  return `"${first}" would be nested ${MAX_NESTING + 1} levels deep; the limit is ${MAX_NESTING} levels (a top-level node is level 1). Ungroup wrapper groups or frames, or move the content to a shallower parent`;
 }
 
 function webSemanticsError(doc: DocumentT): string | null {

@@ -1239,6 +1239,9 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 			if msg := webSemanticsError(draft); msg != "" {
 				return nil, opErr(len(ops)-1, "%s", msg)
 			}
+			if msg := NestingError(doc, draft); msg != "" {
+				return nil, opErr(len(ops)-1, "%s", msg)
+			}
 			if err := RouteConnectors(draft); err != nil {
 				return nil, opErr(len(ops)-1, "%s", err.Error())
 			}
@@ -1324,6 +1327,47 @@ func ParseDocument(input any) (*Document, error) {
 		return nil, fmt.Errorf("inconsistent document: %s", msg)
 	}
 	return doc, nil
+}
+
+const MaxNesting = 64
+
+func nesting(doc *Document) (int, string) {
+	max, first := 0, ""
+	var visit func(id string, level int)
+	visit = func(id string, level int) {
+		n := GetNode(doc, id)
+		if n == nil {
+			return
+		}
+		if level > max {
+			max = level
+		}
+		if level > MaxNesting && first == "" {
+			first = id
+		}
+		if IsContainer(n.Str("type")) {
+			for _, c := range n.Strings("children") {
+				visit(c, level+1)
+			}
+		}
+	}
+	for _, id := range doc.Strings("rootIds") {
+		visit(id, 1)
+	}
+	return max, first
+}
+
+func NestingError(prev, doc *Document) string {
+	max, first := nesting(doc)
+	if first == "" {
+		return ""
+	}
+	if prev != nil {
+		if pmax, _ := nesting(prev); pmax >= max {
+			return ""
+		}
+	}
+	return fmt.Sprintf(`"%s" would be nested %d levels deep; the limit is %d levels (a top-level node is level 1). Ungroup wrapper groups or frames, or move the content to a shallower parent`, first, MaxNesting+1, MaxNesting)
 }
 
 func webSemanticsError(doc *Document) string {

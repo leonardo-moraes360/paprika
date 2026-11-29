@@ -3,7 +3,7 @@
 Documento = mapa plano de nós + rootIds (telas/frames de topo, em coordenadas do canvas).
 Tipos: frame (contêiner com estilo e layout), group (agrupa sem pintar), page (canvas separado), rect, ellipse,
 text, image, path (vetor com curvas bezier), shape (forma de diagrama com texto dentro), connector (linha/seta entre
-nós). Só frame, group e page têm filhos.
+nós). Só frame, group e page têm filhos. O aninhamento vai até 64 níveis (um nó do topo é o nível 1): uma escrita que põe um nó mais fundo é recusada e diz qual é.
 
 Campos comuns: name, x, y, width, height (número | "hug" | "fill"), rotation, opacity (0..1),
 visible, locked, layoutPositioning ("auto"|"absolute", omitir = auto), constraints {horizontal: left|right|center|scale, vertical: top|bottom|center|scale} (omitir = left/top; vale no filho fora do fluxo quando a largura ou altura numérica do frame pai muda), fill (cor), stroke {color, width: n | "$token"}, radius (n | "$token", ou em frame, rect e image [tl, tr, br, bl]; cada canto n | "$token"), shadow (um objeto ou uma lista de até 8: {x, y, blur, spread: n | "$token", color, inner?}), outline {color, width: n | "$token", style?: solid|dashed|dotted, offset?}, filter e backdropFilter {blur?: n | "$token", saturate? 0..10, grayscale? 0..1, brightness? 0..10, sepia? 0..1, invert? 0..1, hueRotate? -360..360}, notes, lintIgnore (nomes de regras que o lint_design ignora neste nó).

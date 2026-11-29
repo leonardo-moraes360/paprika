@@ -6,6 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- O aninhamento tem limite de 64 níveis para todo contêiner (frame, grupo, página), no canvas e no servidor: uma escrita que põe um nó mais fundo é recusada com uma mensagem que diz qual nó e como resolver. Um documento que já passa disso continua abrindo e aceita escritas que não o deixam mais fundo.
 - Um frame pode ser oval: `contour: "ellipse"` pinta, contorna e recorta o frame como a elipse inscrita na caixa dele, no canvas, no screenshot e em todos os exports, então texto e outro conteúdo podem ficar dentro de uma elipse que não é círculo.
 - Editar o master de um componente não manda mais o documento inteiro para cada aba aberta: as cópias das instâncias mantêm o lugar, então as abas recebem só as cópias que mudaram (384 KB em vez de 5,9 MB num documento com 1.000 instâncias), e a escrita no servidor fica cerca de 20% mais rápida.
 
