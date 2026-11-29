@@ -281,6 +281,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	stamp := func(out *jsonv.Object, head WorkspaceHead) {
 		out.Set("workspaceId", head.ID)
 		out.Set("workspaceName", head.Name)
+		out.Set("changes", docChanges.of(head.ID, head.Doc).object())
 	}
 	applyHere := func(a *jsonv.Object, ops []any, lbl string) (*core.ApplyResult, WorkspaceHead, error) {
 		r, head, err := store.ApplyIn(a.Str("workspaceId"), ops, m.actorName(), lbl, a.Str("batch"))
@@ -382,8 +383,9 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			}
 			modes = "modes: " + strings.Join(parts, " ") + "\n"
 		}
-		return textResult(fmt.Sprintf("workspace %s \"%s\" v%d · %s nodes\ntokens: %s\nrenderer: %s\n%s\n%s", head.ID, d.Str("name"), version,
-			count(core.Nodes(d).Len()), tokens, activeRendererLine(), modes, core.Outline(d, rootID, depth))), nil
+		ch := docChanges.of(head.ID, d)
+		return textResult(fmt.Sprintf("workspace %s \"%s\" v%d · %s nodes\nchanges: tokens=%s nodes=%s pages=%s assets=%s\ntokens: %s\nrenderer: %s\n%s\n%s", head.ID, d.Str("name"), version,
+			count(core.Nodes(d).Len()), ch.Tokens, ch.Nodes, ch.Pages, ch.Assets, tokens, activeRendererLine(), modes, core.Outline(d, rootID, depth))), nil
 	})
 
 	add("get_nodes", z.Object(z.Field{Name: "ids", Schema: z.Array(z.String()).Min(1).Max(200)}, workspaceID()),
