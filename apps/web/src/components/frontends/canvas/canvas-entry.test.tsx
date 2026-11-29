@@ -1,4 +1,4 @@
-import { type Document } from "@paprika/core";
+import { applyOps, type Document, type Op } from "@paprika/core";
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { everyKindDocument, stubLayout, testDefaults } from "@/test/canvas-fixtures";
@@ -380,6 +380,35 @@ describe("taking the camera somewhere", () => {
     act(() => feed.update({ focusRequest: { seq: 2, nodes: ["box"] } }));
     frames(2);
     expect(transform(world).x).toBeCloseTo(first.x, 3);
+  });
+
+  it("nodes on a page still loading: the camera waits for the document that brings them, then centres them", () => {
+    const doc = everyKindDocument();
+    const later = applyOps(doc, [{ op: "create", parentId: "page", node: { type: "frame", id: "late", name: "Late", x: 3000, y: 2000, width: 100, height: 50 } } as Op]).doc;
+    const { world, feed } = mount({}, {}, doc);
+    act(() => feed.update({ focusRequest: { seq: 1, nodes: ["late"] } }));
+    frames(60);
+    const before = transform(world);
+    act(() => feed.update({ doc: later }));
+    frames(2);
+    const v = transform(world);
+    expect(v).not.toEqual(before);
+    expect(v.x + 3050 * v.zoom).toBeCloseTo(500, 3);
+    expect(v.y + 2025 * v.zoom).toBeCloseTo(400, 3);
+  });
+
+  it("a waiting request is dropped when the person goes to another page before the nodes arrive", () => {
+    const doc = everyKindDocument();
+    const later = applyOps(doc, [{ op: "create", parentId: "page", node: { type: "frame", id: "late", name: "Late", x: 3000, y: 2000, width: 100, height: 50 } } as Op]).doc;
+    const { world, feed } = mount({}, {}, doc);
+    act(() => feed.update({ focusRequest: { seq: 1, nodes: ["late"] } }));
+    frames(60);
+    act(() => feed.update({ pageId: "elsewhere" }));
+    frames(2);
+    act(() => feed.update({ doc: later, pageId: "page" }));
+    frames(2);
+    const v = transform(world);
+    expect(v.x + 3050 * v.zoom).not.toBeCloseTo(500, 0);
   });
 
   it("waits for nodes that are not there yet (another page) and gives up after a while", () => {

@@ -47,6 +47,17 @@ describe("Agents region", () => {
     expect(view.handle.current!.state.focusRequest).toMatchObject({ nodes: ["n3", "n4"] });
   });
 
+  it("'focus' on a page the tab holds only as a stub: goes to it and asks the camera for the nodes it will bring", async () => {
+    const view = await renderRegions({ regions: [["agents", <AgentsRoster key="a" />]], initial: { dialogs: { history: false, pins: false, export: false, import: false, agents: true }, pageId: "other" } });
+    serve(view.rig, view.doc);
+    view.rig.push({ ...presence("s:1", "agent:claude", "update_nodes", ["far-1", "far-2"]), pages: ["page-0"] });
+    const roster = await screen.findByRole("dialog");
+    await userEvent.setup().click(within(roster).getAllByRole("button", { name: /claude/i })[0]!);
+    expect(view.handle.current!.state.pageId).toBe("page-0");
+    expect(view.handle.current!.state.selection).toEqual(["far-1", "far-2"]);
+    expect(view.handle.current!.state.focusRequest).toMatchObject({ nodes: ["far-1", "far-2"] });
+  });
+
   it("is hosted by the header through useAgentsHeader: the count only decides room, the roster brings its own trigger", async () => {
     const view = await renderRegions({ regions: [["header", <HeaderProbe key="h" />]] });
     serve(view.rig, view.doc);
