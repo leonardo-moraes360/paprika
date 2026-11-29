@@ -254,8 +254,8 @@ func parseUnicodeRange(s string) [][2]rune {
 		} else if strings.Contains(part, "?") {
 			lo, hi = strings.ReplaceAll(part, "?", "0"), strings.ReplaceAll(part, "?", "F")
 		}
-		l, err1 := strconv.ParseUint(lo, 16, 32)
-		h, err2 := strconv.ParseUint(hi, 16, 32)
+		l, err1 := strconv.ParseUint(lo, 16, 21)
+		h, err2 := strconv.ParseUint(hi, 16, 21)
 		if err1 == nil && err2 == nil {
 			out = append(out, [2]rune{rune(l), rune(h)})
 		}
