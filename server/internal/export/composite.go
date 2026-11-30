@@ -317,7 +317,8 @@ func (c *compositor) drawPlain(dst *image.RGBA, nodes []*svgNode, m matrix) {
 		return
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d"><defs>%s</defs><g transform="%s">`, c.w, c.h, c.w, c.h, c.paintDefs, m)
+	w, h := dst.Bounds().Dx(), dst.Bounds().Dy()
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d"><defs>%s</defs><g transform="%s">`, w, h, w, h, c.paintDefs, m)
 	for _, n := range nodes {
 		n.writeScaled(&b, m.scale(), false)
 	}
@@ -326,9 +327,9 @@ func (c *compositor) drawPlain(dst *image.RGBA, nodes []*svgNode, m matrix) {
 	if err != nil {
 		return
 	}
-	icon.SetTarget(0, 0, float64(c.w), float64(c.h))
-	scanner := rasterx.NewScannerGV(c.w, c.h, dst, dst.Bounds())
-	icon.Draw(rasterx.NewDasher(c.w, c.h, scanner), 1)
+	icon.SetTarget(0, 0, float64(w), float64(h))
+	scanner := rasterx.NewScannerGV(w, h, dst, dst.Bounds())
+	icon.Draw(rasterx.NewDasher(w, h, scanner), 1)
 }
 
 func (c *compositor) renderChildren(dst *image.RGBA, children []*svgNode, m matrix) {
@@ -366,7 +367,14 @@ func (c *compositor) render(dst *image.RGBA, n *svgNode, parent matrix) {
 		c.renderChildren(dst, n.children, m)
 		return
 	}
-	layer := image.NewRGBA(dst.Bounds())
+	f := c.ref(n.attr("filter"))
+	pad := 0
+	if f != nil {
+		pad = filterPad(f, m.scale(), dst.Bounds())
+	}
+	shift := matrix{1, 0, 0, 1, float64(pad), float64(pad)}
+	parent, m = shift.mul(parent), shift.mul(m)
+	layer := image.NewRGBA(image.Rect(0, 0, dst.Bounds().Dx()+pad*2, dst.Bounds().Dy()+pad*2))
 	if paintElements[n.name] {
 		bare := &svgNode{name: n.name, children: n.children, text: n.text}
 		for _, a := range n.attrs {
@@ -380,7 +388,7 @@ func (c *compositor) render(dst *image.RGBA, n *svgNode, parent matrix) {
 	} else {
 		c.renderChildren(layer, n.children, m)
 	}
-	if f := c.ref(n.attr("filter")); f != nil {
+	if f != nil {
 		layer = c.applyFilter(f, layer, m)
 	}
 	if cp := c.ref(n.attr("clip-path")); cp != nil {
@@ -392,7 +400,7 @@ func (c *compositor) render(dst *image.RGBA, n *svgNode, parent matrix) {
 			opacity = math.Max(0, math.Min(1, v))
 		}
 	}
-	blendOver(dst, layer, opacity)
+	blendOver(dst, layer, pad, opacity)
 }
 
 var urlRef = regexp.MustCompile(`url\(\s*#([^)\s]+)\s*\)`)
@@ -441,22 +449,38 @@ func (c *compositor) clip(layer *image.RGBA, cp *svgNode, m matrix) {
 	}
 }
 
-func blendOver(dst, src *image.RGBA, opacity float64) {
+func filterPad(f *svgNode, scale float64, b image.Rectangle) int {
+	reach := 0.0
+	for _, p := range f.children {
+		for _, v := range floats(p.attr("stdDeviation")) {
+			reach = math.Max(reach, v*3)
+		}
+		reach += math.Max(math.Abs(parseFloatAttr(p.attr("dx"))), math.Abs(parseFloatAttr(p.attr("dy"))))
+	}
+	return int(math.Ceil(math.Min(reach*scale, float64(max(b.Dx(), b.Dy())))))
+}
+
+func blendOver(dst, src *image.RGBA, pad int, opacity float64) {
 	op := uint32(math.Round(opacity * 255))
 	if op == 0 {
 		return
 	}
-	for i := 0; i < len(src.Pix); i += 4 {
-		sa := uint32(src.Pix[i+3]) * op / 255
-		if sa == 0 {
-			continue
+	w, h := dst.Bounds().Dx(), dst.Bounds().Dy()
+	for y := range h {
+		for x := range w {
+			i := dst.PixOffset(x, y)
+			j := src.PixOffset(x+pad, y+pad)
+			sa := uint32(src.Pix[j+3]) * op / 255
+			if sa == 0 {
+				continue
+			}
+			inv := 255 - sa
+			for k := range 3 {
+				s := uint32(src.Pix[j+k]) * op / 255
+				dst.Pix[i+k] = uint8(min(255, s+(uint32(dst.Pix[i+k])*inv+127)/255))
+			}
+			dst.Pix[i+3] = uint8(min(255, sa+(uint32(dst.Pix[i+3])*inv+127)/255))
 		}
-		inv := 255 - sa
-		for k := range 3 {
-			s := uint32(src.Pix[i+k]) * op / 255
-			dst.Pix[i+k] = uint8(min(255, s+(uint32(dst.Pix[i+k])*inv+127)/255))
-		}
-		dst.Pix[i+3] = uint8(min(255, sa+(uint32(dst.Pix[i+3])*inv+127)/255))
 	}
 }
 

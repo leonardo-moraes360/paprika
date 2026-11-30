@@ -10,6 +10,8 @@ import (
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
 )
 
+var svgIDAttrs = regexp.MustCompile(` data-paprika-id="[^"]*"| data-name="[^"]*"`)
+
 func svgShadow(doc *Document, n *Node, id string, warn func(string)) (defs, attr string) {
 	shadows := shadowNodes(n)
 	if len(shadows) == 0 {
@@ -213,6 +215,93 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 	}
 
 	var emit func(n *Node, parent box, root bool) (string, error)
+	var emitNode func(n *Node, parent box, root, bodyOnly bool) (string, error)
+	emitted := map[string]string{}
+	rootSet := map[string]bool{}
+	for _, r := range roots {
+		rootSet[r] = true
+	}
+	pageBackdrop := ""
+	if single == nil {
+		fill := "#ffffff"
+		pageInner := ""
+		if page != nil {
+			if pf, extra, ok := svgGradientInner(doc, page, cb.Width, cb.Height, false); ok {
+				pageInner = extra
+				fill = pf
+			} else if v, ok := page.Get("fill"); ok && v != "" && v != nil {
+				fill = jsString(ResolveValue(doc, v, page.Str("mode")))
+			}
+		}
+		pageBackdrop = pageInner + fmt.Sprintf(`<rect width="%s" height="%s" fill="%s"/>`, f(cb.Width), f(cb.Height), EscapeHTML(fill))
+	}
+	behindOf := func(n *Node, b box) (string, error) {
+		var chain []*Node
+		top := n
+		var cur *Node
+		if pid := n.Str("parentId"); pid != "" {
+			cur = GetNode(doc, pid)
+		}
+		for cur != nil && cur.Str("type") != "page" && !rootSet[top.Str("id")] {
+			chain = append([]*Node{cur}, chain...)
+			top = cur
+			cur = nil
+			if pid := top.Str("parentId"); pid != "" {
+				cur = GetNode(doc, pid)
+			}
+		}
+		at := func(p box, m string) string {
+			if m == "" {
+				return ""
+			}
+			return fmt.Sprintf(`<g transform="translate(%s %s)">%s</g>`, f(p[0]-b[0]), f(p[1]-b[1]), svgIDAttrs.ReplaceAllString(m, ""))
+		}
+		var parts strings.Builder
+		parts.WriteString(at(box{}, pageBackdrop))
+		for _, r := range roots {
+			if r == top.Str("id") {
+				break
+			}
+			parts.WriteString(at(box{}, emitted[r]))
+		}
+		for i, a := range chain {
+			pa := box{}
+			if i > 0 {
+				got, ok := boxes[chain[i-1].Str("id")]
+				if !ok {
+					continue
+				}
+				pa = got
+			}
+			s, err := emitNode(a, pa, i == 0, true)
+			if err != nil {
+				return "", err
+			}
+			parts.WriteString(at(pa, s))
+			next := n
+			if i+1 < len(chain) {
+				next = chain[i+1]
+			}
+			ab, ok := boxes[a.Str("id")]
+			if !ok || !IsContainer(a.Str("type")) {
+				continue
+			}
+			for _, c := range childNodes(doc, a) {
+				if c.Str("id") == next.Str("id") {
+					break
+				}
+				parts.WriteString(at(ab, emitted[c.Str("id")]))
+			}
+		}
+		return parts.String(), nil
+	}
+	emit = func(n *Node, parent box, root bool) (string, error) {
+		out, err := emitNode(n, parent, root, false)
+		if err == nil {
+			emitted[n.Str("id")] = out
+		}
+		return out, err
+	}
 	shapeSVG := func(n *Node, w, h float64) string {
 		mode := ModeOf(doc, n)
 		id := EscapeHTML(n.Str("id"))
@@ -300,7 +389,7 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 		return body.String()
 	}
 
-	emit = func(n *Node, parent box, root bool) (string, error) {
+	emitNode = func(n *Node, parent box, root, bodyOnly bool) (string, error) {
 		typ := n.Str("type")
 		if typ == "page" {
 			return "", nil
@@ -345,7 +434,7 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 		}
 		open.WriteString(">")
 		kids := func() (string, error) {
-			if !IsContainer(typ) {
+			if bodyOnly || !IsContainer(typ) {
 				return "", nil
 			}
 			var sb strings.Builder
@@ -373,11 +462,19 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 			return open.String() + "<path" + svgAttrs(ConnectorAttrs(doc, n, false)) + "/>" + text + "</g>", nil
 		}
 		if typ == "shape" {
-			return open.String() + shapeSVG(n, w, h) + "</g>", nil
+			lfDefs, lfOpen, lfClose := svgLayerFilter(doc, n, id, w, h)
+			if n.Obj("backdropFilter") != nil {
+				warn("backdropFilter on diagram shapes does not go into SVG")
+			}
+			if lfDefs != "" {
+				lfDefs = "<defs>" + lfDefs + "</defs>"
+			}
+			return open.String() + lfDefs + lfOpen + shapeSVG(n, w, h) + lfClose + "</g>", nil
 		}
 
+		cssBox := typ != "text" && typ != "path" && (typ != "frame" || ContourPathOf(n) == nil)
 		defs, shadowAttr := "", ""
-		if typ != "text" {
+		if typ != "text" && !cssBox {
 			defs, shadowAttr = svgShadow(doc, n, id, warn)
 		}
 		fill, hasFill := "", false
@@ -538,6 +635,38 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 			body.WriteString(paintedInner)
 			body.WriteString(rest)
 		}
+		under := ""
+		if cssBox {
+			g := boxGeometry{w: w, h: h, radii: boxRadius, oval: oval}
+			if pos == "inside" {
+				g.border = sw
+			}
+			bsDefs, bsOuter, bsInner := svgBoxShadows(doc, n, id, g)
+			defs += bsDefs
+			body.WriteString(bsInner)
+			bdBody := ""
+			if n.Obj("backdropFilter") != nil {
+				behind := ""
+				if !bodyOnly {
+					got, err := behindOf(n, b)
+					if err != nil {
+						return "", err
+					}
+					behind = got
+				}
+				bdDefs, bdb := svgBackdrop(doc, n, id, g, behind)
+				defs += bdDefs
+				bdBody = bdb
+			}
+			under = bsOuter + bdBody
+		} else if n.Obj("backdropFilter") != nil {
+			warn("backdropFilter on paths and outlined frames does not go into SVG")
+		}
+		lfDefs, lfOpen, lfClose := "", "", ""
+		if typ != "text" {
+			lfDefs, lfOpen, lfClose = svgLayerFilter(doc, n, id, w, h)
+		}
+		defs += lfDefs
 		if typ == "text" {
 			fsv, _ := n.Get("fontSize")
 			fs := ResolveValue(doc, fsv, ModeOf(doc, n))
@@ -647,7 +776,7 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 		if typ != "text" {
 			ring = outlineRing(doc, n, w, h, boxRadius, hasBox, f)
 		}
-		return out + body.String() + ring + "</g>", nil
+		return out + lfOpen + under + body.String() + ring + lfClose + "</g>", nil
 	}
 
 	var content strings.Builder
@@ -669,20 +798,7 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 	} else {
 		width, height = cb.Width, cb.Height
 	}
-	bg := ""
-	if single == nil {
-		fill := "#ffffff"
-		pageInner := ""
-		if page != nil {
-			if pf, extra, ok := svgGradientInner(doc, page, width, height, false); ok {
-				pageInner = extra
-				fill = pf
-			} else if v, ok := page.Get("fill"); ok && v != "" && v != nil {
-				fill = jsString(ResolveValue(doc, v, page.Str("mode")))
-			}
-		}
-		bg = pageInner + fmt.Sprintf(`<rect width="%s" height="%s" fill="%s"/>`, f(width), f(height), EscapeHTML(fill))
-	}
+	bg := pageBackdrop
 	svg := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s">%s%s</svg>`, f(width), f(height), f(width), f(height), bg, content.String())
 	return SVGResult{SVG: svg, Width: width, Height: height, Warnings: *warnings}, nil
 }

@@ -435,6 +435,7 @@ const docs = {
   themed: parseDocument(themed()),
   demo: parseDocument(JSON.parse(readFileSync(join(root, "packages/e2e/fixtures/demo.paprika.json"), "utf8"))),
   bezier: parseDocument(JSON.parse(readFileSync(join(root, "packages/e2e/fixtures/bezier.paprika.json"), "utf8"))),
+  styles: parseDocument(JSON.parse(readFileSync(join(root, "packages/e2e/fixtures/styles.paprika.json"), "utf8"))),
   diagram: diagram(),
   corners: corners(),
   grad: grad(),

@@ -28,6 +28,7 @@ import { shapePadding } from "./diagram.js";
 import { layout } from "./layout.js";
 import { formatSvgNumber as f, roundedRectD } from "./pathOutline.js";
 import { piecesInRange } from "./textRuns.js";
+import { svgBackdrop, svgBoxShadows, svgLayerFilter } from "./svgEffects.js";
 
 function len(doc: Document, n: Node, v: number | string | undefined): number {
   return resolveLength(doc, v, modeOf(doc, n)) ?? 0;
@@ -204,7 +205,49 @@ export function exportSVG(
     return `${defs ? `<defs>${defs}</defs>` : ""}${body}`;
   };
 
-  const emit = (n: Node, parent: Box, root: boolean): string => {
+  const origin: Box = [0, 0, 0, 0];
+  const emitted = new Map<string, string>();
+  const rootSet = new Set(roots);
+  let pageBackdrop = "";
+  const stripIds = (m: string) => m.replace(/ data-paprika-id="[^"]*"| data-name="[^"]*"/g, "");
+  const behindOf = (n: Node, b: Box): string => {
+    const chain: Node[] = [];
+    let cur = n.parentId ? doc.nodes[n.parentId] : undefined;
+    let top: Node = n;
+    while (cur && cur.type !== "page" && !rootSet.has(top.id)) {
+      chain.unshift(cur);
+      top = cur;
+      cur = cur.parentId ? doc.nodes[cur.parentId] : undefined;
+    }
+    const at = (p: Box, m: string) => (m ? `<g transform="translate(${f(p[0] - b[0])} ${f(p[1] - b[1])})">${stripIds(m)}</g>` : "");
+    const parts: string[] = [];
+    if (pageBackdrop) parts.push(at(origin, pageBackdrop));
+    for (const r of roots) {
+      if (r === top.id) break;
+      parts.push(at(origin, emitted.get(r) ?? ""));
+    }
+    chain.forEach((a, i) => {
+      const pa = i === 0 ? origin : boxes.get(chain[i - 1]!.id);
+      if (!pa) return;
+      parts.push(at(pa, emit(a, pa, i === 0, true)));
+      const next = chain[i + 1] ?? n;
+      const ab = boxes.get(a.id);
+      if (!ab || !isContainer(a)) return;
+      for (const c of a.children) {
+        if (c === next.id) break;
+        parts.push(at(ab, emitted.get(c) ?? ""));
+      }
+    });
+    return parts.join("");
+  };
+
+  const emit = (n: Node, parent: Box, root: boolean, bodyOnly = false): string => {
+    const out = emitNode(n, parent, root, bodyOnly);
+    if (!bodyOnly) emitted.set(n.id, out);
+    return out;
+  };
+
+  const emitNode = (n: Node, parent: Box, root: boolean, bodyOnly: boolean): string => {
     if (n.type === "page") return "";
     const pn = n.parentId ? doc.nodes[n.parentId] : undefined;
     const inFlow = !root && pn?.type === "frame" && !!pn.layout && pn.layout.mode !== "none";
@@ -219,7 +262,7 @@ export function exportSVG(
     let open = `<g data-paprika-id="${id}"${n.name ? ` data-name="${escapeHtml(n.name)}"` : ""} transform="${tr}"`;
     if (n.opacity !== 1) open += ` opacity="${f(n.opacity)}"`;
     open += ">";
-    const kids = () => (isContainer(n) ? n.children.map((c) => doc.nodes[c]).filter((c): c is Node => !!c).map((c) => emit(c, b, false)).join("") : "");
+    const kids = () => (!bodyOnly && isContainer(n) ? n.children.map((c) => doc.nodes[c]).filter((c): c is Node => !!c).map((c) => emit(c, b, false)).join("") : "");
     if (n.type === "group") return `${open}${kids()}</g>`;
     if (n.type === "connector") {
       const a = connectorAttrs(doc, n);
@@ -227,10 +270,15 @@ export function exportSVG(
       const text = label ? `<text${svgAttrs(label)}>${escapeHtml(n.label!)}</text>` : "";
       return `${open}<path${svgAttrs(a)}/>${text}</g>`;
     }
-    if (n.type === "shape") return `${open}${shapeSVG(n, w, h)}</g>`;
+    if (n.type === "shape") {
+      const lf = svgLayerFilter(doc, n, id, w, h);
+      if (n.backdropFilter) warn("backdropFilter on diagram shapes does not go into SVG");
+      return `${open}${lf.defs ? `<defs>${lf.defs}</defs>` : ""}${lf.open}${shapeSVG(n, w, h)}${lf.close}</g>`;
+    }
 
     const mode = modeOf(doc, n);
-    const sh = n.type === "text" ? { defs: "", attr: "" } : svgShadowFilter(doc, n, id, warn);
+    const cssBox = n.type !== "text" && n.type !== "path" && !(n.type === "frame" && contourPathOf(n));
+    const sh = n.type === "text" || cssBox ? { defs: "", attr: "" } : svgShadowFilter(doc, n, id, warn);
     let defs = sh.defs;
     const shadowAttr = sh.attr;
     const painted = nodeGradient(n) ? svgGradientInner(doc, n, w, h, false) : undefined;
@@ -307,6 +355,18 @@ export function exportSVG(
       }
     }
     if (painted && n.type !== "path") body = painted.inner + body;
+    let under = "";
+    if (cssBox) {
+      const g = { w, h, radii: boxRadius ?? ([0, 0, 0, 0] as [number, number, number, number]), oval: isOval(n), border: pos === "inside" ? sw : 0 };
+      const bs = svgBoxShadows(doc, n, id, g);
+      defs += bs.defs;
+      body += bs.inner;
+      const bd = "backdropFilter" in n && n.backdropFilter ? svgBackdrop(doc, n, id, g, bodyOnly ? "" : behindOf(n, b)) : { defs: "", body: "" };
+      defs += bd.defs;
+      under = bs.outer + bd.body;
+    } else if ("backdropFilter" in n && n.backdropFilter) warn("backdropFilter on paths and outlined frames does not go into SVG");
+    const lf = n.type === "text" ? { defs: "", open: "", close: "" } : svgLayerFilter(doc, n, id, w, h);
+    defs += lf.defs;
     if (n.type === "text") {
       const fs = resolveValue(doc, n.fontSize, mode);
       const size = typeof fs === "number" ? fs : Number.parseFloat(String(fs)) || 16;
@@ -361,10 +421,14 @@ export function exportSVG(
       } else body += inner;
     }
     const ring = n.type === "text" ? "" : outlineRing(doc, n, w, h, boxRadius, mode);
-    return `${open}${defs ? `<defs>${defs}</defs>` : ""}${body}${ring}</g>`;
+    return `${open}${defs ? `<defs>${defs}</defs>` : ""}${lf.open}${under}${body}${ring}${lf.close}</g>`;
   };
 
-  const origin: Box = [0, 0, 0, 0];
+  const pagePaint = page && nodeGradient(page) ? svgGradientInner(doc, page, cb?.width ?? 1, cb?.height ?? 1, false) : undefined;
+  const bg = single
+    ? ""
+    : `${pagePaint?.inner ?? ""}<rect width="${f(cb!.width)}" height="${f(cb!.height)}" fill="${escapeHtml(pagePaint ? pagePaint.fill : page?.fill ? String(resolveValue(doc, page.fill, page.mode)) : "#ffffff")}"/>`;
+  pageBackdrop = bg;
   const content = roots
     .map((r) => doc.nodes[r])
     .filter((n): n is Node => !!n)
@@ -379,10 +443,6 @@ export function exportSVG(
     width = cb!.width;
     height = cb!.height;
   }
-  const pagePaint = page && nodeGradient(page) ? svgGradientInner(doc, page, width, height, false) : undefined;
-  const bg = single
-    ? ""
-    : `${pagePaint?.inner ?? ""}<rect width="${f(width)}" height="${f(height)}" fill="${escapeHtml(pagePaint ? pagePaint.fill : page?.fill ? String(resolveValue(doc, page.fill, page.mode)) : "#ffffff")}"/>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${f(width)}" height="${f(height)}" viewBox="0 0 ${f(width)} ${f(height)}">${bg}${content}</svg>`;
   return { svg, width, height, warnings };
 }

@@ -13,9 +13,9 @@ Regras gerais:
   lintIgnore: ["non-text-contrast"] nesse card, nunca em botões ou campos, cujas bordas precisam chegar a 3:1.
 - Formas que vazam de propósito de um frame que recorta (brilhos desfocados, uma mancha atrás do vidro) levam lintIgnore: ["overflow"].
 - Ponha card ou botão repetido num componente (create_component), para toda cópia manter a mesma receita.
-- render_screenshot e export_code (HTML, React, Tailwind) mantêm todos os efeitos abaixo. export_image em PNG, JPEG, WebP e AVIF
-  desenha sombras; sombras internas, filter e backdropFilter, e os exports SVG e PDF, ainda não saem fiéis (PAP-A-100): mostre
-  vidro, aurora e visuais afundados com render_screenshot e avise quando a pessoa pedir export de imagem.
+- render_screenshot, export_code (HTML, React, Tailwind, SVG) e export_image em PNG, JPEG, WebP e AVIF mantêm todos os efeitos
+  abaixo em frames, retângulos, elipses e imagens. O PDF ainda não desenha sombras, filter e backdropFilter (PAP-A-100), e o SVG
+  omite sombra interna e spread em paths e shapes de diagrama: avise quando a pessoa pedir esses.
 
 ## Flat
 - Só preenchimentos sólidos: sem sombra, sem gradiente. Separe superfícies por cor, não por profundidade.
