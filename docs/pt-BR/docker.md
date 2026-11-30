@@ -1,6 +1,6 @@
 # Docker
 
-O `Dockerfile` na raiz monta numa imagem só tudo de que o Paprika precisa: o servidor Go (MCP por HTTP e stdio, API HTTP/WS, SQLite), o app web (`apps/web`, com Tailwind) e o renderizador Rust/WASM (`crates/render`); os dois alvos levam o sidecar de sincronização de time (`crates/sync`), e o padrão também um Chrome headless (para o `render_screenshot`). Nada mais precisa estar instalado no host.
+O `Dockerfile` na raiz monta numa imagem só tudo de que o Paprika precisa: o servidor Go (MCP por HTTP e stdio, API HTTP/WS, SQLite), o app web (`apps/web`, com Tailwind) e o renderizador Rust/WASM (`crates/render`); os dois alvos levam o sidecar de sincronização de time (`crates/sync`), e o padrão também um Chrome headless (para o `render_screenshot`); a `slim` desenha o `render_screenshot` com o sidecar de renderização. Nada mais precisa estar instalado no host.
 
 English: [docs/en-US/docker.md](../en-US/docker.md).
 
@@ -55,7 +55,7 @@ PAPRIKA_TEAM_NAME=Ana docker compose -f compose.yaml -f compose.team.yaml up -d 
 - **Nome.** `PAPRIKA_TEAM_NAME` é como os outros membros veem você (padrão `paprika`).
 - **Chave.** A chave, o arquivo do time, os convites e o log de operações ficam em `/data/paprika.team/`, no mesmo volume do banco, então sobrevivem a `docker rm` e a atualizações. Faça backup do volume: perder a chave significa ser convidado de novo.
 - **Rede.** O endpoint Iroh escuta a UDP `4778` no container. Atrás do NAT do Docker, os pares ainda se alcançam por relays; descomente a porta `4778:4778/udp` no `compose.team.yaml` para conexões diretas. Só chaves da lista do time são aceitas, mas essa porta fica aberta para quem alcançar o host.
-- **Qual imagem.** O sidecar `paprika-sync` fica em `/app/paprika-sync` nos dois alvos (`runtime` e `slim`), então `serve --team` funciona em qualquer um. Se o servidor disser que não o encontra na imagem, a imagem está quebrada ou foi customizada. O sidecar de renderização `paprika-render` ([ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)) fica ao lado, em `/app/paprika-render`, nos dois alvos; o servidor ainda não o chama.
+- **Qual imagem.** O sidecar `paprika-sync` fica em `/app/paprika-sync` nos dois alvos (`runtime` e `slim`), então `serve --team` funciona em qualquer um. Se o servidor disser que não o encontra na imagem, a imagem está quebrada ou foi customizada. O sidecar de renderização `paprika-render` ([ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)) fica ao lado, em `/app/paprika-render`, nos dois alvos. Sem o Chrome (`slim`), o servidor desenha com ele o `render_screenshot`, o `/api/screenshot`, o `compare_reference` e o `fit_to_reference`: o resultado traz `painter: "paprika-render"`, e `warnings` lista os nós que ele ainda não desenha (imagens, gradientes, efeitos, texto fora da Inter; veja as regras de fallback no ADR). Com o Chrome presente, o Chrome continua desenhando.
 - **Voltar ao local.** `docker compose up -d` (sem o segundo arquivo) sobe o servidor sem `--team`; os dados do time continuam no volume.
 
 ### Dados, porta, exposição
@@ -98,7 +98,7 @@ Pare o container HTTP antes, se os dois fossem escrever no mesmo volume ao mesmo
 | Alvo | Base | Tamanho (camadas / comprimido) | `render_screenshot` | Modo time |
 | --- | --- | --- | --- | --- |
 | `runtime` (padrão) | `scratch` + os arquivos que o Chrome e o `tini` carregam (sem shell, sem gerenciador de pacotes) | 354 MB / 162 MB | sim | sim |
-| `slim` | distroless `static-debian13:nonroot` | não medido de novo desde a inclusão do `paprika-sync` (sem ele eram 54 MB / 20 MB): veja o passo "Image sizes" do job `docker` do CI | não (responde "Chromium not found") | sim |
+| `slim` | distroless `static-debian13:nonroot` | não medido de novo desde a inclusão do `paprika-sync` (sem ele eram 54 MB / 20 MB): veja o passo "Image sizes" do job `docker` do CI | sim, desenhado pelo `paprika-render` (formas e texto em Inter; o que ele ainda não desenha vem em `warnings`) | sim |
 
 Medido com `docker history` (soma das camadas) e `docker save | gzip | wc -c`; antes desta reescrita as mesmas imagens tinham 757 MB / 290 MB e 83 MB / 31 MB. A linha do `runtime` já inclui o sidecar; o `slim` cresce o tamanho do binário estático `paprika-sync`. A máquina era compartilhada, de 4 núcleos: trate os tempos como ordem de grandeza.
 
@@ -149,5 +149,5 @@ Rode as mesmas verificações localmente (a porta precisa ser 4777):
 
 ```bash
 docker build -t paprika:dev . && .github/scripts/docker-smoke.sh paprika:dev
-docker build --target slim -t paprika:slim . && SCREENSHOT=0 .github/scripts/docker-smoke.sh paprika:slim
+docker build --target slim -t paprika:slim . && SCREENSHOT=sidecar .github/scripts/docker-smoke.sh paprika:slim
 ```

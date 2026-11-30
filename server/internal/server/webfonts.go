@@ -437,6 +437,9 @@ func withWebFaces(html, css string) string {
 }
 
 func (c *Chrome) FontNotes(doc *core.Document, rootID, mode string) []string {
+	if c.sidecar() != nil {
+		return nil
+	}
 	return c.Fonts.Notes(docForMode(doc, rootID, mode), rootID, mode)
 }
 

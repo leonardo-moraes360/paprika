@@ -54,7 +54,7 @@ Two renderers already run without Chrome, and both stop short of a screenshot:
 
 0. **Sidecar skeleton:** a native binary `paprika-render` from `crates/render` (a `bin` target behind the `server` feature; it paints with `vello_cpu`), started on demand by a Go supervisor in `server/internal/render`. Protocol (maintainer's call, 2026-11-30): an internal gRPC API, `tonic` in Rust and `grpc-go` in Go, over a Unix socket the supervisor creates in a private directory (never TCP, so nothing listens on the network). A `proto/render/v1/render.proto` contract with `RenderService.Render(RenderRequest{items, paths, width, height, tx, ty, zoom, background, format}) → RenderResponse{data, width, height, format, warnings}` and the standard health service; a deadline per call, restart on crash, `PAPRIKA_RENDER` to point at the binary. Built in CI and copied into both images. Numbers for three fixture boards go into this ADR. **Done (2026-11-30):** see "Step 0 results" below.
 1. **Text in Rust:** `parley` + `skrifa` with the embedded fonts. Text nodes and the text of shapes go on the WASM canvas (the `non-shape` rule narrows). Core `MeasureText` uses the real advances (decision 1). **1a done (2026-11-30):** real measurement in the cores, see "Step 1a results" below. **1b done (2026-11-30):** the WASM canvas draws plain Inter text. The core lays the text out (lines, glyph positions, baselines from the Inter `hhea` metrics) and sends glyph runs in a `texts` table next to `paths`; the Rust side maps code points to glyphs with `skrifa` and fills the outlines with vello (GPU) or `vello_cpu`, with no hinting. Since layout stays in the core, `parley` is not needed for Latin text; it comes back only if complex scripts need shaping. Text with rich runs, links, other families or non-solid colors stays on the DOM (rules `text-runs`, `text-link`, `text-font`, `text-color`).
-2. **Display list in Go**, with golden tests against `displayList.ts`. The Go server renders through `paprika-render`, and `slim` gets `render_screenshot`. **2a done (2026-11-30):** `server/internal/core/displaylist.go` builds the same display list as `displayList.ts` (items, path table, text glyph runs, painted sets and the fallback rules), checked item by item against the TypeScript output for the golden documents and every board in `packages/e2e/fixtures`.
+2. **Display list in Go**, with golden tests against `displayList.ts`. The Go server renders through `paprika-render`, and `slim` gets `render_screenshot`. **2a done (2026-11-30):** `server/internal/core/displaylist.go` builds the same display list as `displayList.ts` (items, path table, text glyph runs, painted sets and the fallback rules), checked item by item against the TypeScript output for the golden documents and every board in `packages/e2e/fixtures`. **2b done (2026-11-30):** see "Step 2b results" below.
 3. **Close the fallback rules** in the order they appear on the fixture boards: images, gradients, uneven corners and contours, dashed strokes and stroke positions, shadows (several, inset), filters and backdrop, outlines, non-sRGB colors. Each rule removed also shows on the GPU canvas.
 4. **Gate and switch:** run the parity report (decision 2). The server renderer becomes the default, then Chrome leaves the image and the two images merge (decision 5).
 
@@ -87,6 +87,25 @@ Two renderers already run without Chrome, and both stop short of a screenshot:
 | WAVY AVATAR | 20/700 | 121.4 | 146.4 |
 | iiiiiiii | 16/400 | 70.7 | 31.0 |
 | MMMMMMMM | 16/400 | 70.7 | 115.6 |
+
+## Step 2b results (2026-11-30)
+
+- The render request carries the `texts` table, and `paprika-render` embeds the three Inter faces, so the sidecar draws text like the GPU canvas.
+- Without Chrome and with `paprika-render` found (next to `paprika` or through `PAPRIKA_RENDER`), the Go server builds the display list with the Go core and draws `render_screenshot` (both renderers), `/api/screenshot`, `compare_reference` and `fit_to_reference` through the sidecar. The result says `painter: "paprika-render"` and lists in `warnings` the nodes the sidecar does not draw yet, grouped by fallback rule. With Chrome present, Chrome still draws (decision 2). The `slim` image now has `render_screenshot`, and its smoke test checks it.
+- Similarity of `paprika-render` against the current Chrome capture (the `visualdiff` measure, threshold 0.2), whole canvas at scale 1:
+
+| Board | Similarity | What differs |
+|---|---|---|
+| `bezier.paprika.json` | 1.0000 | |
+| `wasm-path-stroke.paprika.json` | 1.0000 | |
+| `wasm-gpu-blank.paprika.json` | 1.0000 | |
+| `brand.paprika.json` | 0.9999 | |
+| `wasm-nested-borders.paprika.json` | 0.9999 | |
+| `wasm-text.paprika.json` | 0.9998 | |
+| `demo.paprika.json` | 0.9996 | |
+| `wasm-fractional-path.paprika.json` | 0.9937 | an outline (rule `outline`) |
+| `styles.paprika.json` | 0.9792 | gradients, filters, backdrop blur, stacked shadows, and the nodes drawn over them |
+| `wasm-layers.paprika.json` | 0.8605 | dashed strokes and a Georgia label (rules `non-solid-stroke-style`, `text-font`), and the nodes drawn over them |
 
 ## Consequences
 

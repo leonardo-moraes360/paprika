@@ -36,7 +36,7 @@ Run the whole list on the commit you are going to tag. A step that fails stops t
      -t paprika:$VERSION-slim .
    docker run --rm --no-healthcheck paprika:$VERSION --version        # prints the version, not "dev"
    .github/scripts/docker-smoke.sh paprika:$VERSION                   # the same smoke test as CI
-   SCREENSHOT=0 .github/scripts/docker-smoke.sh paprika:$VERSION-slim
+   SCREENSHOT=sidecar .github/scripts/docker-smoke.sh paprika:$VERSION-slim
    ```
 
 7. **The maintainer's ok.** Ask for it with the list above and its results. Without an explicit yes for this version, stop here.

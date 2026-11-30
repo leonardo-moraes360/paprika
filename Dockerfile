@@ -11,7 +11,8 @@
 # Targets:
 #   runtime (default)  Chrome headless shell + paprika-sync, on a root file system that holds only
 #                      the files they load (no shell, no package manager): screenshots and team mode.
-#   slim               distroless/static: no Chrome (no render_screenshot). Everything else, team mode
+#   slim               distroless/static: no Chrome; render_screenshot is drawn by paprika-render (ADR 0012),
+#                      which skips what it cannot draw yet. Everything else, team mode
 #                      included (/app/paprika-sync).
 #
 # Every base image is pinned by digest (the tag stays in front of it so Dependabot can bump both);
@@ -107,6 +108,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && rustup target add x86_64-unknown-linux-musl
 COPY proto/ /src/proto/
+COPY server/internal/export/fonts/*.ttf /src/server/internal/export/fonts/
 WORKDIR /src/crates/render
 COPY crates/render/Cargo.toml crates/render/Cargo.lock crates/render/build.rs ./
 RUN mkdir -p src/bin && : > src/lib.rs && echo 'fn main() {}' > src/bin/paprika-render.rs \
@@ -264,7 +266,7 @@ ARG VERSION=dev
 ARG REVISION=unknown
 ARG CREATED=unknown
 LABEL org.opencontainers.image.title="Paprika (slim)" \
-      org.opencontainers.image.description="Paprika design canvas and MCP server with the team sync sidecar, without Chrome (no render_screenshot)." \
+      org.opencontainers.image.description="Paprika design canvas and MCP server with the team sync sidecar, without Chrome (render_screenshot drawn by paprika-render)." \
       org.opencontainers.image.source="https://github.com/leonardo-moraes360/paprika" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}" \

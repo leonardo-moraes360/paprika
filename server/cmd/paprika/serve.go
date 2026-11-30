@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/leonardo-moraes360/paprika/server/internal/render"
 	"github.com/leonardo-moraes360/paprika/server/internal/server"
 	"github.com/leonardo-moraes360/paprika/server/internal/team"
 )
@@ -129,7 +130,12 @@ func openRun(db, doc, host, web string, port int) (*serverRun, string, error) {
 	}
 	store.OnError(func(e error) { logf(e.Error()) })
 	logf(fmt.Sprintf("banco: %s · documento %q (%s)", dbPath, store.Doc().Str("name"), store.DocID()))
-	return &serverRun{store: store, shot: &server.Chrome{Fonts: server.NewWebFonts(filepath.Join(filepath.Dir(dbPath), "font-cache")), Log: logf}, host: host, port: port, web: web}, dbPath, nil
+	shot := &server.Chrome{Fonts: server.NewWebFonts(filepath.Join(filepath.Dir(dbPath), "font-cache")), Log: logf}
+	if bin, err := render.FindBinary(); err == nil {
+		shot.Render = render.New(bin)
+		shot.Render.Stderr = os.Stderr
+	}
+	return &serverRun{store: store, shot: shot, host: host, port: port, web: web}, dbPath, nil
 }
 
 func runServe(o serveOptions) error {

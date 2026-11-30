@@ -1,0 +1,209 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/leonardo-moraes360/paprika/server/internal/render"
+	"github.com/leonardo-moraes360/paprika/server/internal/render/renderv1"
+)
+
+const sidecarPainter = "paprika-render"
+
+type painterNoter interface {
+	PainterNotes(doc *core.Document, rootID, mode string) (painter string, notes []string)
+}
+
+func (c *Chrome) sidecar() *render.Client {
+	if c.Render == nil || chromiumProblem() == "" {
+		return nil
+	}
+	return c.Render
+}
+
+type sidecarScene struct {
+	list              core.DisplayList
+	x, y, w, h        float64
+	transparent       bool
+	background        []float32
+	backgroundDropped bool
+	roots             []string
+	boxes             map[string]core.LayoutBox
+	doc               *core.Document
+}
+
+func buildSidecarScene(doc *core.Document, rootID string) (*sidecarScene, error) {
+	pageID := ""
+	var roots []string
+	var page *core.Node
+	if rootID != "" {
+		n := core.GetNode(doc, rootID)
+		if n == nil {
+			return nil, fmt.Errorf(`node "%s" does not exist`, rootID)
+		}
+		if n.Str("type") == "page" {
+			page, pageID = n, rootID
+		} else {
+			roots = []string{rootID}
+		}
+	} else if page = core.FirstPage(doc); page != nil {
+		pageID = page.Str("id")
+	}
+	if roots == nil {
+		var err error
+		if roots, err = core.PageRoots(doc, pageID); err != nil {
+			return nil, err
+		}
+	}
+	layoutRoot := rootID
+	if layoutRoot == "" {
+		layoutRoot = pageID
+	}
+	boxes, err := core.Layout(doc, core.LayoutOptions{RootID: layoutRoot})
+	if err != nil {
+		return nil, err
+	}
+	s := &sidecarScene{list: core.BuildDisplayListFrom(doc, boxes, roots, core.DisplayListOptions{}), roots: roots, boxes: boxes, doc: doc}
+	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, id := range roots {
+		b, ok := boxes[id]
+		if !ok {
+			continue
+		}
+		minX, minY = math.Min(minX, b.X), math.Min(minY, b.Y)
+		maxX, maxY = math.Max(maxX, b.X+b.Width), math.Max(maxY, b.Y+b.Height)
+	}
+	if math.IsInf(minX, 1) {
+		minX, minY, maxX, maxY = 0, 0, 800, 600
+	}
+	s.x, s.y = minX, minY
+	s.w, s.h = math.Max(1, math.Ceil(maxX-minX)), math.Max(1, math.Ceil(maxY-minY))
+	s.transparent = rootID != "" && page == nil
+	if !s.transparent {
+		s.background = []float32{1, 1, 1, 1}
+		if page != nil {
+			fill, has := page.Get("fill")
+			c, ok := core.SolidColor(doc, fill, has, page.Str("mode"))
+			switch {
+			case page.Obj("gradient") != nil || (has && !ok):
+				s.backgroundDropped = true
+			case has:
+				s.background = []float32{float32(c[0]), float32(c[1]), float32(c[2]), float32(c[3])}
+			}
+		}
+	}
+	return s, nil
+}
+
+func (c *Chrome) renderSidecar(ctx context.Context, client *render.Client, doc *core.Document, rootID string, scale float64, mode string) ([]byte, int, int, float64, error) {
+	doc = docForMode(doc, rootID, mode)
+	s, err := buildSidecarScene(doc, rootID)
+	if err != nil {
+		return nil, 0, 0, 0, err
+	}
+	if scale == 0 {
+		scale = 1
+	}
+	scale = math.Max(0.1, math.Min(scale, math.Min(maxSide/s.w, maxSide/s.h)))
+	pw, ph := max(1, int(math.Round(s.w*scale))), max(1, int(math.Round(s.h*scale)))
+	res, err := client.Render(ctx, &renderv1.RenderRequest{
+		Items:      s.list.Data,
+		Paths:      s.list.Paths,
+		Texts:      s.list.Texts,
+		Width:      uint32(pw),
+		Height:     uint32(ph),
+		Tx:         -s.x * scale,
+		Ty:         -s.y * scale,
+		Zoom:       scale,
+		Background: s.background,
+		Format:     renderv1.Format_FORMAT_PNG,
+	})
+	if err != nil {
+		return nil, 0, 0, 0, fmt.Errorf("screenshot falhou (%s): %w", sidecarPainter, err)
+	}
+	return res.Data, pw, ph, scale, nil
+}
+
+func (c *Chrome) PainterNotes(doc *core.Document, rootID, mode string) (string, []string) {
+	if c.sidecar() == nil {
+		return "", nil
+	}
+	s, err := buildSidecarScene(docForMode(doc, rootID, mode), rootID)
+	if err != nil {
+		return sidecarPainter, nil
+	}
+	return sidecarPainter, s.notes()
+}
+
+func (s *sidecarScene) notes() []string {
+	var notes []string
+	if s.backgroundDropped {
+		notes = append(notes, "page background is not a solid color: drawn white")
+	}
+	reasons := map[string][]string{}
+	var walk func(id string)
+	walk = func(id string) {
+		n := core.GetNode(s.doc, id)
+		if n == nil || !n.Bool("visible") {
+			return
+		}
+		t := n.Str("type")
+		if t != "group" && t != "page" && !s.list.Painted[id] {
+			if _, placed := s.boxes[id]; placed && drawsSomething(n) {
+				why := "overlaps a node it cannot draw"
+				if r := core.WASMFallbackRule(s.doc, n); r != nil {
+					why = r.ID
+				}
+				reasons[why] = append(reasons[why], id)
+			}
+		}
+		for _, c := range n.Strings("children") {
+			walk(c)
+		}
+	}
+	for _, id := range s.roots {
+		walk(id)
+	}
+	if len(reasons) == 0 {
+		return notes
+	}
+	keys := make([]string, 0, len(reasons))
+	total := 0
+	for k, ids := range reasons {
+		keys = append(keys, k)
+		total += len(ids)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		ids := reasons[k]
+		shown := ids
+		if len(shown) > 3 {
+			shown = shown[:3]
+		}
+		p := k + ": " + strings.Join(shown, ", ")
+		if len(ids) > len(shown) {
+			p += fmt.Sprintf(" and %d more", len(ids)-len(shown))
+		}
+		parts = append(parts, p)
+	}
+	count := fmt.Sprintf("%d nodes are", total)
+	if total == 1 {
+		count = "1 node is"
+	}
+	return append(notes, fmt.Sprintf("drawn by %s without Chromium; %s not drawn yet (%s). Install Chromium for the full screenshot: %s", sidecarPainter, count, strings.Join(parts, "; "), chromiumInstallCommand))
+}
+
+func drawsSomething(n *core.Node) bool {
+	switch n.Str("type") {
+	case "frame", "rect", "ellipse":
+		return n.Has("fill") || n.Obj("stroke") != nil || n.Has("shadow") || n.Obj("gradient") != nil || n.Obj("outline") != nil
+	case "text":
+		return n.Str("text") != ""
+	}
+	return true
+}

@@ -77,6 +77,10 @@ const waitCapturePainted = `Promise.all([...document.images].map(i => i.complete
 }))`
 
 func (c *Chrome) ScreenshotWASM(ctx context.Context, workspaceID string, doc *core.Document, rootID string, scale float64) ([]byte, int, int, error) {
+	if client := c.sidecar(); client != nil {
+		png, w, h, _, err := c.renderSidecar(ctx, client, doc, rootID, scale, "")
+		return png, w, h, err
+	}
 	c.mu.Lock()
 	base := c.canvas
 	c.mu.Unlock()

@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # usage: docker-smoke.sh IMAGE
-#   SCREENSHOT=0  the image has no Chrome (`slim`): skip render_screenshot
+#   SCREENSHOT=0        skip render_screenshot
+#   SCREENSHOT=sidecar  the image has no Chrome (`slim`): render_screenshot is drawn by paprika-render
 #   TEAM=0        skip team mode (default 1: both images carry /app/paprika-sync)
 #   HARDEN=0      run without --read-only, --cap-drop=ALL and no-new-privileges (default: hardened,
 #                 which is how docs/en-US/docker.md says to run it)
@@ -151,12 +152,22 @@ created=$(tool 3 create_nodes '{"nodes":[{"type":"frame","name":"Docker smoke","
 root=$(json 'r.result.structuredContent.ids?.[0] ?? r.result.structuredContent.created?.[0] ?? ""' <<<"$created")
 echo "ok   /mcp create_nodes ($root)"
 
-if [[ "$screenshot" = "1" ]]; then
+if [[ "$screenshot" != "0" ]]; then
   shot=$(tool 4 render_screenshot "{\"rootId\":\"$root\"}")
   kind=$(json '(r.result.content||[]).map(c=>c.type+":"+(c.mimeType||"")).join(",")' <<<"$shot")
   grep -q 'image:image/png' <<<"$kind" || fail "render_screenshot returned $kind: $(head -c 400 <<<"$shot")"
   bytes=$(json 'Buffer.from(r.result.content.find(c=>c.type==="image").data,"base64").length' <<<"$shot")
   echo "ok   /mcp render_screenshot (PNG, $bytes bytes)"
+  painter=$(json 'r.result.structuredContent.painter ?? ""' <<<"$shot")
+  if [[ "$screenshot" = "sidecar" ]]; then
+    [[ "$painter" = "paprika-render" ]] || fail "render_screenshot in an image without Chrome was not drawn by paprika-render: $(head -c 400 <<<"$shot")"
+    echo "ok   render_screenshot drawn by paprika-render (no Chrome)"
+  else
+    [[ -z "$painter" ]] || fail "render_screenshot was drawn by $painter although Chrome is in the image"
+  fi
+fi
+
+if [[ "$screenshot" = "1" ]]; then
 
   # Chrome draws a glyph that no installed font has as a "no glyph" box, so a missing font does not
   # leave the PNG blank. Each script is rendered twice, as text and as the same number of U+0378
