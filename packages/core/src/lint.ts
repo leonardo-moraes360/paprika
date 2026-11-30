@@ -3,7 +3,7 @@ import { parseModernColor } from "./color.js";
 import { layout } from "./layout.js";
 import { round4 } from "./num.js";
 import { placeNum, placementLint } from "./placement.js";
-import { isContainer, listShadows, type Document, type Node } from "./schema.js";
+import { ignoresLayout, isContainer, listShadows, type Document, type GridPlace, type Node } from "./schema.js";
 import { modeOf, resolveLength, resolveValue, resolvedFontWeight, tokenValue } from "./style.js";
 
 export interface RGBA {
@@ -325,6 +325,7 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
   };
   issues.push(...placementLint(doc, ids, opaque));
   issues.push(...layoutLint(doc, ids, boxes));
+  issues.push(...gridLint(doc, ids));
   issues.push(...geometryLint(doc, ids, boxes));
   return finishLint(doc, issues, opts);
 }
@@ -530,6 +531,30 @@ function layoutLint(doc: Document, ids: readonly string[], boxes: Record<string,
       nodeId: id,
       message: `${mode} children leave "${nodeLabel(node)}" (${placeNum(frame.w)}×${placeNum(frame.h)}) on ${axes}: ${listed}`,
     });
+  }
+  return issues;
+}
+
+function gridLint(doc: Document, ids: readonly string[]): LintIssue[] {
+  const issues: LintIssue[] = [];
+  for (const id of ids) {
+    const node = doc.nodes[id];
+    if (!node || node.type === "page" || node.type === "connector" || !shown(doc, node) || ignoresLayout(node)) continue;
+    const parent = node.parentId ? doc.nodes[node.parentId] : undefined;
+    if (parent?.type !== "frame" || parent.layout?.mode !== "grid") continue;
+    const check = (place: GridPlace | undefined, count: number | undefined, axis: "column" | "row") => {
+      if (!place || count === undefined) return;
+      const end = (place.start ?? 1) + (place.span ?? 1) - 1;
+      if (end <= count) return;
+      issues.push({
+        rule: "grid-span-overflow",
+        severity: "warning",
+        nodeId: id,
+        message: `"${nodeLabel(node)}" reaches ${axis} ${end} but "${nodeLabel(parent)}" declares ${count} ${axis}s; the grid adds "hug" ${axis}s past the last one`,
+      });
+    };
+    check("gridColumn" in node ? node.gridColumn : undefined, parent.layout.columns?.length, "column");
+    check("gridRow" in node ? node.gridRow : undefined, parent.layout.rows?.length, "row");
   }
   return issues;
 }

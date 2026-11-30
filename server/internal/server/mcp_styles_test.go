@@ -20,12 +20,12 @@ func TestDesignGuideStylesTopic(t *testing.T) {
 	if !strings.HasPrefix(ptBR, "# Paprika: receitas de estilos visuais") {
 		t.Fatalf("styles in pt-BR: %.60q", ptBR)
 	}
-	for _, h := range []string{"Flat", "Minimalism", "Dark mode", "Neubrutalism", "Glassmorphism", "Neumorphism", "Claymorphism", "Material", "Aurora"} {
+	for _, h := range []string{"Flat", "Minimalism", "Dark mode", "Neubrutalism", "Glassmorphism", "Neumorphism", "Claymorphism", "Material", "Aurora", "Bento grid"} {
 		if !strings.Contains(styles, "\n## "+h) {
 			t.Errorf("styles: no recipe for %s", h)
 		}
 	}
-	for _, h := range []string{"Flat", "Minimalismo", "Modo escuro", "Neubrutalismo", "Glassmorphism", "Neumorfismo", "Claymorphism", "Material", "Aurora"} {
+	for _, h := range []string{"Flat", "Minimalismo", "Modo escuro", "Neubrutalismo", "Glassmorphism", "Neumorfismo", "Claymorphism", "Material", "Aurora", "Bento grid"} {
 		if !strings.Contains(ptBR, "\n## "+h) {
 			t.Errorf("styles pt-BR: no recipe for %s", h)
 		}

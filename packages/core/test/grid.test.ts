@@ -4,6 +4,7 @@ import {
   createDocument,
   exportTailwind,
   layout,
+  lintDocument,
   nodeStyle,
   renderHTML,
   type Document,
@@ -302,5 +303,42 @@ describe("grid layout", () => {
     ]).doc;
     expect(nodeStyle(doc, doc.nodes.k!).gridColumn).toBeUndefined();
     expect(box(doc, "k")).toEqual({ x: 0, y: 0, w: 50, h: 50 });
+  });
+
+  it("warns when a span reaches past the declared tracks", () => {
+    const doc = grid({ columns: ["1fr", "1fr", "1fr"], rows: [40, 40] }, [
+      rect("ok", "fill", "fill", {
+        gridColumn: { start: 2, span: 2 },
+        gridRow: { span: 2 },
+      }),
+      rect("wide", "fill", "fill", { gridColumn: { start: 3, span: 2 } }),
+      rect("tall", "fill", "fill", {
+        name: "Tall",
+        gridRow: { start: 2, span: 2 },
+      }),
+      rect("free", 10, 10, {
+        layoutPositioning: "absolute",
+        gridColumn: { span: 9 },
+      }),
+    ]);
+    const issues = lintDocument(doc).filter(
+      (i) => i.rule === "grid-span-overflow",
+    );
+    expect(issues).toEqual([
+      {
+        rule: "grid-span-overflow",
+        severity: "warning",
+        nodeId: "wide",
+        message:
+          '"wide" reaches column 4 but "g" declares 3 columns; the grid adds "hug" columns past the last one',
+      },
+      {
+        rule: "grid-span-overflow",
+        severity: "warning",
+        nodeId: "tall",
+        message:
+          '"Tall" reaches row 3 but "g" declares 2 rows; the grid adds "hug" rows past the last one',
+      },
+    ]);
   });
 });

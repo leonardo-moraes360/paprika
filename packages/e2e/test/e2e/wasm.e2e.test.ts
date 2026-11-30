@@ -983,7 +983,7 @@ describe.skipIf(!wasmBuilt)("E2E: measureBoxes escala linear e não força layou
 describe.skipIf(!wasmBuilt)("E2E: a prancha de estilos fica igual no DOM e no WASM (PAP-A-099)", () => {
   const fx = useFixtureServer("styles.paprika.json");
 
-  it("os nove cards de estilo (flat a aurora) pintam igual nos dois renderizadores", async () => {
+  it("os dez cards de estilo (flat a bento) pintam igual nos dois renderizadores", async () => {
     await openCanvas(fx.page, fx.url, "dom");
     await fx.page.waitForTimeout(300);
     const dom = await viewportShot(fx.page);

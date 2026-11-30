@@ -9,6 +9,10 @@ describe("reviewText", () => {
     expect(reviewText("small-text", "font size 9px (< 12px)")?.values).toEqual({ size: "9", min: "12" });
     expect(reviewText("overflow", 'goes outside "Home" (520×340) and will be clipped')).toEqual({ key: "overflow-clipped", values: { parent: "Home", width: "520", height: "340" } });
     expect(reviewText("layout-overflow", 'column children leave "Card" (100×100) on width and height: A, B +2')?.key).toBe("layout-overflow-both");
+    expect(reviewText("grid-span-overflow", '"Hero" reaches column 5 but "Bento" declares 4 columns; the grid adds "hug" columns past the last one')).toEqual({
+      key: "grid-span-overflow-column",
+      values: { name: "Hero", end: "5", grid: "Bento", count: "4" },
+    });
     expect(reviewText("empty-text", "empty text")?.key).toBe("empty-text");
     expect(reviewText("raw-color", 'literal fill "#fff"; prefer a token')).toEqual({ key: "raw-fill", values: { value: "#fff" } });
   });
