@@ -97,7 +97,7 @@ def main() -> None:
         + ";\n"
     )
     go = ROOT / "server/internal/core/fontmetrics_data.go"
-    lines = ["package core", "", f"const fontUPM = {upm}", "", "var fontFaces = map[int]fontFaceData{"]
+    lines = ["package core", "", "const (", f"\tfontUPM     = {upm}", f"\tfontAscent  = {ascent}", f"\tfontDescent = {descent}", ")", "", "var fontFaces = map[int]fontFaceData{"]
     for weight, f in faces.items():
         lines.append(f"\t{weight}: {{")
         for key in ("advances", "chars", "left", "right", "values"):

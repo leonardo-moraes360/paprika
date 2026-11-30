@@ -1,0 +1,109 @@
+package core
+
+import (
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+)
+
+func sortedKeys(m map[string]bool) string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return strings.Join(out, ",")
+}
+
+func goldenStrings(a []any) string {
+	out := make([]string, len(a))
+	for i, v := range a {
+		out[i], _ = v.(string)
+	}
+	return strings.Join(out, ",")
+}
+
+func TestGoldenDisplayLists(t *testing.T) {
+	g := loadGolden(t)
+	if !g.Has("displayLists") {
+		t.Fatal("displayLists fixture missing — run pnpm go:golden")
+	}
+	views := map[string]string{}
+	for _, v := range g.Arr("views") {
+		o := v.(*jsonv.Object)
+		views[o.Str("name")] = o.Str("doc")
+	}
+	for _, v := range g.Arr("displayLists") {
+		c := v.(*jsonv.Object)
+		label := c.Str("name")
+		var d *Document
+		if label != "" {
+			d = mustDoc(t, views[label])
+		} else {
+			label = c.Str("fixture")
+			raw, err := os.ReadFile(filepath.Join("..", "..", "..", "packages", "e2e", "fixtures", label))
+			if err != nil {
+				t.Fatal(err)
+			}
+			d = mustDoc(t, string(raw))
+		}
+		for _, pv := range c.Arr("pages") {
+			p := pv.(*jsonv.Object)
+			name := label + "/" + p.Str("pageId")
+			boxes, err := Layout(d, LayoutOptions{RootID: p.Str("pageId")})
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			got := BuildDisplayList(d, boxes, p.Str("pageId"), DisplayListOptions{})
+			if got.Count != int(p.Num("count")) {
+				t.Errorf("%s count: got %d want %v", name, got.Count, p.Num("count"))
+			}
+			var want []string
+			if s := p.Str("data"); s != "" {
+				want = strings.Split(s, " ")
+			}
+			if len(want) != len(got.Data) {
+				t.Errorf("%s data length: got %d want %d", name, len(got.Data), len(want))
+			} else {
+				for i, w := range want {
+					f, _ := strconv.ParseFloat(w, 64)
+					if diff := math.Abs(float64(got.Data[i]) - f); diff > 1e-4*math.Max(1, math.Abs(f)) {
+						t.Errorf("%s data[%d] (item %d field %d): got %v want %v", name, i, i/DisplayStride, i%DisplayStride, got.Data[i], f)
+						break
+					}
+				}
+			}
+			eq(t, name+" paths", got.Paths, p.Str("paths"))
+			eq(t, name+" texts", got.Texts, p.Str("texts"))
+			eq(t, name+" painted", sortedKeys(got.Painted), goldenStrings(p.Arr("painted")))
+			eq(t, name+" domPainted", sortedKeys(got.DOMPainted), goldenStrings(p.Arr("domPainted")))
+		}
+	}
+}
+
+func TestDisplayListTextOptions(t *testing.T) {
+	r, err := ApplyOps(CreateDocument("t", "doc1"), []any{jsonv.NewObject("op", "create", "node", jsonv.NewObject("type", "text", "id", "t1", "x", 0.0, "y", 0.0, "width", "hug", "height", "hug", "text", "Hi", "fontSize", 16.0))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := r.Doc
+	boxes, err := Layout(d, LayoutOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := BuildDisplayList(d, boxes, "", DisplayListOptions{}); l.Count != 1 || !l.Painted["t1"] || l.Texts == "" {
+		t.Fatalf("text not painted: %+v", l)
+	}
+	if l := BuildDisplayList(d, boxes, "", DisplayListOptions{NoText: true}); l.Count != 0 || l.Painted["t1"] {
+		t.Fatalf("NoText still painted: %+v", l)
+	}
+	if l := BuildDisplayList(d, boxes, "", DisplayListOptions{Hidden: map[string]bool{"t1": true}}); l.Count != 0 {
+		t.Fatalf("hidden text painted: %+v", l)
+	}
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,7 @@ const {
   applyOps, createDocument, parseDocument, copyId, History, outline, describeNode, lintDocument, renderHTML,
   exportReact, exportTailwind, exportCssModules, exportAngular, exportSvelte, renderTailwindHTML, renderFrameworkHTML, nodeStyle, cssToString, queryNodes, parsePath, pathBounds, serializePath, pathError,
   parseColor, contrastRatio, Op, Document, groupOps, ungroupOps, addPageOps, duplicateOps, combinePathsOps, alignOps, distributeOps, wrapOps, revealOps, importSVG, importHTML, exportSVG,
-  diagramOps, shapeOutline, tailwindClassesFor, layout, measureText, FONT_AVG, normalizePath, pathOrigin,
+  diagramOps, shapeOutline, tailwindClassesFor, layout, displayList, measureText, FONT_AVG, normalizePath, pathOrigin,
   pathToSubpaths, subpathsToPath, moveAnchor, moveHandle, pathEditProps, anchorByFlatIndex, roundPathCorners, shapePath, repeatOps, outlineStrokeOps,
 } = core;
 
@@ -1491,6 +1491,21 @@ const layouts = Object.entries(docs).map(([name, doc]) => ({
     doc.rootIds.slice(0, 8).map((id) => [id, err(() => stableLayout(doc, { rootId: id }))]),
   ),
 }));
+const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const displayCase = (doc) => {
+  const pages = doc.rootIds.filter((id) => doc.nodes[id]?.type === "page");
+  return (pages.length ? pages : [undefined]).map((pageId) => {
+    const boxes = layout(doc, pageId ? { rootId: pageId } : {});
+    const map = new Map(Object.entries(boxes).map(([id, b]) => [id, { x: b.x, y: b.y, w: b.width, h: b.height }]));
+    const list = displayList(doc, map, pageId);
+    return { pageId: pageId ?? "", data: Array.from(list.data).join(" "), paths: list.paths, texts: list.texts, count: list.count, painted: [...list.painted].sort(byCodeUnit), domPainted: [...list.domPainted].sort(byCodeUnit) };
+  });
+};
+const displayFixtures = readdirSync(join(root, "packages/e2e/fixtures")).filter((f) => f.endsWith(".paprika.json") && !(f.replace(".paprika.json", "") in docs)).sort();
+const displayLists = [
+  ...Object.entries(docs).map(([name, doc]) => ({ name, pages: displayCase(doc) })),
+  ...displayFixtures.map((file) => ({ fixture: file, pages: displayCase(parseDocument(JSON.parse(readFileSync(join(root, "packages/e2e/fixtures", file), "utf8")))) })),
+];
 const textMetrics = [
   { text: "Olá", fontSize: 16, fontWeight: 400, lineHeight: 1.4, letterSpacing: 0 },
   { text: "Olá", fontSize: 32, fontWeight: 400, lineHeight: 1.4, letterSpacing: 0 },
@@ -1612,7 +1627,7 @@ const strokeCases = strokeInputs.map((c) => {
   return { name: c.name, id: c.id ?? "p", keep: !!c.keep, node: c.node, result: r };
 });
 
-const out = { strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
+const out = { strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
 const dest = join(here, "../internal/core/testdata/golden.json");
 mkdirSync(dirname(dest), { recursive: true });
 writeFileSync(dest, JSON.stringify(out, null, 1) + "\n");
