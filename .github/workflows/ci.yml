@@ -338,6 +338,7 @@ jobs:
           cargo build --locked --release --features server --bin paprika-render
           cd ../../server
           PAPRIKA_RENDER="$PWD/../crates/render/target/release/paprika-render" go test -count=1 ./internal/render/
+          PAPRIKA_RENDER="$PWD/../crates/render/target/release/paprika-render" go test -count=1 -run Sidecar ./internal/server/
 
   # ---------------------------------------------------------------- Team sync
 
@@ -477,7 +478,7 @@ jobs:
           provenance: false
       # Hardened run (read-only root, no capabilities, no-new-privileges), non-root and no-shell checks,
       # HEALTHCHECK, paprika-sync present, render_screenshot, restart persistence, team mode, `docker stop`.
-      # The slim target gets the same run minus render_screenshot (no Chrome).
+      # The slim target has no Chrome: render_screenshot is drawn by paprika-render (ADR 0012).
       - name: Smoke test (runtime target)
         run: .github/scripts/docker-smoke.sh paprika:ci
       # Reuses every stage built above (same builder); only the final distroless layer is new.
@@ -498,7 +499,7 @@ jobs:
           # here, so there is nothing to attest.
           provenance: false
       - name: Smoke test (slim target)
-        run: SCREENSHOT=0 .github/scripts/docker-smoke.sh paprika:ci-slim
+        run: SCREENSHOT=sidecar .github/scripts/docker-smoke.sh paprika:ci-slim
       - name: Image sizes
         run: docker image ls paprika --format '| {{.Tag}} | {{.Size}} |' | tee -a "$GITHUB_STEP_SUMMARY"
 

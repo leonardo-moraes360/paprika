@@ -26,6 +26,7 @@ import (
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
 	"github.com/leonardo-moraes360/paprika/server/internal/export"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/leonardo-moraes360/paprika/server/internal/render"
 )
 
 type Chrome struct {
@@ -38,6 +39,7 @@ type Chrome struct {
 	canvas     string
 	Fonts      *WebFonts
 	Log        func(string)
+	Render     *render.Client
 }
 
 const maxSide = 4096.0
@@ -197,10 +199,15 @@ func chromiumMismatch(path string) string {
 }
 
 func chromiumStartup(shot Screenshotter) string {
-	if _, ok := shot.(*Chrome); !ok {
+	c, ok := shot.(*Chrome)
+	if !ok {
 		return ""
 	}
-	return chromiumProblem()
+	msg := chromiumProblem()
+	if msg != "" && c.Render != nil {
+		return "Chromium not found: render_screenshot is drawn by " + sidecarPainter + ", which does not draw images, gradients, effects or text outside Inter yet. Install Chromium for the full screenshot with '" + chromiumInstallCommand + "' or set PAPRIKA_CHROMIUM"
+	}
+	return msg
 }
 
 func (c *Chrome) ensure() (context.Context, error) {
@@ -244,6 +251,9 @@ func (c *Chrome) ScreenshotMode(ctx context.Context, doc *core.Document, rootID 
 }
 
 func (c *Chrome) ScreenshotScaled(ctx context.Context, doc *core.Document, rootID string, scale float64, mode string) ([]byte, int, int, float64, error) {
+	if client := c.sidecar(); client != nil {
+		return c.renderSidecar(ctx, client, doc, rootID, scale, mode)
+	}
 	doc = docForMode(doc, rootID, mode)
 	bg := ""
 	if rootID != "" {
@@ -556,6 +566,9 @@ func (c *Chrome) ComputedHTML(ctx context.Context, html string) (string, error) 
 }
 
 func (c *Chrome) Close() {
+	if c.Render != nil {
+		c.Render.Close()
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.stop != nil {

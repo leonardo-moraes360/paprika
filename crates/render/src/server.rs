@@ -1,5 +1,7 @@
 use crate::cpu::CpuRenderer;
 use crate::scene::{STRIDE, Scene};
+use crate::text::Fonts;
+use std::sync::OnceLock;
 use tonic::{Request, Response, Status};
 use vello::kurbo::Affine;
 
@@ -12,6 +14,34 @@ use pb::{Format, RenderRequest, RenderResponse};
 
 pub const MAX_SIDE: u32 = 16_384;
 pub const MAX_PIXELS: u64 = 64 * 1024 * 1024;
+
+const INTER: [(u16, &[u8]); 3] = [
+    (
+        400,
+        include_bytes!("../../../server/internal/export/fonts/Inter-Regular.ttf"),
+    ),
+    (
+        600,
+        include_bytes!("../../../server/internal/export/fonts/Inter-SemiBold.ttf"),
+    ),
+    (
+        700,
+        include_bytes!("../../../server/internal/export/fonts/Inter-Bold.ttf"),
+    ),
+];
+
+pub fn fonts() -> &'static Fonts {
+    static FONTS: OnceLock<Fonts> = OnceLock::new();
+    FONTS.get_or_init(|| {
+        let mut fonts = Fonts::default();
+        for (weight, bytes) in INTER {
+            fonts
+                .add(weight, bytes.to_vec())
+                .expect("embedded Inter face");
+        }
+        fonts
+    })
+}
 
 pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
     let (w, h) = (req.width, req.height);
@@ -46,12 +76,10 @@ pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
             )));
         }
     };
-    let scene = Scene::parse(&req.items, &req.paths);
+    let scene = Scene::parse_with_texts(&req.items, &req.paths, &req.texts);
     let mut renderer = CpuRenderer::new(w as u16, h as u16);
     let view = Affine::translate((req.tx, req.ty)) * Affine::scale(req.zoom);
-    let rgba = renderer
-        .render(&scene, &crate::text::Fonts::default(), view, background)
-        .to_vec();
+    let rgba = renderer.render(&scene, fonts(), view, background).to_vec();
     let format = Format::try_from(req.format).unwrap_or(Format::Unspecified);
     let (data, format) = match format {
         Format::Rgba => (rgba, Format::Rgba),
@@ -116,6 +144,7 @@ mod tests {
             zoom: 1.0,
             background: vec![1.0, 1.0, 1.0, 1.0],
             format: format as i32,
+            texts: String::new(),
         }
     }
 
@@ -139,6 +168,19 @@ mod tests {
         assert_eq!(&res.data[..4], &[255, 0, 0, 255]);
         let right = (8 * 4 - 1) * 4;
         assert_eq!(&res.data[right..right + 4], &[255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn paints_text_with_the_embedded_inter() {
+        let mut items = vec![0.0; STRIDE];
+        items[..12].copy_from_slice(&[5.0, 0.0, 0.0, 8.0, 8.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+        let mut req = request(items, Format::Rgba);
+        req.texts = "700 16|7 73 0".to_string();
+        let res = render(&req).unwrap();
+        assert!(res.data.chunks(4).any(|p| p[0] < 128));
+        req.texts.clear();
+        let res = render(&req).unwrap();
+        assert!(res.data.chunks(4).all(|p| p[0] == 255));
     }
 
     #[test]

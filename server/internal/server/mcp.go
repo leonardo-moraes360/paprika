@@ -1903,6 +1903,18 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 				fontWarnings = append(fontWarnings, n)
 			}
 		}
+		painter := ""
+		if pn, ok := m.shot.(painterNoter); ok {
+			var notes []string
+			mode := a.Str("mode")
+			if a.Str("renderer") == "wasm" {
+				mode = ""
+			}
+			painter, notes = pn.PainterNotes(d, a.Str("rootId"), mode)
+			for _, n := range notes {
+				fontWarnings = append(fontWarnings, n)
+			}
+		}
 		grid, err := parseGridArg(a)
 		if err != nil {
 			return nil, err
@@ -1930,6 +1942,9 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			compared = true
 		}
 		shotText := fmt.Sprintf("%d×%dpx", w, h)
+		if painter != "" {
+			shotText += ", drawn by " + painter
+		}
 		if compared {
 			shotText += " side by side"
 		}
@@ -1940,6 +1955,9 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			shotText += fmt.Sprintf(", region x=%s y=%s %s×%s", formatGridValue(usedRegion.X), formatGridValue(usedRegion.Y), formatGridValue(usedRegion.W), formatGridValue(usedRegion.H))
 		}
 		extras := func(o *jsonv.Object) {
+			if painter != "" {
+				o.Set("painter", painter)
+			}
 			if len(fontWarnings) > 0 {
 				o.Set("warnings", fontWarnings)
 			}

@@ -8941,7 +8941,11 @@
             "items": {
               "type": "string"
             },
-            "description": "Fonts the screenshot could not load (not on Google Fonts, or offline), so it used a fallback"
+            "description": "Fonts the screenshot could not load (not on Google Fonts, or offline), so it used a fallback; with painter paprika-render, the nodes it does not draw yet, by fallback rule"
+          },
+          "painter": {
+            "type": "string",
+            "description": "Set when the server has no Chromium and drew the screenshot with its render sidecar: \"paprika-render\""
           },
           "compare": {
             "type": "boolean",

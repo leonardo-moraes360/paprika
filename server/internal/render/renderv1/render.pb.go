@@ -81,6 +81,7 @@ type RenderRequest struct {
 	Zoom          float64                `protobuf:"fixed64,7,opt,name=zoom,proto3" json:"zoom,omitempty"`
 	Background    []float32              `protobuf:"fixed32,8,rep,packed,name=background,proto3" json:"background,omitempty"`
 	Format        Format                 `protobuf:"varint,9,opt,name=format,proto3,enum=render.v1.Format" json:"format,omitempty"`
+	Texts         string                 `protobuf:"bytes,10,opt,name=texts,proto3" json:"texts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -178,6 +179,13 @@ func (x *RenderRequest) GetFormat() Format {
 	return Format_FORMAT_UNSPECIFIED
 }
 
+func (x *RenderRequest) GetTexts() string {
+	if x != nil {
+		return x.Texts
+	}
+	return ""
+}
+
 type RenderResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Data          []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
@@ -258,7 +266,7 @@ var File_render_v1_render_proto protoreflect.FileDescriptor
 
 const file_render_v1_render_proto_rawDesc = "" +
 	"\n" +
-	"\x16render/v1/render.proto\x12\trender.v1\"\xe8\x01\n" +
+	"\x16render/v1/render.proto\x12\trender.v1\"\xfe\x01\n" +
 	"\rRenderRequest\x12\x14\n" +
 	"\x05items\x18\x01 \x03(\x02R\x05items\x12\x14\n" +
 	"\x05paths\x18\x02 \x01(\tR\x05paths\x12\x14\n" +
@@ -270,7 +278,9 @@ const file_render_v1_render_proto_rawDesc = "" +
 	"\n" +
 	"background\x18\b \x03(\x02R\n" +
 	"background\x12)\n" +
-	"\x06format\x18\t \x01(\x0e2\x11.render.v1.FormatR\x06format\"\x99\x01\n" +
+	"\x06format\x18\t \x01(\x0e2\x11.render.v1.FormatR\x06format\x12\x14\n" +
+	"\x05texts\x18\n" +
+	" \x01(\tR\x05texts\"\x99\x01\n" +
 	"\x0eRenderResponse\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\x12\x14\n" +
 	"\x05width\x18\x02 \x01(\rR\x05width\x12\x16\n" +

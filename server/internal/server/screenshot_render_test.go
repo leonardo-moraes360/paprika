@@ -1,0 +1,171 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/leonardo-moraes360/paprika/server/internal/render"
+	"github.com/leonardo-moraes360/paprika/server/internal/visualdiff"
+)
+
+func sidecarBinary(t *testing.T) string {
+	t.Helper()
+	if p := os.Getenv("PAPRIKA_RENDER"); p != "" {
+		return p
+	}
+	p := filepath.Join("..", "..", "..", "crates", "render", "target", "release", render.BinaryName)
+	if _, err := os.Stat(p); err != nil {
+		t.Skip("paprika-render not built: cargo build --release --features server in crates/render, or set PAPRIKA_RENDER")
+	}
+	abs, _ := filepath.Abs(p)
+	return abs
+}
+
+func fixtureDoc(t *testing.T, name string) *core.Document {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "packages", "e2e", "fixtures", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := jsonv.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := core.ParseDocument(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func decodePNG(t *testing.T, data []byte) image.Image {
+	t.Helper()
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return img
+}
+
+func darkPixels(img image.Image) int {
+	n := 0
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, g, bl, a := img.At(x, y).RGBA()
+			if a > 0x8000 && r < 0x6000 && g < 0x6000 && bl < 0x8000 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func sidecarChrome(t *testing.T) *Chrome {
+	t.Helper()
+	bin := sidecarBinary(t)
+	t.Setenv("PAPRIKA_CHROMIUM", filepath.Join(t.TempDir(), "no-chromium"))
+	c := &Chrome{Render: render.New(bin)}
+	t.Cleanup(c.Close)
+	return c
+}
+
+func TestSidecarScreenshotWithoutChromium(t *testing.T) {
+	c := sidecarChrome(t)
+	doc := fixtureDoc(t, "wasm-text.paprika.json")
+	data, w, h, err := c.ScreenshotMode(context.Background(), doc, "", 1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := decodePNG(t, data)
+	if img.Bounds().Dx() != w || img.Bounds().Dy() != h || w != 1000 || h != 560 {
+		t.Fatalf("size %dx%d (png %v), want 1000x560", w, h, img.Bounds())
+	}
+	if n := darkPixels(img); n < 2000 {
+		t.Fatalf("only %d dark pixels: the text was not drawn", n)
+	}
+	r, g, b, _ := img.At(2, 2).RGBA()
+	if r>>8 != 0xfb || g>>8 != 0xf8 || b>>8 != 0xf4 {
+		t.Fatalf("board fill at (2,2) = %02x%02x%02x, want fbf8f4", r>>8, g>>8, b>>8)
+	}
+	big, w2, h2, err := c.ScreenshotMode(context.Background(), doc, "board", 2, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w2 != 2000 || h2 != 1120 || decodePNG(t, big).Bounds().Dx() != 2000 {
+		t.Fatalf("scale 2: %dx%d", w2, h2)
+	}
+	painter, notes := c.PainterNotes(doc, "", "")
+	if painter != sidecarPainter || len(notes) != 0 {
+		t.Fatalf("painter %q notes %v", painter, notes)
+	}
+}
+
+func TestSidecarNotesListWhatItSkips(t *testing.T) {
+	c := sidecarChrome(t)
+	doc := fixtureDoc(t, "wasm-layers.paprika.json")
+	if _, _, _, err := c.ScreenshotWASM(context.Background(), "ws", doc, "", 1); err != nil {
+		t.Fatal(err)
+	}
+	painter, notes := c.PainterNotes(doc, "", "")
+	if painter != sidecarPainter || len(notes) != 1 || !strings.Contains(notes[0], "text-font") || !strings.Contains(notes[0], "not drawn yet") {
+		t.Fatalf("painter %q notes %v", painter, notes)
+	}
+}
+
+func TestSidecarRenderScreenshotTool(t *testing.T) {
+	c := sidecarChrome(t)
+	m := NewMCP(parityStore(t), "agent:test", c)
+	res := m.CallTool(context.Background(), "render_screenshot", obj("rootId", "card"), true)
+	if res.Bool("isError") {
+		t.Fatalf("render_screenshot: %v", res)
+	}
+	sc := res.Obj("structuredContent")
+	if sc.Str("painter") != sidecarPainter || sc.Num("width") != 220 || sc.Num("height") != 120 {
+		t.Fatalf("structured %v", jsonv.Stringify(sc, ""))
+	}
+	img := decodePNG(t, imageOf(t, res))
+	if _, _, _, a := img.At(0, 0).RGBA(); a != 0 {
+		t.Fatalf("a node screenshot keeps a transparent background, got alpha %d at the corner", a)
+	}
+	if n := darkPixels(img); n < 50 {
+		t.Fatalf("only %d dark pixels in the card", n)
+	}
+}
+
+func TestSidecarMatchesChromium(t *testing.T) {
+	path := FindChromium()
+	if path == "" || chromiumProblem() != "" {
+		t.Skip("Chromium not found")
+	}
+	bin := sidecarBinary(t)
+	chrome := &Chrome{}
+	defer chrome.Close()
+	doc := fixtureDoc(t, "wasm-text.paprika.json")
+	want, _, _, err := chrome.ScreenshotMode(context.Background(), doc, "board", 1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := render.New(bin)
+	defer client.Close()
+	got, _, _, _, err := chrome.renderSidecar(context.Background(), client, doc, "board", 1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := visualdiff.Compare(decodePNG(t, want), decodePNG(t, got), &visualdiff.Options{Threshold: 0.2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("paprika-render vs Chromium similarity on wasm-text: %.4f", res.Similarity)
+	if res.Similarity < 0.99 {
+		t.Fatalf("similarity %.4f < 0.99", res.Similarity)
+	}
+}

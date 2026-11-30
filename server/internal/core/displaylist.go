@@ -41,7 +41,7 @@ type WASMRule struct {
 	blocks func(doc *Document, n *Node) bool
 }
 
-type rgba4 [4]float64
+type rgba4 = [4]float64
 
 var (
 	classicHexRe = regexp.MustCompile(`^#[0-9a-f]{3,8}$`)

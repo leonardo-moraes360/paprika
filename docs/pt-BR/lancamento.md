@@ -36,7 +36,7 @@ Rode a lista inteira no commit que vai receber a tag. Um passo que falha para o 
      -t paprika:$VERSION-slim .
    docker run --rm --no-healthcheck paprika:$VERSION --version        # mostra a versão, não "dev"
    .github/scripts/docker-smoke.sh paprika:$VERSION                   # o mesmo smoke test da CI
-   SCREENSHOT=0 .github/scripts/docker-smoke.sh paprika:$VERSION-slim
+   SCREENSHOT=sidecar .github/scripts/docker-smoke.sh paprika:$VERSION-slim
    ```
 
 7. **O ok do mantenedor.** Peça com a lista acima e os resultados. Sem um sim explícito para esta versão, pare aqui.

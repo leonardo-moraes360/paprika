@@ -24,6 +24,7 @@ message RenderRequest {
   double zoom = 7;
   repeated float background = 8;
   Format format = 9;
+  string texts = 10;
 }
 
 message RenderResponse {
