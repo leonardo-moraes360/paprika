@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
 )
@@ -320,7 +321,13 @@ func inputFootprint(node *jsonv.Object) (float64, float64) {
 		}
 		letterSpacing, _ := numField(node, "letterSpacing")
 		maxW, hasMax := numField(node, "width")
-		m := MeasureText(text, fontSize, fontWeight, lineHeight, letterSpacing, maxW, hasMax)
+		family := ""
+		if f, ok := node.Get("fontFamily"); ok {
+			if s, ok := f.(string); ok && !strings.HasPrefix(s, "$") {
+				family = s
+			}
+		}
+		m := MeasureTextFamily(text, family, fontSize, fontWeight, lineHeight, letterSpacing, maxW, hasMax)
 		w, h := m.Width, m.Height
 		if nw, ok := numField(node, "width"); ok {
 			w = nw

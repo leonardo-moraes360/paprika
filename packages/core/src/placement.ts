@@ -212,7 +212,8 @@ export function inputFootprint(node: LooseNode): { w: number; h: number } {
     const lineHeight = typeof node.lineHeight === "number" ? node.lineHeight : 1.4;
     const letterSpacing = typeof node.letterSpacing === "number" ? node.letterSpacing : 0;
     const maxWidth = typeof node.width === "number" ? node.width : undefined;
-    const m = measureText(text, fontSize, { fontWeight, lineHeight, letterSpacing, maxWidth });
+    const fontFamily = typeof node.fontFamily === "string" && !node.fontFamily.startsWith("$") ? node.fontFamily : undefined;
+    const m = measureText(text, fontSize, { fontFamily, fontWeight, lineHeight, letterSpacing, maxWidth });
     const w = typeof node.width === "number" ? node.width : m.width;
     const h = typeof node.height === "number" ? node.height : m.height;
     return { w: round4(Math.max(0, w)), h: round4(Math.max(0, h)) };

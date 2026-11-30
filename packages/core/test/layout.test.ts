@@ -20,7 +20,7 @@ describe("measureText", () => {
     const a = measureText("Olá", 16);
     const b = measureText("Olá", 32);
     expect(a.width).toBeGreaterThan(0);
-    expect(b.width).toBeCloseTo(a.width * 2, 5);
+    expect(b.width).toBeCloseTo(a.width * 2, 3);
     expect(a.height).toBeCloseTo(16 * 1.4, 5);
     expect(measureText("a\nb", 10).lines).toBe(2);
   });

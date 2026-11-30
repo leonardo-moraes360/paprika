@@ -527,7 +527,7 @@ function textPieces(textEl: MarkupElement): { text: string; el: MarkupElement; x
 
 function textNode(piece: { text: string; el: MarkupElement; x: number; y: number }, m: Matrix, paint: Paint, local: SvgFont, name: string, opacity: number, warn: (w: string) => void): NodeInput {
   const weight = local.weight ?? 400;
-  const box = measureText(piece.text, local.size, { fontWeight: weight, letterSpacing: local.spacing });
+  const box = measureText(piece.text, local.size, { fontFamily: local.family, fontWeight: weight, letterSpacing: local.spacing });
   let lx = piece.x;
   if (local.anchor === "middle") lx -= box.width / 2;
   else if (local.anchor === "end") lx -= box.width;

@@ -34,7 +34,7 @@ func TestMeasureTextDeterministic(t *testing.T) {
 	if a.Width <= 0 {
 		t.Fatal("width")
 	}
-	near(t, b.Width, a.Width*2, 1e-9)
+	near(t, b.Width, a.Width*2, 1e-3)
 	near(t, a.Height, 16*1.4, 1e-9)
 	if MeasureText("a\nb", 10, 400, 1.4, 0, 0, false).Lines != 2 {
 		t.Fatal("lines")

@@ -103,7 +103,7 @@ describe("importSVG", () => {
     const text = importSVG(`<svg><text x="10" y="20" font-size="16" fill="#112233" text-anchor="middle" font-family="Inter">Hi</text></svg>`);
     expect(text.warnings).toEqual([]);
     expect(text.nodes).toEqual([
-      { type: "text", name: "SVG", x: 1.168, y: 7.2, width: "hug", height: "hug", text: "Hi", color: "#112233", fontFamily: "Inter", textAlign: "center" },
+      { type: "text", name: "SVG", x: 2.1172, y: 7.2, width: "hug", height: "hug", text: "Hi", color: "#112233", fontFamily: "Inter", textAlign: "center" },
     ]);
     const lines = importSVG(`<svg><text x="0" y="10" fill="#111"><tspan>A</tspan><tspan dy="12">B</tspan></text></svg>`);
     expect(lines.nodes[0]).toMatchObject({ type: "group" });

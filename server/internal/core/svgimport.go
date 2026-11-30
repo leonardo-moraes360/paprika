@@ -761,7 +761,7 @@ func textNodeSVG(piece svgPiece, m Matrix, p paint, local svgFont, name string, 
 	if local.hasSpacing {
 		spacing = local.spacing
 	}
-	box := MeasureText(piece.text, local.size, weight, 1.4, spacing, 0, false)
+	box := MeasureTextFamily(piece.text, local.family, local.size, weight, 1.4, spacing, 0, false)
 	lx := piece.x
 	if local.anchor == "middle" {
 		lx -= box.Width / 2

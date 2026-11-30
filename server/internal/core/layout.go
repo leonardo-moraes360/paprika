@@ -3,9 +3,6 @@ package core
 import (
 	"fmt"
 	"math"
-	"strings"
-	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
 )
@@ -26,51 +23,11 @@ type TextMetrics struct {
 }
 
 func MeasureText(text string, fontSize float64, fontWeight, lineHeight, letterSpacing float64, maxWidth float64, hasMax bool) TextMetrics {
-	if fontWeight == 0 {
-		fontWeight = 400
-	}
-	if lineHeight == 0 {
-		lineHeight = 1.4
-	}
-	advance := FontAvg * fontSize * (1 + (fontWeight-400)/4000)
-	lineH := fontSize * lineHeight
-	paragraphs := strings.Split(text, "\n")
-	var lines []string
-	for _, para := range paragraphs {
-		if !hasMax || maxWidth <= 0 || para == "" {
-			lines = append(lines, para)
-			continue
-		}
-		cur := ""
-		for _, r := range para {
-			ch := string(r)
-			next := cur + ch
-			n := utf8.RuneCountInString(next)
-			w := float64(n)*advance + math.Max(0, float64(n-1))*letterSpacing
-			if cur != "" && w > maxWidth {
-				lines = append(lines, cur)
-				cur = ch
-			} else {
-				cur = next
-			}
-		}
-		lines = append(lines, cur)
-	}
-	if len(lines) == 0 {
-		lines = append(lines, "")
-	}
-	width := 0.0
-	for _, line := range lines {
-		if line == "" {
-			continue
-		}
-		n := utf8.RuneCountInString(line)
-		w := float64(n)*advance + math.Max(0, float64(n-1))*letterSpacing
-		if w > width {
-			width = w
-		}
-	}
-	return TextMetrics{Round4(width), Round4(float64(len(lines)) * lineH), len(lines)}
+	return MeasureTextFamily(text, "", fontSize, fontWeight, lineHeight, letterSpacing, maxWidth, hasMax)
+}
+
+func MeasureTextFamily(text, family string, fontSize float64, fontWeight, lineHeight, letterSpacing float64, maxWidth float64, hasMax bool) TextMetrics {
+	return MeasureRichFamily(text, family, fontSize, fontWeight, lineHeight, letterSpacing, maxWidth, hasMax, nil)
 }
 
 type RichSpan struct {
@@ -79,83 +36,40 @@ type RichSpan struct {
 }
 
 func MeasureRich(text string, fontSize, fontWeight, lineHeight, letterSpacing, maxW float64, hasMax bool, runs []RichSpan) TextMetrics {
-	if len(runs) == 0 {
-		return MeasureText(text, fontSize, fontWeight, lineHeight, letterSpacing, maxW, hasMax)
-	}
+	return MeasureRichFamily(text, "", fontSize, fontWeight, lineHeight, letterSpacing, maxW, hasMax, runs)
+}
+
+func MeasureRichFamily(text, family string, fontSize, fontWeight, lineHeight, letterSpacing, maxW float64, hasMax bool, runs []RichSpan) TextMetrics {
 	if fontWeight == 0 {
 		fontWeight = 400
 	}
 	if lineHeight == 0 {
 		lineHeight = 1.4
 	}
-	at := func(i int) (float64, float64) {
+	faces := map[float64]TextFace{}
+	faceOf := func(w float64) TextFace {
+		f, ok := faces[w]
+		if !ok {
+			f = TextFaceFor(family, w)
+			faces[w] = f
+		}
+		return f
+	}
+	base := TextStyleAt{Face: faceOf(fontWeight), FontSize: fontSize}
+	styleAt := func(i int) TextStyleAt {
 		for _, r := range runs {
 			if i >= r.Start && i < r.End {
-				return r.FontSize, r.FontWeight
+				return TextStyleAt{Face: faceOf(r.FontWeight), FontSize: r.FontSize}
 			}
 		}
-		return fontSize, fontWeight
+		return base
 	}
-	advOf := func(size, weight float64) float64 {
-		return FontAvg * size * (1 + (weight-400)/4000)
+	width, lines := BreakLines(text, styleAt, letterSpacing, maxW, hasMax, fontSize)
+	height := 0.0
+	for _, l := range lines {
+		height += l.MaxSize * lineHeight
 	}
-	width, height := 0.0, 0.0
-	lines := 0
-	abs := 0
-	for para := range strings.SplitSeq(text, "\n") {
-		units := utf16.Encode([]rune(para))
-		curUnits := 0
-		curW := 0.0
-		curMax := fontSize
-		flush := func() {
-			if curW > width {
-				width = curW
-			}
-			height += curMax * lineHeight
-			lines++
-			curUnits = 0
-			curW = 0
-			curMax = fontSize
-		}
-		if len(units) == 0 {
-			flush()
-		} else {
-			for i := 0; i < len(units); {
-				n := 1
-				if i+1 < len(units) && units[i] >= 0xD800 && units[i] <= 0xDBFF {
-					n = 2
-				}
-				size, weight := at(abs + i)
-				adv := advOf(size, weight)
-				gap := n
-				if curUnits == 0 {
-					gap = max(0, n-1)
-				}
-				add := adv*float64(n) + letterSpacing*float64(gap)
-				if hasMax && maxW > 0 && curUnits > 0 && curW+add > maxW {
-					if curW > width {
-						width = curW
-					}
-					height += curMax * lineHeight
-					lines++
-					curUnits = n
-					curW = adv*float64(n) + letterSpacing*float64(max(0, n-1))
-					curMax = math.Max(fontSize, size)
-				} else {
-					curUnits += n
-					curW += add
-					curMax = math.Max(curMax, size)
-				}
-				i += n
-			}
-			flush()
-		}
-		abs += len(units) + 1
-	}
-	if lines == 0 {
-		return TextMetrics{0, Round4(fontSize * lineHeight), 1}
-	}
-	return TextMetrics{Round4(width), Round4(height), lines}
+	return TextMetrics{Round4(width), Round4(height), len(lines)}
 }
 
 func richSpans(doc *Document, n *Node, base, nodeWeight float64) []RichSpan {
@@ -304,11 +218,13 @@ func intrinsicText(doc *Document, n *Node, maxW float64, hasMax bool) wh {
 	fw, _ := n.Get("fontWeight")
 	weight := ResolvedFontWeight(doc, fw, mode)
 	spans := richSpans(doc, n, fontSize, weight)
+	ff, _ := n.Get("fontFamily")
+	family := ResolvedFontFamily(doc, ff, mode)
 	var m TextMetrics
 	if len(spans) > 0 {
-		m = MeasureRich(n.Str("text"), fontSize, weight, lh, ls, maxW, hasMax, spans)
+		m = MeasureRichFamily(n.Str("text"), family, fontSize, weight, lh, ls, maxW, hasMax, spans)
 	} else {
-		m = MeasureText(n.Str("text"), fontSize, weight, lh, ls, maxW, hasMax)
+		m = MeasureTextFamily(n.Str("text"), family, fontSize, weight, lh, ls, maxW, hasMax)
 	}
 	return wh{m.Width, m.Height}
 }
