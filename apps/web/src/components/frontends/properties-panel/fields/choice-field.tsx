@@ -7,12 +7,14 @@ export type ChoiceFieldProps = {
   onValueChange: (value: string) => void;
   disabled?: boolean;
   className?: string;
+  hideLabel?: boolean;
 };
 
-export function ChoiceField({ label, value, options, onValueChange, disabled, className }: ChoiceFieldProps) {
+export function ChoiceField({ label, value, options, onValueChange, disabled, className, hideLabel }: ChoiceFieldProps) {
   return (
     <Select
-      label={label}
+      label={hideLabel ? undefined : label}
+      aria-label={hideLabel ? label : undefined}
       value={value}
       options={[...options]}
       disabled={disabled}

@@ -11,6 +11,7 @@ import { OpacityField } from "../fields/opacity-field";
 import { isFlowChild } from "../node-helpers";
 import { PanelSection } from "../panel-section";
 import type { SetProps } from "../types";
+import { GridCellFields, gridParentOf } from "./grid-fields";
 
 export type PositionSectionProps = {
   doc: Document;
@@ -25,6 +26,7 @@ export function PositionSection({ doc, node, set, resizable = true, extra }: Pos
   const [locked, setLocked] = useState(false);
   const flow = isFlowChild(doc, node);
   const ignored = ignoresLayout(node);
+  const grid = !ignored ? gridParentOf(doc, node) : null;
   const width = "width" in node ? node.width : undefined;
   const height = "height" in node ? node.height : undefined;
 
@@ -64,6 +66,14 @@ export function PositionSection({ doc, node, set, resizable = true, extra }: Pos
             {locked ? <Link2 aria-hidden="true" /> : <Unlink aria-hidden="true" />}
           </IconToggle>
         </div>
+      ) : null}
+      {grid ? (
+        <GridCellFields
+          grid={grid}
+          gridColumn={"gridColumn" in node ? node.gridColumn : undefined}
+          gridRow={"gridRow" in node ? node.gridRow : undefined}
+          onChange={(props) => set(props, t("frontends.propertiesPanel.ops.gridCell"))}
+        />
       ) : null}
       <PropertyRow title={t("frontends.propertiesPanel.position.rotationOpacity")} hideTitle>
         {"rotation" in node ? (

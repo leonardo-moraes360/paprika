@@ -1,4 +1,4 @@
-import { resolveLength, type Document, type FrameNode, type Layout } from "@paprika/core";
+import { resolveLength, type Document, type FrameNode, type GridGeometry, type Layout } from "@paprika/core";
 
 export type Side = "top" | "right" | "bottom" | "left";
 export type Axis = "x" | "y";
@@ -6,7 +6,9 @@ export type Pad = [number, number, number, number];
 export type LocalBox = { x: number; y: number; w: number; h: number };
 
 /** One handle of a frame with auto-layout, in the frame's own coordinates (the origin is its top-left corner, before any rotation). */
-export type SpacingHandle = { id: string; kind: "padding" | "gap"; side?: Side; axis: Axis; x: number; y: number };
+export type SpacingHandle = { id: string; kind: "padding" | "gap"; side?: Side; axis: Axis; x: number; y: number; band?: LocalBox };
+
+export type SpacingStart = { padding: Pad; gap: number; columnGap: number; rowGap: number; grid: boolean };
 
 const SIDES: Side[] = ["top", "right", "bottom", "left"];
 
@@ -21,13 +23,15 @@ export function padTuple(padding: Layout["padding"] | undefined): Pad {
 export const packPadding = (p: Pad): number | Pad => (p[0] === p[1] && p[1] === p[2] && p[2] === p[3] ? p[0] : [p[0], p[1], p[2], p[3]]);
 
 /** The four paddings of a frame in pixels (tokens and modes resolved), and its gap. */
-export function spacingOf(doc: Document, frame: FrameNode, mode: string | undefined): { padding: Pad; gap: number } | null {
+export function spacingOf(doc: Document, frame: FrameNode, mode: string | undefined): SpacingStart | null {
   const layout = frame.layout;
   if (!layout || layout.mode === "none") return null;
   const one = (v: number | string) => resolveLength(doc, v, mode) ?? 0;
   const raw = layout.padding;
   const padding = Array.isArray(raw) ? padTuple(raw.map((v) => one(v)) as Layout["padding"]) : padTuple(one(raw));
-  return { padding, gap: one(layout.gap) };
+  const gap = one(layout.gap);
+  const grid = layout.mode === "grid";
+  return { padding, gap, columnGap: grid && layout.columnGap !== undefined ? one(layout.columnGap) : gap, rowGap: grid && layout.rowGap !== undefined ? one(layout.rowGap) : gap, grid };
 }
 
 /** The padding after the handle of `side` moved by `(dx, dy)` along the frame's own axes. `all` (Alt) sets the four sides to the same value. */
@@ -107,24 +111,87 @@ export function spacingHandles(frame: { w: number; h: number }, padding: Pad, ch
   return handles;
 }
 
+function longestFree(covered: readonly boolean[], tracks: GridGeometry["rows"]): { start: number; end: number } | null {
+  let best: { start: number; end: number } | null = null;
+  let run: { start: number; end: number } | null = null;
+  tracks.forEach((track, i) => {
+    if (covered[i]) {
+      run = null;
+      return;
+    }
+    run = run ? { start: run.start, end: track.start + track.size } : { start: track.start, end: track.start + track.size };
+    if (!best || run.end - run.start > best.end - best.start) best = { ...run };
+  });
+  return best;
+}
+
+export function gridGapHandles(geo: GridGeometry): SpacingHandle[] {
+  const areas = Object.values(geo.areas);
+  const crosses = (lo: number, span: number, i: number) => lo <= i + 1 && lo + span - 1 >= i + 2;
+  const within = (lo: number, span: number, r: number) => lo <= r + 1 && lo + span - 1 >= r + 1;
+  const out: SpacingHandle[] = [];
+  const top = geo.rows[0]?.start ?? 0;
+  const bottom = geo.rows.length ? geo.rows.at(-1)!.start + geo.rows.at(-1)!.size : top;
+  const left = geo.columns[0]?.start ?? 0;
+  const right = geo.columns.length ? geo.columns.at(-1)!.start + geo.columns.at(-1)!.size : left;
+  for (let i = 0; i < geo.columns.length - 1; i++) {
+    const a = geo.columns[i]!;
+    const x0 = a.start + a.size;
+    const x1 = geo.columns[i + 1]!.start;
+    const covered = geo.rows.map((_, r) => areas.some((ar) => crosses(ar.column, ar.columnSpan, i) && within(ar.row, ar.rowSpan, r)));
+    const free = longestFree(covered, geo.rows);
+    if (!free) continue;
+    out.push({ id: `gap-column-${i}`, kind: "gap", axis: "x", x: (x0 + x1) / 2, y: (free.start + free.end) / 2, band: { x: x0, y: top, w: x1 - x0, h: bottom - top } });
+  }
+  for (let i = 0; i < geo.rows.length - 1; i++) {
+    const a = geo.rows[i]!;
+    const y0 = a.start + a.size;
+    const y1 = geo.rows[i + 1]!.start;
+    const covered = geo.columns.map((_, c) => areas.some((ar) => crosses(ar.row, ar.rowSpan, i) && within(ar.column, ar.columnSpan, c)));
+    const free = longestFree(covered, geo.columns);
+    if (!free) continue;
+    out.push({ id: `gap-row-${i}`, kind: "gap", axis: "y", x: (free.start + free.end) / 2, y: (y0 + y1) / 2, band: { x: left, y: y0, w: right - left, h: y1 - y0 } });
+  }
+  return out;
+}
+
+export function paddingHandles(frame: { w: number; h: number }, padding: Pad): SpacingHandle[] {
+  return spacingHandles(frame, padding, [], "row");
+}
+
+function withGap(base: Layout, start: SpacingStart, axis: Axis, next: number, all: boolean): Layout {
+  if (!start.grid) return { ...base, gap: next };
+  const linked = base.columnGap === undefined && base.rowGap === undefined;
+  if (linked) return { ...base, gap: next };
+  if (all) return { ...base, columnGap: next, rowGap: next };
+  return axis === "x" ? { ...base, columnGap: next } : { ...base, rowGap: next };
+}
+
+const gapStart = (start: SpacingStart, axis: Axis) => (!start.grid ? start.gap : axis === "x" ? start.columnGap : start.rowGap);
+
 /** The layout after a handle moved by a world delta. */
-export function layoutAfterDrag(base: Layout, start: { padding: Pad; gap: number }, handle: Pick<SpacingHandle, "kind" | "side" | "axis">, world: { dx: number; dy: number }, rotation: number, all: boolean): Layout | null {
+export function layoutAfterDrag(base: Layout, start: SpacingStart, handle: Pick<SpacingHandle, "kind" | "side" | "axis">, world: { dx: number; dy: number }, rotation: number, all: boolean): Layout | null {
   const local = worldDeltaToLocal(world.dx, world.dy, rotation);
-  if (handle.kind === "gap") return { ...base, gap: gapAfterDrag(start.gap, handle.axis, local.x, local.y) };
+  if (handle.kind === "gap") return withGap(base, start, handle.axis, gapAfterDrag(gapStart(start, handle.axis), handle.axis, local.x, local.y), all);
   if (!handle.side) return null;
   return { ...base, padding: paddingAfterDrag(start.padding, handle.side, local.x, local.y, all) };
 }
 
 /** True when a layout's gap (for a gap handle) or paddings (for a padding one) are those the drag began with. */
-export function unchangedSpacing(kind: "padding" | "gap", layout: Layout, start: { padding: Pad; gap: number }): boolean {
-  if (kind === "gap") return (typeof layout.gap === "number" ? layout.gap : start.gap) === start.gap;
+export function unchangedSpacing(kind: "padding" | "gap", layout: Layout, start: SpacingStart): boolean {
+  if (kind === "gap") {
+    const num = (v: unknown, fallback: number) => (typeof v === "number" ? v : fallback);
+    if (!start.grid) return num(layout.gap, start.gap) === start.gap;
+    return num(layout.gap, start.gap) === start.gap && num(layout.columnGap, start.columnGap) === start.columnGap && num(layout.rowGap, start.rowGap) === start.rowGap;
+  }
   const now = Array.isArray(layout.padding) ? padTuple(layout.padding as Layout["padding"]) : padTuple(typeof layout.padding === "number" ? layout.padding : 0);
   return now.every((v, i) => v === start.padding[i]);
 }
 
 /** The layout after the arrow keys changed one handle's value by `delta` px (a gap, or the padding of one side; `all` sets the four paddings). */
-export function layoutAfterStep(base: Layout, start: { padding: Pad; gap: number }, handle: Pick<SpacingHandle, "kind" | "side">, delta: number, all: boolean): Layout | null {
-  if (handle.kind === "gap") return { ...base, gap: clampLen(start.gap + delta) };
+export function layoutAfterStep(base: Layout, start: SpacingStart, handle: Pick<SpacingHandle, "kind" | "side"> & { axis?: Axis }, delta: number, all: boolean): Layout | null {
+  const axis = handle.axis ?? "x";
+  if (handle.kind === "gap") return withGap(base, start, axis, clampLen(gapStart(start, axis) + delta), all);
   if (!handle.side) return null;
   const i = SIDES.indexOf(handle.side);
   const next = clampLen(start.padding[i]! + delta);

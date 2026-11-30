@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Gradient } from "@paprika/core";
 import { angleFrom, dragGradient, gradientEnds, nudgeGradient, parseHandle, placeHandles } from "./gradient";
 import { closesPath, dragAnchor, penAnchor, penOps, withoutDoublePress } from "./pen";
-import { layoutAfterDrag, layoutAfterStep, packPadding, paddingAfterDrag, spacingHandles, unchangedSpacing, worldDeltaToLocal } from "./spacing";
+import { gridGapHandles, layoutAfterDrag, layoutAfterStep, packPadding, paddingAfterDrag, spacingHandles, unchangedSpacing, worldDeltaToLocal } from "./spacing";
 import { toSvgPoint } from "./path-edit";
 
 const paint = { stroke: "stroke-value", fill: "fill-value" };
@@ -150,7 +150,7 @@ describe("spacing handles", () => {
   });
 
   const base = { mode: "row" as const, gap: 8, padding: 10, align: "start" as const, justify: "start" as const, wrap: false };
-  const start = { padding: [10, 10, 10, 10] as [number, number, number, number], gap: 8 };
+  const start = { padding: [10, 10, 10, 10] as [number, number, number, number], gap: 8, columnGap: 8, rowGap: 8, grid: false };
 
   it("builds the layout of a drag and tells when nothing changed", () => {
     expect(layoutAfterDrag(base, start, { kind: "gap", axis: "x" }, { dx: 5, dy: 99 }, 0, false)).toMatchObject({ gap: 13, padding: 10 });
@@ -165,6 +165,40 @@ describe("spacing handles", () => {
     expect(layoutAfterStep(base, start, { kind: "gap" }, 10, false)).toMatchObject({ gap: 18 });
     expect(layoutAfterStep(base, start, { kind: "padding", side: "top" }, -1, false)).toMatchObject({ padding: [9, 10, 10, 10] });
     expect(layoutAfterStep(base, start, { kind: "padding", side: "top" }, 5, true)).toMatchObject({ padding: 15 });
+  });
+
+  it("drags the gap of one axis of a grid, or both when the gaps are linked", () => {
+    const grid = { mode: "grid" as const, columns: ["1fr", "1fr"], gap: 8, padding: 0, align: "start" as const, justify: "start" as const, wrap: false };
+    const gridStart = { ...start, padding: [0, 0, 0, 0] as [number, number, number, number], grid: true };
+    expect(layoutAfterDrag(grid, gridStart, { kind: "gap", axis: "x" }, { dx: 4, dy: 0 }, 0, false)).toMatchObject({ gap: 12 });
+    const apart = { ...grid, columnGap: 20, rowGap: 6 };
+    const apartStart = { ...gridStart, columnGap: 20, rowGap: 6 };
+    const dragged = layoutAfterDrag(apart, apartStart, { kind: "gap", axis: "y" }, { dx: 0, dy: 4 }, 0, false)!;
+    expect(dragged).toMatchObject({ gap: 8, columnGap: 20, rowGap: 10 });
+    expect(unchangedSpacing("gap", dragged, apartStart)).toBe(false);
+    expect(unchangedSpacing("gap", apart, apartStart)).toBe(true);
+    expect(layoutAfterStep(apart, apartStart, { kind: "gap", axis: "x" }, 1, true)).toMatchObject({ columnGap: 21, rowGap: 21 });
+  });
+
+  it("puts one gap handle per band, in the longest stretch no spanning item covers", () => {
+    const tracks = (starts: number[], size: number) => starts.map((s) => ({ start: s, size, label: "1fr", explicit: true }));
+    const geo = {
+      columns: tracks([0, 110, 220], 100),
+      rows: tracks([0, 110, 220], 100),
+      columnGap: 10,
+      rowGap: 10,
+      areas: { a: { column: 1, row: 1, columnSpan: 2, rowSpan: 2 } },
+    };
+    const handles = gridGapHandles(geo);
+    expect(handles.map((h) => [h.id, h.axis, h.x, h.y])).toEqual([
+      ["gap-column-0", "x", 105, 270],
+      ["gap-column-1", "x", 215, 160],
+      ["gap-row-0", "y", 270, 105],
+      ["gap-row-1", "y", 160, 215],
+    ]);
+    expect(handles[0]!.band).toEqual({ x: 100, y: 0, w: 10, h: 320 });
+    const full = gridGapHandles({ ...geo, rows: tracks([0], 100), areas: { a: { column: 1, row: 1, columnSpan: 3, rowSpan: 1 } } });
+    expect(full).toEqual([]);
   });
 });
 

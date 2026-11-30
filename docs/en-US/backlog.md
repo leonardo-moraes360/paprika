@@ -36,7 +36,7 @@ The goal is to stabilize and cut v0.1.0. The release is manual, cut only with th
    7. ✅ PAP-A-108: the inspector never writes over a newer change from an agent (#274; the server-side remainder is PAP-A-117, P2).
    8. ✅ Cut v0.1.0 (maintainer's ok, 2026-11-29): tag [`v0.1.0`](https://github.com/leonardo-moraes360/paprika/releases/tag/v0.1.0) on 09cb1974.
 2. **Right after v0.1.0:** ✅ PAP-A-068 (closed: both tab budgets met and enforced, #280); what is left of PAP-A-060 (cost of a component-master edit); ✅ PAP-A-069 (any shape owns children: [ADR 0010](adr/0010-frame-outline.md), #283–#286 and #291).
-3. **P2 pool**, no fixed order: ✅ I "Serve both MCP protocol eras", ✅ PAP-A-031, ✅ PAP-A-088, PAP-A-089, ✅ PAP-A-041, ✅ PAP-A-042, ✅ PAP-A-047, ✅ PAP-A-049, ✅ PAP-A-027, ✅ PAP-A-029, ✅ PAP-A-036, ✅ PAP-A-032, ✅ PAP-A-072, ✅ PAP-A-073, M "approval roles", I "Comments for humans and agents", the section Z styles (✅ PAP-A-099, ✅ PAP-A-100, ✅ PAP-A-101, A "CSS Grid layout").
+3. **P2 pool**, no fixed order: ✅ I "Serve both MCP protocol eras", ✅ PAP-A-031, ✅ PAP-A-088, PAP-A-089, ✅ PAP-A-041, ✅ PAP-A-042, ✅ PAP-A-047, ✅ PAP-A-049, ✅ PAP-A-027, ✅ PAP-A-029, ✅ PAP-A-036, ✅ PAP-A-032, ✅ PAP-A-072, ✅ PAP-A-073, M "approval roles", I "Comments for humans and agents", the section Z styles (✅ PAP-A-099, ✅ PAP-A-100, ✅ PAP-A-101, ✅ A "CSS Grid layout").
 4. **Parked by the maintainer**, kept until asked: the cancelled batch-4 work (PAP-B-053..060: canvas chat, design system page, published library, fonts in exports, version notice, OTA, richer animations, vector PDF import) and the batch-4 P3/TBD rows.
 5. **P3:** everything else.
 
@@ -70,7 +70,7 @@ The goal is to stabilize and cut v0.1.0. The release is manual, cut only with th
 | Constraints (behavior when the parent resizes) | `constraints: { horizontal: left\|right\|center\|scale, vertical: top\|bottom\|center\|scale }` on a child (omit = left/top). Applied when the parent frame's numeric width or height changes, for children that are not in the flow (free frames, or `layoutPositioning: "absolute"`). Inspector toggles on those children (2026-11-23, PAP-B-084, #158). | ✅ | — |
 | Gap and padding handles on the canvas | Selected auto-layout frame: drag a bar on each padding edge (Alt sets all four) and a bar in each gap (`layout.gap`). One undo per drag (2026-11-24, PAP-B-092). PR: https://github.com/leonardo-moraes360/paprika/pull/167. | ✅ | — |
 | Container and breakpoint tokens, responsive frames | — | ⬜ | P3 |
-| CSS Grid layout | — Raised 2026-11-28 for the bento grid style (section Z): cells that span rows and columns. [ADR 0011](adr/0011-grid-layout.md) accepted (option A); step 1 done: `layout.mode: "grid"` in both cores, exports and parity with Chromium. Step 2 done: bento recipe in the MCP and styles guides, `grid-span-overflow` lint. Left: inspector (design first) | 🟡 | P2 |
+| CSS Grid layout | — Raised 2026-11-28 for the bento grid style (section Z): cells that span rows and columns. [ADR 0011](adr/0011-grid-layout.md) accepted (option A); step 1 done: `layout.mode: "grid"` in both cores, exports and parity with Chromium. Step 2 done: bento recipe in the MCP and styles guides, `grid-span-overflow` lint. Step 3 done: grid mode, tracks, linked gaps and child cell in the inspector; tracks, gap bars and child area on the canvas (board in `docs/en-US/assets/boards/grid/`). Follow-ups: clicking a track label focuses its row in the inspector, "Wrap in grid" from a selection | ✅ | P2 |
 
 ## B. Selection and canvas navigation
 
@@ -500,7 +500,7 @@ Requested 2026-11-28: the maintainer wants these twelve styles drawable natively
 | Neumorphism, claymorphism | Drawable now: light and dark shadow pairs, `inner`, large radius | PAP-A-100, PAP-A-101 |
 | Material | Shadows and layers drawable; elevation levels as shadow tokens | PAP-A-101 |
 | Aurora | Approximated with blurred ellipses (`filter: {blur}`) behind content | PAP-A-102 (several fills), L "procedural effect layers" (mesh gradient) |
-| Bento grid | Drawable now: `layout.mode: "grid"` with spans ([ADR 0011](adr/0011-grid-layout.md)); "Bento grid" recipe in the styles guide | A "CSS Grid layout" (inspector left) |
+| Bento grid | Drawable now: `layout.mode: "grid"` with spans ([ADR 0011](adr/0011-grid-layout.md)); "Bento grid" recipe in the styles guide | ✅ A "CSS Grid layout" |
 | Skeuomorphism | Gradients and shadows only | PAP-A-102, PAP-A-103, C "Blend modes" |
 | Spatial UI | Backdrop blur and shadows; 2D rotation only | PAP-A-104 |
 

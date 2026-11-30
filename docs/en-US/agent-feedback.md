@@ -1304,3 +1304,15 @@ Task: draw the overview → canvas transition screen before and after (brand pat
 | 290 | Bring the brand pattern (an SVG `<pattern>` of `<use>` symbols) onto a board as vectors | `import_svg` skips `<pattern>` (and `<symbol>`), so the screens went in as PNG `image` nodes rendered by the component; drawing ~350 symbols by hand as nodes would be slow and heavy | Expand a `<pattern>` fill into a clipped group of its tiles on import (with a node budget and a warning), or add a repeat/tile fill to frames | P3 |
 
 - Fine: `create_nodes` took `image` nodes with a `data:` PNG `src` inside an auto-layout card; `render_screenshot` matched the canvas.
+
+## 2026-11-30 · Grid inspector and handles board (local Paprika over Remote Control)
+
+Task: draw the grid inspector (tracks, linked gaps, child cell) and the canvas tracks and gap handles in workspace "App · nova interface (nov/2026)", page "Grid · inspector e alças", dark and light, with `docs/en-US/design/draw-grid.mjs` and only library components.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 291 | Line dashed guides up with the cells of a real grid frame | A stroke on the grid frame counts as a border, so the tracks moved 1 px and the guides drawn from the declared values missed them; the stroke had to go | Return the resolved tracks (start and size of each column and row) from `get_bounds` or a `get_grid` read for a grid frame | P2 |
+| 292 | Keep the order of instances inside an auto-layout frame | `create_instance` has no `index`, so each instance needed a wrapper frame to land in place | Add `index` to `create_instance`, as `create_nodes` and `move_nodes` have | P3 |
+| 293 | Hide one part of an instance whose text prop is empty | `lint_design` still reports `empty-text` for the hidden part | Skip hidden parts (and parts of a hidden branch) in `empty-text` | P3 |
+
+- Fine: the bento on the board is a real `layout.mode: "grid"` frame, and `get_bounds` matched the cells the dashed guides were drawn on.

@@ -1307,3 +1307,15 @@ Tarefa: desenhar a tela de transição overview → canvas antes e depois (símb
 | 290 | Levar o padrão da marca (um `<pattern>` SVG de símbolos em `<use>`) para a prancha como vetor | O `import_svg` ignora `<pattern>` (e `<symbol>`), então as telas entraram como nós `image` PNG renderizados pelo componente; desenhar ~350 símbolos à mão como nós seria lento e pesado | Expandir um preenchimento `<pattern>` num grupo recortado com seus ladrilhos na importação (com limite de nós e aviso), ou criar um preenchimento repetido em frames | P3 |
 
 - Funcionou: `create_nodes` aceitou nós `image` com `src` PNG em `data:` dentro de um card com auto layout; o `render_screenshot` bateu com o canvas.
+
+## 2026-11-30 · Prancha do inspector e das alças da grade (Paprika local por Remote Control)
+
+Tarefa: desenhar o inspector da grade (trilhas, gaps com elo, célula do filho) e as trilhas e alças de gap no canvas, no workspace "App · nova interface (nov/2026)", página "Grid · inspector e alças", escuro e claro, com `docs/en-US/design/draw-grid.mjs` e só componentes da biblioteca.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 291 | Alinhar guias tracejadas às células de um frame em grade de verdade | Um traço no frame em grade conta como borda, então as trilhas andaram 1 px e as guias desenhadas pelos valores declarados erraram; foi preciso tirar o traço | Devolver as trilhas resolvidas (início e tamanho de cada coluna e linha) no `get_bounds` ou numa leitura `get_grid` de um frame em grade | P2 |
+| 292 | Manter a ordem das instâncias dentro de um frame com auto layout | `create_instance` não tem `index`, então cada instância precisou de um frame-invólucro para cair no lugar | Aceitar `index` em `create_instance`, como `create_nodes` e `move_nodes` | P3 |
+| 293 | Esconder uma parte de uma instância cuja prop de texto está vazia | `lint_design` ainda acusa `empty-text` na parte escondida | Pular partes escondidas (e de um ramo escondido) no `empty-text` | P3 |
+
+- Funcionou: o bento da prancha é um frame `layout.mode: "grid"` de verdade, e o `get_bounds` bateu com as células em que as guias foram desenhadas.

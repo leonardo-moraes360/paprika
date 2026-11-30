@@ -35,7 +35,7 @@ export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFo
       {node.type === "shape" ? <ShapeSection node={node} set={set} /> : null}
       {node.type === "image" ? <ImageSection node={node} set={set} /> : null}
       {node.type === "path" ? <VectorSection node={node} set={set} /> : null}
-      {node.type === "frame" ? <LayoutSection node={node} set={set} /> : null}
+      {node.type === "frame" ? <LayoutSection doc={doc} node={node} set={set} /> : null}
       <EffectsSection doc={doc} node={node} set={set} />
       {node.type === "frame" ? (
         <>

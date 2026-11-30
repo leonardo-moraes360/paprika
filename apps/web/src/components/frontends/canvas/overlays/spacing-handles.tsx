@@ -1,11 +1,12 @@
-import { ignoresLayout, isScene } from "@paprika/core";
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { gridGeometry, ignoresLayout, isScene } from "@paprika/core";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { MeasureLabel } from "@/components/ui/measure-label";
 import { useTranslation } from "react-i18next";
 import { elementOf } from "../geometry";
 import { shownFrame, spacingFrame, startOf, stepSpacing } from "../gestures/spacing-handle";
 import { useCanvasState } from "../region";
 import { useCanvasRuntime } from "../runtime";
-import { spacingHandles, type LocalBox, type SpacingHandle } from "../vector/spacing";
+import { gridGapHandles, paddingHandles, spacingHandles, type LocalBox, type SpacingHandle } from "../vector/spacing";
 import { placeBox } from "./place";
 import { ring } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
@@ -13,7 +14,7 @@ import { useDocVersion } from "./use-doc-version";
 const EDGE = ring(1.5, "var(--color-select-brand)");
 const px = (n: number) => `calc(${n}px / var(--view-zoom, 1))`;
 
-type Model = { w: number; h: number; handles: SpacingHandle[]; values: Record<string, number> };
+type Model = { w: number; h: number; grid: boolean; handles: SpacingHandle[]; values: Record<string, number> };
 
 const sameModel = (a: Model | null, b: Model | null) => a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
 
@@ -38,6 +39,18 @@ function SpacingHandlesShown() {
   const box = useRef<HTMLDivElement>(null);
   const [model, setModel] = useState<Model | null>(null);
   const held = useRef<Model | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (active === null) return;
+    const clear = () => setActive(null);
+    window.addEventListener("pointerup", clear);
+    window.addEventListener("pointercancel", clear);
+    return () => {
+      window.removeEventListener("pointerup", clear);
+      window.removeEventListener("pointercancel", clear);
+    };
+  }, [active]);
 
   useLayoutEffect(() => {
     const frame = id ? shownFrame(rt, id) : null;
@@ -46,7 +59,14 @@ function SpacingHandlesShown() {
     const spacing = frame && startOf(rt, frame);
     const outer = frame ? rt.measure(frame.id) : null;
     let next: Model | null = null;
-    if (frame && el && spacing && outer) {
+    if (frame && spacing && outer && frame.layout.mode === "grid") {
+      const geo = gridGeometry(rt.doc(), frame.id, { width: outer.width, height: outer.height }, frame);
+      const handles = [...paddingHandles({ w: outer.width, h: outer.height }, spacing.padding), ...(geo ? gridGapHandles(geo) : [])];
+      const [pt, pr, pb, pl] = spacing.padding;
+      const values: Record<string, number> = { "padding-top": pt, "padding-right": pr, "padding-bottom": pb, "padding-left": pl };
+      for (const h of handles) if (h.kind === "gap") values[h.id] = h.axis === "x" ? spacing.columnGap : spacing.rowGap;
+      next = { w: outer.width, h: outer.height, grid: true, handles, values };
+    } else if (frame && el && spacing && outer) {
       const doc = rt.doc();
       const kids: LocalBox[] = [];
       for (const childId of frame.children) {
@@ -59,7 +79,7 @@ function SpacingHandlesShown() {
       const [pt, pr, pb, pl] = spacing.padding;
       const values: Record<string, number> = { "padding-top": pt, "padding-right": pr, "padding-bottom": pb, "padding-left": pl };
       for (const h of handles) if (h.kind === "gap") values[h.id] = spacing.gap;
-      next = { w: outer.width, h: outer.height, handles, values };
+      next = { w: outer.width, h: outer.height, grid: false, handles, values };
     }
     placeBox(box.current, next ? outer : null);
     // Nothing is set unless it changed: a selection that has no spacing handles commits nothing more.
@@ -70,9 +90,14 @@ function SpacingHandlesShown() {
   }, [rt, id, patch, version, model === null]);
 
   if (!id || !model || !spacingFrame(rt, id)) return null;
+  const shown = active ? model.handles.find((h) => h.id === active) : undefined;
   const label = (h: SpacingHandle) =>
     h.kind === "gap"
-      ? t("frontends.canvas.vector.spacingGap")
+      ? model.grid
+        ? h.axis === "x"
+          ? t("frontends.canvas.vector.spacingColumnGap")
+          : t("frontends.canvas.vector.spacingRowGap")
+        : t("frontends.canvas.vector.spacingGap")
       : h.side === "right"
         ? t("frontends.canvas.vector.spacingPadRight")
         : h.side === "bottom"
@@ -88,6 +113,9 @@ function SpacingHandlesShown() {
   };
   return (
     <div ref={box} data-testid="spacing-handles" className="pointer-events-none absolute hidden" style={{ transformOrigin: "center" }}>
+      {shown?.band ? (
+        <div data-testid="grid-gap-band" className="absolute bg-select-brand/35" style={{ left: shown.band.x, top: shown.band.y, width: shown.band.w, height: shown.band.h }} />
+      ) : null}
       {model.handles.map((h) => {
         const vertical = h.axis === "x";
         return (
@@ -106,11 +134,19 @@ function SpacingHandlesShown() {
             data-spacing-side={h.side}
             data-spacing-frame={id}
             onKeyDown={onKey(h)}
+            onPointerDown={model.grid && h.kind === "gap" ? () => setActive(h.id) : undefined}
             className="pointer-events-auto absolute cursor-grab bg-panel outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-select-brand active:cursor-grabbing"
             style={{ left: h.x, top: h.y, width: px(vertical ? 8 : 22), height: px(vertical ? 22 : 8), borderRadius: px(4), ...EDGE, transform: "translate(-50%, -50%)" }}
           />
         );
       })}
+      {shown ? (
+        <div className="absolute size-0 origin-top-left" style={{ left: shown.x, top: shown.y, transform: "scale(calc(1 / var(--view-zoom, 1)))" }}>
+        <MeasureLabel data-testid="grid-gap-value" className="absolute left-3.5 -translate-y-1/2 bg-select-brand text-on-select-brand">
+          {shown.axis === "x" ? t("frontends.canvas.vector.columnGapValue", { value: model.values[shown.id] ?? 0 }) : t("frontends.canvas.vector.rowGapValue", { value: model.values[shown.id] ?? 0 })}
+        </MeasureLabel>
+        </div>
+      ) : null}
     </div>
   );
 }
