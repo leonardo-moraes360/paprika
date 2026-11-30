@@ -43,8 +43,8 @@ func TestLengthTokensResolveAndReflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	near(t, boxes["a1"].Y, 8, 1e-9)
-	near(t, boxes["a2"].Y, 36, 1e-9)
+	near(t, boxes["a1"].Y, 4+8, 1e-9)
+	near(t, boxes["a2"].Y, 4+36, 1e-9)
 	near(t, boxes["b1"].X, 204, 1e-9)
 	near(t, boxes["b1"].Y, 8, 1e-9)
 
@@ -60,8 +60,8 @@ func TestLengthTokensResolveAndReflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	near(t, moved["a1"].Y, 24, 1e-9)
-	near(t, moved["a2"].Y, 68, 1e-9)
+	near(t, moved["a1"].Y, 4+24, 1e-9)
+	near(t, moved["a2"].Y, 4+68, 1e-9)
 	near(t, moved["b1"].Y, 24, 1e-9)
 	if NodeStyle(next.Doc, GetNode(next.Doc, "a"), false).Str("gap") != "24px" {
 		t.Fatal("gap")

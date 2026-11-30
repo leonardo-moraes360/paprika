@@ -47,6 +47,11 @@ func TestExportSimilarityVsScreenshot(t *testing.T) {
 		{"styles.paprika.json", "minimal"},
 		{"styles.paprika.json", "dark"},
 		{"styles.paprika.json", "material"},
+		{"styles.paprika.json", "brutal"},
+		{"styles.paprika.json", "glass"},
+		{"styles.paprika.json", "neu"},
+		{"styles.paprika.json", "clay"},
+		{"styles.paprika.json", "aurora"},
 	}
 	chrome := &server.Chrome{}
 	defer chrome.Close()

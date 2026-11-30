@@ -12,9 +12,9 @@ General rules:
   lintIgnore: ["non-text-contrast"] on that card, never on buttons or inputs, whose edges must reach 3:1.
 - Shapes that bleed out of a clipping frame on purpose (blurred glows, a blob behind glass) take lintIgnore: ["overflow"].
 - Put a repeated card or button in a component (create_component) so every copy keeps the same recipe.
-- render_screenshot and export_code (HTML, React, Tailwind) keep every effect below. export_image (PNG, JPEG, WebP, AVIF, PDF)
-  and SVG do not draw shadows, inner shadows, filter and backdropFilter faithfully yet (PAP-A-100): show these looks with
-  render_screenshot, and say so when the human asks for an image export.
+- render_screenshot and export_code (HTML, React, Tailwind) keep every effect below. export_image in PNG, JPEG, WebP and AVIF
+  draws shadows; inner shadows, filter and backdropFilter, and the SVG and PDF exports, are not faithful yet (PAP-A-100): show
+  glass, aurora and inset looks with render_screenshot, and say so when the human asks for an image export.
 
 ## Flat
 - Solid fills only: no shadow, no gradient. Separate surfaces by color, not depth.

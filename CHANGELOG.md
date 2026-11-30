@@ -6,6 +6,8 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- The PNG, JPEG, WebP and AVIF export draws shadows, clipping and group opacity. It used to drop every shadow, so a neubrutalist or material card came out flat, and it now keeps a stroke's width at any scale (a 3px border came out about 1px at 2×). Every card of the styles board now scores 0.99 or more against the screenshot in the export similarity test; inner shadows, `filter` and `backdropFilter` still come out as before until the SVG export draws them.
+- A frame with an inside stroke lays out its content inside the stroke, as the browser does with a CSS border: children, padding and hug size now leave room for it. `get_bounds` and the SVG, PNG and PDF exports used to put the content under the border.
 - `get_design_guide {topic: "styles"}` returns one recipe per visual style: flat, minimalism, dark mode, neubrutalism, glassmorphism, neumorphism, claymorphism, material and aurora, plus approximations for skeuomorphism and spatial UI. Each recipe gives the fields to use, typical values and its contrast cautions, all with fields that already exist. The main guide points there when a brief names a style, and `language: "pt-BR"` returns them in Portuguese. A board with one card per style (`packages/e2e/fixtures/styles.paprika.json`) is checked in the WASM, export and round-trip tests.
 - The PNG, JPEG, WebP and AVIF export no longer fails on a node whose color is written as `rgb()` or `rgba()`, such as a translucent stroke.
 - A frame filled with a gradient keeps its gradient in the Tailwind export (`export_code` `tailwind`); it used to come out with no background.

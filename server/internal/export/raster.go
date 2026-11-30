@@ -236,21 +236,19 @@ func rasterizeAt(doc *core.Document, rootID string, scale float64) (*image.RGBA,
 	if w > 8192 || h > 8192 {
 		return nil, nil, fmt.Errorf("export size %dx%d exceeds 8192px on a side", w, h)
 	}
-	prepared := prepareSVG(svg.SVG)
-	icon, err := oksvg.ReadIconStream(strings.NewReader(prepared))
-	if err != nil {
+	prepared := prepareSVGForLayers(svg.SVG)
+	if _, err := oksvg.ReadIconStream(strings.NewReader(prepareSVG(svg.SVG))); err != nil {
 		return nil, nil, fmt.Errorf("svg rasterize: %w", err)
 	}
-	icon.SetTarget(0, 0, float64(w), float64(h))
 	rgba := image.NewRGBA(image.Rect(0, 0, w, h))
 	if rootID == "" {
 		fillPageBackground(doc, rgba)
 	} else if n := core.GetNode(doc, rootID); n != nil && n.Str("type") == "page" {
 		fillPageBackground(doc, rgba)
 	}
-	scanner := rasterx.NewScannerGV(w, h, rgba, rgba.Bounds())
-	raster := rasterx.NewDasher(w, h, scanner)
-	icon.Draw(raster, 1)
+	if err := compositeSVG(rgba, prepared); err != nil {
+		return nil, nil, err
+	}
 	if err := paintText(doc, rootID, rgba, scale); err != nil {
 		warnings = append(warnings, err.Error())
 	}

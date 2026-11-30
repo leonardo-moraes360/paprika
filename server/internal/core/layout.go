@@ -181,17 +181,33 @@ func richSpans(doc *Document, n *Node, base, nodeWeight float64) []RichSpan {
 	return out
 }
 
+func borderInset(doc *Document, n *Node) float64 {
+	st := n.Obj("stroke")
+	if n.Str("type") != "frame" || st == nil || ContourPathOf(n) != nil || StrokePositionOf(n) != "inside" {
+		return 0
+	}
+	w, ok := st.Get("width")
+	if !ok {
+		return 0
+	}
+	if f, ok := ResolveLength(doc, w, ModeOf(doc, n)); ok {
+		return math.Max(0, f)
+	}
+	return 0
+}
+
 func padOf(doc *Document, n *Node) (t, r, b, l float64) {
 	lay := n.Obj("layout")
 	if lay == nil {
 		return
 	}
 	mode := ModeOf(doc, n)
+	inset := borderInset(doc, n)
 	one := func(v any) float64 {
 		if f, ok := ResolveLength(doc, v, mode); ok {
-			return f
+			return f + inset
 		}
-		return 0
+		return inset
 	}
 	if v, ok := lay.Get("padding"); ok {
 		if arr, is := v.([]any); is && len(arr) == 4 {
@@ -200,7 +216,7 @@ func padOf(doc *Document, n *Node) (t, r, b, l float64) {
 		p := one(v)
 		return p, p, p, p
 	}
-	return
+	return inset, inset, inset, inset
 }
 
 func gapOf(doc *Document, n *Node) float64 {
@@ -431,7 +447,8 @@ func preferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH 
 				maxX = math.Max(maxX, c.Num("x")+s.w)
 				maxY = math.Max(maxY, c.Num("y")+s.h)
 			}
-			w, h := maxX, maxY
+			inset := borderInset(doc, n)
+			w, h := maxX+2*inset, maxY+2*inset
 			if hasFW {
 				w = fw
 			}
@@ -613,6 +630,7 @@ func placeSized(doc *Document, n *Node, absX, absY, w, h float64, out *[]place) 
 	}
 	*out = append(*out, place{n.Str("id"), absX, absY, w, h, rot})
 	if IsContainer(t) {
+		inset := borderInset(doc, n)
 		for _, c := range n.Strings("children") {
 			child := GetNode(doc, c)
 			if child == nil {
@@ -622,7 +640,7 @@ func placeSized(doc *Document, n *Node, absX, absY, w, h float64, out *[]place) 
 				placeTree(doc, c, absX, absY, out, 0, 0, false)
 				continue
 			}
-			placeTree(doc, c, absX+child.Num("x"), absY+child.Num("y"), out, w, h, true)
+			placeTree(doc, c, absX+inset+child.Num("x"), absY+inset+child.Num("y"), out, w, h, true)
 		}
 	}
 }
@@ -890,7 +908,7 @@ func placeFlowFrame(doc *Document, n *Node, absX, absY, frameW, frameH float64, 
 		if !ignoresLayout(child) {
 			continue
 		}
-		placeTree(doc, c, absX+child.Num("x"), absY+child.Num("y"), out, frameW, frameH, true)
+		placeTree(doc, c, absX+borderInset(doc, n)+child.Num("x"), absY+borderInset(doc, n)+child.Num("y"), out, frameW, frameH, true)
 	}
 	for _, c := range n.Strings("children") {
 		if child := GetNode(doc, c); child != nil && child.Str("type") == "connector" {
@@ -980,6 +998,7 @@ func placeTree(doc *Document, id string, absX, absY float64, out *[]place, paren
 	}
 	*out = append(*out, place{id, absX, absY, w, h, rot})
 	if IsContainer(n.Str("type")) {
+		inset := borderInset(doc, n)
 		for _, c := range n.Strings("children") {
 			child := GetNode(doc, c)
 			if child == nil {
@@ -989,7 +1008,7 @@ func placeTree(doc *Document, id string, absX, absY float64, out *[]place, paren
 				placeTree(doc, c, absX, absY, out, 0, 0, false)
 				continue
 			}
-			placeTree(doc, c, absX+child.Num("x"), absY+child.Num("y"), out, 0, 0, false)
+			placeTree(doc, c, absX+inset+child.Num("x"), absY+inset+child.Num("y"), out, 0, 0, false)
 		}
 	}
 }
