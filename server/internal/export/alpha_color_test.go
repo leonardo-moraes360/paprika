@@ -15,6 +15,9 @@ func TestNormalizeAlphaColors(t *testing.T) {
 		{`<stop offset="0" stop-color="#11223300"/>`, `<stop offset="0" stop-color="#112233" stop-opacity="0"/>`},
 		{`<rect fill="#f008" fill-opacity="0.5"/>`, `<rect fill="#ff0000" fill-opacity="0.267"/>`},
 		{`<rect fill="#112233"/>`, `<rect fill="#112233"/>`},
+		{`<rect stroke="rgba(255,255,255,0.08)"/>`, `<rect stroke="#ffffff" stroke-opacity="0.078"/>`},
+		{`<rect fill="rgb(17, 34, 51)"/>`, `<rect fill="#112233" fill-opacity="1"/>`},
+		{`<rect fill="rgba(0,0,0,0)"/>`, `<rect fill="none"/>`},
 	}
 	for _, c := range cases {
 		if got := normalizeAlphaColors(c.in); got != c.want {
@@ -27,6 +30,16 @@ func TestPrepareSVGAcceptsAlphaHex(t *testing.T) {
 	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><rect width="10" height="10" fill="#00000000" stroke="#ff000080"/></svg>`
 	if _, err := oksvg.ReadIconStream(strings.NewReader(svg)); err == nil {
 		t.Fatal("expected oksvg to reject the raw #RRGGBBAA color (guards the premise of this test)")
+	}
+	if _, err := oksvg.ReadIconStream(strings.NewReader(prepareSVG(svg))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPrepareSVGAcceptsRGBAFunction(t *testing.T) {
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><rect width="10" height="10" fill="#1b1f27" stroke="rgba(255,255,255,0.08)"/></svg>`
+	if _, err := oksvg.ReadIconStream(strings.NewReader(svg)); err == nil {
+		t.Fatal("expected oksvg to reject the raw rgba() color (guards the premise of this test)")
 	}
 	if _, err := oksvg.ReadIconStream(strings.NewReader(prepareSVG(svg))); err != nil {
 		t.Fatal(err)

@@ -163,7 +163,11 @@ func tailwindClassesFor(key string, value any) ([]string, bool) {
 		}
 		return nil, false
 	case "background", "backgroundColor":
-		return []string{"bg-[color:" + twArb(v) + "]"}, true
+		kind := "color"
+		if strings.Contains(v, "gradient(") || strings.Contains(v, "url(") {
+			kind = "image"
+		}
+		return []string{"bg-[" + kind + ":" + twArb(v) + "]"}, true
 	case "border":
 		return twBorder(v)
 	case "borderRadius":

@@ -144,7 +144,7 @@ func TestStoreFailedTransactionChangesNothing(t *testing.T) {
 }
 
 func TestImportExportRoundTrip(t *testing.T) {
-	for _, f := range []string{"demo.paprika.json", "bezier.paprika.json"} {
+	for _, f := range []string{"demo.paprika.json", "bezier.paprika.json", "styles.paprika.json"} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "..", "packages", "e2e", "fixtures", f))
 		if err != nil {
 			t.Fatal(err)

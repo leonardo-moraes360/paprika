@@ -257,6 +257,7 @@ describe("tailwindClassesFor", () => {
     expect(tailwindClassesFor("border", "1px solid #c43d27")).toEqual(["border-[length:1px]", "border-solid", "border-[color:#c43d27]"]);
     expect(tailwindClassesFor("boxShadow", "0px 2px 4px 0px rgba(0, 0, 0, 0.2)")).toEqual(["shadow-[0px_2px_4px_0px_rgba(0,_0,_0,_0.2)]"]);
     expect(tailwindClassesFor("background", "var(--bg)")).toEqual(["bg-[color:var(--bg)]"]);
+    expect(tailwindClassesFor("background", "linear-gradient(135deg, #7c3aed 0%, #f59e0b 100%)")).toEqual(["bg-[image:linear-gradient(135deg,_#7c3aed_0%,_#f59e0b_100%)]"]);
     expect(tailwindClassesFor("fontSize", "var(--size)")).toEqual(["text-[length:var(--size)]"]);
     expect(tailwindClassesFor("fontFamily", "Inter_x")).toEqual(["font-[family-name:Inter\\_x]"]);
   });
