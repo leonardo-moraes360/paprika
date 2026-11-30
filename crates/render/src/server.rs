@@ -1,0 +1,175 @@
+use crate::cpu::CpuRenderer;
+use crate::scene::{STRIDE, Scene};
+use tonic::{Request, Response, Status};
+use vello::kurbo::Affine;
+
+pub mod pb {
+    tonic::include_proto!("render.v1");
+}
+
+use pb::render_service_server::RenderService;
+use pb::{Format, RenderRequest, RenderResponse};
+
+pub const MAX_SIDE: u32 = 16_384;
+pub const MAX_PIXELS: u64 = 64 * 1024 * 1024;
+
+pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
+    let (w, h) = (req.width, req.height);
+    if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
+        return Err(Status::invalid_argument(format!(
+            "width and height must be between 1 and {MAX_SIDE} (got {w}x{h})"
+        )));
+    }
+    if u64::from(w) * u64::from(h) > MAX_PIXELS {
+        return Err(Status::invalid_argument(format!(
+            "{w}x{h} is more than {MAX_PIXELS} pixels"
+        )));
+    }
+    if !req.items.len().is_multiple_of(STRIDE) {
+        return Err(Status::invalid_argument(format!(
+            "items must be a multiple of {STRIDE} floats (got {})",
+            req.items.len()
+        )));
+    }
+    if !(req.zoom.is_finite() && req.zoom > 0.0) || !req.tx.is_finite() || !req.ty.is_finite() {
+        return Err(Status::invalid_argument(
+            "zoom must be positive and tx, ty finite",
+        ));
+    }
+    let background = match req.background.as_slice() {
+        [] => [0.0; 4],
+        [r, g, b, a] => [*r, *g, *b, *a],
+        other => {
+            return Err(Status::invalid_argument(format!(
+                "background must have 0 or 4 values (got {})",
+                other.len()
+            )));
+        }
+    };
+    let scene = Scene::parse(&req.items, &req.paths);
+    let mut renderer = CpuRenderer::new(w as u16, h as u16);
+    let view = Affine::translate((req.tx, req.ty)) * Affine::scale(req.zoom);
+    let rgba = renderer.render(&scene, view, background).to_vec();
+    let format = Format::try_from(req.format).unwrap_or(Format::Unspecified);
+    let (data, format) = match format {
+        Format::Rgba => (rgba, Format::Rgba),
+        _ => (encode_png(&rgba, w, h)?, Format::Png),
+    };
+    Ok(RenderResponse {
+        data,
+        width: w,
+        height: h,
+        format: format as i32,
+        warnings: Vec::new(),
+    })
+}
+
+fn encode_png(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, Status> {
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, w, h);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.set_compression(png::Compression::Fast);
+    let mut writer = enc
+        .write_header()
+        .map_err(|e| Status::internal(e.to_string()))?;
+    writer
+        .write_image_data(rgba)
+        .map_err(|e| Status::internal(e.to_string()))?;
+    writer
+        .finish()
+        .map_err(|e| Status::internal(e.to_string()))?;
+    Ok(out)
+}
+
+#[derive(Default)]
+pub struct Service;
+
+#[tonic::async_trait]
+impl RenderService for Service {
+    async fn render(
+        &self,
+        request: Request<RenderRequest>,
+    ) -> Result<Response<RenderResponse>, Status> {
+        let req = request.into_inner();
+        tokio::task::spawn_blocking(move || render(&req))
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?
+            .map(Response::new)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(items: Vec<f32>, format: Format) -> RenderRequest {
+        RenderRequest {
+            items,
+            paths: String::new(),
+            width: 8,
+            height: 8,
+            tx: 0.0,
+            ty: 0.0,
+            zoom: 1.0,
+            background: vec![1.0, 1.0, 1.0, 1.0],
+            format: format as i32,
+        }
+    }
+
+    fn rect(x: f32, y: f32, w: f32, h: f32, fill: [f32; 4]) -> Vec<f32> {
+        let mut it = vec![0.0; STRIDE];
+        it[..12].copy_from_slice(&[
+            0.0, x, y, w, h, 0.0, 0.0, 1.0, fill[0], fill[1], fill[2], fill[3],
+        ]);
+        it
+    }
+
+    #[test]
+    fn paints_a_rect_as_rgba() {
+        let res = render(&request(
+            rect(0.0, 0.0, 4.0, 8.0, [1.0, 0.0, 0.0, 1.0]),
+            Format::Rgba,
+        ))
+        .unwrap();
+        assert_eq!(res.format, Format::Rgba as i32);
+        assert_eq!(res.data.len(), 8 * 8 * 4);
+        assert_eq!(&res.data[..4], &[255, 0, 0, 255]);
+        let right = (8 * 4 - 1) * 4;
+        assert_eq!(&res.data[right..right + 4], &[255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn encodes_png_by_default() {
+        let res = render(&request(Vec::new(), Format::Unspecified)).unwrap();
+        assert_eq!(res.format, Format::Png as i32);
+        assert_eq!(&res.data[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn rejects_bad_requests() {
+        let mut req = request(vec![0.0; STRIDE - 1], Format::Rgba);
+        assert_eq!(
+            render(&req).unwrap_err().code(),
+            tonic::Code::InvalidArgument
+        );
+        req.items.clear();
+        req.width = 0;
+        assert_eq!(
+            render(&req).unwrap_err().code(),
+            tonic::Code::InvalidArgument
+        );
+        req.width = 8;
+        req.zoom = 0.0;
+        assert_eq!(
+            render(&req).unwrap_err().code(),
+            tonic::Code::InvalidArgument
+        );
+        req.zoom = 1.0;
+        req.background = vec![1.0];
+        assert_eq!(
+            render(&req).unwrap_err().code(),
+            tonic::Code::InvalidArgument
+        );
+    }
+}

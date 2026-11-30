@@ -186,6 +186,16 @@ describe("each area selects its jobs", () => {
     }
   });
 
+  it("the render contract runs the Rust job (paprika-render against the Go client) and the image, not the canvas", () => {
+    for (const file of ["proto/render/v1/render.proto", "server/internal/render/render.go"]) {
+      const p = plan([file]);
+      assert.equal(p.rust, true, file);
+      assert.equal(p.docker, true, `${file}: the image ships paprika-render`);
+      assert.equal(p.ts, false, file);
+      assert.equal(JSON.parse(p.unit_matrix).length, 0, file);
+    }
+  });
+
   it("crates/sync runs the team sync job, Rust CodeQL and the image, not the canvas", () => {
     const p = plan(["crates/sync/src/node.rs"]);
     assert.equal(p.sync, true);

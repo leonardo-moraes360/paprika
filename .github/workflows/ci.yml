@@ -305,12 +305,39 @@ jobs:
       - name: clippy (native)
         if: matrix.task == 'lint'
         run: cargo clippy --locked --all-targets -- -D warnings
+      - name: clippy (native, paprika-render sidecar)
+        if: matrix.task == 'lint'
+        run: cargo clippy --locked --all-targets --features server -- -D warnings
       - name: clippy (wasm32)
         if: matrix.task == 'lint'
         run: cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache-dependency-path: server/go.sum
+      - name: render.proto lint and generated Go code up to date
+        if: matrix.task == 'lint'
+        working-directory: proto
+        env:
+          GOBIN: ${{ runner.temp }}/protobin
+        run: |
+          go install github.com/bufbuild/buf/cmd/buf@v1.61.0
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.10
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.0
+          export PATH="$GOBIN:$PATH"
+          buf lint
+          buf generate
+          git diff --exit-code -- ../server/internal/render/renderv1
       - name: cargo test
         if: matrix.task == 'test'
-        run: cargo test --locked
+        run: cargo test --locked --features server
+      - name: paprika-render against the Go client
+        if: matrix.task == 'test'
+        run: |
+          cargo build --locked --release --features server --bin paprika-render
+          cd ../../server
+          PAPRIKA_RENDER="$PWD/../crates/render/target/release/paprika-render" go test -count=1 ./internal/render/
 
   # ---------------------------------------------------------------- Team sync
 

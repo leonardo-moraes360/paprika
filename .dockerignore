@@ -10,6 +10,7 @@
 !apps/web/
 !crates/render/
 !crates/sync/
+!proto/
 !server/
 
 # Build outputs and local state that may exist inside the allowed folders.

@@ -36,8 +36,9 @@ export function planFor(files, { ciFull = false } = {}) {
 
   const core = area(/^packages\/core\//);
   const e2e = area(/^packages\/e2e\//);
-  const rust = area(/^crates\/render\//);
-  const app = area(/^apps\/web\//) || rust;
+  const wasm = area(/^crates\/render\//);
+  const rust = wasm || area(/^(proto|server\/internal\/render)\//);
+  const app = area(/^apps\/web\//) || wasm;
   const go = area(/^server\//);
   const sync = area(/^crates\/sync\//) || go;
   const actions = area(/^\.github\//);
@@ -63,7 +64,7 @@ export function planFor(files, { ciFull = false } = {}) {
 
   const site = core || area(/^(apps\/site|scripts\/brand)\//);
 
-  const docker = dockerfiles || core || app || go || area(/^crates\/sync\//);
+  const docker = dockerfiles || core || app || go || rust || area(/^crates\/sync\//);
 
   return {
     full,

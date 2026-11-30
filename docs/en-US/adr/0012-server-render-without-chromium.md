@@ -52,11 +52,23 @@ Two renderers already run without Chrome, and both stop short of a screenshot:
 
 ## Steps (option C)
 
-0. **Sidecar skeleton:** a native binary `paprika-render` from `crates/render` (a `bin` target; `vello_cpu` only, no `wgpu`), started on demand by a Go supervisor in `server/internal/render`. Protocol (maintainer's call, 2026-11-30): an internal gRPC API, `tonic` in Rust and `grpc-go` in Go, over a Unix socket the supervisor creates in a private directory (never TCP, so nothing listens on the network). A `proto/render/v1/render.proto` contract with `Render(RenderRequest{display list, width, height, scale, format}) → RenderReply{bytes, width, height, warnings}` and the standard health service; a deadline per call, restart on crash, `PAPRIKA_RENDER` to point at the binary. Built in CI and copied into both images. Numbers for three fixture boards go into this ADR.
+0. **Sidecar skeleton:** a native binary `paprika-render` from `crates/render` (a `bin` target behind the `server` feature; it paints with `vello_cpu`), started on demand by a Go supervisor in `server/internal/render`. Protocol (maintainer's call, 2026-11-30): an internal gRPC API, `tonic` in Rust and `grpc-go` in Go, over a Unix socket the supervisor creates in a private directory (never TCP, so nothing listens on the network). A `proto/render/v1/render.proto` contract with `RenderService.Render(RenderRequest{items, paths, width, height, tx, ty, zoom, background, format}) → RenderResponse{data, width, height, format, warnings}` and the standard health service; a deadline per call, restart on crash, `PAPRIKA_RENDER` to point at the binary. Built in CI and copied into both images. Numbers for three fixture boards go into this ADR. **Done (2026-11-30):** see "Step 0 results" below.
 1. **Text in Rust:** `parley` + `skrifa` with the embedded fonts. Text nodes and the text of shapes go on the WASM canvas (the `non-shape` rule narrows). Core `MeasureText` uses the real advances (decision 1).
 2. **Display list in Go**, with golden tests against `displayList.ts`. The Go server renders through `paprika-render`, and `slim` gets `render_screenshot`.
 3. **Close the fallback rules** in the order they appear on the fixture boards: images, gradients, uneven corners and contours, dashed strokes and stroke positions, shadows (several, inset), filters and backdrop, outlines, non-sRGB colors. Each rule removed also shows on the GPU canvas.
 4. **Gate and switch:** run the parity report (decision 2). The server renderer becomes the default, then Chrome leaves the image and the two images merge (decision 5).
+
+## Step 0 results (2026-11-30)
+
+- `paprika-render` is 3.1 MB (release, glibc, not stripped further). The display list in `items` is the same flat `Float32Array` (25 floats per item) and path table the canvas WASM layer gets, so the sidecar paints exactly what the GPU canvas paints today: shapes only, no text yet.
+- The Go client in `server/internal/render` starts the sidecar on first use, waits for the gRPC health check (about 20 ms) and reuses it. A call has a 60 s deadline unless the caller sets one; a sidecar that died is restarted once and the call retried. Closing the client closes the sidecar's stdin, which makes it exit and remove its socket.
+- Time for one `Render` call to PNG, through the socket, display list from `packages/core` on the fixture boards (4 vCPU container, no GPU, median of 7):
+
+| Board | Items | Size at scale 1 | Scale 1 | Scale 2 |
+|---|---|---|---|---|
+| `brand.paprika.json` | 326 | 1120×2240 | 13 ms | 76 ms |
+| `demo.paprika.json` | 17 | 780×760 | 3 ms | 11 ms |
+| `styles.paprika.json` | 84 | 1056×1000 | 4 ms | 17 ms |
 
 ## Consequences
 

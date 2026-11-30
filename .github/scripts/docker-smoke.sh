@@ -84,9 +84,13 @@ echo "ok   image declares a HEALTHCHECK"
 # to `ls` with, so read the mode from a tar stream of the file (docker cp works on a created container).
 cid=$(docker create "$image")
 sync_mode=$(docker cp "$cid:/app/paprika-sync" - 2>/dev/null | tar -tvf - 2>/dev/null | awk 'NR==1{print $1}') || true
+render_mode=$(docker cp "$cid:/app/paprika-render" - 2>/dev/null | tar -tvf - 2>/dev/null | awk 'NR==1{print $1}') || true
 docker rm -f "$cid" >/dev/null 2>&1 || true
 [[ "$sync_mode" =~ ^-r-xr-xr-x ]] || fail "/app/paprika-sync is missing or not 0555 in the image (mode '$sync_mode')"
 echo "ok   /app/paprika-sync present, 0555 (team mode)"
+[[ "$render_mode" =~ ^-r-xr-xr-x ]] || fail "/app/paprika-render is missing or not 0555 in the image (mode '$render_mode')"
+render_version=$(docker run --rm --entrypoint /app/paprika-render "$image" --version 2>&1) || fail "paprika-render does not run in the image: $render_version"
+echo "ok   /app/paprika-render present, 0555, runs ($render_version)"
 
 start
 

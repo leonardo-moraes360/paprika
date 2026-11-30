@@ -52,11 +52,23 @@ Dois renderizadores já rodam sem Chrome, e nenhum dos dois chega a um screensho
 
 ## Etapas (opção C)
 
-0. **Esqueleto do sidecar:** um binário nativo `paprika-render` a partir de `crates/render` (alvo `bin`; só `vello_cpu`, sem `wgpu`), iniciado sob demanda por um supervisor Go em `server/internal/render`. Protocolo (escolha do mantenedor, 2026-11-30): uma API gRPC interna, `tonic` no Rust e `grpc-go` no Go, sobre um socket Unix que o supervisor cria num diretório privado (nunca TCP, então nada escuta na rede). Um contrato `proto/render/v1/render.proto` com `Render(RenderRequest{display list, largura, altura, escala, formato}) → RenderReply{bytes, largura, altura, avisos}` e o serviço de health padrão; deadline por chamada, reinício em caso de queda, `PAPRIKA_RENDER` para apontar o binário. Compilado na CI e copiado para as duas imagens. Os números de três pranchas de fixture entram neste ADR.
+0. **Esqueleto do sidecar:** um binário nativo `paprika-render` a partir de `crates/render` (alvo `bin` atrás da feature `server`; pinta com `vello_cpu`), iniciado sob demanda por um supervisor Go em `server/internal/render`. Protocolo (escolha do mantenedor, 2026-11-30): uma API gRPC interna, `tonic` no Rust e `grpc-go` no Go, sobre um socket Unix que o supervisor cria num diretório privado (nunca TCP, então nada escuta na rede). Um contrato `proto/render/v1/render.proto` com `RenderService.Render(RenderRequest{items, paths, width, height, tx, ty, zoom, background, format}) → RenderResponse{data, width, height, format, warnings}` e o serviço de health padrão; deadline por chamada, reinício em caso de queda, `PAPRIKA_RENDER` para apontar o binário. Compilado na CI e copiado para as duas imagens. Os números de três pranchas de fixture entram neste ADR. **Feito (2026-11-30):** veja "Resultados da etapa 0" abaixo.
 1. **Texto em Rust:** `parley` + `skrifa` com as fontes embutidas. Nós de texto e o texto de shapes passam para o canvas WASM (a regra `non-shape` encolhe). O `MeasureText` dos cores usa os avanços reais (decisão 1).
 2. **Display list em Go**, com testes golden contra `displayList.ts`. O servidor Go renderiza pelo `paprika-render`, e a `slim` ganha `render_screenshot`.
 3. **Fechar as regras de reserva** na ordem em que aparecem nas pranchas de fixture: imagens, gradientes, cantos desiguais e contornos, traço tracejado e posição do traço, sombras (várias, internas), filtros e fundo, outline, cores fora do sRGB. Cada regra removida aparece também no canvas GPU.
 4. **Portão e troca:** rodar o relatório de paridade (decisão 2). O renderizador do servidor vira o padrão, depois o Chrome sai da imagem e as duas imagens se juntam (decisão 5).
+
+## Resultados da etapa 0 (2026-11-30)
+
+- O `paprika-render` tem 3,1 MB (release, glibc, sem strip adicional). A display list em `items` é o mesmo `Float32Array` plano (25 floats por item) e a mesma tabela de paths que a camada WASM do canvas recebe, então o sidecar pinta exatamente o que o canvas GPU pinta hoje: só formas, ainda sem texto.
+- O cliente Go em `server/internal/render` inicia o sidecar no primeiro uso, espera o health check gRPC (cerca de 20 ms) e o reaproveita. Uma chamada tem deadline de 60 s se quem chama não der um; um sidecar que morreu é reiniciado uma vez e a chamada é repetida. Fechar o cliente fecha o stdin do sidecar, que sai e apaga o próprio socket.
+- Tempo de uma chamada `Render` para PNG, pelo socket, com a display list do `packages/core` nas pranchas de fixture (container de 4 vCPU, sem GPU, mediana de 7):
+
+| Prancha | Itens | Tamanho na escala 1 | Escala 1 | Escala 2 |
+|---|---|---|---|---|
+| `brand.paprika.json` | 326 | 1120×2240 | 13 ms | 76 ms |
+| `demo.paprika.json` | 17 | 780×760 | 3 ms | 11 ms |
+| `styles.paprika.json` | 84 | 1056×1000 | 4 ms | 17 ms |
 
 ## Consequências
 
