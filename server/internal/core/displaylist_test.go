@@ -116,3 +116,17 @@ func TestDisplayListTextOptions(t *testing.T) {
 		t.Fatalf("hidden text painted: %+v", l)
 	}
 }
+
+func TestTextGlyphRunRoundsOnTheDeviceGrid(t *testing.T) {
+	n := jsonv.NewObject("type", "text", "id", "t1", "text", "Hi", "fontSize", 13.0, "lineHeight", 1.5)
+	r, err := ApplyOps(CreateDocument("t", "doc1"), []any{jsonv.NewObject("op", "create", "node", n)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := GetNode(r.Doc, "t1")
+	for _, c := range []struct{ scale, want float64 }{{1, 14}, {2, 14.5}} {
+		if got := TextGlyphRunOf(r.Doc, node, 100, c.scale).Lines[0].Baseline; got != c.want {
+			t.Fatalf("scale %v: baseline %v, want %v", c.scale, got, c.want)
+		}
+	}
+}

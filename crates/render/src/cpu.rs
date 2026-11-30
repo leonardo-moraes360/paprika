@@ -141,7 +141,7 @@ impl Painter<'_> {
                     let glyphs = run.glyphs.iter().map(|&(cp, x, y)| vello_cpu::Glyph {
                         id: face.glyph(cp),
                         x,
-                        y,
+                        y: crate::text::snap_baseline(t.as_coeffs(), y),
                     });
                     let _ = self
                         .ctx

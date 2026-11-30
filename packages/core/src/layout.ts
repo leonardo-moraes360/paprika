@@ -68,7 +68,7 @@ export interface TextGlyphRun {
   lines: { baseline: number; glyphs: number[] }[];
 }
 
-export function textGlyphRun(doc: Document, n: Extract<Node, { type: "text" }>, boxWidth: number): TextGlyphRun | null {
+export function textGlyphRun(doc: Document, n: Extract<Node, { type: "text" }>, boxWidth: number, scale = 1): TextGlyphRun | null {
   const mode = modeOf(doc, n);
   const fs = resolveValue(doc, n.fontSize, mode);
   const fontSize = typeof fs === "number" ? fs : Number.parseFloat(String(fs)) || 16;
@@ -80,12 +80,13 @@ export function textGlyphRun(doc: Document, n: Extract<Node, { type: "text" }>, 
   const letterSpacing = lengthOr(doc, n.letterSpacing, mode, 0);
   const style: TextStyleAt = { face, fontSize };
   const m = breakLines(n.text, () => style, letterSpacing, n.width === "hug" ? undefined : boxWidth, fontSize, true);
-  const content = (INTER_ASCENT + INTER_DESCENT) * fontSize;
+  const ascent = Math.round(INTER_ASCENT * fontSize * scale) / scale;
+  const content = ascent + Math.round(INTER_DESCENT * fontSize * scale) / scale;
   const lines: TextGlyphRun["lines"] = [];
   let top = 0;
   for (const line of m.lines) {
-    const lh = line.maxSize * lineHeight;
-    const baseline = top + (lh - content) / 2 + INTER_ASCENT * fontSize;
+    const lh = Math.floor(line.maxSize * lineHeight * scale * 64 + 1e-6) / (scale * 64);
+    const baseline = top + Math.floor(((lh - content) / 2) * scale + 1e-6) / scale + ascent;
     const offset = n.textAlign === "center" ? (boxWidth - line.width) / 2 : n.textAlign === "right" ? boxWidth - line.width : 0;
     const glyphs = line.glyphs ?? [];
     const placed: number[] = [];

@@ -163,6 +163,12 @@ Two renderers already run without Chrome, and both stop short of a screenshot:
 - New fixture `wasm-backdrop.paprika.json` (a frosted clipping card with a stroke and text over stripes and a disc, a pane over text, a half-transparent pane, and a pane cut by its parent's clip): `paprika-render` scores 1.0000 against Chrome, 0.24% of pixels differ by more than 16 levels at scale 2, and the boards match by eye. `TestSidecarMatchesChromium` checks it.
 - Cost: the board renders in 25 ms at scale 2 (1320×720), against 15 ms for the layer blur board, because each of its four backdrops paints what lies behind it again, but only inside its own box.
 
+## Text on the pixel grid (2026-11-30)
+
+- Measured on 132 Inter text nodes (96 with one line, 36 with two or three; sizes 11 to 32, line heights 1.2 to 1.6, tops at quarter and tenth pixels; the one-line nodes at scales 1 and 2), Chromium places a baseline at: the line's top, plus the half leading floored, plus the ascent, where ascent and descent are each rounded to whole pixels and the line height is truncated to 1/64 px (a LayoutUnit), all on the device grid (at scale 2 the metrics round at twice the size); the glyphs are then drawn on a whole device row.
+- `textGlyphRun` (both cores) now computes baselines that way, with a `textScale` option (`TextScale` in Go): the canvas passes `devicePixelRatio`, the server passes the screenshot scale. The Rust renderer rounds each glyph's device baseline to a whole row when the text is not rotated or skewed, on the CPU and on the GPU.
+- Result: every baseline measured lands on Chromium's row (before, about a third were one row lower). Pixels off by more than 16 levels against Chromium: `wasm-text` 1.39% to 0.94% at scale 1 and 0.92% to 0.58% at scale 2, `brand` 1.75% to 1.42% and 1.69% to 1.57%, `styles` 4.68% to 4.50% and 4.57% to 4.20%. On the canvas, the styles board's DOM against WASM check goes from 0.52% to 0.49%. What is left is mostly box edges, which Chromium also snaps to device pixels: the next step.
+
 ## Consequences
 
 - Paprika needs no browser on the server. The image loses Chrome, `--no-sandbox`, the system fonts and the memory reserved for Chrome.

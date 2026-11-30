@@ -48,3 +48,23 @@ impl Fonts {
             .min_by_key(|f| (f.weight as i32 - weight as i32).abs())
     }
 }
+
+pub fn snap_baseline(t: [f64; 6], y: f32) -> f32 {
+    if t[1] != 0.0 || t[2] != 0.0 || t[3] == 0.0 {
+        return y;
+    }
+    let device = t[3] * y as f64 + t[5];
+    ((device.round() - t[5]) / t[3]) as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::snap_baseline;
+
+    #[test]
+    fn snaps_the_baseline_to_a_device_row_unless_the_text_turns() {
+        assert_eq!(snap_baseline([1.0, 0.0, 0.0, 1.0, 0.0, 10.25], 14.0), 13.75);
+        assert_eq!(snap_baseline([2.0, 0.0, 0.0, 2.0, 0.0, 0.0], 14.3), 14.5);
+        assert_eq!(snap_baseline([0.8, 0.6, -0.6, 0.8, 0.0, 0.3], 14.3), 14.3);
+    }
+}

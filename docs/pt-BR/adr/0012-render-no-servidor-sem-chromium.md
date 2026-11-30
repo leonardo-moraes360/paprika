@@ -163,6 +163,12 @@ Dois renderizadores já rodam sem Chrome, e nenhum dos dois chega a um screensho
 - Nova fixture `wasm-backdrop.paprika.json` (um card fosco que recorta, com traço e texto, sobre faixas e um disco, um painel sobre texto, um painel meio transparente e um painel cortado pelo clip do pai): o `paprika-render` marca 1,0000 contra o Chrome, 0,24% dos pixels diferem em mais de 16 níveis na escala 2, e as pranchas batem a olho. O `TestSidecarMatchesChromium` confere.
 - Custo: a prancha renderiza em 25 ms na escala 2 (1320×720), contra 15 ms da prancha de desfoque de camada, porque cada um dos quatro fundos pinta de novo o que está atrás dele, mas só dentro da própria caixa.
 
+## Texto na grade de pixels (2026-11-30)
+
+- Medido em 132 nós de texto em Inter (96 com uma linha, 36 com duas ou três; tamanhos de 11 a 32, alturas de linha de 1,2 a 1,6, topos em quartos e décimos de pixel; os de uma linha nas escalas 1 e 2), o Chromium põe a linha de base em: o topo da linha, mais a meia entrelinha arredondada para baixo, mais a ascendente, com ascendente e descendente arredondadas cada uma para pixels inteiros e a altura de linha truncada em 1/64 px (uma LayoutUnit), tudo na grade do dispositivo (na escala 2 as métricas arredondam no dobro do tamanho); os glifos então saem numa linha inteira do dispositivo.
+- O `textGlyphRun` (nos dois cores) agora calcula as linhas de base assim, com uma opção `textScale` (`TextScale` em Go): o canvas passa o `devicePixelRatio`, o servidor passa a escala do screenshot. O renderizador Rust arredonda a linha de base de cada glifo no dispositivo para uma linha inteira quando o texto não está girado nem inclinado, na CPU e na GPU.
+- Resultado: toda linha de base medida cai na linha do Chromium (antes, cerca de um terço ficava uma linha abaixo). Pixels com mais de 16 níveis de diferença contra o Chromium: `wasm-text` de 1,39% para 0,94% na escala 1 e de 0,92% para 0,58% na escala 2, `brand` de 1,75% para 1,42% e de 1,69% para 1,57%, `styles` de 4,68% para 4,50% e de 4,57% para 4,20%. No canvas, a conferência DOM contra WASM da prancha de estilos vai de 0,52% para 0,49%. O que sobra é principalmente borda de caixa, que o Chromium também encaixa nos pixels do dispositivo: o próximo passo.
+
 ## Consequências
 
 - O Paprika deixa de precisar de navegador no servidor. A imagem perde o Chrome, o `--no-sandbox`, as fontes do sistema e a memória reservada para o Chrome.
