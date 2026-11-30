@@ -149,23 +149,25 @@ func TestSidecarMatchesChromium(t *testing.T) {
 	bin := sidecarBinary(t)
 	chrome := &Chrome{}
 	defer chrome.Close()
-	doc := fixtureDoc(t, "wasm-text.paprika.json")
-	want, _, _, err := chrome.ScreenshotMode(context.Background(), doc, "board", 1, "")
-	if err != nil {
-		t.Fatal(err)
-	}
 	client := render.New(bin)
 	defer client.Close()
-	got, _, _, _, err := chrome.renderSidecar(context.Background(), client, doc, "board", 1, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := visualdiff.Compare(decodePNG(t, want), decodePNG(t, got), &visualdiff.Options{Threshold: 0.2})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("paprika-render vs Chromium similarity on wasm-text: %.4f", res.Similarity)
-	if res.Similarity < 0.99 {
-		t.Fatalf("similarity %.4f < 0.99", res.Similarity)
+	for _, name := range []string{"wasm-text.paprika.json", "wasm-strokes.paprika.json"} {
+		doc := fixtureDoc(t, name)
+		want, _, _, err := chrome.ScreenshotMode(context.Background(), doc, "board", 1, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _, _, _, err := chrome.renderSidecar(context.Background(), client, doc, "board", 1, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := visualdiff.Compare(decodePNG(t, want), decodePNG(t, got), &visualdiff.Options{Threshold: 0.2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("paprika-render vs Chromium similarity on %s: %.4f", name, res.Similarity)
+		if res.Similarity < 0.99 {
+			t.Fatalf("%s: similarity %.4f < 0.99", name, res.Similarity)
+		}
 	}
 }

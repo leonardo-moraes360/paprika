@@ -10,7 +10,7 @@ import (
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
 )
 
-const DisplayStride = 25
+const DisplayStride = 32
 
 const (
 	kindRect     = 0
@@ -179,7 +179,9 @@ var WASMFallbackRules = []WASMRule{
 		_, ok := fieldColor(doc, n, "color", ModeOf(doc, n))
 		return !ok
 	}},
-	{"uneven-corners", "per-corner radii differ: the Rust renderer takes a single radius", unevenCorners},
+	{"uneven-corner-shadow", "a shadow under per-corner radii: the Rust renderer blurs a box with one radius", func(doc *Document, n *Node) bool {
+		return unevenCorners(doc, n) && n.Has("shadow") && len(nodeShadows(doc, n)) > 0
+	}},
 	{"oval-frame", "a frame with an ellipse contour paints and clips an oval; the Rust renderer draws frames as rounded rectangles", func(_ *Document, n *Node) bool {
 		return ovalFrame(n)
 	}},
@@ -191,9 +193,6 @@ var WASMFallbackRules = []WASMRule{
 	}},
 	{"under-path-contour-frame", "an ancestor frame has a path contour and clips its content with a mask the WASM layer cannot draw", func(doc *Document, n *Node) bool {
 		return underAncestor(doc, n, func(p *Node) bool { return p.Str("type") == "frame" && p.Bool("clip") && pathFrame(p) })
-	}},
-	{"under-uneven-frame", "an ancestor frame has uneven corners and clips its content with a rounded mask the WASM layer cannot draw", func(doc *Document, n *Node) bool {
-		return underAncestor(doc, n, func(p *Node) bool { return p.Str("type") == "frame" && unevenCorners(doc, p) })
 	}},
 	{"under-rotated-ancestor", "an ancestor is rotated: the display list rotates a box about its own centre only, so a descendant would be drawn unrotated", func(doc *Document, n *Node) bool {
 		return underAncestor(doc, n, func(p *Node) bool { return p.Num("rotation") != 0 })
@@ -250,19 +249,8 @@ var WASMFallbackRules = []WASMRule{
 		_, ok := fieldColor(doc, s, "color", ModeOf(doc, n))
 		return !ok
 	}},
-	{"non-solid-stroke-style", "dashed and dotted strokes are CSS only", func(doc *Document, n *Node) bool {
-		st := n.Obj("stroke")
-		return st != nil && strokeWidthOf(doc, n) > 0 && StrokeStyleOf(st) != "solid"
-	}},
-	{"stroke-position", "WASM strokes frames, rects and ellipses inside and paths on the centre line; any other position is drawn by CSS", func(doc *Document, n *Node) bool {
-		if n.Obj("stroke") == nil || strokeWidthOf(doc, n) <= 0 {
-			return false
-		}
-		want := "inside"
-		if n.Str("type") == "path" {
-			want = "center"
-		}
-		return StrokePositionOf(n) != want
+	{"stroke-position", "WASM strokes a path on its centre line only; an inside or outside path stroke is clipped by SVG", func(doc *Document, n *Node) bool {
+		return n.Str("type") == "path" && n.Obj("stroke") != nil && strokeWidthOf(doc, n) > 0 && StrokePositionOf(n) != "center"
 	}},
 }
 
@@ -501,6 +489,11 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		} else {
 			out = append(out, 0, 0, 0, 0, 0, 0, 0, 0)
 		}
+		dashW := 0.0
+		if hasS {
+			dashW = sw
+		}
+		out = append(out, displayExtras(doc, n, dashW, mode)...)
 	}
 
 	var walk func(id string, parentOpacity float64, pivots []pivot)
@@ -551,7 +544,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		}
 		switch t {
 		case "frame":
-			clip := n.Bool("clip") && !unevenCorners(doc, n) && !ovalFrame(n)
+			clip := n.Bool("clip") && !ovalFrame(n)
 			if clip {
 				emit(kindPushClip, n, b, o, onWASM)
 			} else if onWASM {
@@ -687,4 +680,31 @@ func TextGlyphRunOf(doc *Document, n *Node, boxWidth float64) *GlyphRun {
 		top += lh
 	}
 	return run
+}
+
+var strokePositionCode = map[string]float64{"inside": 0, "center": 1, "outside": 2}
+
+func displayExtras(doc *Document, n *Node, sw float64, mode string) []float64 {
+	out := []float64{-1, -1, -1, 0, 0, 0, 0}
+	if t := n.Str("type"); t == "frame" || t == "rect" {
+		if r, _ := n.Get("radius"); r != nil {
+			if _, isArr := r.([]any); isArr {
+				c := ResolveCorners(doc, r, mode)
+				out[0], out[1], out[2] = c[1], c[2], c[3]
+			}
+		}
+	}
+	st := n.Obj("stroke")
+	if st != nil {
+		out[3] = strokePositionCode[StrokePositionOf(n)]
+	}
+	if sw > 0 && st != nil {
+		switch StrokeStyleOf(st) {
+		case "dashed":
+			out[4], out[5] = sw*3, sw*2.5
+		case "dotted":
+			out[4], out[5], out[6] = sw, sw*1.5, 1
+		}
+	}
+	return out
 }

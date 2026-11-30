@@ -58,6 +58,7 @@ impl CpuRenderer {
                         continue;
                     };
                     let bp = path(&p.path);
+                    let line = path(&it.dashed(p.path.clone(), p.scale));
                     if it.fill[3] > 0.0 {
                         self.ctx.set_fill_rule(if p.even_odd {
                             vello_cpu::peniko::Fill::EvenOdd
@@ -85,7 +86,7 @@ impl CpuRenderer {
                                 .with_join(join),
                         );
                         self.ctx.set_paint(AlphaColor::<Srgb>::new(it.stroke));
-                        self.ctx.stroke_path(&bp);
+                        self.ctx.stroke_path(&line);
                     }
                 }
                 Kind::Text => {
@@ -137,7 +138,7 @@ impl CpuRenderer {
             self.ctx.fill_path(&path(&it.path()));
         }
         if let Some(p) = it.stroke_path() {
-            self.ctx.set_stroke(Stroke::new(it.stroke_width));
+            self.ctx.set_stroke(it.box_stroke());
             self.ctx.set_paint(AlphaColor::<Srgb>::new(it.stroke));
             self.ctx.stroke_path(&path(&p));
         }
@@ -154,7 +155,78 @@ mod tests {
         it[..12].copy_from_slice(&[
             kind, x, y, w, h, 0.0, 0.0, 1.0, fill[0], fill[1], fill[2], fill[3],
         ]);
+        it[25..28].copy_from_slice(&[-1.0; 3]);
         it
+    }
+
+    fn draw(data: &[f32], size: u16) -> Vec<u8> {
+        let items = Scene::parse(data, "");
+        let mut r = CpuRenderer::new(size, size);
+        r.render(
+            &items,
+            &Fonts::default(),
+            vello::kurbo::Affine::IDENTITY,
+            [1.0, 1.0, 1.0, 1.0],
+        )
+        .to_vec()
+    }
+
+    #[test]
+    fn rounds_each_corner_on_its_own() {
+        let mut it = item(0.0, 0.0, 0.0, 40.0, 40.0, [1.0, 0.0, 0.0, 1.0]);
+        it[5] = 20.0;
+        it[25..28].copy_from_slice(&[0.0, 20.0, 0.0]);
+        let buf = draw(&it, 40);
+        assert_eq!(
+            px(&buf, 40, 1, 1),
+            [255, 255, 255, 255],
+            "top left is round"
+        );
+        assert_eq!(px(&buf, 40, 38, 1), [255, 0, 0, 255], "top right is square");
+        assert_eq!(
+            px(&buf, 40, 38, 38),
+            [255, 255, 255, 255],
+            "bottom right is round"
+        );
+        assert_eq!(
+            px(&buf, 40, 1, 38),
+            [255, 0, 0, 255],
+            "bottom left is square"
+        );
+    }
+
+    #[test]
+    fn strokes_outside_and_centre() {
+        let stroked = |pos: f32| {
+            let mut it = item(0.0, 10.0, 10.0, 20.0, 20.0, [0.0; 4]);
+            it[12..17].copy_from_slice(&[4.0, 0.0, 0.0, 1.0, 1.0]);
+            it[28] = pos;
+            draw(&it, 40)
+        };
+        let inside = stroked(0.0);
+        assert_eq!(px(&inside, 40, 11, 20), [0, 0, 255, 255]);
+        assert_eq!(px(&inside, 40, 8, 20), [255, 255, 255, 255]);
+        let outside = stroked(2.0);
+        assert_eq!(px(&outside, 40, 7, 20), [0, 0, 255, 255]);
+        assert_eq!(px(&outside, 40, 11, 20), [255, 255, 255, 255]);
+        let centre = stroked(1.0);
+        assert_eq!(px(&centre, 40, 8, 20), [0, 0, 255, 255]);
+        assert_eq!(px(&centre, 40, 11, 20), [0, 0, 255, 255]);
+        assert_eq!(px(&centre, 40, 13, 20), [255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn dashes_a_box_stroke() {
+        let mut it = item(0.0, 0.0, 0.0, 60.0, 20.0, [0.0; 4]);
+        it[12..17].copy_from_slice(&[2.0, 0.0, 0.0, 0.0, 1.0]);
+        it[29..31].copy_from_slice(&[6.0, 5.0]);
+        let buf = draw(&it, 60);
+        let top: Vec<bool> = (0..60).map(|x| px(&buf, 60, x, 0)[0] < 128).collect();
+        let ink = top.iter().filter(|&&b| b).count();
+        assert!(
+            ink > 20 && ink < 45,
+            "dashed top edge has gaps: {ink} of 60 inked"
+        );
     }
 
     fn px(buf: &[u8], w: usize, x: usize, y: usize) -> [u8; 4] {

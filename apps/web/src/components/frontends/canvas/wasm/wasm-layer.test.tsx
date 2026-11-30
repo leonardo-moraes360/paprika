@@ -188,14 +188,14 @@ describe("the handover from the DOM", () => {
   it("a path the layer paints is an empty box in the DOM (no svg path, the layer draws it); one it cannot draw keeps its svg", async () => {
     const doc = applyOps(everyKindDocument(), [
       { op: "create", parentId: "page", node: { type: "path", id: "solo", name: "Solo", x: 700, y: 700, width: 50, height: 50, d: "M0 0 L50 0 L25 50 Z", fill: "#112233" } },
-      { op: "create", parentId: "page", node: { type: "path", id: "dashed", name: "Dashed", x: 800, y: 700, width: 50, height: 50, d: "M0 0 L50 50", stroke: { color: "#222222", width: 2, style: "dashed" } } },
+      { op: "create", parentId: "page", node: { type: "path", id: "outside", name: "Outside", x: 800, y: 700, width: 50, height: 50, d: "M0 0 L50 50", stroke: { color: "#222222", width: 2, position: "outside" } } },
     ] as unknown as Op[]).doc;
     const { world } = mount({ doc });
     await elapse();
     const solo = node(world, "solo");
     expect(solo.tagName.toLowerCase()).toBe("div");
     expect(solo.querySelector("path")).toBeNull();
-    expect(node(world, "dashed").querySelector("path")).not.toBeNull();
+    expect(node(world, "outside").querySelector("path")).not.toBeNull();
   });
 
   it("the scene is on the canvas BEFORE the DOM stops painting: the first draw comes first", async () => {
@@ -390,9 +390,9 @@ describe("the scene follows the page", () => {
     await elapse();
     expect(domPaints(node(world, "btn"))).toBe(false);
     const doc = feed.get().doc!;
-    // A dashed stroke is CSS only (`WASM_FALLBACK_RULES`).
-    const dashed = { ...doc, nodes: { ...doc.nodes, btn: { ...doc.nodes.btn!, stroke: { color: "#000000", width: 2, style: "dashed", position: "inside" } } } } as unknown as Document;
-    feed.update({ doc: dashed });
+    // A backdrop blur is CSS only (`WASM_FALLBACK_RULES`).
+    const blurred = { ...doc, nodes: { ...doc.nodes, btn: { ...doc.nodes.btn!, backdropFilter: { blur: 4 } } } } as unknown as Document;
+    feed.update({ doc: blurred });
     await elapse();
     expect(domPaints(node(world, "btn"))).toBe(true);
   });

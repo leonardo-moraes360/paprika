@@ -1,6 +1,8 @@
-use vello::kurbo::{Affine, BezPath, Ellipse, Rect, RoundedRect, Shape};
+use vello::kurbo::{
+    Affine, BezPath, Cap, Ellipse, Rect, RoundedRect, RoundedRectRadii, Shape, Stroke,
+};
 
-pub const STRIDE: usize = 25;
+pub const STRIDE: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -50,6 +52,17 @@ pub struct Item {
     pub stroke_width: f64,
     pub stroke: [f32; 4],
     pub shadow: Option<Shadow>,
+    pub radii: [f64; 4],
+    pub stroke_position: StrokePosition,
+    pub dash: [f64; 2],
+    pub dotted: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StrokePosition {
+    Inside,
+    Center,
+    Outside,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -86,14 +99,57 @@ impl Item {
         ))
     }
 
+    pub fn used_radii(&self) -> RoundedRectRadii {
+        let [tl, tr, br, bl] = self.radii.map(|r| r.max(0.0));
+        let fit = |sum: f64, limit: f64| {
+            if sum > limit && limit > 0.0 {
+                limit / sum
+            } else {
+                1.0
+            }
+        };
+        let f = fit(tl + tr, self.w)
+            .min(fit(bl + br, self.w))
+            .min(fit(tl + bl, self.h))
+            .min(fit(tr + br, self.h));
+        RoundedRectRadii::new(tl * f, tr * f, br * f, bl * f)
+    }
+
     pub fn path(&self) -> BezPath {
         let r = Rect::new(0.0, 0.0, self.w, self.h);
-        match self.kind {
-            Kind::Ellipse => Ellipse::from_rect(r).to_path(0.1),
-            _ if self.radius > 0.0 => {
-                RoundedRect::from_rect(r, self.radius.min(self.w.min(self.h) / 2.0)).to_path(0.1)
-            }
-            _ => r.to_path(0.1),
+        if self.kind == Kind::Ellipse {
+            return Ellipse::from_rect(r).to_path(0.1);
+        }
+        let radii = self.used_radii();
+        if radii.top_left > 0.0
+            || radii.top_right > 0.0
+            || radii.bottom_right > 0.0
+            || radii.bottom_left > 0.0
+        {
+            RoundedRect::from_rect(r, radii).to_path(0.1)
+        } else {
+            r.to_path(0.1)
+        }
+    }
+
+    pub fn dashed(&self, p: BezPath, scale: f64) -> BezPath {
+        if self.dash[0] <= 0.0 {
+            return p;
+        }
+        let pattern = if self.dotted {
+            [0.01, (self.stroke_width * 2.0 - 0.01).max(0.01)]
+        } else {
+            [self.dash[0] * scale, self.dash[1].max(0.01) * scale]
+        };
+        vello::kurbo::dash(p.iter(), 0.0, &pattern).collect()
+    }
+
+    pub fn box_stroke(&self) -> Stroke {
+        let st = Stroke::new(self.stroke_width);
+        match (self.dash[0] > 0.0, self.dotted) {
+            (false, _) => st,
+            (true, true) => st.with_caps(Cap::Round),
+            (true, false) => st.with_caps(Cap::Butt),
         }
     }
 
@@ -112,19 +168,25 @@ impl Item {
         if self.stroke_width <= 0.0 || self.stroke[3] <= 0.0 {
             return None;
         }
-        let i = self.stroke_width / 2.0;
+        let i = match self.stroke_position {
+            StrokePosition::Inside => self.stroke_width / 2.0,
+            StrokePosition::Center => 0.0,
+            StrokePosition::Outside => -self.stroke_width / 2.0,
+        };
         let inner = Item {
             x: 0.0,
             y: 0.0,
-            w: (self.w - self.stroke_width).max(0.0),
-            h: (self.h - self.stroke_width).max(0.0),
-            radius: (self.radius - i).max(0.0),
+            w: (self.w - 2.0 * i).max(0.0),
+            h: (self.h - 2.0 * i).max(0.0),
+            radii: self
+                .radii
+                .map(|r| if r > 0.0 { (r - i).max(0.0) } else { 0.0 }),
             rotation: 0.0,
             ..*self
         };
         let mut p = inner.path();
         p.apply_affine(Affine::translate((i, i)));
-        Some(p)
+        Some(self.dashed(p, 1.0))
     }
 }
 
@@ -167,6 +229,22 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
                 spread: c[20] as f64,
                 color: [c[21], c[22], c[23], c[24] * c[7]],
             }),
+            radii: {
+                let r = if matches!(c[0] as u32, 4 | 5) {
+                    0.0
+                } else {
+                    c[5] as f64
+                };
+                let corner = |v: f32| if v < 0.0 { r } else { v as f64 };
+                [r, corner(c[25]), corner(c[26]), corner(c[27])]
+            },
+            stroke_position: match c[28] as u32 {
+                1 => StrokePosition::Center,
+                2 => StrokePosition::Outside,
+                _ => StrokePosition::Inside,
+            },
+            dash: [c[29] as f64, c[30] as f64],
+            dotted: c[31] > 0.0,
         })
         .collect()
 }
@@ -294,7 +372,8 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                     let st = Stroke::new(it.stroke_width * p.scale)
                         .with_caps(p.cap)
                         .with_join(p.join);
-                    scene.stroke(&st, t, Color::new(it.stroke), None, &p.path);
+                    let line = it.dashed(p.path.clone(), p.scale);
+                    scene.stroke(&st, t, Color::new(it.stroke), None, &line);
                 }
             }
             Kind::Text => {
@@ -338,7 +417,7 @@ fn paint_gpu(
     t: Affine,
     color: fn([f32; 4]) -> vello::peniko::Color,
 ) {
-    use vello::{kurbo::Stroke, peniko::Fill};
+    use vello::peniko::Fill;
     if let Some((r, radius, std_dev, c)) = it.shadow_geometry() {
         scene.draw_blurred_rounded_rect(t, r, color(c), radius, std_dev);
     }
@@ -346,6 +425,6 @@ fn paint_gpu(
         scene.fill(Fill::NonZero, t, color(it.fill), None, &it.path());
     }
     if let Some(p) = it.stroke_path() {
-        scene.stroke(&Stroke::new(it.stroke_width), t, color(it.stroke), None, &p);
+        scene.stroke(&it.box_stroke(), t, color(it.stroke), None, &p);
     }
 }

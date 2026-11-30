@@ -6,6 +6,7 @@ import {
   applyOps,
   canvasBounds,
   createDocument,
+  DISPLAY_STRIDE,
   displayList,
   distributeOps,
   duplicateOps,
@@ -137,7 +138,7 @@ describe("groups", () => {
     const dl = displayList(doc, boxes);
     expect(dl.painted.has("a")).toBe(true);
     expect(dl.painted.has("g")).toBe(false);
-    expect(dl.data[25 + 7]).toBeCloseTo(0.5);
+    expect(dl.data[DISPLAY_STRIDE + 7]).toBeCloseTo(0.5);
   });
 });
 

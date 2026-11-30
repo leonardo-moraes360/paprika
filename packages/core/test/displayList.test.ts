@@ -73,9 +73,11 @@ describe("displayList", () => {
     const shadowPath = { ...doc.nodes.p!, shadow: { x: 0, y: 0, blur: 2, spread: 0, color: "#000" } } as typeof doc.nodes.p;
     expect(wasmPaintable(doc, shadowPath!)).toBe(false);
     const dashed = { ...doc.nodes.r!, stroke: { color: "#000", width: 2, style: "dashed" as const } };
-    expect(wasmPaintable(doc, dashed)).toBe(false);
+    expect(wasmPaintable(doc, dashed)).toBe(true);
     const outside = { ...doc.nodes.r!, stroke: { color: "#000", width: 2, position: "outside" as const } };
-    expect(wasmPaintable(doc, outside)).toBe(false);
+    expect(wasmPaintable(doc, outside)).toBe(true);
+    const outsidePath = { ...doc.nodes.p!, stroke: { color: "#000", width: 2, position: "outside" as const } } as typeof doc.nodes.p;
+    expect(wasmPaintable(doc, outsidePath!)).toBe(false);
   });
 });
 
@@ -124,7 +126,7 @@ describe("displayList paint order", () => {
   it("demotes a solid child of a DOM-painted ancestor, and the nodes after that child", () => {
     const list = scene(
       {
-        dash: { id: "dash", type: "rect", x: 0, y: 0, width: 80, height: 80, fill: "#ccc", stroke: { color: "#000", width: 4, style: "dashed" } },
+        dash: { id: "dash", type: "rect", x: 0, y: 0, width: 80, height: 80, fill: "#ccc", stroke: { color: "#000", width: 4 }, backdropFilter: { blur: 2 } },
         frame: { id: "frame", type: "frame", x: 40, y: 40, width: 80, height: 80, fill: "#fff", children: ["kid"] },
         kid: { id: "kid", type: "rect", parentId: "frame", x: 10, y: 10, width: 20, height: 20, fill: "#f00" },
         aside: { id: "aside", type: "rect", x: 200, y: 0, width: 20, height: 20, fill: "#0f0" },
@@ -146,7 +148,7 @@ describe("displayList paint order", () => {
   it("counts stroke, shadow and rotation in the painted bounds", () => {
     const stroke = scene(
       {
-        edge: { id: "edge", type: "rect", x: 0, y: 0, width: 20, height: 20, fill: "#fff", stroke: { color: "#000", width: 10, position: "outside", style: "dashed" } },
+        edge: { id: "edge", type: "rect", x: 0, y: 0, width: 20, height: 20, fill: "#fff", stroke: { color: "#000", width: 10, position: "outside" }, backdropFilter: { blur: 2 } },
         hit: { id: "hit", type: "rect", x: 22, y: 2, width: 6, height: 6, fill: "#f00" },
         miss: { id: "miss", type: "rect", x: 34, y: 2, width: 6, height: 6, fill: "#0f0" },
       },
@@ -162,7 +164,7 @@ describe("displayList paint order", () => {
 
     const shadow = scene(
       {
-        sh: { id: "sh", type: "rect", x: 0, y: 0, width: 20, height: 20, fill: "#fff", stroke: { color: "#000", width: 2, style: "dashed" }, shadow: { x: 40, y: 0, blur: 0, spread: 0, color: "#000" } },
+        sh: { id: "sh", type: "rect", x: 0, y: 0, width: 20, height: 20, fill: "#fff", backdropFilter: { blur: 2 }, shadow: { x: 40, y: 0, blur: 0, spread: 0, color: "#000" } },
         hit: { id: "hit", type: "rect", x: 45, y: 2, width: 10, height: 10, fill: "#f00" },
         miss: { id: "miss", type: "rect", x: 70, y: 2, width: 10, height: 10, fill: "#0f0" },
       },
@@ -178,7 +180,7 @@ describe("displayList paint order", () => {
 
     const rotated = scene(
       {
-        spin: { id: "spin", type: "rect", x: 0, y: 0, width: 100, height: 10, rotation: 90, fill: "#fff", stroke: { color: "#000", width: 2, style: "dashed" } },
+        spin: { id: "spin", type: "rect", x: 0, y: 0, width: 100, height: 10, rotation: 90, fill: "#fff", backdropFilter: { blur: 2 } },
         hit: { id: "hit", type: "rect", x: 46, y: 30, width: 8, height: 10, fill: "#f00" },
         miss: { id: "miss", type: "rect", x: 0, y: 30, width: 20, height: 10, fill: "#0f0" },
       },
@@ -198,7 +200,7 @@ describe("displayList paint order", () => {
       scene(
         {
           frame: { id: "frame", type: "frame", x: 0, y: 0, width: 100, height: 100, clip, children: ["dash"] },
-          dash: { id: "dash", type: "rect", parentId: "frame", x: 70, y: 10, width: 50, height: 20, fill: "#f00", stroke: { color: "#000", width: 2, style: "dashed" } },
+          dash: { id: "dash", type: "rect", parentId: "frame", x: 70, y: 10, width: 50, height: 20, fill: "#f00", backdropFilter: { blur: 2 } },
           front: { id: "front", type: "rect", x: 110, y: 10, width: 30, height: 30, fill: "#0f0" },
         },
         ["frame", "front"],

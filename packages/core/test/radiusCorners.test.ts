@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyOps, createDocument, displayList, exportSVG, nodeStyle, wasmPaintable, type Document, type FrameNode } from "../src/index.js";
+import { applyOps, createDocument, DISPLAY_STRIDE, displayList, exportSVG, nodeStyle, wasmFallbackRule, wasmPaintable, type Document, type FrameNode } from "../src/index.js";
 
 function make(node: Record<string, unknown>, tokens?: Record<string, string | number>): Document {
   const ops = [];
@@ -52,7 +52,7 @@ describe("raio por canto", () => {
     expect(svg).toContain("A24 24 0 0 1");
   });
 
-  it("WASM pinta cantos iguais e devolve o resto ao DOM, inclusive os filhos", () => {
+  it("WASM pinta cada canto, recorta os filhos no contorno e devolve ao DOM só a sombra sob cantos desiguais", () => {
     const doc = make({
       type: "frame",
       id: "f",
@@ -66,8 +66,10 @@ describe("raio por canto", () => {
         { type: "rect", id: "flat", x: 60, y: 10, width: 40, height: 20, fill: "#222", radius: [6, 6, 6, 6] },
       ],
     });
-    expect(wasmPaintable(doc, doc.nodes.f!)).toBe(false);
-    expect(wasmPaintable(doc, doc.nodes.kid!)).toBe(false);
+    expect(wasmPaintable(doc, doc.nodes.f!)).toBe(true);
+    expect(wasmPaintable(doc, doc.nodes.kid!)).toBe(true);
+    const shadowed = make({ type: "rect", id: "s", width: 40, height: 20, fill: "#111", radius: [6, 0, 6, 0], shadow: { x: 0, y: 2, blur: 4, color: "#0008" } });
+    expect(wasmFallbackRule(shadowed, shadowed.nodes.s!)?.id).toBe("uneven-corner-shadow");
     const same = make({ type: "rect", id: "r", width: 40, height: 20, fill: "#111", radius: [6, 6, 6, 6] });
     expect(wasmPaintable(same, same.nodes.r!)).toBe(true);
     const boxes = new Map([
@@ -76,8 +78,11 @@ describe("raio por canto", () => {
       ["flat", { x: 60, y: 10, w: 40, h: 20 }],
     ]);
     const list = displayList(doc, boxes);
-    expect(list.painted.size).toBe(0);
-    expect([...list.domPainted].sort()).toEqual(["f", "flat", "kid"]);
+    expect([...list.painted].sort()).toEqual(["f", "flat", "kid"]);
+    expect(list.data[0]).toBe(2);
+    expect(Array.from(list.data.slice(5, 6))).toEqual([20]);
+    expect(Array.from(list.data.slice(25, 28))).toEqual([4, 0, 8]);
+    expect(Array.from(list.data.slice(DISPLAY_STRIDE * 2 + 25, DISPLAY_STRIDE * 2 + 28))).toEqual([6, 6, 6]);
   });
 
   it("scale multiplica cada canto", () => {
