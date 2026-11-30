@@ -1239,3 +1239,93 @@ describe("PropertiesPanel activity time", () => {
     expect(screen.getByTestId("own-clock")).toHaveTextContent("3 min");
   });
 });
+
+describe("Grid layout", () => {
+  const gridDoc = (layout: Record<string, unknown> = {}, child: Record<string, unknown> = {}) =>
+    applyOps(buildDocument(), [
+      { op: "update", id: "f1", props: { layout: { mode: "grid", columns: ["1fr", "1fr", 160], gap: 12, padding: 0, ...layout } } },
+      { op: "update", id: "r1", props: child },
+    ]).doc;
+  const lastLayout = (onApply: ReturnType<typeof vi.fn>) => (onApply.mock.calls.at(-1) as [{ props: { layout: Record<string, unknown> } }[], string])[0][0]!.props.layout;
+
+  it("turns a frame into a grid with two columns", async () => {
+    const user = userEvent.setup();
+    const { onApply } = setup({ id: "f1" });
+    await choose(user, "Mode", "grid");
+    expect(lastLayout(onApply)).toMatchObject({ mode: "grid", columns: ["1fr", "1fr"], gap: 24 });
+  });
+
+  it("edits, converts, adds and removes column tracks", async () => {
+    const user = userEvent.setup();
+    const { onApply } = setup({ id: "f1", doc: gridDoc() });
+    expect(box("Size of column 3")).toHaveValue("160");
+    await user.clear(box("Size of column 1"));
+    await user.type(box("Size of column 1"), "2{Enter}");
+    expect(lastLayout(onApply).columns).toEqual(["2fr", "1fr", 160]);
+    await choose(user, "Type of column 3", "hug");
+    expect(lastLayout(onApply).columns).toEqual(["1fr", "1fr", "hug"]);
+    await choose(user, "Type of column 2", "px");
+    expect((lastLayout(onApply).columns as unknown[])[1]).toEqual(expect.any(Number));
+    await user.click(screen.getByRole("button", { name: "+ column" }));
+    expect(lastLayout(onApply).columns).toEqual(["1fr", "1fr", 160, 160]);
+    await user.click(screen.getByRole("button", { name: "Remove column 2" }));
+    expect(lastLayout(onApply).columns).toEqual(["1fr", 160]);
+  });
+
+  it("keeps the last column and shows automatic rows until a row is added", async () => {
+    const user = userEvent.setup();
+    const { onApply, unmount } = setup({ id: "f1", doc: gridDoc({ columns: ["1fr"] }) });
+    expect(screen.getByRole("button", { name: "Remove column 1" })).toBeDisabled();
+    expect(screen.getByText("automatic (hug)")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "+ row" }));
+    expect((lastLayout(onApply).rows as unknown[]).every((r) => r === "hug")).toBe(true);
+    unmount();
+    const again = setup({ id: "f1", doc: gridDoc({ rows: [120, "1fr"] }) });
+    expect(box("Size of row 1")).toHaveValue("120");
+    await user.click(screen.getByRole("button", { name: "Automatic" }));
+    expect(lastLayout(again.onApply)).not.toHaveProperty("rows");
+  });
+
+  it("links the column and row gaps, and sets them apart", async () => {
+    const user = userEvent.setup();
+    const { onApply, unmount } = setup({ id: "f1", doc: gridDoc() });
+    expect(screen.queryByRole("textbox", { name: "Gap" })).not.toBeInTheDocument();
+    await user.clear(box("Row gap"));
+    await user.type(box("Row gap"), "20{Enter}");
+    expect(lastLayout(onApply)).toMatchObject({ gap: 20 });
+    expect(lastLayout(onApply)).not.toHaveProperty("rowGap");
+    await user.click(screen.getByRole("button", { name: "Set column and row gap apart" }));
+    expect(lastLayout(onApply)).toMatchObject({ gap: 12, columnGap: 12, rowGap: 12 });
+    unmount();
+    const apart = setup({ id: "f1", doc: gridDoc({ columnGap: 24, rowGap: 16 }) });
+    await user.clear(box("Row gap"));
+    await user.type(box("Row gap"), "8{Enter}");
+    expect(lastLayout(apart.onApply)).toMatchObject({ columnGap: 24, rowGap: 8 });
+    await user.click(screen.getByRole("button", { name: "Keep column and row gap equal" }));
+    expect(lastLayout(apart.onApply)).toMatchObject({ gap: 24 });
+    expect(lastLayout(apart.onApply)).not.toHaveProperty("columnGap");
+  });
+
+  it("places a child in its cell and warns when the span runs past the grid", async () => {
+    const user = userEvent.setup();
+    const { onApply, unmount } = setup({ id: "r1", doc: gridDoc() });
+    expect(box("Start column")).toHaveValue("auto");
+    await user.clear(box("Start column"));
+    await user.type(box("Start column"), "2{Enter}");
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "r1", props: { gridColumn: { start: 2 } } }], "grid cell");
+    unmount();
+    const spanned = setup({ id: "r1", doc: gridDoc({}, { gridColumn: { start: 2, span: 3 } }) });
+    expect(screen.getByText("Span past the grid: it reaches column 4 and the grid has 3.")).toBeInTheDocument();
+    await user.clear(box("Columns spanned"));
+    await user.type(box("Columns spanned"), "1{Enter}");
+    expect(spanned.onApply).toHaveBeenLastCalledWith([{ op: "update", id: "r1", props: { gridColumn: { start: 2 } } }], "grid cell");
+    await user.clear(box("Start column"));
+    await user.keyboard("{Enter}");
+    expect(spanned.onApply).toHaveBeenLastCalledWith([{ op: "update", id: "r1", props: { gridColumn: { span: 3 } } }], "grid cell");
+  });
+
+  it("shows no cell fields outside a grid", () => {
+    setup({ id: "r1" });
+    expect(screen.queryByText("Cell in the grid")).not.toBeInTheDocument();
+  });
+});

@@ -36,7 +36,7 @@ A meta é estabilizar e cortar a v0.1.0. A release é manual e só sai com o ok 
    7. ✅ PAP-A-108: o inspector nunca grava por cima de uma mudança mais nova de um agente (#274; a sobra no servidor é o PAP-A-117, P2).
    8. ✅ Cortar a v0.1.0 (ok do mantenedor, 2026-11-29): tag [`v0.1.0`](https://github.com/leonardo-moraes360/paprika/releases/tag/v0.1.0) em 09cb1974.
 2. **Logo depois da v0.1.0:** ✅ PAP-A-068 (fechado: os dois orçamentos da aba cumpridos e impostos, #280); o que sobra do PAP-A-060 (custo de editar o master de um componente); ✅ PAP-A-069 (qualquer forma com filhos: [ADR 0010](adr/0010-contorno-do-frame.md), #283–#286 e #291).
-3. **Fila P2**, sem ordem fixa: ✅ I "Servir as duas eras do protocolo MCP", ✅ PAP-A-031, ✅ PAP-A-088, PAP-A-089, ✅ PAP-A-041, ✅ PAP-A-042, ✅ PAP-A-047, ✅ PAP-A-049, ✅ PAP-A-027, ✅ PAP-A-029, ✅ PAP-A-036, ✅ PAP-A-032, ✅ PAP-A-072, ✅ PAP-A-073, M "papéis de aprovação", I "Comentários para humanos e agentes", os estilos da seção Z (✅ PAP-A-099, ✅ PAP-A-100, ✅ PAP-A-101, A "Layout CSS Grid").
+3. **Fila P2**, sem ordem fixa: ✅ I "Servir as duas eras do protocolo MCP", ✅ PAP-A-031, ✅ PAP-A-088, PAP-A-089, ✅ PAP-A-041, ✅ PAP-A-042, ✅ PAP-A-047, ✅ PAP-A-049, ✅ PAP-A-027, ✅ PAP-A-029, ✅ PAP-A-036, ✅ PAP-A-032, ✅ PAP-A-072, ✅ PAP-A-073, M "papéis de aprovação", I "Comentários para humanos e agentes", os estilos da seção Z (✅ PAP-A-099, ✅ PAP-A-100, ✅ PAP-A-101, ✅ A "Layout CSS Grid").
 4. **Parados pelo mantenedor**, ficam até ele pedir: o trabalho cancelado da leva 4 (PAP-B-053..060: chat no canvas, página de design system, biblioteca publicada, fontes nos exports, aviso de versão, OTA, animações mais ricas, importar PDF vetorial) e as linhas P3/a definir da leva 4.
 5. **P3:** todo o resto.
 
@@ -70,7 +70,7 @@ A meta é estabilizar e cortar a v0.1.0. A release é manual e só sai com o ok 
 | Constraints (comportamento quando o pai redimensiona) | `constraints: { horizontal: left\|right\|center\|scale, vertical: top\|bottom\|center\|scale }` no filho (omitir = left/top). Vale quando a largura ou a altura numérica do frame pai muda, para filhos fora do fluxo (frame livre, ou `layoutPositioning: "absolute"`). Interruptores no inspector nesses filhos (2026-11-23, PAP-B-084, #158). | ✅ | — |
 | Alças de gap e padding no canvas | Frame com auto layout selecionado: arrastar uma barra em cada aresta de padding (Alt define os quatro) e uma barra em cada espaço (`layout.gap`). Um desfazer por arraste (2026-11-24, PAP-B-092). PR: https://github.com/leonardo-moraes360/paprika/pull/167. | ✅ | — |
 | Tokens de container e breakpoint, frames responsivos | — | ⬜ | P3 |
-| Layout CSS Grid | — Subiu em 2026-11-28 para o estilo bento grid (seção Z): células que ocupam várias linhas e colunas. [ADR 0011](adr/0011-layout-em-grid.md) aceito (opção A); etapa 1 feita: `layout.mode: "grid"` nos dois cores, exports e paridade com o Chromium. Etapa 2 feita: receita de bento nos guias MCP e de estilos, lint `grid-span-overflow`. Falta: inspector (desenho antes) | 🟡 | P2 |
+| Layout CSS Grid | — Subiu em 2026-11-28 para o estilo bento grid (seção Z): células que ocupam várias linhas e colunas. [ADR 0011](adr/0011-layout-em-grid.md) aceito (opção A); etapa 1 feita: `layout.mode: "grid"` nos dois cores, exports e paridade com o Chromium. Etapa 2 feita: receita de bento nos guias MCP e de estilos, lint `grid-span-overflow`. Etapa 3 feita: modo grade, trilhas, gaps com elo e célula do filho no inspector; trilhas, barras de gap e área do filho no canvas (prancha em `docs/en-US/assets/boards/grid/`). Depois: clicar num rótulo de trilha foca a linha dela no inspector, "Envolver em grade" a partir da seleção | ✅ | P2 |
 
 ## B. Seleção e navegação no canvas
 
@@ -537,7 +537,7 @@ Pedido de 2026-11-28: o mantenedor quer que estes doze estilos possam ser desenh
 | Neumorphism, claymorphism | Desenhável hoje: pares de sombra clara e escura, `inner`, raio grande | PAP-A-100, PAP-A-101 |
 | Material | Sombras e camadas desenháveis; níveis de elevação como tokens de sombra | PAP-A-101 |
 | Aurora | Aproximado com elipses desfocadas (`filter: {blur}`) atrás do conteúdo | PAP-A-102 (vários preenchimentos), L "camadas de efeito procedurais" (gradiente de malha) |
-| Bento grid | Desenhável hoje: `layout.mode: "grid"` com spans ([ADR 0011](adr/0011-layout-em-grid.md)); receita "Bento grid" no guia de estilos | A "Layout CSS Grid" (falta o inspector) |
+| Bento grid | Desenhável hoje: `layout.mode: "grid"` com spans ([ADR 0011](adr/0011-layout-em-grid.md)); receita "Bento grid" no guia de estilos | ✅ A "Layout CSS Grid" |
 | Skeuomorphism | Só gradientes e sombras | PAP-A-102, PAP-A-103, C "Modos de mesclagem" |
 | Spatial UI | Blur de fundo e sombras; só rotação 2D | PAP-A-104 |
 

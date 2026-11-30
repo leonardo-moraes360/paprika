@@ -106,6 +106,12 @@ export const canvasEn = {
     spacingGap: "Drag the gap",
     spacingPadHint: "Drag to set this side. Alt sets all four.",
     spacingGapHint: "Drag to set the gap. One undo.",
+    spacingColumnGap: "Column gap",
+    spacingRowGap: "Row gap",
+    columnGapValue: "column gap {{value}}",
+    rowGapValue: "row gap {{value}}",
+    gridArea: "col {{column}} / span {{columnSpan}} · row {{row}} / span {{rowSpan}}",
+    gridAuto: "auto",
   },
 };
 
@@ -208,5 +214,11 @@ export const canvasPtBR: typeof canvasEn = {
     spacingGap: "Arrastar o espaço",
     spacingPadHint: "Arraste para este lado. Alt define os quatro.",
     spacingGapHint: "Arraste para definir o espaço. Um desfazer.",
+    spacingColumnGap: "Gap entre colunas",
+    spacingRowGap: "Gap entre linhas",
+    columnGapValue: "gap coluna {{value}}",
+    rowGapValue: "gap linha {{value}}",
+    gridArea: "col {{column}} / span {{columnSpan}} · lin {{row}} / span {{rowSpan}}",
+    gridAuto: "auto",
   },
 };

@@ -3,6 +3,7 @@ import {
   applyOps,
   createDocument,
   exportTailwind,
+  gridGeometry,
   layout,
   lintDocument,
   nodeStyle,
@@ -115,6 +116,31 @@ describe("grid layout", () => {
       w: 374.6667,
       h: 120,
     });
+  });
+
+  it("gives the tracks, gaps and areas of a grid frame", () => {
+    const doc = grid({ columns: ["1fr", "1fr", 160], rows: [120, 120], gap: 12, padding: 16 }, [
+      rect("a", "fill", "fill", { gridColumn: { span: 2 }, gridRow: { span: 2 } }),
+      rect("b", "fill", "fill"),
+      rect("c", "fill", "fill"),
+      rect("d", "fill", 40),
+    ]);
+    const geo = gridGeometry(doc, "g", { width: 600, height: box(doc, "g").h })!;
+    expect(geo.columns).toEqual([
+      { start: 16, size: 192, label: "1fr", explicit: true },
+      { start: 220, size: 192, label: "1fr", explicit: true },
+      { start: 424, size: 160, label: "160", explicit: true },
+    ]);
+    expect(geo.rows.map((r) => [r.start, r.size, r.label, r.explicit])).toEqual([
+      [16, 120, "120", true],
+      [148, 120, "120", true],
+      [280, 40, "hug", false],
+    ]);
+    expect(geo.columnGap).toBe(12);
+    expect(geo.areas.a).toEqual({ column: 1, row: 1, columnSpan: 2, rowSpan: 2 });
+    expect(geo.areas.d).toEqual({ column: 1, row: 3, columnSpan: 1, rowSpan: 1 });
+    expect(box(doc, "b").x).toBe(geo.columns[2]!.start);
+    expect(gridGeometry(doc, "a", { width: 1, height: 1 })).toBeNull();
   });
 
   it("mixes px, fr and hug tracks, and a spanning item fills the empty hug track", () => {

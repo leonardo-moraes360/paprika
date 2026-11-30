@@ -7,6 +7,7 @@ import { CreateGhost } from "./create-ghost";
 import { DropMarker } from "./drop-marker";
 import { FrameLabels } from "./frame-labels";
 import { GradientHandles } from "./gradient-handles";
+import { GridTracks } from "./grid-tracks";
 import { SelectionHandlesOverlay } from "./handles";
 import { HoverOutline } from "./hover-outline";
 import { MarqueeBox } from "./marquee-box";
@@ -28,6 +29,7 @@ export const overlays: readonly CanvasOverlay[] = [
   { id: "frame-labels", Component: FrameLabels },
   { id: "hover-outline", Component: HoverOutline },
   { id: "selection-outline", Component: SelectionOutline },
+  { id: "grid-tracks", Component: GridTracks },
   // Alt held: the distances from the selection to the node under the pointer.
   { id: "measure", Component: MeasureOverlay },
   // What a gesture draws while it runs (never interactive).

@@ -797,9 +797,17 @@ function gridSizes(doc: Document, n: GridFrame, availW: number | undefined, avai
   return { cells, cols, rows, colGap, rowGap, width: total(cols, colGap), height: total(rows, rowGap) };
 }
 
-function placeGridFrame(doc: Document, n: GridFrame, absX: number, absY: number, frameW: number, frameH: number, out: Place[]): void {
+interface GridFrameGeometry {
+  g: GridSizes;
+  pt: number;
+  pl: number;
+  colX: number[];
+  rowY: number[];
+  colGap: number;
+}
+
+function gridFrameGeometry(doc: Document, n: GridFrame, frameW: number, frameH: number): GridFrameGeometry {
   const [pt, pr, pb, pl] = padOf(doc, n, n.layout.padding);
-  out.push({ id: n.id, x: absX, y: absY, w: frameW, h: frameH, rotation: n.rotation });
   const innerW = Math.max(0, frameW - pl - pr);
   const innerH = Math.max(0, frameH - pt - pb);
   const definiteH = typeof n.height === "number" || n.height === "fill";
@@ -820,8 +828,53 @@ function placeGridFrame(doc: Document, n: GridFrame, absX: number, absY: number,
     }
     return out;
   };
-  const colX = starts(g.cols, x0, colGap);
-  const rowY = starts(g.rows, 0, g.rowGap);
+  return { g, pt, pl, colX: starts(g.cols, x0, colGap), rowY: starts(g.rows, 0, g.rowGap), colGap };
+}
+
+export interface GridTrackBox {
+  start: number;
+  size: number;
+  label: string;
+  explicit: boolean;
+}
+
+export interface GridArea {
+  column: number;
+  row: number;
+  columnSpan: number;
+  rowSpan: number;
+}
+
+export interface GridGeometry {
+  columns: GridTrackBox[];
+  rows: GridTrackBox[];
+  columnGap: number;
+  rowGap: number;
+  areas: Record<string, GridArea>;
+}
+
+const trackLabel = (v: number | string | undefined) => (v === undefined ? "hug" : typeof v === "number" ? String(Math.round(v * 100) / 100) : v);
+
+export function gridGeometry(doc: Document, id: string, size: { width: number; height: number }, shown?: Node): GridGeometry | null {
+  const n = shown ?? doc.nodes[id];
+  if (!n || !hasGrid(n)) return null;
+  const { g, pt, pl, colX, rowY, colGap } = gridFrameGeometry(doc, n, size.width, size.height);
+  const declaredCols = n.layout.columns ?? ["1fr"];
+  const declaredRows = n.layout.rows ?? [];
+  const areas: Record<string, GridArea> = {};
+  for (const c of g.cells) areas[c.n.id] = { column: c.col + 1, row: c.row + 1, columnSpan: c.colSpan, rowSpan: c.rowSpan };
+  return {
+    columns: g.cols.map((s, i) => ({ start: pl + colX[i]!, size: s, label: trackLabel(declaredCols[i]), explicit: i < declaredCols.length })),
+    rows: g.rows.map((s, i) => ({ start: pt + rowY[i]!, size: s, label: trackLabel(declaredRows[i]), explicit: i < declaredRows.length })),
+    columnGap: colGap,
+    rowGap: g.rowGap,
+    areas,
+  };
+}
+
+function placeGridFrame(doc: Document, n: GridFrame, absX: number, absY: number, frameW: number, frameH: number, out: Place[]): void {
+  out.push({ id: n.id, x: absX, y: absY, w: frameW, h: frameH, rotation: n.rotation });
+  const { g, pt, pl, colX, rowY, colGap } = gridFrameGeometry(doc, n, frameW, frameH);
   const align = n.layout.align;
   const offset = (spareCell: number) => (align === "center" ? spareCell / 2 : align === "end" ? spareCell : 0);
   for (const c of g.cells) {
