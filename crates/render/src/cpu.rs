@@ -111,6 +111,34 @@ impl CpuRenderer {
                         .fill_glyphs(glyphs);
                 }
                 Kind::PopClip => self.ctx.pop_layer(),
+                Kind::Image => {
+                    let Some(pic) = scene.picture(it) else {
+                        continue;
+                    };
+                    let Some((pt, dest)) = it.image_placement(pic.width.into(), pic.height.into())
+                    else {
+                        continue;
+                    };
+                    let rounded = it.rounded();
+                    if rounded {
+                        self.ctx.push_clip_layer(&path(&it.path()));
+                    }
+                    self.ctx.set_paint(vello_cpu::Image {
+                        image: vello_cpu::ImageSource::Pixmap(pic.pixmap.clone()),
+                        sampler: vello_cpu::peniko::ImageSampler::new()
+                            .with_extend(vello_cpu::peniko::Extend::Pad)
+                            .with_quality(vello_cpu::peniko::ImageQuality::Medium)
+                            .with_alpha(it.opacity),
+                    });
+                    self.ctx.set_paint_transform(affine(pt));
+                    self.ctx.fill_rect(&vello_cpu::kurbo::Rect::new(
+                        dest.x0, dest.y0, dest.x1, dest.y1,
+                    ));
+                    self.ctx.reset_paint_transform();
+                    if rounded {
+                        self.ctx.pop_layer();
+                    }
+                }
                 Kind::InnerShadow => {
                     if let Some((shape, r, radius, std_dev, c)) = it.inner_shadow_geometry() {
                         self.ctx.set_paint(AlphaColor::<Srgb>::new(c));
@@ -186,6 +214,65 @@ mod tests {
             [1.0, 1.0, 1.0, 1.0],
         )
         .to_vec()
+    }
+
+    fn draw_picture(fit: f32, radius: f32, opacity: f32) -> Vec<u8> {
+        let mut it = item(8.0, 0.0, 10.0, 40.0, 20.0, [0.0; 4]);
+        it[5] = radius;
+        it[7] = opacity;
+        it[8] = fit;
+        it[25..28].copy_from_slice(&[radius; 3]);
+        it[32] = 1.0;
+        let mut scene = Scene::parse(&it, "");
+        let mut rgba = Vec::new();
+        for _y in 0..2 {
+            rgba.extend_from_slice(&[255, 0, 0, 255, 0, 0, 255, 255]);
+        }
+        scene.images = vec![Some(std::sync::Arc::new(
+            crate::scene::Picture::from_rgba(2, 2, rgba).unwrap(),
+        ))];
+        let mut r = CpuRenderer::new(40, 40);
+        r.render(
+            &scene,
+            &Fonts::default(),
+            vello::kurbo::Affine::IDENTITY,
+            [1.0, 1.0, 1.0, 1.0],
+        )
+        .to_vec()
+    }
+
+    #[test]
+    fn covers_the_box_with_an_image() {
+        let buf = draw_picture(0.0, 0.0, 1.0);
+        assert_eq!(px(&buf, 40, 1, 11), [255, 0, 0, 255]);
+        assert_eq!(px(&buf, 40, 38, 28), [0, 0, 255, 255]);
+        assert_eq!(px(&buf, 40, 20, 5), [255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn contains_an_image_and_leaves_the_sides_empty() {
+        let buf = draw_picture(1.0, 0.0, 1.0);
+        assert_eq!(px(&buf, 40, 5, 20), [255, 255, 255, 255]);
+        assert_eq!(px(&buf, 40, 12, 20), [255, 0, 0, 255]);
+        assert_eq!(px(&buf, 40, 28, 20), [0, 0, 255, 255]);
+        assert_eq!(px(&buf, 40, 35, 20), [255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn stretches_an_image_with_fill() {
+        let buf = draw_picture(2.0, 0.0, 1.0);
+        assert_eq!(px(&buf, 40, 2, 20), [255, 0, 0, 255]);
+        assert_eq!(px(&buf, 40, 37, 20), [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn clips_an_image_to_its_corners_and_fades_it() {
+        let buf = draw_picture(0.0, 10.0, 1.0);
+        assert_eq!(px(&buf, 40, 0, 10), [255, 255, 255, 255]);
+        assert_eq!(px(&buf, 40, 4, 20), [255, 0, 0, 255]);
+        let faded = draw_picture(0.0, 0.0, 0.5);
+        let p = px(&faded, 40, 2, 20);
+        assert!((p[1] as i32 - 128).abs() <= 2, "{p:?}");
     }
 
     #[test]

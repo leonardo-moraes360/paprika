@@ -115,6 +115,7 @@ func (c *Chrome) renderSidecar(ctx context.Context, client *render.Client, doc *
 		Paths:      s.list.Paths,
 		Texts:      s.list.Texts,
 		Gradients:  s.list.Gradients,
+		Images:     sidecarImages(s.list.Images),
 		Width:      uint32(pw),
 		Height:     uint32(ph),
 		Tx:         -s.x * scale,
@@ -153,6 +154,11 @@ func (s *sidecarScene) notes() []string {
 			return
 		}
 		t := n.Str("type")
+		if t == "image" && s.list.Painted[id] {
+			if _, err := sidecarImage(core.ResolveAsset(s.doc, n.Str("src"))); err != nil {
+				reasons["image-decode"] = append(reasons["image-decode"], id)
+			}
+		}
 		if t != "group" && t != "page" && !s.list.Painted[id] {
 			if _, placed := s.boxes[id]; placed && drawsSomething(n) {
 				why := "overlaps a node it cannot draw"

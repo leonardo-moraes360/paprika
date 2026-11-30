@@ -1,9 +1,10 @@
-import type { WasmLoader, WasmMode, WasmRenderer } from "@/components/frontends/canvas";
+import type { DecodedImage, WasmLoader, WasmMode, WasmRenderer } from "@/components/frontends/canvas";
 
 /** A renderer that records what the canvas asks of it (the real one needs a GPU or a CPU rasteriser and the built artifact). */
 export type FakeRenderer = WasmRenderer & {
   readonly canvas: HTMLCanvasElement;
-  scenes: { data: Float32Array; paths: string; texts: string; gradients: string }[];
+  scenes: { data: Float32Array; paths: string; texts: string; gradients: string; images: Uint32Array }[];
+  images: Map<number, [number, number]>;
   fonts: number[];
   renders: [number, number, number][];
   resizes: [number, number][];
@@ -36,6 +37,7 @@ export const fakeWasm = {
   /** Called at the start of every `render` (to see what the DOM looked like when the frame was drawn). */
   onRender: null as (() => void) | null,
   fonts: null as (() => Promise<[number, Uint8Array][]>) | null,
+  decodeImage: null as ((src: string) => Promise<DecodedImage>) | null,
   loads: 0,
   renderers: [] as FakeRenderer[],
   releaseHeld: null as (() => void) | null,
@@ -52,6 +54,7 @@ export const fakeWasm = {
     this.hold = false;
     this.onRender = null;
     this.fonts = null;
+    this.decodeImage = null;
     this.loads = 0;
     this.renderers = [];
     this.releaseHeld = null;
@@ -63,6 +66,7 @@ export const fakeWasm = {
     fakeWasm.loads += 1;
     return {
       fonts: (): Promise<[number, Uint8Array][]> => (fakeWasm.fonts ? fakeWasm.fonts() : Promise.reject(new Error("no fonts"))),
+      decodeImage: (src: string): Promise<DecodedImage> => (fakeWasm.decodeImage ? fakeWasm.decodeImage(src) : Promise.reject(new Error("no decoder"))),
       createRenderer: async (canvas: HTMLCanvasElement, mode: WasmMode) => {
         fakeWasm.modes.push(mode);
         if (fakeWasm.hold) await new Promise<void>((resolve) => (fakeWasm.releaseHeld = resolve));
@@ -78,13 +82,16 @@ export const fakeWasm = {
             return fakeWasm.deviceError;
           },
           scenes: [],
+          images: new Map(),
           fonts: [],
           renders: [],
           resizes: [],
           freed: false,
           finish: async () => undefined,
           setBackground: () => undefined,
-          setScene: (data, paths, texts, gradients) => void renderer.scenes.push({ data, paths, texts, gradients }),
+          setScene: (data, paths, texts, gradients, images) => void renderer.scenes.push({ data, paths, texts, gradients, images }),
+          addImage: (id, width, height) => void renderer.images.set(id, [width, height]),
+          removeImage: (id) => void renderer.images.delete(id),
           addFont: (weight) => void renderer.fonts.push(weight),
           resize: (w, h) => void renderer.resizes.push([w, h]),
           render: (tx, ty, zoom) => {

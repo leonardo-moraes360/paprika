@@ -1,9 +1,9 @@
-import { displayList, type Box } from "@paprika/core";
+import { displayList, resolveAsset, type Box, type Document } from "@paprika/core";
 import { patchedDocument } from "../preview-node";
 import { NO_PAINTED } from "../region";
 import type { CanvasRuntime } from "../runtime";
 import { measureBoxes } from "./measure";
-import type { CanvasRendererStatus, WasmLoader, WasmMode, WasmRenderer } from "./types";
+import type { CanvasRendererStatus, DecodedImage, WasmLoader, WasmMode, WasmRenderer } from "./types";
 
 export type WasmLayerOptions = {
   rt: CanvasRuntime;
@@ -42,9 +42,11 @@ function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+const SPARE_IMAGES = 32;
+
 /**
- * The WASM layer of ONE canvas: a renderer (vello on WebGPU, or on the CPU) that paints frames, rectangles, ellipses and paths on a
- * `<canvas>` under the DOM, which keeps text, images, selection and hit testing. It lives outside React: the camera draws it
+ * The WASM layer of ONE canvas: a renderer (vello on WebGPU, or on the CPU) that paints the nodes `displayList` hands it on a
+ * `<canvas>` under the DOM, which keeps the rest (and an image until its picture is decoded), selection and hit testing. It lives outside React: the camera draws it
  * frame by frame (`view.onFrame`), a changed document or preview measures the boxes again once per animation frame, and
  * the only thing React sees is `painted`, the ids the nodes drop their paint for.
  *
@@ -67,6 +69,11 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
   let creates = 0;
   let painted: ReadonlySet<string> = NO_PAINTED;
   let fontsReady = false;
+  let decode: ((src: string) => Promise<DecodedImage>) | null = null;
+  const pictures = new Map<string, number>();
+  const decoding = new Set<string>();
+  const undecodable = new Set<string>();
+  let nextPicture = 1;
   let status: CanvasRendererStatus = { backend: loader() ? "idle" : "unavailable", detail: "" };
   let frame = 0;
   let attached: (() => void) | null = null;
@@ -131,6 +138,56 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     renderer?.free();
     renderer = null;
     rendererMode = null;
+    pictures.clear();
+    decoding.clear();
+    undecodable.clear();
+  };
+
+  const want = (src: string) => {
+    const r = renderer;
+    if (!r || !decode || pictures.has(src) || decoding.has(src) || undecodable.has(src)) return;
+    decoding.add(src);
+    decode(src).then(
+      (img) => {
+        if (renderer !== r || !decoding.delete(src)) return;
+        try {
+          const id = nextPicture++;
+          r.addImage(id, img.width, img.height, img.data);
+          pictures.set(src, id);
+        } catch {
+          undecodable.add(src);
+        }
+        schedule();
+      },
+      () => {
+        if (renderer !== r || !decoding.delete(src)) return;
+        undecodable.add(src);
+        schedule();
+      },
+    );
+  };
+
+  const prune = (shown: ReadonlySet<string>) => {
+    let spare = pictures.size - shown.size;
+    for (const [src, id] of pictures) {
+      if (spare <= SPARE_IMAGES) break;
+      if (shown.has(src)) continue;
+      renderer?.removeImage(id);
+      pictures.delete(src);
+      spare -= 1;
+    }
+  };
+
+  const waitingImages = (doc: Document, srcs: readonly string[]): Set<string> => {
+    const waiting = new Set(srcs.filter((src) => !pictures.has(src)));
+    const ids = new Set<string>();
+    if (waiting.size === 0) return ids;
+    for (const src of waiting) want(src);
+    for (const id in doc.nodes) {
+      const n = doc.nodes[id]!;
+      if (n.type === "image" && waiting.has(resolveAsset(doc, n.src))) ids.add(id);
+    }
+    return ids;
   };
 
   const fail = (message: string) => {
@@ -195,8 +252,17 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     let list: ReturnType<typeof displayList>;
     try {
       const editing = rt.store.state.editingId;
-      list = displayList(shownDocument(), boxes, rt.pageId() ?? undefined, { text: fontsReady, hidden: editing ? new Set([editing]) : undefined });
-      renderer.setScene(list.data, list.paths, list.texts, list.gradients);
+      const doc = shownDocument();
+      const pageId = rt.pageId() ?? undefined;
+      const hidden = new Set<string>(editing ? [editing] : []);
+      list = displayList(doc, boxes, pageId, { text: fontsReady, hidden });
+      const waiting = waitingImages(doc, list.images);
+      if (waiting.size > 0) {
+        for (const id of waiting) hidden.add(id);
+        list = displayList(doc, boxes, pageId, { text: fontsReady, hidden });
+      }
+      renderer.setScene(list.data, list.paths, list.texts, list.gradients, Uint32Array.from(list.images, (src) => pictures.get(src) ?? 0));
+      prune(new Set(list.images));
     } catch (e) {
       fail(messageOf(e));
       return;
@@ -276,8 +342,8 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     setStatus({ backend: "loading", detail: "" });
     sizeCanvas();
     load()
-      .then((mod) => Promise.all([mod.createRenderer(target, mode), mod.fonts ? mod.fonts().catch(() => null) : null]))
-      .then(([r, faces]) => {
+      .then((mod) => Promise.all([mod.createRenderer(target, mode), mod.fonts ? mod.fonts().catch(() => null) : null, mod.decodeImage ?? null]))
+      .then(([r, faces, decoder]) => {
         if (mine !== epoch || canvas !== target) {
           r.free();
           return;
@@ -289,6 +355,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
           return;
         }
         rendererMode = mode;
+        decode = decoder;
         fontsReady = false;
         if (faces) {
           try {

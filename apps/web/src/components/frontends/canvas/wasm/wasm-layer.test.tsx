@@ -232,6 +232,43 @@ describe("the handover from the DOM", () => {
   });
 });
 
+describe("images", () => {
+  const PNG = "data:image/png;base64,iVBORw0KGgo=";
+  const withImage = () =>
+    applyOps(everyKindDocument(), [
+      { op: "create", parentId: "page", node: { type: "image", id: "photo", name: "Photo", x: 600, y: 600, width: 80, height: 40, src: PNG, fit: "contain", fill: "#336699" } },
+    ] as unknown as Op[]).doc;
+  const imageRecords = () => records(fakeWasm.last!.scenes.at(-1)!.data).filter((r) => r[0] === 8);
+
+  it("the DOM paints an image until its picture is decoded, then the layer draws it and the DOM keeps only the box", async () => {
+    let finish: (() => void) | undefined;
+    fakeWasm.decodeImage = () => new Promise((resolve) => (finish = () => resolve({ width: 2, height: 1, data: new Uint8Array(8) })));
+    const { world } = mount({ doc: withImage() });
+    await elapse();
+    expect(imageRecords()).toEqual([]);
+    expect(domPaints(node(world, "photo"))).toBe(true);
+    expect(node(world, "photo").style.opacity).not.toBe("0");
+    await act(async () => finish!());
+    await elapse();
+    const scene = fakeWasm.last!.scenes.at(-1)!;
+    expect(imageRecords()).toHaveLength(1);
+    expect(Array.from(scene.images)).toEqual([1]);
+    expect(fakeWasm.last!.images.get(1)).toEqual([2, 1]);
+    expect(node(world, "photo").style.opacity).toBe("0");
+    expect(domPaints(node(world, "photo"))).toBe(false);
+  });
+
+  it("an image the module cannot decode stays on the DOM", async () => {
+    fakeWasm.decodeImage = () => Promise.reject(new Error("broken"));
+    const { world } = mount({ doc: withImage() });
+    await elapse();
+    await elapse();
+    expect(imageRecords()).toEqual([]);
+    expect(domPaints(node(world, "photo"))).toBe(true);
+    expect(node(world, "photo").style.opacity).not.toBe("0");
+  });
+});
+
 describe("going back and forth", () => {
   it("a node with a border keeps the colour of that border after WASM paints it and DOM takes it back (no `borderColor` is left behind a `border`)", async () => {
     const doc = applyOps(everyKindDocument(), [{ op: "update", id: "btn", props: { stroke: { color: "#ff0000", width: 6 } } } as Op]).doc;

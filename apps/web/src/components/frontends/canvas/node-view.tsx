@@ -96,9 +96,12 @@ export const NodeView = memo(function NodeViewOf({ id }: { id: string }) {
   }
   if (painted) {
     if (node.type === "text") css.color = "transparent";
+    if (node.type === "image") css.opacity = 0;
     if (css.background) css.background = "transparent";
     delete css.boxShadow;
     delete css.filter;
+    delete css.outline;
+    delete css.outlineOffset;
   }
   if (patch) {
     if (patch.x !== undefined) css.left = patch.x;

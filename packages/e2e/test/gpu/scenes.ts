@@ -27,12 +27,9 @@ function scene(name: string, covers: string, board: Partial<Raw>, nodes: Raw[]):
   return { name, covers, doc: { format: "paprika/1", id: `gpu-${name}`, name: `GPU parity · ${name}`, tokens: {}, rootIds: ["board"], nodes: all } };
 }
 
-/** A 2×2 checker PNG (red, green, blue, white), as a data URL: tiny and exact, so scaling shows the filter. */
+/** An 80×80 checker PNG (red, green, blue, white quadrants), as a data URL: tiny and exact, so scaling shows the filter. */
 const CHECKER =
-  "data:image/svg+xml;base64," +
-  Buffer.from(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="40" height="40" fill="#e63946"/><rect x="40" width="40" height="40" fill="#2a9d8f"/><rect y="40" width="40" height="40" fill="#1d4e89"/><rect x="40" y="40" width="40" height="40" fill="#ffffff"/></svg>',
-  ).toString("base64");
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABQCAIAAAABc2X6AAAAhElEQVR42u3RwQ2AIBREQTS0YC3Es4bENggFUDMH66CMf2BeA5vJHv9dU0Rv/0J2z7RZwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDR5XI9IcOzDQ8DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA+/QAgKTBTu9EkvRAAAAAElFTkSuQmCC";
 
 export const scenes: Scene[] = [
   scene("shapes", "solid rect, ellipse and path fills, nested frames", {}, [
