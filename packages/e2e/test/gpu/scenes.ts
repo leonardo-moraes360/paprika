@@ -86,7 +86,7 @@ export const scenes: Scene[] = [
     },
     { id: "h5", type: "rect", x: 290, y: 190, width: 210, height: 120, fill: "#f1faee", radius: 14, shadow: { x: 0, y: 4, blur: 12, spread: 0, color: "#00000055", inner: true } },
   ]),
-  scene("gradients", "linear, radial and conic gradients (DOM) over and under WASM shapes", {}, [
+  scene("gradients", "linear, radial and conic gradients over and under other shapes", {}, [
     { id: "g1", type: "rect", x: 24, y: 24, width: 250, height: 140, radius: 12, fill: "#000000", gradient: { type: "linear", angle: 90, stops: [{ color: "#e63946", offset: 0 }, { color: "#1d3557", offset: 1 }] } },
     { id: "g2", type: "ellipse", x: 300, y: 24, width: 140, height: 140, fill: "#000000", gradient: { type: "radial", stops: [{ color: "#ffffff", offset: 0 }, { color: "#2a9d8f", offset: 1 }] } },
     { id: "g3", type: "rect", x: 460, y: 24, width: 80, height: 140, fill: "#000000", gradient: { type: "conic", stops: [{ color: "#f4a261", offset: 0 }, { color: "#6d597a", offset: 1 }] } },

@@ -3,7 +3,7 @@ import type { WasmLoader, WasmMode, WasmRenderer } from "@/components/frontends/
 /** A renderer that records what the canvas asks of it (the real one needs a GPU or a CPU rasteriser and the built artifact). */
 export type FakeRenderer = WasmRenderer & {
   readonly canvas: HTMLCanvasElement;
-  scenes: { data: Float32Array; paths: string; texts: string }[];
+  scenes: { data: Float32Array; paths: string; texts: string; gradients: string }[];
   fonts: number[];
   renders: [number, number, number][];
   resizes: [number, number][];
@@ -84,7 +84,7 @@ export const fakeWasm = {
           freed: false,
           finish: async () => undefined,
           setBackground: () => undefined,
-          setScene: (data, paths, texts) => void renderer.scenes.push({ data, paths, texts }),
+          setScene: (data, paths, texts, gradients) => void renderer.scenes.push({ data, paths, texts, gradients }),
           addFont: (weight) => void renderer.fonts.push(weight),
           resize: (w, h) => void renderer.resizes.push([w, h]),
           render: (tx, ty, zoom) => {

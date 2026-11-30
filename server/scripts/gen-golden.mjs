@@ -1498,7 +1498,7 @@ const displayCase = (doc) => {
     const boxes = layout(doc, pageId ? { rootId: pageId } : {});
     const map = new Map(Object.entries(boxes).map(([id, b]) => [id, { x: b.x, y: b.y, w: b.width, h: b.height }]));
     const list = displayList(doc, map, pageId);
-    return { pageId: pageId ?? "", data: Array.from(list.data).join(" "), paths: list.paths, texts: list.texts, count: list.count, painted: [...list.painted].sort(byCodeUnit), domPainted: [...list.domPainted].sort(byCodeUnit) };
+    return { pageId: pageId ?? "", data: Array.from(list.data).join(" "), paths: list.paths, texts: list.texts, gradients: list.gradients, count: list.count, painted: [...list.painted].sort(byCodeUnit), domPainted: [...list.domPainted].sort(byCodeUnit) };
   });
 };
 const displayFixtures = readdirSync(join(root, "packages/e2e/fixtures")).filter((f) => f.endsWith(".paprika.json") && !(f.replace(".paprika.json", "") in docs)).sort();

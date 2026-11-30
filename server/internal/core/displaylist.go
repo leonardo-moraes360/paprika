@@ -10,7 +10,7 @@ import (
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
 )
 
-const DisplayStride = 32
+const DisplayStride = 33
 
 const (
 	kindRect     = 0
@@ -27,6 +27,7 @@ type DisplayList struct {
 	Data       []float32
 	Paths      string
 	Texts      string
+	Gradients  string
 	Count      int
 	Painted    map[string]bool
 	DOMPainted map[string]bool
@@ -188,8 +189,20 @@ var WASMFallbackRules = []WASMRule{
 	{"under-rotated-ancestor", "an ancestor is rotated: the display list rotates a box about its own centre only, so a descendant would be drawn unrotated", func(doc *Document, n *Node) bool {
 		return underAncestor(doc, n, func(p *Node) bool { return p.Num("rotation") != 0 })
 	}},
-	{"gradient", "structured gradients (linear, radial, conic) are CSS only", func(_ *Document, n *Node) bool {
-		return nodeGradient(n) != nil
+	{"gradient", "the Rust renderer fills frames, rectangles and ellipses with gradients of classic solid colors; other nodes and other colors stay on the DOM", func(doc *Document, n *Node) bool {
+		g := nodeGradient(n)
+		if g == nil {
+			return false
+		}
+		if t := n.Str("type"); t != "frame" && t != "rect" && t != "ellipse" {
+			return true
+		}
+		for _, s := range gradientStops(g) {
+			if _, ok := fieldColor(doc, s, "color", ModeOf(doc, n)); !ok {
+				return true
+			}
+		}
+		return false
 	}},
 	{"non-solid-fill", "fill is not a classic solid color (oklch, color-mix, Display P3, named colors outside the basic set)", func(doc *Document, n *Node) bool {
 		if !n.Has("fill") {
@@ -428,7 +441,7 @@ func BuildDisplayList(doc *Document, boxes map[string]LayoutBox, pageID string, 
 
 func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []string, opts DisplayListOptions) DisplayList {
 	var out []float64
-	var paths, texts []string
+	var paths, texts, gradients []string
 	painted := map[string]bool{}
 	domPainted := map[string]bool{}
 	var regions, clips []aabb
@@ -445,10 +458,28 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		return v
 	}
 
+	gradientIndex := func(n *Node, mode string) float64 {
+		g := nodeGradient(n)
+		if g == nil || n.Str("type") == "path" {
+			return 0
+		}
+		parts := []string{g.Str("type") + " " + numList([]float64{g.Num("angle"), g.Num("cx"), g.Num("cy"), g.Num("radius")})}
+		for _, s := range gradientStops(g) {
+			c, _ := fieldColor(doc, s, "color", mode)
+			parts = append(parts, numList([]float64{s.Num("offset"), c[0], c[1], c[2], c[3]}))
+		}
+		gradients = append(gradients, strings.Join(parts, "|"))
+		return float64(len(gradients))
+	}
+
 	emit := func(kind float64, n *Node, b LayoutBox, opacity float64, paint bool, part string) {
 		mode := ModeOf(doc, n)
-		var f rgba4
+		grad := 0.0
 		if paint && part != "stroke" {
+			grad = gradientIndex(n, mode)
+		}
+		var f rgba4
+		if paint && part != "stroke" && grad == 0 {
 			f, _ = fieldColor(doc, n, "fill", mode)
 		}
 		st := n.Obj("stroke")
@@ -491,6 +522,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			dashW = sw
 		}
 		out = append(out, displayExtras(doc, n, dashW, mode)...)
+		out = append(out, grad)
 	}
 
 	shadowItem := func(kind float64, n *Node, b LayoutBox, opacity float64, sh *jsonv.Object) {
@@ -506,7 +538,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		c, _ := fieldColor(doc, sh, "color", mode)
 		out = append(out, kind, b.X, b.Y, b.Width, b.Height, radius, n.Num("rotation"), opacity, 0, 0, 0, 0, border, 0, 0, 0, 0,
 			lengthOf(doc, sh, "x", mode), lengthOf(doc, sh, "y", mode), lengthOf(doc, sh, "blur", mode), lengthOf(doc, sh, "spread", mode),
-			c[0], c[1], c[2], c[3], -1, -1, -1, 0, 0, 0, 0)
+			c[0], c[1], c[2], c[3], -1, -1, -1, 0, 0, 0, 0, 0)
 	}
 
 	paintShape := func(kind float64, n *Node, b LayoutBox, opacity float64) {
@@ -653,7 +685,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 	for i, v := range out {
 		data[i] = float32(v)
 	}
-	return DisplayList{data, strings.Join(paths, "\n"), strings.Join(texts, "\n"), len(out) / DisplayStride, painted, domPainted}
+	return DisplayList{data, strings.Join(paths, "\n"), strings.Join(texts, "\n"), strings.Join(gradients, "\n"), len(out) / DisplayStride, painted, domPainted}
 }
 
 type GlyphLine struct {

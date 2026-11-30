@@ -196,7 +196,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     try {
       const editing = rt.store.state.editingId;
       list = displayList(shownDocument(), boxes, rt.pageId() ?? undefined, { text: fontsReady, hidden: editing ? new Set([editing]) : undefined });
-      renderer.setScene(list.data, list.paths, list.texts);
+      renderer.setScene(list.data, list.paths, list.texts, list.gradients);
     } catch (e) {
       fail(messageOf(e));
       return;

@@ -76,7 +76,7 @@ pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
             )));
         }
     };
-    let scene = Scene::parse_with_texts(&req.items, &req.paths, &req.texts);
+    let scene = Scene::parse_tables(&req.items, &req.paths, &req.texts, &req.gradients);
     let mut renderer = CpuRenderer::new(w as u16, h as u16);
     let view = Affine::translate((req.tx, req.ty)) * Affine::scale(req.zoom);
     let rgba = renderer.render(&scene, fonts(), view, background).to_vec();
@@ -145,6 +145,7 @@ mod tests {
             background: vec![1.0, 1.0, 1.0, 1.0],
             format: format as i32,
             texts: String::new(),
+            gradients: String::new(),
         }
     }
 

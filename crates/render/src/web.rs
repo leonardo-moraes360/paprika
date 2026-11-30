@@ -274,8 +274,8 @@ impl Renderer {
     }
 
     #[wasm_bindgen(js_name = setScene)]
-    pub fn set_scene(&mut self, data: &[f32], paths: &str, texts: &str) {
-        self.scene = scene::Scene::parse_with_texts(data, paths, texts);
+    pub fn set_scene(&mut self, data: &[f32], paths: &str, texts: &str, gradients: &str) {
+        self.scene = scene::Scene::parse_tables(data, paths, texts, gradients);
     }
 
     #[wasm_bindgen(js_name = addFont)]
