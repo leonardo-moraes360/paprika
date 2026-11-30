@@ -1294,3 +1294,13 @@ Task: draw the Alt measurement overlay (parent, ancestor, aligned sibling, diago
 | 289 | Draw in the local Paprika from a cloud session | The built-in browser was not available to the thread, so a Remote Control session had to fetch the branch into a worktree and run the script | Let the cloud reach the local `/mcp` through the linked device (or ship the board as an importable file) | P3 |
 
 - Fine: `create_nodes` with absolute children inside `layout: none` frames placed every measure line exactly; `render_screenshot` matched the canvas.
+
+## 2026-11-30 · Transition screen logos board (cloud draft, local Paprika over Remote Control)
+
+Task: draw the overview → canvas transition screen before and after (brand pattern symbols at most 38 × 38 px, no symbol cut in the middle row) in workspace "App · nova interface (nov/2026)", page "Transição · logos 38 px", dark and light, with `docs/en-US/design/draw-transition-logos.mjs`.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 290 | Bring the brand pattern (an SVG `<pattern>` of `<use>` symbols) onto a board as vectors | `import_svg` skips `<pattern>` (and `<symbol>`), so the screens went in as PNG `image` nodes rendered by the component; drawing ~350 symbols by hand as nodes would be slow and heavy | Expand a `<pattern>` fill into a clipped group of its tiles on import (with a node budget and a warning), or add a repeat/tile fill to frames | P3 |
+
+- Fine: `create_nodes` took `image` nodes with a `data:` PNG `src` inside an auto-layout card; `render_screenshot` matched the canvas.
