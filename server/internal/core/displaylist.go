@@ -42,8 +42,8 @@ type DisplayList struct {
 }
 
 type DisplayListOptions struct {
-	NoText    bool
-	Hidden    map[string]bool
+	NoText      bool
+	Hidden      map[string]bool
 	DeviceScale float64
 }
 
