@@ -1,0 +1,67 @@
+[🇺🇸 English](../../en-US/adr/0012-server-render-without-chromium.md) | 🇧🇷 Português
+
+# ADR 0012: Renderização no servidor sem Chromium
+
+- **Status:** Proposto (2026-11-30), aguardando a escolha do mantenedor
+- **Data:** 2026-11-30
+- **Código:** `crates/render`, `server/internal/server` (`screenshot.go`, `screenshot_canvas.go`, `webfonts.go`, `comparereference.go`, `fittoreference.go`, `mcp.go`), `server/internal/export`, `server/internal/core/layout.go`, `packages/core/src/displayList.ts`, `Dockerfile`
+- **Backlog:** PAP-A-089 "Remover o Chromium da imagem" (P2; o mantenedor decidiu em 2026-11-27 que o Chromium sai da imagem)
+
+## Contexto
+
+A imagem `runtime` carrega o Chrome headless shell (159.0.8154.6) e o controla com chromedp. O Chrome é a maior parte da imagem, e por causa dele existem o `--no-sandbox`, o fechamento de `ldd` no `Dockerfile`, as fontes do sistema e a folga de memória em `memlimit.go`. A imagem `slim` não tem Chrome e, portanto, não tem `render_screenshot`. Medido na `main` 9cfe62e, o Chrome atende sete usos:
+
+| Uso | Onde | Sem Chrome hoje |
+|---|---|---|
+| `render_screenshot` (DOM) | `mcp.go`, `Chrome.ScreenshotMode` | Ferramenta ausente |
+| `render_screenshot {renderer: "wasm"}` | `screenshot_canvas.go`: o Chrome carrega a página do canvas e lê a camada WASM | Ferramenta ausente |
+| `GET /api/screenshot` e o arquivo de PNGs | `http.go` | 404 |
+| `compare_reference` | `comparereference.go` | Falha |
+| `fit_to_reference`, o IoU "Chromium" que decide se grava | `fittoreference.go` | Falha |
+| `export_image` raster (PNG, JPEG, WebP, AVIF) | `mcp.go` | Cai no compositor Go com aviso (PAP-A-100) |
+| `import_html {computed: true}` | `Chrome.ComputedHTML` | Falha dizendo como instalar o Chromium |
+
+Dois renderizadores já rodam sem Chrome, e nenhum dos dois chega a um screenshot:
+
+- **Rust (`crates/render`, ADR 0002).** vello sobre WebGPU e `vello_cpu`, compilado para WASM, cerca de 1.100 linhas. Pinta só frames, rects, elipses e paths. `WASM_FALLBACK_RULES` em `displayList.ts` lista 20 motivos para um nó voltar ao DOM: texto, imagens, grupos, conectores e shapes; cantos desiguais; contornos ovais e de path; gradientes; cores fora do sRGB; outline; filtros e filtros de fundo; mais de uma sombra, sombra interna, sombra de path; traço tracejado; traço por fora ou centrado. A display list só existe em TypeScript.
+- **Go (`server/internal/export`).** oksvg + rasterx com efeitos em camadas do PAP-A-100 (sombras, filtros, fundo). Lacunas conhecidas: sem preenchimento even-odd, sem `<image>`, e texto desenhado com `x/image` e as três espessuras da Inter embutidas, sem shaping nem fontes de reserva.
+
+**O difícil é o texto.** O navegador posiciona o texto com as métricas reais da fonte. Os cores não fazem isso: `MeasureText` em `layout.go` (e `layout.ts`) usa um avanço médio de `0.552 × fontSize`. Um frame `hug` em volta de um rótulo é medido por essa estimativa em todo lugar, exceto no DOM. Um renderizador de servidor sem navegador precisa, então, fazer shaping com as fontes reais e quebrar as linhas como o Chromium. Sem isso, mudam os glifos e todas as caixas medidas por texto.
+
+## Opções
+
+| | A. Ampliar o compositor Go | B. Rust pinta, hospedado no Go via wazero (recomendada) | C. Rust pinta, como sidecar nativo |
+|---|---|---|---|
+| Quem pinta no servidor | `server/internal/export` (oksvg/rasterx) | `crates/render` compilado para WASM (`vello_cpu`), executado pelo wazero dentro do binário Go | `crates/render` nativo, um segundo processo ao lado do `paprika` (como roda o `paprika-sync`) |
+| Texto | `go-text/typesetting` (porte do HarfBuzz) em Go | `parley` + `skrifa` em Rust, o mesmo código que a camada WASM do canvas usaria | Igual a B |
+| Paridade com o canvas | Dois pintores, Go no servidor e Rust no navegador, igualados à mão. A paridade DOM×GPU já é reincidente | Um pintor só para o canvas GPU e o servidor. Cada lacuna fechada para o screenshot também fecha no canvas (o texto sai de `non-shape`) | Igual a B |
+| Display list | Não precisa (parte do SVG) | Portada para Go, ou calculada no core TS e enviada junto. Proposta: porte em Go com testes golden contra `displayList.ts` | Igual a B |
+| Imagem e processo | Um binário estático, como hoje | Um binário estático; o `.wasm` vai embutido | Dois binários; a imagem slim cresce com o binário Rust |
+| Velocidade (a medir) | Rápido para paths, lento para blur | O wazero compila para código nativo em amd64 e arm64; espera-se 2–4× mais lento que o nativo. Ainda não medido | Nativa |
+| Risco | oksvg não é mantido; even-odd e `<image>` pedem outro rasterizador | O wazero não autovetoriza com SIMD, então pranchas grandes podem ficar lentas | Supervisão de processo, um protocolo e um segundo alvo de build para distribuir |
+
+**Recomendação: B.** É a única opção em que fechar uma lacuna uma vez atende o servidor e o canvas GPU. Também mantém o binário estático único e a imagem `FROM scratch` que o ADR 0009 e o trabalho de Docker buscaram. C fica como reserva se o spike da etapa 0 mostrar o wazero lento demais (mais de 1,5 s para uma prancha de 1440×900 na escala 1).
+
+## Decisões comuns a todas as opções
+
+1. **A medição de texto passa a ser real nos cores.** `MeasureText` usa os avanços com shaping dos mesmos arquivos de fonte (Inter embutida mais o cache de Google Fonts do PAP-A-088), com o avanço médio como reserva para fontes que não estiverem disponíveis. Isso muda os tamanhos `hug` e o `get_bounds` de texto. Os goldens são regenerados uma vez, em PR próprio, com uma tabela de antes e depois.
+2. **Portão antes de o Chrome sair.** Em cada prancha de `packages/e2e/fixtures` e na prancha de estilos, o renderizador novo tem similaridade de pelo menos 0,99 contra a captura atual do Chrome (a medida `visualdiff` usada no PAP-A-100). Até todas passarem, o Chrome segue padrão quando estiver presente, e o renderizador novo atende a `slim`.
+3. **`import_html {computed: true}`** só funciona quando `PAPRIKA_CHROMIUM` aponta para um navegador que o usuário instalou. Ele sai da imagem, e o erro explica como instalar. Uma cascata CSS própria fica fora do escopo.
+4. **`render_screenshot {renderer}`** mantém os nomes `dom` e `wasm`. Sem Chrome, os dois são atendidos pelo renderizador do servidor, e o resultado diz quem pintou. `fit_to_reference` renomeia o campo de IoU `chromium` para `rendered` e mantém `chromium` como apelido por uma versão.
+5. **Uma imagem só.** Quando o portão passar, `runtime` e `slim` viram uma imagem (Go, `paprika-sync`, assets web; sem Chrome, sem fontes do sistema). O build frio perde o download do Chrome e o estágio de `ldd`.
+
+## Etapas (opção B)
+
+0. **Spike (sem merge):** `vello_cpu` em wasm32-wasip1 executado pelo wazero contra o nativo, em três pranchas de fixture. Os números entram neste ADR. Se o wazero for lento demais, troca para C antes da etapa 2.
+1. **Texto em Rust:** `parley` + `skrifa` com as fontes embutidas. Nós de texto e o texto de shapes passam para o canvas WASM (a regra `non-shape` encolhe). O `MeasureText` dos cores usa os avanços reais (decisão 1).
+2. **Display list em Go**, com testes golden contra `displayList.ts`. O servidor Go renderiza com o wazero, e a `slim` ganha `render_screenshot`.
+3. **Fechar as regras de reserva** na ordem em que aparecem nas pranchas de fixture: imagens, gradientes, cantos desiguais e contornos, traço tracejado e posição do traço, sombras (várias, internas), filtros e fundo, outline, cores fora do sRGB. Cada regra removida aparece também no canvas GPU.
+4. **Portão e troca:** rodar o relatório de paridade (decisão 2). O renderizador do servidor vira o padrão, depois o Chrome sai da imagem e as duas imagens se juntam (decisão 5).
+
+## Consequências
+
+- O Paprika deixa de precisar de navegador no servidor. A imagem perde o Chrome, o `--no-sandbox`, as fontes do sistema e a memória reservada para o Chrome.
+- O canvas GPU ganha texto e o resto dos recursos que hoje são só CSS, aos poucos, e a reserva no DOM encolhe.
+- As caixas de texto mudam de tamanho uma vez, quando a medição real entrar. É uma mudança visível em documentos existentes, avisada no CHANGELOG.
+- O compositor de export em Go (PAP-A-100) continua para o export SVG em camadas e para o PDF até o renderizador Rust cobrir os efeitos; depois sai, ou fica só para o PDF.
+- Mais código Rust (texto, efeitos) e uma dependência do wazero no Go.
