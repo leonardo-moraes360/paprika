@@ -2,7 +2,7 @@
 
 # ADR 0011: Grid layout on frames
 
-- **Status:** Proposed (2026-11-30), waiting for the maintainer's choice
+- **Status:** Accepted (maintainer's choice, 2026-11-30: option A)
 - **Date:** 2026-11-30
 - **Code:** `packages/core` (`schema.ts`, `layout.ts`, `style.ts`, `exportTailwind.ts`, `svgExport.ts`, `ops.ts`), the Go port in `server/internal/core`, `server/contract/mcp.json`, `apps/web` (layout section of the inspector, spacing handles)
 - **Backlog:** A "CSS Grid layout" (P2, raised on 2026-11-28 for the bento style of section Z)
@@ -27,7 +27,7 @@ Scope measured on `main` cafc4e6:
 | CSS | `display: grid`, `grid-template-columns/rows`, `grid-column: <start> / span <n>` | `repeat(n, 1fr)` | A new mapping |
 | What it touches | One new mode and two child fields. The flex engine stays as it is, and the grid gets a second engine in both cores | Smaller than A, but it would grow into A later and change the field shape | New node type: every `isContainer` call site, the renderers, sync and the MCP schemas (as with option B of ADR 0010) |
 
-## Proposal (option A)
+## Decision (option A)
 
 - **Frame fields** (only with `mode: "grid"`):
   - `columns` and `rows`: lists of 1 to 24 tracks. Each track is a px number or a `"$token"` length, `"<n>fr"`, or `"hug"`. When `rows` is left out, it repeats `"hug"` for as many rows as the children need (the CSS implicit grid with `grid-auto-rows: auto`).

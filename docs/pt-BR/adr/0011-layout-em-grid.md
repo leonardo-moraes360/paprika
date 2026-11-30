@@ -2,7 +2,7 @@
 
 # ADR 0011: Layout em grid nos frames
 
-- **Status:** Proposto (2026-11-30), aguardando a escolha do mantenedor
+- **Status:** Aceito (escolha do mantenedor, 2026-11-30: opção A)
 - **Data:** 2026-11-30
 - **Código:** `packages/core` (`schema.ts`, `layout.ts`, `style.ts`, `exportTailwind.ts`, `svgExport.ts`, `ops.ts`), o porte Go em `server/internal/core`, `server/contract/mcp.json`, `apps/web` (seção de layout do inspector, alças de espaçamento)
 - **Backlog:** A "Layout CSS Grid" (P2, levantado em 2026-11-28 para o estilo bento da seção Z)
@@ -27,7 +27,7 @@ Escopo medido na `main` cafc4e6:
 | CSS | `display: grid`, `grid-template-columns/rows`, `grid-column: <início> / span <n>` | `repeat(n, 1fr)` | Mapeamento novo |
 | O que mexe | Um modo novo e dois campos no filho. O motor de flex continua igual, e o grid ganha um segundo motor nos dois cores | Menos que a A, mas cresceria até virar a A depois, mudando o formato dos campos | Tipo de nó novo: todas as chamadas de `isContainer`, os renderizadores, o sync e os schemas MCP (como a opção B do ADR 0010) |
 
-## Proposta (opção A)
+## Decisão (opção A)
 
 - **Campos do frame** (só com `mode: "grid"`):
   - `columns` e `rows`: listas de 1 a 24 trilhas. Cada trilha é um número em px ou um token de comprimento `"$token"`, `"<n>fr"` ou `"hug"`. Quando `rows` fica de fora, repete `"hug"` para quantas linhas os filhos precisarem (o grid implícito do CSS com `grid-auto-rows: auto`).
