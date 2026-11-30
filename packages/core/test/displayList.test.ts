@@ -126,7 +126,7 @@ describe("displayList paint order", () => {
   it("demotes a solid child of a DOM-painted ancestor, and the nodes after that child", () => {
     const list = scene(
       {
-        dash: { id: "dash", type: "rect", x: 0, y: 0, width: 80, height: 80, fill: "#ccc", stroke: { color: "#000", width: 4 }, backdropFilter: { blur: 2 } },
+        dash: { id: "dash", type: "rect", x: 0, y: 0, width: 80, height: 80, fill: "#ccc", stroke: { color: "#000", width: 4 }, backdropFilter: { saturate: 2 } },
         frame: { id: "frame", type: "frame", x: 40, y: 40, width: 80, height: 80, fill: "#fff", children: ["kid"] },
         kid: { id: "kid", type: "rect", parentId: "frame", x: 10, y: 10, width: 20, height: 20, fill: "#f00" },
         aside: { id: "aside", type: "rect", x: 200, y: 0, width: 20, height: 20, fill: "#0f0" },
@@ -148,7 +148,7 @@ describe("displayList paint order", () => {
   it("counts stroke, shadow and rotation in the painted bounds", () => {
     const stroke = scene(
       {
-        edge: { id: "edge", type: "rect", x: 0, y: 0, width: 20, height: 20, fill: "#fff", stroke: { color: "#000", width: 10, position: "outside" }, backdropFilter: { blur: 2 } },
+        edge: { id: "edge", type: "rect", x: 0, y: 0, width: 20, height: 20, fill: "#fff", stroke: { color: "#000", width: 10, position: "outside" }, backdropFilter: { saturate: 2 } },
         hit: { id: "hit", type: "rect", x: 22, y: 2, width: 6, height: 6, fill: "#f00" },
         miss: { id: "miss", type: "rect", x: 34, y: 2, width: 6, height: 6, fill: "#0f0" },
       },
@@ -164,7 +164,7 @@ describe("displayList paint order", () => {
 
     const shadow = scene(
       {
-        sh: { id: "sh", type: "rect", x: 0, y: 0, width: 20, height: 20, fill: "#fff", backdropFilter: { blur: 2 }, shadow: { x: 40, y: 0, blur: 0, spread: 0, color: "#000" } },
+        sh: { id: "sh", type: "rect", x: 0, y: 0, width: 20, height: 20, fill: "#fff", backdropFilter: { saturate: 2 }, shadow: { x: 40, y: 0, blur: 0, spread: 0, color: "#000" } },
         hit: { id: "hit", type: "rect", x: 45, y: 2, width: 10, height: 10, fill: "#f00" },
         miss: { id: "miss", type: "rect", x: 70, y: 2, width: 10, height: 10, fill: "#0f0" },
       },
@@ -180,7 +180,7 @@ describe("displayList paint order", () => {
 
     const rotated = scene(
       {
-        spin: { id: "spin", type: "rect", x: 0, y: 0, width: 100, height: 10, rotation: 90, fill: "#fff", backdropFilter: { blur: 2 } },
+        spin: { id: "spin", type: "rect", x: 0, y: 0, width: 100, height: 10, rotation: 90, fill: "#fff", backdropFilter: { saturate: 2 } },
         hit: { id: "hit", type: "rect", x: 46, y: 30, width: 8, height: 10, fill: "#f00" },
         miss: { id: "miss", type: "rect", x: 0, y: 30, width: 20, height: 10, fill: "#0f0" },
       },
@@ -200,7 +200,7 @@ describe("displayList paint order", () => {
       scene(
         {
           frame: { id: "frame", type: "frame", x: 0, y: 0, width: 100, height: 100, clip, children: ["dash"] },
-          dash: { id: "dash", type: "rect", parentId: "frame", x: 70, y: 10, width: 50, height: 20, fill: "#f00", backdropFilter: { blur: 2 } },
+          dash: { id: "dash", type: "rect", parentId: "frame", x: 70, y: 10, width: 50, height: 20, fill: "#f00", backdropFilter: { saturate: 2 } },
           front: { id: "front", type: "rect", x: 110, y: 10, width: 30, height: 30, fill: "#0f0" },
         },
         ["frame", "front"],
@@ -491,5 +491,36 @@ describe("displayList layer blur", () => {
     const l = displayList(doc(), boxes, undefined, { blur: false });
     expect(l.domPainted.has("f")).toBe(true);
     expect(Array.from({ length: l.count }, (_, i) => l.data[i * DISPLAY_STRIDE])).not.toContain(9);
+  });
+});
+
+describe("displayList backdrop blur", () => {
+  const doc = () =>
+    parseDocument({
+      format: "paprika/1",
+      id: "o",
+      tokens: {},
+      rootIds: ["b", "g"],
+      nodes: {
+        b: { id: "b", type: "rect", width: 40, height: 40, fill: "#ff0000" },
+        g: { id: "g", type: "rect", x: 10, y: 10, width: 20, height: 20, radius: 4, fill: "#ffffff40", backdropFilter: { blur: 5 } },
+      },
+    });
+  const boxes = new Map([["b", { x: 0, y: 0, w: 40, h: 40 }], ["g", { x: 10, y: 10, w: 20, h: 20 }]]);
+
+  it("puts a backdrop item with the node's box and blur before its paint", () => {
+    const l = displayList(doc(), boxes);
+    const kinds = Array.from({ length: l.count }, (_, i) => l.data[i * DISPLAY_STRIDE]);
+    expect(kinds).toEqual([0, 10, 0]);
+    const at = DISPLAY_STRIDE;
+    expect([l.data[at + 1], l.data[at + 2], l.data[at + 3], l.data[at + 4], l.data[at + 5], l.data[at + 19]]).toEqual([10, 10, 20, 20, 4, 5]);
+    expect(l.data[at + 11]).toBe(0);
+    expect(l.painted.has("g")).toBe(true);
+  });
+
+  it("leaves a frosted node to the DOM for a renderer without filters, and nothing above it can be painted under it", () => {
+    const l = displayList(doc(), boxes, undefined, { blur: false });
+    expect(l.domPainted.has("g")).toBe(true);
+    expect(Array.from({ length: l.count }, (_, i) => l.data[i * DISPLAY_STRIDE])).not.toContain(10);
   });
 });

@@ -3,7 +3,7 @@ use crate::text::Fonts;
 use vello_cpu::{
     Pixmap, RenderContext, Resources,
     color::{AlphaColor, Srgb},
-    kurbo::{Affine as CAffine, Stroke},
+    kurbo::{Affine as CAffine, Shape, Stroke},
 };
 
 pub struct CpuRenderer {
@@ -41,15 +41,55 @@ impl CpuRenderer {
         view: vello::kurbo::Affine,
         background: [f32; 4],
     ) -> &[u8] {
-        let (w, h) = (self.ctx.width(), self.ctx.height());
         self.ctx.reset();
+        let mut painter = Painter {
+            ctx: &mut self.ctx,
+            resources: &mut self.resources,
+            scene,
+            fonts,
+            view,
+            background,
+        };
+        painter.draw(scene.items.len());
+        self.ctx.flush();
+        self.ctx.render(&mut self.pixmap, &mut self.resources);
+        if background[3] < 1.0 {
+            vello_common::pixmap::unpremultiply_rgba8(self.pixmap.data_as_u8_slice_mut());
+        }
+        self.pixmap.data_as_u8_slice()
+    }
+}
+
+struct Painter<'a> {
+    ctx: &'a mut RenderContext,
+    resources: &'a mut Resources,
+    scene: &'a Scene,
+    fonts: &'a Fonts,
+    view: vello::kurbo::Affine,
+    background: [f32; 4],
+}
+
+fn blur_filter(std_dev: f64) -> vello_common::filter_effects::Filter {
+    vello_common::filter_effects::Filter::from_function(
+        vello_common::filter_effects::FilterFunction::Blur {
+            radius: std_dev as f32,
+        },
+    )
+}
+
+impl Painter<'_> {
+    fn draw(&mut self, upto: usize) -> usize {
+        let scene = self.scene;
+        let view = self.view;
+        let (w, h) = (self.ctx.width(), self.ctx.height());
         self.ctx.reset_transform();
-        if background[3] > 0.0 {
-            self.ctx.set_paint(AlphaColor::<Srgb>::new(background));
+        if self.background[3] > 0.0 {
+            self.ctx.set_paint(AlphaColor::<Srgb>::new(self.background));
             self.ctx
                 .fill_rect(&vello_cpu::kurbo::Rect::new(0.0, 0.0, w as f64, h as f64));
         }
-        for it in &scene.items {
+        let mut depth = 0usize;
+        for (index, it) in scene.items[..upto].iter().enumerate() {
             let t = affine(view * it.transform());
             self.ctx.set_transform(t);
             match it.kind {
@@ -94,7 +134,7 @@ impl CpuRenderer {
                     else {
                         continue;
                     };
-                    let Some(face) = fonts.face(run.weight) else {
+                    let Some(face) = self.fonts.face(run.weight) else {
                         continue;
                     };
                     self.ctx.set_paint(AlphaColor::<Srgb>::new(it.fill));
@@ -105,26 +145,24 @@ impl CpuRenderer {
                     });
                     let _ = self
                         .ctx
-                        .glyph_run(&mut self.resources, &face.data)
+                        .glyph_run(self.resources, &face.data)
                         .font_size(run.size)
                         .hint(false)
                         .fill_glyphs(glyphs);
                 }
-                Kind::PopClip => self.ctx.pop_layer(),
+                Kind::PopClip => {
+                    if depth > 0 {
+                        depth -= 1;
+                        self.ctx.pop_layer();
+                    }
+                }
                 Kind::Filter => {
                     self.ctx.set_transform(affine(view));
-                    self.ctx.push_layer(
-                        None,
-                        None,
-                        None,
-                        None,
-                        Some(vello_common::filter_effects::Filter::from_function(
-                            vello_common::filter_effects::FilterFunction::Blur {
-                                radius: it.blur as f32,
-                            },
-                        )),
-                    );
+                    self.ctx
+                        .push_layer(None, None, None, None, Some(blur_filter(it.blur)));
+                    depth += 1;
                 }
+                Kind::Backdrop => self.backdrop(index, it, t),
                 Kind::Image => {
                     let Some(pic) = scene.picture(it) else {
                         continue;
@@ -166,21 +204,73 @@ impl CpuRenderer {
                     }
                 }
                 Kind::PushClip => {
-                    self.paint(scene, it);
+                    self.paint(it);
                     self.ctx.push_clip_layer(&path(&it.path()));
+                    depth += 1;
                 }
-                _ => self.paint(scene, it),
+                _ => self.paint(it),
             }
         }
-        self.ctx.flush();
-        self.ctx.render(&mut self.pixmap, &mut self.resources);
-        if background[3] < 1.0 {
-            vello_common::pixmap::unpremultiply_rgba8(self.pixmap.data_as_u8_slice_mut());
+        for _ in 0..depth {
+            self.ctx.pop_layer();
         }
-        self.pixmap.data_as_u8_slice()
+        depth
     }
 
-    fn paint(&mut self, scene: &Scene, it: &Item) {
+    fn backdrop(&mut self, index: usize, it: &Item, t: CAffine) {
+        let (w, h) = (self.ctx.width(), self.ctx.height());
+        let shape = path(&it.path());
+        let device = (t * shape.clone()).bounding_box();
+        let x0 = device.x0.floor().max(0.0);
+        let y0 = device.y0.floor().max(0.0);
+        let x1 = device.x1.ceil().min(w as f64);
+        let y1 = device.y1.ceil().min(h as f64);
+        if x1 <= x0 || y1 <= y0 || it.blur <= 0.0 {
+            return;
+        }
+        let (cw, ch) = ((x1 - x0) as u16, (y1 - y0) as u16);
+        let mut ctx = RenderContext::new(cw, ch);
+        let mut behind = Painter {
+            ctx: &mut ctx,
+            resources: self.resources,
+            scene: self.scene,
+            fonts: self.fonts,
+            view: vello::kurbo::Affine::translate((-x0, -y0)) * self.view,
+            background: self.background,
+        };
+        behind.draw(index);
+        let mut crop = Pixmap::new(cw, ch);
+        ctx.flush();
+        ctx.render(&mut crop, self.resources);
+        let scale = self.view.as_coeffs()[0].hypot(self.view.as_coeffs()[1]);
+        let reach = it.blur * scale * 3.0;
+        self.ctx.set_transform(t);
+        self.ctx.push_clip_layer(&shape);
+        self.ctx.set_transform(affine(self.view));
+        self.ctx
+            .push_layer(None, None, None, None, Some(blur_filter(it.blur)));
+        self.ctx.reset_transform();
+        self.ctx.set_paint(vello_cpu::Image {
+            image: vello_cpu::ImageSource::Pixmap(std::sync::Arc::new(crop)),
+            sampler: vello_cpu::peniko::ImageSampler::new()
+                .with_extend(vello_cpu::peniko::Extend::Reflect)
+                .with_quality(vello_cpu::peniko::ImageQuality::Low)
+                .with_alpha(it.opacity),
+        });
+        self.ctx.set_paint_transform(CAffine::translate((x0, y0)));
+        self.ctx.fill_rect(&vello_cpu::kurbo::Rect::new(
+            x0 - reach,
+            y0 - reach,
+            x1 + reach,
+            y1 + reach,
+        ));
+        self.ctx.reset_paint_transform();
+        self.ctx.pop_layer();
+        self.ctx.pop_layer();
+    }
+
+    fn paint(&mut self, it: &Item) {
+        let scene = self.scene;
         if let Some((r, radius, std_dev, c)) = it.shadow_geometry() {
             self.ctx.set_paint(AlphaColor::<Srgb>::new(c));
             let r = vello_cpu::kurbo::Rect::new(r.x0, r.y0, r.x1, r.y1);
@@ -253,6 +343,28 @@ mod tests {
             [1.0, 1.0, 1.0, 1.0],
         )
         .to_vec()
+    }
+
+    #[test]
+    fn blurs_what_lies_behind_a_backdrop_item_inside_its_box() {
+        let mut data = item(0.0, 0.0, 0.0, 20.0, 40.0, [1.0, 0.0, 0.0, 1.0]).to_vec();
+        let mut frost = item(0.0, 10.0, 0.0, 20.0, 40.0, [0.0; 4]);
+        frost[0] = 10.0;
+        frost[19] = 3.0;
+        data.extend_from_slice(&frost);
+        let buf = draw(&data, 40);
+        assert_eq!(
+            px(&buf, 40, 6, 20),
+            [255, 0, 0, 255],
+            "outside the box stays sharp"
+        );
+        let seam = px(&buf, 40, 20, 20);
+        assert!(seam[1] > 60 && seam[1] < 200, "the seam is soft: {seam:?}");
+        assert!(px(&buf, 40, 28, 20)[1] > 240, "far side stays white");
+        assert!(
+            px(&buf, 40, 11, 20)[1] < 40,
+            "the box edge mirrors what is inside it"
+        );
     }
 
     #[test]

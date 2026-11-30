@@ -1,0 +1,201 @@
+{
+  "format": "paprika/1",
+  "id": "wasm-backdrop",
+  "name": "WASM backdrop blur",
+  "tokens": {},
+  "rootIds": [
+    "board"
+  ],
+  "nodes": {
+    "board": {
+      "id": "board",
+      "name": "board",
+      "parentId": null,
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "width": 660,
+      "height": 360,
+      "fill": "#f4f1ea",
+      "children": [
+        "stripe1",
+        "stripe2",
+        "blob",
+        "blob2",
+        "words",
+        "glass",
+        "pane",
+        "faded",
+        "clipper"
+      ]
+    },
+    "stripe1": {
+      "id": "stripe1",
+      "name": "stripe1",
+      "parentId": "board",
+      "type": "rect",
+      "x": 20,
+      "y": 20,
+      "width": 620,
+      "height": 40,
+      "fill": "#e63946"
+    },
+    "stripe2": {
+      "id": "stripe2",
+      "name": "stripe2",
+      "parentId": "board",
+      "type": "rect",
+      "x": 20,
+      "y": 100,
+      "width": 620,
+      "height": 30,
+      "fill": "#1d3557"
+    },
+    "blob": {
+      "id": "blob",
+      "name": "blob",
+      "parentId": "board",
+      "type": "ellipse",
+      "x": 60,
+      "y": 60,
+      "width": 180,
+      "height": 180,
+      "fill": "#2a9d8f"
+    },
+    "blob2": {
+      "id": "blob2",
+      "name": "blob2",
+      "parentId": "board",
+      "type": "ellipse",
+      "x": 420,
+      "y": 150,
+      "width": 200,
+      "height": 160,
+      "fill": "#f4a261"
+    },
+    "words": {
+      "id": "words",
+      "name": "words",
+      "parentId": "board",
+      "type": "text",
+      "x": 300,
+      "y": 200,
+      "width": 320,
+      "text": "Frosted glass over sharp text",
+      "fontFamily": "Inter",
+      "fontSize": 22,
+      "fontWeight": 600,
+      "color": "#141827"
+    },
+    "glass": {
+      "id": "glass",
+      "name": "glass",
+      "parentId": "board",
+      "type": "frame",
+      "x": 40,
+      "y": 40,
+      "width": 240,
+      "height": 150,
+      "radius": 20,
+      "fill": "#ffffff40",
+      "stroke": {
+        "color": "#ffffff80",
+        "width": 1
+      },
+      "backdropFilter": {
+        "blur": 12
+      },
+      "clip": true,
+      "children": [
+        "glasstitle"
+      ]
+    },
+    "glasstitle": {
+      "id": "glasstitle",
+      "name": "glasstitle",
+      "parentId": "glass",
+      "type": "text",
+      "x": 20,
+      "y": 20,
+      "width": 200,
+      "text": "Glass card",
+      "fontFamily": "Inter",
+      "fontSize": 18,
+      "fontWeight": 600,
+      "color": "#141827"
+    },
+    "pane": {
+      "id": "pane",
+      "name": "pane",
+      "parentId": "board",
+      "type": "rect",
+      "x": 320,
+      "y": 180,
+      "width": 180,
+      "height": 100,
+      "radius": 8,
+      "fill": "#ffffff26",
+      "backdropFilter": {
+        "blur": 6
+      }
+    },
+    "faded": {
+      "id": "faded",
+      "name": "faded",
+      "parentId": "board",
+      "type": "rect",
+      "x": 470,
+      "y": 40,
+      "width": 150,
+      "height": 90,
+      "radius": 30,
+      "fill": "#1d355733",
+      "opacity": 0.7,
+      "backdropFilter": {
+        "blur": 20
+      }
+    },
+    "clipper": {
+      "id": "clipper",
+      "name": "clipper",
+      "parentId": "board",
+      "type": "frame",
+      "x": 20,
+      "y": 260,
+      "width": 260,
+      "height": 80,
+      "clip": true,
+      "fill": "#00000000",
+      "children": [
+        "cliprow",
+        "clipglass"
+      ]
+    },
+    "cliprow": {
+      "id": "cliprow",
+      "name": "cliprow",
+      "parentId": "clipper",
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "width": 260,
+      "height": 40,
+      "fill": "#457b9d"
+    },
+    "clipglass": {
+      "id": "clipglass",
+      "name": "clipglass",
+      "parentId": "clipper",
+      "type": "rect",
+      "x": -30,
+      "y": 20,
+      "width": 200,
+      "height": 90,
+      "radius": 12,
+      "fill": "#ffffff33",
+      "backdropFilter": {
+        "blur": 8
+      }
+    }
+  }
+}
