@@ -32,7 +32,7 @@ var (
 )
 
 func b36(s string) int {
-	n, _ := strconv.ParseInt(s, 36, 64)
+	n, _ := strconv.ParseInt(s, 36, 32)
 	return int(n)
 }
 
