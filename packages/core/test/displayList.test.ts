@@ -379,3 +379,38 @@ describe("displayList gradients", () => {
     expect([...l.painted].sort()).toEqual(["a", "b"]);
   });
 });
+
+describe("displayList outlines", () => {
+  const one = (node: Record<string, unknown>) => {
+    const d = parseDocument({ format: "paprika/1", id: "o", tokens: {}, rootIds: ["n"], nodes: { n: { id: "n", x: 10, y: 10, width: 40, height: 20, fill: "#fff", ...node } } });
+    const l = displayList(d, new Map([["n", { x: 10, y: 10, w: 40, h: 20 }]]));
+    return Array.from({ length: l.count }, (_, i) => Array.from(l.data.slice(i * DISPLAY_STRIDE, (i + 1) * DISPLAY_STRIDE)));
+  };
+
+  it("draws an outline as an outside stroke on the box grown by its offset, after the node", () => {
+    const [box, line] = one({ type: "rect", radius: 4, outline: { color: "#ff0000", width: 2, offset: 3, style: "dashed" } });
+    expect(box![12]).toBe(0);
+    expect(line!.slice(0, 6)).toEqual([0, 7, 7, 46, 26, 7]);
+    expect(line!.slice(8, 17)).toEqual([0, 0, 0, 0, 2, 1, 0, 0, 1]);
+    expect(line!.slice(25, 32)).toEqual([7, 7, 7, 2, 6, 5, 0]);
+  });
+
+  it("draws the outline of a frame after its children", () => {
+    const d = parseDocument({
+      format: "paprika/1",
+      id: "o",
+      tokens: {},
+      rootIds: ["f"],
+      nodes: { f: { id: "f", type: "frame", width: 40, height: 40, clip: true, outline: { color: "#000", width: 1 }, children: ["c"] }, c: { id: "c", type: "rect", parentId: "f", width: 10, height: 10, fill: "#f00" } },
+    });
+    const l = displayList(d, new Map([["f", { x: 0, y: 0, w: 40, h: 40 }], ["c", { x: 0, y: 0, w: 10, h: 10 }]]));
+    expect(Array.from({ length: l.count }, (_, i) => l.data[i * DISPLAY_STRIDE])).toEqual([2, 0, 3, 0]);
+    expect(l.data[3 * DISPLAY_STRIDE + 12]).toBe(1);
+  });
+
+  it("turns the outline into a ring shadow when an outside stroke already uses the CSS outline", () => {
+    const items = one({ type: "rect", stroke: { color: "#000", width: 2, position: "outside" }, outline: { color: "#ff0000", width: 3 } });
+    expect(items).toHaveLength(1);
+    expect(items[0]!.slice(17, 25)).toEqual([0, 0, 0, 3, 1, 0, 0, 1]);
+  });
+});

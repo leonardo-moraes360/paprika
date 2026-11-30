@@ -46,21 +46,13 @@ type WASMRule struct {
 
 type rgba4 = [4]float64
 
-var (
-	classicHexRe = regexp.MustCompile(`^#[0-9a-f]{3,8}$`)
-	classicRGBRe = regexp.MustCompile(`^rgba?\(`)
-	spaceRunRe   = regexp.MustCompile(`\s+`)
-)
+var spaceRunRe = regexp.MustCompile(`\s+`)
 
 func filterEffects(f *jsonv.Object) bool {
 	if f == nil {
 		return false
 	}
 	return slices.ContainsFunc([]string{"blur", "saturate", "grayscale", "brightness", "sepia", "invert", "hueRotate"}, f.Has)
-}
-
-func classicSolid(css string) bool {
-	return css == "white" || css == "black" || classicHexRe.MatchString(css) || classicRGBRe.MatchString(css)
 }
 
 func SolidColor(doc *Document, value any, present bool, mode string) (rgba4, bool) {
@@ -70,9 +62,6 @@ func SolidColor(doc *Document, value any, present bool, mode string) (rgba4, boo
 	css := strings.ToLower(jsonv.Trim(jsString(ResolveValue(doc, value, mode))))
 	if css == "transparent" || css == "none" {
 		return rgba4{}, true
-	}
-	if !classicSolid(css) {
-		return rgba4{}, false
 	}
 	c, ok := ParseColor(css)
 	if !ok {
@@ -164,7 +153,7 @@ var WASMFallbackRules = []WASMRule{
 	{"text-link", "a link is underlined by the browser", func(_ *Document, n *Node) bool {
 		return n.Str("type") == "text" && n.Str("href") != ""
 	}},
-	{"text-color", "text color is not a classic solid color", func(doc *Document, n *Node) bool {
+	{"text-color", "text color is not a color the core can resolve to sRGB", func(doc *Document, n *Node) bool {
 		if n.Str("type") != "text" {
 			return false
 		}
@@ -189,7 +178,7 @@ var WASMFallbackRules = []WASMRule{
 	{"under-rotated-ancestor", "an ancestor is rotated: the display list rotates a box about its own centre only, so a descendant would be drawn unrotated", func(doc *Document, n *Node) bool {
 		return underAncestor(doc, n, func(p *Node) bool { return p.Num("rotation") != 0 })
 	}},
-	{"gradient", "the Rust renderer fills frames, rectangles and ellipses with gradients of classic solid colors; other nodes and other colors stay on the DOM", func(doc *Document, n *Node) bool {
+	{"gradient", "the Rust renderer fills frames, rectangles and ellipses with gradients of colors the core resolves to sRGB; other nodes and other colors stay on the DOM", func(doc *Document, n *Node) bool {
 		g := nodeGradient(n)
 		if g == nil {
 			return false
@@ -204,14 +193,14 @@ var WASMFallbackRules = []WASMRule{
 		}
 		return false
 	}},
-	{"non-solid-fill", "fill is not a classic solid color (oklch, color-mix, Display P3, named colors outside the basic set)", func(doc *Document, n *Node) bool {
+	{"non-solid-fill", "fill is not a color the core can resolve to sRGB (a named color outside the basic set, or a CSS function it does not parse)", func(doc *Document, n *Node) bool {
 		if !n.Has("fill") {
 			return false
 		}
 		_, ok := fieldColor(doc, n, "fill", ModeOf(doc, n))
 		return !ok
 	}},
-	{"non-solid-stroke-color", "stroke color is not a classic solid color", func(doc *Document, n *Node) bool {
+	{"non-solid-stroke-color", "stroke color is not a color the core can resolve to sRGB", func(doc *Document, n *Node) bool {
 		st := n.Obj("stroke")
 		if st == nil {
 			return false
@@ -219,8 +208,16 @@ var WASMFallbackRules = []WASMRule{
 		_, ok := fieldColor(doc, st, "color", ModeOf(doc, n))
 		return !ok
 	}},
-	{"outline", "outline (width, style, offset) is drawn by CSS", func(_ *Document, n *Node) bool {
-		return n.Obj("outline") != nil
+	{"outline", "an outline on a path follows its box in CSS; the Rust renderer draws outlines on frames, rectangles, ellipses and text", func(_ *Document, n *Node) bool {
+		return n.Str("type") == "path" && n.Obj("outline") != nil
+	}},
+	{"non-solid-outline-color", "outline color is not a color the core can resolve to sRGB", func(doc *Document, n *Node) bool {
+		o := n.Obj("outline")
+		if o == nil {
+			return false
+		}
+		_, ok := fieldColor(doc, o, "color", ModeOf(doc, n))
+		return !ok
 	}},
 	{"filter", "CSS filter functions (blur, saturate, grayscale, brightness, sepia, invert, hue-rotate)", func(_ *Document, n *Node) bool {
 		return filterEffects(n.Obj("filter"))
@@ -242,7 +239,7 @@ var WASMFallbackRules = []WASMRule{
 	{"path-shadow", "a path shadow follows the glyph outline in CSS, not the box", func(doc *Document, n *Node) bool {
 		return n.Str("type") == "path" && n.Has("shadow") && len(nodeShadows(doc, n)) > 0
 	}},
-	{"non-solid-shadow-color", "shadow color is not a classic solid color", func(doc *Document, n *Node) bool {
+	{"non-solid-shadow-color", "shadow color is not a color the core can resolve to sRGB", func(doc *Document, n *Node) bool {
 		if !n.Has("shadow") {
 			return false
 		}
@@ -472,6 +469,23 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		return float64(len(gradients))
 	}
 
+	strokeOutline := func(n *Node) bool {
+		return n.Obj("stroke") != nil && StrokePositionOf(n) != "inside"
+	}
+
+	shadowList := func(n *Node) []*jsonv.Object {
+		var list []*jsonv.Object
+		if n.Has("shadow") {
+			list = nodeShadows(doc, n)
+		}
+		if o := n.Obj("outline"); o != nil && strokeOutline(n) {
+			w, _ := o.Get("width")
+			c, _ := o.Get("color")
+			list = append(list, jsonv.NewObject("x", 0.0, "y", 0.0, "blur", 0.0, "spread", w, "color", c, "inner", false))
+		}
+		return list
+	}
+
 	emit := func(kind float64, n *Node, b LayoutBox, opacity float64, paint bool, part string) {
 		mode := ModeOf(doc, n)
 		grad := 0.0
@@ -494,7 +508,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		}
 		var one *jsonv.Object
 		if paint && part != "stroke" {
-			for _, x := range nodeShadows(doc, n) {
+			for _, x := range shadowList(n) {
 				if !x.Bool("inner") {
 					one = x
 					break
@@ -543,13 +557,11 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 
 	paintShape := func(kind float64, n *Node, b LayoutBox, opacity float64) {
 		var outers, inners []*jsonv.Object
-		if n.Has("shadow") {
-			for _, x := range nodeShadows(doc, n) {
-				if x.Bool("inner") {
-					inners = append(inners, x)
-				} else {
-					outers = append(outers, x)
-				}
+		for _, x := range shadowList(n) {
+			if x.Bool("inner") {
+				inners = append(inners, x)
+			} else {
+				outers = append(outers, x)
 			}
 		}
 		if len(outers) > 1 {
@@ -566,6 +578,53 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			shadowItem(kindInner, n, b, opacity, sh)
 		}
 		emit(kind, n, b, opacity, true, "stroke")
+	}
+
+	outlineItem := func(n *Node, b LayoutBox, opacity float64) {
+		ol := n.Obj("outline")
+		if ol == nil || strokeOutline(n) {
+			return
+		}
+		mode := ModeOf(doc, n)
+		w := lengthOf(doc, ol, "width", mode)
+		c, ok := fieldColor(doc, ol, "color", mode)
+		if w <= 0 || !ok || c[3] <= 0 {
+			return
+		}
+		off := 0.0
+		if ol.Has("offset") {
+			off = lengthOf(doc, ol, "offset", mode)
+		}
+		grow := func(r float64) float64 {
+			if r > 0 {
+				return math.Max(0, r+off)
+			}
+			return 0
+		}
+		radii := [4]float64{}
+		if t := n.Str("type"); t != "ellipse" && t != "path" {
+			r, _ := n.Get("radius")
+			if _, isArr := r.([]any); isArr {
+				radii = ResolveCorners(doc, r, mode)
+			} else {
+				v, _ := ResolveLength(doc, r, mode)
+				radii = [4]float64{v, v, v, v}
+			}
+		}
+		style := ol.Str("style")
+		dash := [3]float64{}
+		switch style {
+		case "dashed":
+			dash = [3]float64{w * 3, w * 2.5, 0}
+		case "dotted":
+			dash = [3]float64{w, w * 1.5, 1}
+		}
+		kind := float64(kindRect)
+		if n.Str("type") == "ellipse" {
+			kind = kindEllipse
+		}
+		out = append(out, kind, b.X-off, b.Y-off, b.Width+2*off, b.Height+2*off, grow(radii[0]), n.Num("rotation"), opacity, 0, 0, 0, 0, w, c[0], c[1], c[2], c[3],
+			0, 0, 0, 0, 0, 0, 0, 0, grow(radii[1]), grow(radii[2]), grow(radii[3]), strokePositionCode["outside"], dash[0], dash[1], dash[2], 0)
 	}
 
 	var walk func(id string, parentOpacity float64, pivots []pivot)
@@ -638,13 +697,18 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				out = append(out, kindPopClip)
 				out = append(out, make([]float64, DisplayStride-1)...)
 			}
+			if onWASM {
+				outlineItem(n, b, o)
+			}
 		case "rect":
 			if onWASM {
 				paintShape(kindRect, n, b, o)
+				outlineItem(n, b, o)
 			}
 		case "ellipse":
 			if onWASM {
 				paintShape(kindEllipse, n, b, o)
+				outlineItem(n, b, o)
 			}
 		case "path":
 			if onWASM {
@@ -675,6 +739,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 					out = append(out, kindText, b.X, b.Y, b.Width, b.Height, float64(len(texts)-1), n.Num("rotation"), o, color[0], color[1], color[2], color[3])
 					out = append(out, make([]float64, DisplayStride-12)...)
 				}
+				outlineItem(n, b, o)
 			}
 		}
 	}
