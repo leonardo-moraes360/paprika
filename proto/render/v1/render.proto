@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package render.v1;
+
+option go_package = "github.com/leonardo-moraes360/paprika/server/internal/render/renderv1";
+
+service RenderService {
+  rpc Render(RenderRequest) returns (RenderResponse);
+}
+
+enum Format {
+  FORMAT_UNSPECIFIED = 0;
+  FORMAT_PNG = 1;
+  FORMAT_RGBA = 2;
+}
+
+message RenderRequest {
+  repeated float items = 1;
+  string paths = 2;
+  uint32 width = 3;
+  uint32 height = 4;
+  double tx = 5;
+  double ty = 6;
+  double zoom = 7;
+  repeated float background = 8;
+  Format format = 9;
+}
+
+message RenderResponse {
+  bytes data = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+  Format format = 4;
+  repeated string warnings = 5;
+}

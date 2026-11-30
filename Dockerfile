@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 #
 # Paprika in one image: the Go server (MCP + HTTP/WS + SQLite), the web app (apps/web), the
-# Rust/WASM renderer (crates/render), the team sync sidecar (crates/sync) and, in `runtime`, a
+# Rust/WASM renderer (crates/render) and its native render sidecar (paprika-render, ADR 0012), the
+# team sync sidecar (crates/sync) and, in `runtime`, a
 # headless Chrome for `render_screenshot`. See docs/en-US/docker.md.
 #
 #   docker build -t paprika .
@@ -93,6 +94,29 @@ COPY crates/sync/src/ src/
 RUN touch src/lib.rs src/main.rs \
  && cargo build --locked --release --target x86_64-unknown-linux-musl \
  && install -D target/x86_64-unknown-linux-musl/release/paprika-sync /out/paprika-sync
+
+# ------------------------------------------------------------------ render sidecar (crates/render, ADR 0012)
+# paprika-render: the vello_cpu painter behind an internal gRPC API on a Unix socket. Static musl
+# binary like paprika-sync; build.rs compiles proto/render/v1/render.proto with protox (no protoc).
+FROM rust:1.100-slim-trixie@sha256:3b199fd6db7d709274df56565b8f4003f9e30d7bfcff9d53148c86053b7855e2 AS render
+ENV CARGO_PROFILE_RELEASE_STRIP=symbols \
+    RUSTFLAGS="--remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/src=/src"
+# hadolint ignore=DL3008
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends musl-tools \
+ && rm -rf /var/lib/apt/lists/* \
+ && rustup target add x86_64-unknown-linux-musl
+COPY proto/ /src/proto/
+WORKDIR /src/crates/render
+COPY crates/render/Cargo.toml crates/render/Cargo.lock crates/render/build.rs ./
+RUN mkdir -p src/bin && : > src/lib.rs && echo 'fn main() {}' > src/bin/paprika-render.rs \
+ && cargo build --locked --release --features server --bin paprika-render --target x86_64-unknown-linux-musl \
+ && cargo clean --release --target x86_64-unknown-linux-musl -p paprika-render \
+ && rm -rf src
+COPY crates/render/src/ src/
+RUN touch src/lib.rs src/bin/paprika-render.rs \
+ && cargo build --locked --release --features server --bin paprika-render --target x86_64-unknown-linux-musl \
+ && install -D target/x86_64-unknown-linux-musl/release/paprika-render /out/paprika-render
 
 # ------------------------------------------------------------------ web app (apps/web + packages/core)
 FROM node:26-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS web
@@ -247,6 +271,7 @@ LABEL org.opencontainers.image.title="Paprika (slim)" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.created="${CREATED}"
 COPY --link --chmod=0555 --from=sync /out/paprika-sync /app/paprika-sync
+COPY --link --chmod=0555 --from=render /out/paprika-render /app/paprika-render
 COPY --link --chmod=0555 --from=healthcheck /out/healthcheck /app/healthcheck
 COPY --link --from=web /src/apps/web/dist/client/ /app/web/
 COPY --link --chmod=0555 --from=server /out/paprika /app/paprika
@@ -350,6 +375,7 @@ LABEL org.opencontainers.image.title="Paprika" \
 COPY --link --from=rootfs /rootfs/ /
 COPY --link --from=rootfs /opt/chrome/ /opt/chrome/
 COPY --link --chmod=0555 --from=sync /out/paprika-sync /app/paprika-sync
+COPY --link --chmod=0555 --from=render /out/paprika-render /app/paprika-render
 COPY --link --chmod=0555 --from=healthcheck /out/healthcheck /app/healthcheck
 COPY --link --from=web /src/apps/web/dist/client/ /app/web/
 COPY --link --chmod=0555 --from=server /out/paprika /app/paprika

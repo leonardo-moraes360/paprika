@@ -9,11 +9,31 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[[bin]]
+name = "paprika-render"
+path = "src/bin/paprika-render.rs"
+required-features = ["server"]
+
+[features]
+server = ["dep:tonic", "dep:tonic-prost", "dep:tonic-health", "dep:prost", "dep:tokio", "dep:tokio-stream", "dep:png", "dep:tonic-prost-build", "dep:protox"]
+
 [dependencies]
 vello = { version = "0.12", default-features = false, features = ["wgpu"] }
 vello_cpu = { version = "0.4", default-features = false, features = ["std", "u8_pipeline"] }
 vello_common = { version = "0.4", default-features = false, features = ["std"] }
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "webgpu"] }
+
+tonic = { version = "0.14", optional = true, default-features = false, features = ["transport", "codegen", "router"] }
+tonic-prost = { version = "0.14", optional = true }
+tonic-health = { version = "0.14", optional = true }
+prost = { version = "0.14", optional = true }
+tokio = { version = "1", optional = true, features = ["rt-multi-thread", "macros", "net", "io-std", "io-util", "fs"] }
+tokio-stream = { version = "0.1", optional = true, features = ["net"] }
+png = { version = "0.18", optional = true }
+
+[build-dependencies]
+tonic-prost-build = { version = "0.14", optional = true }
+protox = { version = "0.10", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.130"
