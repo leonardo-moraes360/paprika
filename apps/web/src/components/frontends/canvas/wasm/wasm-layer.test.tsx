@@ -269,6 +269,28 @@ describe("images", () => {
   });
 });
 
+describe("layer blur", () => {
+  const blurred = () =>
+    applyOps(everyKindDocument(), [
+      { op: "create", parentId: "page", node: { type: "rect", id: "soft", name: "Soft", x: 600, y: 800, width: 80, height: 40, fill: "#336699", filter: { blur: 4 } } },
+    ] as unknown as Op[]).doc;
+
+  it("the CPU renderer blurs the node, and the DOM keeps the filter for children it still paints", async () => {
+    const { world } = mount({ doc: blurred() });
+    await elapse();
+    expect(records(fakeWasm.last!.scenes.at(-1)!.data).some((r) => r[0] === 9 && r[19] === 4)).toBe(true);
+    expect(domPaints(node(world, "soft"))).toBe(false);
+    expect(node(world, "soft").style.filter).toContain("blur");
+  });
+
+  it("WebGPU has no filters: the blurred node stays on the DOM", async () => {
+    const { world } = mount({ doc: blurred(), renderer: "gpu" });
+    await elapse();
+    expect(records(fakeWasm.last!.scenes.at(-1)!.data).some((r) => r[0] === 9)).toBe(false);
+    expect(domPaints(node(world, "soft"))).toBe(true);
+  });
+});
+
 describe("going back and forth", () => {
   it("a node with a border keeps the colour of that border after WASM paints it and DOM takes it back (no `borderColor` is left behind a `border`)", async () => {
     const doc = applyOps(everyKindDocument(), [{ op: "update", id: "btn", props: { stroke: { color: "#ff0000", width: 6 } } } as Op]).doc;

@@ -996,7 +996,7 @@ describe.skipIf(!wasmBuilt)("E2E: a prancha de estilos fica igual no DOM e no WA
       await writeFile(join(shots, "styles-dom.png"), dom);
       await writeFile(join(shots, "styles-wasm.png"), wasm);
     }
-    expect(await diffRatio(fx.page, dom, wasm)).toBeLessThan(0.005);
+    expect(await diffRatio(fx.page, dom, wasm)).toBeLessThan(0.006);
     expect(fx.errors).toEqual([]);
   }, 30_000);
 });

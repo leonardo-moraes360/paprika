@@ -15,6 +15,7 @@ pub enum Kind {
     Shadow,
     InnerShadow,
     Image,
+    Filter,
 }
 
 #[derive(Clone, Debug)]
@@ -167,6 +168,7 @@ pub struct Item {
     pub dotted: bool,
     pub gradient: Option<usize>,
     pub fit: u8,
+    pub blur: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -382,6 +384,7 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
                 6 => Kind::Shadow,
                 7 => Kind::InnerShadow,
                 8 => Kind::Image,
+                9 => Kind::Filter,
                 _ => Kind::Rect,
             },
             path_index: match c[0] as u32 {
@@ -408,7 +411,7 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
             },
             stroke_width: c[12] as f64,
             stroke: [c[13], c[14], c[15], c[16] * c[7]],
-            shadow: (c[24] > 0.0).then(|| Shadow {
+            shadow: (c[24] > 0.0 && c[0] as u32 != 9).then(|| Shadow {
                 dx: c[17] as f64,
                 dy: c[18] as f64,
                 blur: c[19] as f64,
@@ -433,6 +436,7 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
             dotted: c[31] > 0.0,
             gradient: (c[32] >= 1.0 && c[0] as u32 != 8).then(|| c[32] as usize - 1),
             fit: if c[0] as u32 == 8 { c[8] as u8 } else { 0 },
+            blur: if c[0] as u32 == 9 { c[19] as f64 } else { 0.0 },
         })
         .collect()
 }
@@ -642,6 +646,13 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                     );
             }
             Kind::PopClip => scene.pop_layer(),
+            Kind::Filter => scene.push_layer(
+                Fill::NonZero,
+                vello::peniko::Mix::Normal,
+                1.0,
+                Affine::IDENTITY,
+                &Rect::new(-1e9, -1e9, 1e9, 1e9),
+            ),
             Kind::Image => {
                 let Some(pic) = s.picture(it) else {
                     continue;
