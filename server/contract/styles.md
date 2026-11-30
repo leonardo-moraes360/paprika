@@ -80,6 +80,18 @@ General rules:
 - Content on top: a translucent dark card {fill: "rgba(11,16,38,0.55)"} or a glass card, light text.
 - Caution: the glow is brightest where the ellipses overlap; check text contrast there on the screenshot.
 
+## Bento grid
+- One frame with layout {mode: "grid", columns: ["1fr", "1fr", "1fr", "1fr"], gap: 12 to 16, padding: 12 to 16} on a warm or
+  neutral backdrop. Give rows fixed tracks ({rows: [92, 92]}) for even tiles, or leave rows out so each row hugs its tallest tile.
+- Every tile is a frame with width and height "fill", radius 16 to 24 and one fill; mix sizes with gridColumn {span: 2} and
+  gridRow {span: 2}: one 2×2 hero, a few 1×1 tiles, a 2×1 strip. Keep the spans of each row adding up to the column count so the
+  outer edges stay flush.
+- Inside a tile: layout {mode: "column", padding: 16, justify: "end"}, a 600 to 700 title and one short line; images take
+  width/height "fill" and fit "cover".
+- Use at most two accent tiles; the rest share the neutral surface color.
+- Caution: with rows left out, an empty tile with height "fill" collapses to 0; lint_design warns grid-span-overflow when a
+  start + span passes the declared columns or rows (the grid then adds "hug" tracks).
+
 ## Skeuomorphism and spatial UI (approximations)
 - Skeuomorphism: linear gradients for materials (a lighter top stop), an inner highlight shadow and a soft outer shadow. Several
   stacked fills, textures and blend modes are not there yet (PAP-A-102, PAP-A-103).

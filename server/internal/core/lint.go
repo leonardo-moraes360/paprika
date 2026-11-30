@@ -522,6 +522,7 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 	}
 	issues = append(issues, PlacementLint(doc, ids)...)
 	issues = append(issues, layoutLint(doc, ids, boxes)...)
+	issues = append(issues, gridLint(doc, ids)...)
 	issues = append(issues, geometryLint(doc, ids, boxes)...)
 	return finishLint(doc, issues, opts)
 }
@@ -875,6 +876,54 @@ func layoutLint(doc *Document, ids []string, boxes map[string]lintBox) []LintIss
 			Rule: "layout-overflow", Severity: "warning", NodeID: id,
 			Message: mode + " children leave \"" + nodeLabel(node, "") + "\" (" + placeNum(frame.w) + "×" + placeNum(frame.h) + ") on " + axes + ": " + shown,
 		})
+	}
+	return issues
+}
+
+func gridLint(doc *Document, ids []string) []LintIssue {
+	issues := []LintIssue{}
+	for _, id := range ids {
+		node := GetNode(doc, id)
+		if node == nil {
+			continue
+		}
+		typ := node.Str("type")
+		if typ == "page" || typ == "connector" || !node.Bool("visible") || variantHidden(doc, node) || ignoresLayout(node) {
+			continue
+		}
+		parent := parentOf(doc, node)
+		if parent == nil || parent.Str("type") != "frame" {
+			continue
+		}
+		lay := parent.Obj("layout")
+		if lay == nil || lay.Str("mode") != "grid" {
+			continue
+		}
+		check := func(key, tracks, axis string) {
+			place := node.Obj(key)
+			list, ok := lay.Get(tracks)
+			if place == nil || !ok {
+				return
+			}
+			count := len(list.([]any))
+			start, span := 1.0, 1.0
+			if v, has := place.Get("start"); has {
+				start = v.(float64)
+			}
+			if v, has := place.Get("span"); has {
+				span = v.(float64)
+			}
+			end := start + span - 1
+			if end <= float64(count) {
+				return
+			}
+			issues = append(issues, LintIssue{
+				Rule: "grid-span-overflow", Severity: "warning", NodeID: id,
+				Message: "\"" + nodeLabel(node, "") + "\" reaches " + axis + " " + jsString(end) + " but \"" + nodeLabel(parent, "") + "\" declares " + jsString(float64(count)) + " " + axis + "s; the grid adds \"hug\" " + axis + "s past the last one",
+			})
+		}
+		check("gridColumn", "columns", "column")
+		check("gridRow", "rows", "row")
 	}
 	return issues
 }

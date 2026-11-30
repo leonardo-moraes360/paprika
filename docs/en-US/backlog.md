@@ -70,7 +70,7 @@ The goal is to stabilize and cut v0.1.0. The release is manual, cut only with th
 | Constraints (behavior when the parent resizes) | `constraints: { horizontal: left\|right\|center\|scale, vertical: top\|bottom\|center\|scale }` on a child (omit = left/top). Applied when the parent frame's numeric width or height changes, for children that are not in the flow (free frames, or `layoutPositioning: "absolute"`). Inspector toggles on those children (2026-11-23, PAP-B-084, #158). | ✅ | — |
 | Gap and padding handles on the canvas | Selected auto-layout frame: drag a bar on each padding edge (Alt sets all four) and a bar in each gap (`layout.gap`). One undo per drag (2026-11-24, PAP-B-092). PR: https://github.com/leonardo-moraes360/paprika/pull/167. | ✅ | — |
 | Container and breakpoint tokens, responsive frames | — | ⬜ | P3 |
-| CSS Grid layout | — Raised 2026-11-28 for the bento grid style (section Z): cells that span rows and columns. [ADR 0011](adr/0011-grid-layout.md) accepted (option A); step 1 done: `layout.mode: "grid"` in both cores, exports and parity with Chromium. Left: bento recipe in the MCP and styles guides, lint rule, inspector (design first) | 🟡 | P2 |
+| CSS Grid layout | — Raised 2026-11-28 for the bento grid style (section Z): cells that span rows and columns. [ADR 0011](adr/0011-grid-layout.md) accepted (option A); step 1 done: `layout.mode: "grid"` in both cores, exports and parity with Chromium. Step 2 done: bento recipe in the MCP and styles guides, `grid-span-overflow` lint. Left: inspector (design first) | 🟡 | P2 |
 
 ## B. Selection and canvas navigation
 
@@ -500,7 +500,7 @@ Requested 2026-11-28: the maintainer wants these twelve styles drawable natively
 | Neumorphism, claymorphism | Drawable now: light and dark shadow pairs, `inner`, large radius | PAP-A-100, PAP-A-101 |
 | Material | Shadows and layers drawable; elevation levels as shadow tokens | PAP-A-101 |
 | Aurora | Approximated with blurred ellipses (`filter: {blur}`) behind content | PAP-A-102 (several fills), L "procedural effect layers" (mesh gradient) |
-| Bento grid | Nested row/column frames; no cells that span | A "CSS Grid layout" (raised to P2) |
+| Bento grid | Drawable now: `layout.mode: "grid"` with spans ([ADR 0011](adr/0011-grid-layout.md)); "Bento grid" recipe in the styles guide | A "CSS Grid layout" (inspector left) |
 | Skeuomorphism | Gradients and shadows only | PAP-A-102, PAP-A-103, C "Blend modes" |
 | Spatial UI | Backdrop blur and shadows; 2D rotation only | PAP-A-104 |
 

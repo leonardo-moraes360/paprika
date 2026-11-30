@@ -70,7 +70,7 @@ A meta é estabilizar e cortar a v0.1.0. A release é manual e só sai com o ok 
 | Constraints (comportamento quando o pai redimensiona) | `constraints: { horizontal: left\|right\|center\|scale, vertical: top\|bottom\|center\|scale }` no filho (omitir = left/top). Vale quando a largura ou a altura numérica do frame pai muda, para filhos fora do fluxo (frame livre, ou `layoutPositioning: "absolute"`). Interruptores no inspector nesses filhos (2026-11-23, PAP-B-084, #158). | ✅ | — |
 | Alças de gap e padding no canvas | Frame com auto layout selecionado: arrastar uma barra em cada aresta de padding (Alt define os quatro) e uma barra em cada espaço (`layout.gap`). Um desfazer por arraste (2026-11-24, PAP-B-092). PR: https://github.com/leonardo-moraes360/paprika/pull/167. | ✅ | — |
 | Tokens de container e breakpoint, frames responsivos | — | ⬜ | P3 |
-| Layout CSS Grid | — Subiu em 2026-11-28 para o estilo bento grid (seção Z): células que ocupam várias linhas e colunas. [ADR 0011](adr/0011-layout-em-grid.md) aceito (opção A); etapa 1 feita: `layout.mode: "grid"` nos dois cores, exports e paridade com o Chromium. Falta: receita de bento nos guias MCP e de estilos, regra de lint, inspector (desenho antes) | 🟡 | P2 |
+| Layout CSS Grid | — Subiu em 2026-11-28 para o estilo bento grid (seção Z): células que ocupam várias linhas e colunas. [ADR 0011](adr/0011-layout-em-grid.md) aceito (opção A); etapa 1 feita: `layout.mode: "grid"` nos dois cores, exports e paridade com o Chromium. Etapa 2 feita: receita de bento nos guias MCP e de estilos, lint `grid-span-overflow`. Falta: inspector (desenho antes) | 🟡 | P2 |
 
 ## B. Seleção e navegação no canvas
 
@@ -537,7 +537,7 @@ Pedido de 2026-11-28: o mantenedor quer que estes doze estilos possam ser desenh
 | Neumorphism, claymorphism | Desenhável hoje: pares de sombra clara e escura, `inner`, raio grande | PAP-A-100, PAP-A-101 |
 | Material | Sombras e camadas desenháveis; níveis de elevação como tokens de sombra | PAP-A-101 |
 | Aurora | Aproximado com elipses desfocadas (`filter: {blur}`) atrás do conteúdo | PAP-A-102 (vários preenchimentos), L "camadas de efeito procedurais" (gradiente de malha) |
-| Bento grid | Frames de linha/coluna aninhados; sem células que ocupam várias colunas | A "Layout CSS Grid" (subiu para P2) |
+| Bento grid | Desenhável agora: `layout.mode: "grid"` com spans ([ADR 0011](adr/0011-layout-em-grid.md)); receita "Bento grid" no guia de estilos | A "Layout CSS Grid" (falta o inspector) |
 | Skeuomorphism | Só gradientes e sombras | PAP-A-102, PAP-A-103, C "Modos de mesclagem" |
 | Spatial UI | Blur de fundo e sombras; só rotação 2D | PAP-A-104 |
 

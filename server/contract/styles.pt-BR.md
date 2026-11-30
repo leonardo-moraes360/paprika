@@ -81,6 +81,19 @@ Regras gerais:
 - Conteúdo por cima: um card escuro translúcido {fill: "rgba(11,16,38,0.55)"} ou um card de vidro, texto claro.
 - Cuidado: o brilho é mais forte onde as elipses se sobrepõem; confira o contraste do texto ali no screenshot.
 
+## Bento grid
+- Um frame com layout {mode: "grid", columns: ["1fr", "1fr", "1fr", "1fr"], gap: 12 a 16, padding: 12 a 16} sobre um fundo
+  quente ou neutro. Dê trilhas fixas às linhas ({rows: [92, 92]}) para blocos iguais, ou omita rows para cada linha abraçar o
+  bloco mais alto.
+- Cada bloco é um frame com width e height "fill", radius 16 a 24 e um preenchimento; misture tamanhos com gridColumn {span: 2}
+  e gridRow {span: 2}: um destaque 2×2, alguns blocos 1×1, uma faixa 2×1. Faça os spans de cada linha somarem o número de colunas
+  para as bordas externas ficarem alinhadas.
+- Dentro de um bloco: layout {mode: "column", padding: 16, justify: "end"}, um título 600 a 700 e uma linha curta; imagens usam
+  width/height "fill" e fit "cover".
+- Use no máximo dois blocos de destaque; os demais dividem a cor neutra da superfície.
+- Cuidado: sem rows, um bloco vazio com height "fill" fica com altura 0; o lint_design avisa grid-span-overflow quando um
+  start + span passa das colunas ou linhas declaradas (o grid então cria trilhas "hug").
+
 ## Skeuomorfismo e interface espacial (aproximações)
 - Skeuomorfismo: gradientes lineares para materiais (parada de cima mais clara), um brilho interno e uma sombra externa suave.
   Vários preenchimentos empilhados, texturas e modos de mesclagem ainda não existem (PAP-A-102, PAP-A-103).

@@ -28,6 +28,11 @@ const parsers: Record<string, (message: string) => ReviewText | null> = {
       key: `layout-overflow-${axesKey(axes!)}`,
       values: { mode: mode!, name: name!, width: width!, height: height!, listed: listed! },
     })),
+  "grid-span-overflow": (m) =>
+    match(m, /^"(.*)" reaches (column|row) (\d+) but "(.*)" declares (\d+) (?:columns|rows);/, ([name, axis, end, grid, count]) => ({
+      key: `grid-span-overflow-${axis}`,
+      values: { name: name!, end: end!, grid: grid!, count: count! },
+    })),
   "detached-sibling": (m) => match(m, /^touches no sibling in "(.*)" \(nearest gap (\S+)px\)$/, ([parent, gap]) => ({ key: "detached-sibling", values: { parent: parent!, gap: gap! } })),
   "near-gap": (m) => match(m, /^(\S+)px from "(.*)" \(under 4px\)$/, ([gap, name]) => ({ key: "near-gap", values: { gap: gap!, name: name! } })),
   "fully-hidden": (m) => match(m, /^fully hidden behind opaque "(.*)"$/, ([name]) => ({ key: "fully-hidden", values: { name: name! } })),
