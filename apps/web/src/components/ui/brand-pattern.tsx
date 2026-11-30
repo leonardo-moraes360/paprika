@@ -2,13 +2,13 @@ import { useId, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 import { BrandMark, brandSymbolShapes } from "./brand-mark";
 
-/** Drawn in a 1280 × 800 box that slices to the screen, so the pattern keeps the design's scale (five symbols per row). */
-const VIEW = { width: 1280, height: 800 };
-const SYMBOL = 170;
-const PITCH = 256;
-const ROW = 240;
-/** Puts a symbol's center on the middle of the screen, in a staggered row: the plate sits on it. */
-const ORIGIN = { x: -SYMBOL / 2, y: VIEW.height / 2 - ROW - SYMBOL * 0.46 };
+/** Screen pixels: each symbol fits a 38 × 38 box, spaced as in the guide (page 10). */
+const SYMBOL = 38;
+const PITCH = 57;
+const ROW = 54;
+const TILE = { width: 2 * PITCH, height: 2 * ROW };
+/** The symbol's visual center in its box; the tile origin sits on the middle of the screen, under the plate. */
+const CENTER = { x: SYMBOL / 2, y: SYMBOL * 0.46 };
 
 const toneClass = { stem: "fill-stem", yellow: "fill-yellow", red: "fill-red", green: "fill-green", glow: "fill-glow" } as const;
 
@@ -22,13 +22,33 @@ function PatternSymbol({ id, mono }: { id: string; mono: boolean }) {
   );
 }
 
+/** Each symbol of the staggered checkerboard, with the copies one tile away that a pattern needs to paint a symbol crossing the tile's edge. */
+function tileUses(first: string, second: string) {
+  const cells = [
+    { href: first, x: 0, y: 0 },
+    { href: second, x: PITCH, y: 0 },
+    { href: second, x: PITCH / 2, y: ROW },
+    { href: first, x: (3 * PITCH) / 2, y: ROW },
+  ];
+  const uses: { href: string; x: number; y: number }[] = [];
+  for (const cell of cells) {
+    for (const dx of [-TILE.width, 0, TILE.width]) {
+      for (const dy of [-TILE.height, 0, TILE.height]) {
+        const x = cell.x + dx - CENTER.x;
+        const y = cell.y + dy - CENTER.y;
+        if (x < TILE.width && x + SYMBOL > 0 && y < TILE.height && y + SYMBOL > 0) uses.push({ href: cell.href, x, y });
+      }
+    }
+  }
+  return uses;
+}
+
 function Tile({ id, color, mono }: { id: string; color: string; mono: string }) {
   return (
-    <pattern id={id} x={ORIGIN.x} y={ORIGIN.y} width={2 * PITCH} height={2 * ROW} patternUnits="userSpaceOnUse">
-      <use href={`#${color}`} x={0} y={0} />
-      <use href={`#${mono}`} x={PITCH} y={0} />
-      <use href={`#${mono}`} x={PITCH / 2} y={ROW} />
-      <use href={`#${color}`} x={(3 * PITCH) / 2} y={ROW} />
+    <pattern id={id} x="50%" y="50%" width={TILE.width} height={TILE.height} patternUnits="userSpaceOnUse">
+      {tileUses(color, mono).map((use) => (
+        <use key={`${use.x},${use.y}`} href={`#${use.href}`} x={use.x} y={use.y} />
+      ))}
     </pattern>
   );
 }
@@ -54,7 +74,7 @@ export function BrandPattern({ className, label, ...props }: BrandPatternProps) 
       className={cn("brand-pattern relative overflow-hidden bg-bg", className)}
       {...props}
     >
-      <svg aria-hidden="true" viewBox={`0 0 ${VIEW.width} ${VIEW.height}`} preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full">
+      <svg aria-hidden="true" className="absolute inset-0 size-full">
         <defs>
           <PatternSymbol id={color} mono={false} />
           <PatternSymbol id={mono} mono />

@@ -1297,3 +1297,13 @@ Tarefa: desenhar o overlay de medida com Alt (pai, ancestral, irmão alinhado, d
 | 289 | Desenhar no Paprika local a partir de uma sessão na nuvem | O navegador embutido não estava disponível na thread; foi preciso uma sessão Remote Control buscar o branch num worktree e rodar o script | Deixar a nuvem alcançar o `/mcp` local pelo dispositivo ligado (ou entregar a prancha como arquivo importável) | P3 |
 
 - Funcionou: `create_nodes` com filhos absolutos dentro de frames `layout: none` posicionou cada linha de medida certinho; o `render_screenshot` bateu com o canvas.
+
+## 2026-11-30 · Prancha dos logos da tela de transição (rascunho na nuvem, Paprika local por Remote Control)
+
+Tarefa: desenhar a tela de transição overview → canvas antes e depois (símbolos do padrão da marca com no máximo 38 × 38 px, nenhum cortado na linha do meio) no workspace "App · nova interface (nov/2026)", página "Transição · logos 38 px", escuro e claro, com `docs/en-US/design/draw-transition-logos.mjs`.
+
+| # | Necessidade | O que aconteceu | Proposta | Pri. |
+|---|-------------|-----------------|----------|------|
+| 290 | Levar o padrão da marca (um `<pattern>` SVG de símbolos em `<use>`) para a prancha como vetor | O `import_svg` ignora `<pattern>` (e `<symbol>`), então as telas entraram como nós `image` PNG renderizados pelo componente; desenhar ~350 símbolos à mão como nós seria lento e pesado | Expandir um preenchimento `<pattern>` num grupo recortado com seus ladrilhos na importação (com limite de nós e aviso), ou criar um preenchimento repetido em frames | P3 |
+
+- Funcionou: `create_nodes` aceitou nós `image` com `src` PNG em `data:` dentro de um card com auto layout; o `render_screenshot` bateu com o canvas.
