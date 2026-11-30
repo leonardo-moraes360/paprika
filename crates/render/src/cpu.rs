@@ -111,6 +111,20 @@ impl CpuRenderer {
                         .fill_glyphs(glyphs);
                 }
                 Kind::PopClip => self.ctx.pop_layer(),
+                Kind::Filter => {
+                    self.ctx.set_transform(affine(view));
+                    self.ctx.push_layer(
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some(vello_common::filter_effects::Filter::from_function(
+                            vello_common::filter_effects::FilterFunction::Blur {
+                                radius: it.blur as f32,
+                            },
+                        )),
+                    );
+                }
                 Kind::Image => {
                     let Some(pic) = scene.picture(it) else {
                         continue;
@@ -239,6 +253,22 @@ mod tests {
             [1.0, 1.0, 1.0, 1.0],
         )
         .to_vec()
+    }
+
+    #[test]
+    fn blurs_what_a_filter_layer_holds() {
+        let mut data = vec![0.0; STRIDE];
+        data[0] = 9.0;
+        data[19] = 4.0;
+        data.extend_from_slice(&item(0.0, 10.0, 10.0, 20.0, 20.0, [1.0, 0.0, 0.0, 1.0]));
+        let mut pop = vec![0.0; STRIDE];
+        pop[0] = 3.0;
+        data.extend_from_slice(&pop);
+        let buf = draw(&data, 40);
+        let edge = px(&buf, 40, 10, 20);
+        assert!(edge[1] > 60 && edge[1] < 200, "edge is soft: {edge:?}");
+        assert!(px(&buf, 40, 20, 20)[1] < 20, "centre stays red");
+        assert!(px(&buf, 40, 6, 20)[1] < 255, "blur reaches outside the box");
     }
 
     #[test]

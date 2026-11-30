@@ -464,3 +464,32 @@ describe("displayList images", () => {
     expect(l.domPainted.has("n")).toBe(true);
   });
 });
+
+describe("displayList layer blur", () => {
+  const doc = () =>
+    parseDocument({
+      format: "paprika/1",
+      id: "o",
+      tokens: {},
+      rootIds: ["f"],
+      nodes: {
+        f: { id: "f", type: "frame", width: 40, height: 40, fill: "#ffffff", clip: true, filter: { blur: 6 }, children: ["c"] },
+        c: { id: "c", type: "rect", parentId: "f", width: 10, height: 10, fill: "#ff0000" },
+      },
+    });
+  const boxes = new Map([["f", { x: 0, y: 0, w: 40, h: 40 }], ["c", { x: 0, y: 0, w: 10, h: 10 }]]);
+
+  it("wraps a blurred node and its children in a filter layer", () => {
+    const l = displayList(doc(), boxes);
+    const kinds = Array.from({ length: l.count }, (_, i) => l.data[i * DISPLAY_STRIDE]);
+    expect(kinds).toEqual([9, 2, 0, 3, 3]);
+    expect(l.data[19]).toBe(6);
+    expect(l.painted.has("f")).toBe(true);
+  });
+
+  it("leaves a blurred node to the DOM for a renderer without filters", () => {
+    const l = displayList(doc(), boxes, undefined, { blur: false });
+    expect(l.domPainted.has("f")).toBe(true);
+    expect(Array.from({ length: l.count }, (_, i) => l.data[i * DISPLAY_STRIDE])).not.toContain(9);
+  });
+});

@@ -22,6 +22,7 @@ const (
 	kindShadow   = 6
 	kindInner    = 7
 	kindImage    = 8
+	kindFilter   = 9
 )
 
 var imageFitCode = map[string]float64{"cover": 0, "contain": 1, "fill": 2}
@@ -59,6 +60,21 @@ func filterEffects(f *jsonv.Object) bool {
 		return false
 	}
 	return slices.ContainsFunc([]string{"blur", "saturate", "grayscale", "brightness", "sepia", "invert", "hueRotate"}, f.Has)
+}
+
+func colorEffects(f *jsonv.Object) bool {
+	if f == nil {
+		return false
+	}
+	return slices.ContainsFunc([]string{"saturate", "grayscale", "brightness", "sepia", "invert", "hueRotate"}, f.Has)
+}
+
+func layerBlur(doc *Document, n *Node) float64 {
+	f := n.Obj("filter")
+	if f == nil || !f.Has("blur") {
+		return 0
+	}
+	return math.Max(0, lengthOf(doc, f, "blur", ModeOf(doc, n)))
 }
 
 func SolidColor(doc *Document, value any, present bool, mode string) (rgba4, bool) {
@@ -228,8 +244,8 @@ var WASMFallbackRules = []WASMRule{
 		_, ok := fieldColor(doc, o, "color", ModeOf(doc, n))
 		return !ok
 	}},
-	{"filter", "CSS filter functions (blur, saturate, grayscale, brightness, sepia, invert, hue-rotate)", func(_ *Document, n *Node) bool {
-		return filterEffects(n.Obj("filter"))
+	{"filter", "CSS filter functions other than blur (saturate, grayscale, brightness, sepia, invert, hue-rotate)", func(_ *Document, n *Node) bool {
+		return colorEffects(n.Obj("filter"))
 	}},
 	{"backdrop-filter", "backdrop filters sample the DOM behind the node", func(_ *Document, n *Node) bool {
 		return filterEffects(n.Obj("backdropFilter"))
@@ -739,6 +755,15 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		if rot != 0 {
 			childPivots = append([]pivot{{originX, originY, rot * math.Pi / 180}}, pivots...)
 		}
+		blur := 0.0
+		if onWASM {
+			blur = layerBlur(doc, n)
+		}
+		if blur > 0 {
+			item := make([]float64, DisplayStride)
+			item[0], item[19] = kindFilter, blur
+			out = append(out, item...)
+		}
 		switch t {
 		case "frame":
 			clip := n.Bool("clip") && !ovalFrame(n)
@@ -811,6 +836,10 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				}
 				outlineItem(n, b, o)
 			}
+		}
+		if blur > 0 {
+			out = append(out, kindPopClip)
+			out = append(out, make([]float64, DisplayStride-1)...)
 		}
 	}
 	for _, id := range roots {
