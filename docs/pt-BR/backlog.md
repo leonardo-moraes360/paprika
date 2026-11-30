@@ -537,7 +537,7 @@ Pedido de 2026-11-28: o mantenedor quer que estes doze estilos possam ser desenh
 | Neumorphism, claymorphism | Desenhável hoje: pares de sombra clara e escura, `inner`, raio grande | PAP-A-100, PAP-A-101 |
 | Material | Sombras e camadas desenháveis; níveis de elevação como tokens de sombra | PAP-A-101 |
 | Aurora | Aproximado com elipses desfocadas (`filter: {blur}`) atrás do conteúdo | PAP-A-102 (vários preenchimentos), L "camadas de efeito procedurais" (gradiente de malha) |
-| Bento grid | Desenhável agora: `layout.mode: "grid"` com spans ([ADR 0011](adr/0011-layout-em-grid.md)); receita "Bento grid" no guia de estilos | A "Layout CSS Grid" (falta o inspector) |
+| Bento grid | Desenhável hoje: `layout.mode: "grid"` com spans ([ADR 0011](adr/0011-layout-em-grid.md)); receita "Bento grid" no guia de estilos | A "Layout CSS Grid" (falta o inspector) |
 | Skeuomorphism | Só gradientes e sombras | PAP-A-102, PAP-A-103, C "Modos de mesclagem" |
 | Spatial UI | Blur de fundo e sombras; só rotação 2D | PAP-A-104 |
 
