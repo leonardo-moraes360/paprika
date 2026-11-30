@@ -56,7 +56,7 @@ export const scenes: Scene[] = [
     { id: "s8", type: "frame", x: 24, y: 236, width: 510, height: 100, fill: "#e9c46a", stroke: { color: "#9b2226", width: 3 }, radius: 12, children: [] },
     { id: "s8a", type: "rect", parentId: "s8", x: 20, y: 20, width: 140, height: 60, fill: "#ffffff", stroke: { color: "#000000", width: 1 } },
   ]),
-  scene("corners", "uniform radius, pill, per-corner radii (DOM fallback) and a rounded frame that clips", {}, [
+  scene("corners", "uniform radius, pill, per-corner radii and a rounded frame that clips", {}, [
     { id: "c1", type: "rect", x: 24, y: 24, width: 140, height: 90, fill: "#457b9d", radius: 8 },
     { id: "c2", type: "rect", x: 190, y: 24, width: 160, height: 60, fill: "#e76f51", radius: 30 },
     { id: "c3", type: "rect", x: 376, y: 24, width: 160, height: 90, fill: "#2a9d8f", radius: [0, 24, 8, 40] },

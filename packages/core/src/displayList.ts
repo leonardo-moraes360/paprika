@@ -32,17 +32,10 @@ function hasEffects(f: { blur?: unknown; saturate?: unknown; grayscale?: unknown
   return !!f && (f.blur !== undefined || f.saturate !== undefined || f.grayscale !== undefined || f.brightness !== undefined || f.sepia !== undefined || f.invert !== undefined || f.hueRotate !== undefined);
 }
 
-function classicSolid(css: string): boolean {
-  if (css === "white" || css === "black") return true;
-  if (/^#[0-9a-f]{3,8}$/.test(css)) return true;
-  return /^rgba?\(/.test(css);
-}
-
 export function solidColor(doc: Document, value: string | undefined, mode?: string): RGBA4 | null {
   if (value === undefined) return [0, 0, 0, 0];
   const css = String(resolveValue(doc, value, mode)).trim().toLowerCase();
   if (css === "transparent" || css === "none") return [0, 0, 0, 0];
-  if (!classicSolid(css)) return null;
   const c = parseColor(css);
   return c ? [c.r / 255, c.g / 255, c.b / 255, c.a] : null;
 }
@@ -92,7 +85,7 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   },
   { id: "text-runs", reason: "rich text runs (per-range size, weight, color, style) are drawn by the browser", blocks: (_doc, n) => n.type === "text" && !!n.runs?.length },
   { id: "text-link", reason: "a link is underlined by the browser", blocks: (_doc, n) => n.type === "text" && !!n.href },
-  { id: "text-color", reason: "text color is not a classic solid color", blocks: (doc, n) => n.type === "text" && !solidColor(doc, n.color, modeOf(doc, n)) },
+  { id: "text-color", reason: "text color is not a color the core can resolve to sRGB", blocks: (doc, n) => n.type === "text" && !solidColor(doc, n.color, modeOf(doc, n)) },
   { id: "uneven-corner-shadow", reason: "a shadow under per-corner radii: the Rust renderer blurs a box with one radius", blocks: (doc, n) => unevenCorners(doc, n) && "shadow" in n && nodeShadows(doc, n).length > 0 },
   { id: "oval-frame", reason: "a frame with an ellipse contour paints and clips an oval; the Rust renderer draws frames as rounded rectangles", blocks: (_doc, n) => ovalFrame(n) },
   { id: "under-oval-frame", reason: "an ancestor frame has an ellipse contour and clips its content with an oval mask the WASM layer cannot draw", blocks: underOvalFrame },
@@ -101,7 +94,7 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "under-rotated-ancestor", reason: "an ancestor is rotated: the display list rotates a box about its own centre only, so a descendant would be drawn unrotated", blocks: underRotated },
   {
     id: "gradient",
-    reason: "the Rust renderer fills frames, rectangles and ellipses with gradients of classic solid colors; other nodes and other colors stay on the DOM",
+    reason: "the Rust renderer fills frames, rectangles and ellipses with gradients of colors the core resolves to sRGB; other nodes and other colors stay on the DOM",
     blocks: (doc, n) => {
       const g = nodeGradient(n);
       if (!g) return false;
@@ -109,14 +102,15 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
       return g.stops.some((s) => !solidColor(doc, s.color, modeOf(doc, n)));
     },
   },
-  { id: "non-solid-fill", reason: "fill is not a classic solid color (oklch, color-mix, Display P3, named colors outside the basic set)", blocks: (doc, n) => "fill" in n && !solidColor(doc, n.fill, modeOf(doc, n)) },
-  { id: "non-solid-stroke-color", reason: "stroke color is not a classic solid color", blocks: (doc, n) => "stroke" in n && !!n.stroke && !solidColor(doc, n.stroke.color, modeOf(doc, n)) },
-  { id: "outline", reason: "outline (width, style, offset) is drawn by CSS", blocks: (_doc, n) => "outline" in n && !!n.outline },
+  { id: "non-solid-fill", reason: "fill is not a color the core can resolve to sRGB (a named color outside the basic set, or a CSS function it does not parse)", blocks: (doc, n) => "fill" in n && !solidColor(doc, n.fill, modeOf(doc, n)) },
+  { id: "non-solid-stroke-color", reason: "stroke color is not a color the core can resolve to sRGB", blocks: (doc, n) => "stroke" in n && !!n.stroke && !solidColor(doc, n.stroke.color, modeOf(doc, n)) },
+  { id: "outline", reason: "an outline on a path follows its box in CSS; the Rust renderer draws outlines on frames, rectangles, ellipses and text", blocks: (_doc, n) => n.type === "path" && !!n.outline },
+  { id: "non-solid-outline-color", reason: "outline color is not a color the core can resolve to sRGB", blocks: (doc, n) => "outline" in n && !!n.outline && !solidColor(doc, n.outline.color, modeOf(doc, n)) },
   { id: "filter", reason: "CSS filter functions (blur, saturate, grayscale, brightness, sepia, invert, hue-rotate)", blocks: (_doc, n) => "filter" in n && hasEffects(n.filter) },
   { id: "backdrop-filter", reason: "backdrop filters sample the DOM behind the node", blocks: (_doc, n) => "backdropFilter" in n && hasEffects(n.backdropFilter) },
   { id: "inner-shadow", reason: "the Rust renderer draws inset shadows in frames and rectangles only", blocks: (doc, n) => n.type !== "frame" && n.type !== "rect" && "shadow" in n && nodeShadows(doc, n).some((s) => s.inner) },
   { id: "path-shadow", reason: "a path shadow follows the glyph outline in CSS, not the box", blocks: (doc, n) => n.type === "path" && "shadow" in n && nodeShadows(doc, n).length > 0 },
-  { id: "non-solid-shadow-color", reason: "shadow color is not a classic solid color", blocks: (doc, n) => "shadow" in n && nodeShadows(doc, n).some((s) => !solidColor(doc, s.color, modeOf(doc, n))) },
+  { id: "non-solid-shadow-color", reason: "shadow color is not a color the core can resolve to sRGB", blocks: (doc, n) => "shadow" in n && nodeShadows(doc, n).some((s) => !solidColor(doc, s.color, modeOf(doc, n))) },
   {
     id: "stroke-position",
     reason: "WASM strokes a path on its centre line only; an inside or outside path stroke is clipped by SVG",
@@ -303,6 +297,13 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     return gradients.length;
   };
 
+  const strokeOutline = (n: Shape): boolean => !!n.stroke && strokePositionOf(n) !== "inside";
+
+  const outlineRing = (n: Shape): ShadowSpec[] => {
+    if (!n.outline || !strokeOutline(n)) return [];
+    return [{ x: 0, y: 0, blur: 0, spread: n.outline.width, color: n.outline.color, inner: false }];
+  };
+
   const emit = (kind: number, n: Shape, b: Box, opacity: number, paint: boolean, part: "all" | "fill" | "stroke" = "all") => {
     const mode = modeOf(doc, n);
     const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
@@ -310,7 +311,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const f = (paint && part !== "stroke" && !grad && solidColor(doc, n.fill, mode)) || [0, 0, 0, 0];
     const sw = n.stroke ? len(n.stroke.width) : 0;
     const s = paint && part !== "fill" && n.stroke && sw > 0 ? solidColor(doc, n.stroke.color, mode) : null;
-    const one = paint && part !== "stroke" ? nodeShadows(doc, n).find((x) => !x.inner) : undefined;
+    const one = paint && part !== "stroke" ? [...nodeShadows(doc, n), ...outlineRing(n)].find((x) => !x.inner) : undefined;
     const sh = one ? solidColor(doc, one.color, mode) : null;
     out.push(
       kind,
@@ -343,8 +344,23 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     out.push(kind, b.x, b.y, b.w, b.h, radius, n.rotation, opacity, 0, 0, 0, 0, border, 0, 0, 0, 0, len(sh.x), len(sh.y), len(sh.blur), len(sh.spread), ...c, -1, -1, -1, 0, 0, 0, 0, 0);
   };
 
+  const outlineItem = (n: Shape, b: Box, opacity: number) => {
+    if (!n.outline || strokeOutline(n)) return;
+    const mode = modeOf(doc, n);
+    const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
+    const w = len(n.outline.width);
+    const c = solidColor(doc, n.outline.color, mode);
+    if (w <= 0 || !c || c[3] <= 0) return;
+    const off = n.outline.offset !== undefined ? len(n.outline.offset) : 0;
+    const grow = (r: number) => (r > 0 ? Math.max(0, r + off) : 0);
+    const radii = n.type === "ellipse" || n.type === "path" ? [0, 0, 0, 0] : Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : [len(n.radius), len(n.radius), len(n.radius), len(n.radius)];
+    const style = n.outline.style ?? "solid";
+    const dash = style === "dashed" ? [w * 3, w * 2.5] : style === "dotted" ? [w, w * 1.5] : [0, 0];
+    out.push(n.type === "ellipse" ? KIND.ellipse : KIND.rect, b.x - off, b.y - off, b.w + 2 * off, b.h + 2 * off, grow(radii[0]!), n.rotation, opacity, 0, 0, 0, 0, w, ...c, 0, 0, 0, 0, 0, 0, 0, 0, grow(radii[1]!), grow(radii[2]!), grow(radii[3]!), STROKE_POSITION.outside, ...dash, style === "dotted" ? 1 : 0, 0);
+  };
+
   const paintShape = (kind: number, n: Shape, b: Box, opacity: number) => {
-    const list = nodeShadows(doc, n);
+    const list = [...nodeShadows(doc, n), ...outlineRing(n)];
     const outers = list.filter((x) => !x.inner);
     for (const sh of outers.slice(1).reverse()) shadowItem(KIND.shadow, n, b, opacity, sh);
     const inners = list.filter((x) => x.inner);
@@ -388,13 +404,20 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
         for (const c of n.children) walk(c, o, childPivots);
         if (n.clip) clips.pop();
         if (clip) out.push(KIND.popClip, ...new Array<number>(DISPLAY_STRIDE - 1).fill(0));
+        if (onWasm) outlineItem(n, b, o);
         break;
       }
       case "rect":
-        if (onWasm) paintShape(KIND.rect, n, b, o);
+        if (onWasm) {
+          paintShape(KIND.rect, n, b, o);
+          outlineItem(n, b, o);
+        }
         break;
       case "ellipse":
-        if (onWasm) paintShape(KIND.ellipse, n, b, o);
+        if (onWasm) {
+          paintShape(KIND.ellipse, n, b, o);
+          outlineItem(n, b, o);
+        }
         break;
       case "path":
         if (onWasm) {
@@ -413,6 +436,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
             texts.push(`${run.weight} ${run.fontSize}|${run.lines.map((l) => [l.baseline, ...l.glyphs].join(" ")).join("|")}`);
             out.push(KIND.text, b.x, b.y, b.w, b.h, texts.length - 1, n.rotation, o, ...color, ...new Array<number>(DISPLAY_STRIDE - 12).fill(0));
           }
+          outlineItem(n as unknown as Shape, b, o);
         }
         break;
       default:
