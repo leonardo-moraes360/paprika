@@ -235,8 +235,8 @@ pub fn parse_texts(table: &str) -> Vec<TextData> {
                 let Some((&baseline, rest)) = nums.split_first() else {
                     continue;
                 };
-                for pair in rest.chunks_exact(2) {
-                    glyphs.push((pair[0] as u32, pair[1], baseline));
+                for [cp, x] in rest.as_chunks::<2>().0 {
+                    glyphs.push((*cp as u32, *x, baseline));
                 }
             }
             TextData {
