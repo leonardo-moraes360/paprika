@@ -49,6 +49,7 @@ const boards: [string, () => Document][] = [
   ["demo", () => board("packages/e2e/fixtures/demo.paprika.json")],
   ["bezier", () => board("packages/e2e/fixtures/bezier.paprika.json")],
   ["brand", () => board("packages/e2e/fixtures/brand.paprika.json")],
+  ["styles", () => board("packages/e2e/fixtures/styles.paprika.json")],
   ["themed", themed],
 ];
 

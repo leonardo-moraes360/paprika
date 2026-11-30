@@ -324,9 +324,18 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	}
 	count := func(n int) string { return jsonv.FormatNumber(float64(n)) }
 
-	add("get_design_guide", z.Object(z.Field{Name: "language", Schema: z.Default(z.Enum("en", "pt-BR"), "en")}),
+	add("get_design_guide", z.Object(
+		z.Field{Name: "language", Schema: z.Default(z.Enum("en", "pt-BR"), "en")},
+		z.Field{Name: "topic", Schema: z.Default(z.Enum("guide", "styles"), "guide")},
+	),
 		func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
-			if a.Str("language") == "pt-BR" {
+			ptBR := a.Str("language") == "pt-BR"
+			switch {
+			case a.Str("topic") == "styles" && ptBR:
+				return textResult(contract.StylesPtBR), nil
+			case a.Str("topic") == "styles":
+				return textResult(contract.Styles), nil
+			case ptBR:
 				return textResult(contract.GuidePtBR), nil
 			}
 			return textResult(DesignGuide), nil

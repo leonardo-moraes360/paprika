@@ -32,8 +32,27 @@ var (
 	hexAlphaAttr = regexp.MustCompile(`\s(fill|stroke|stop-color|flood-color)="#([0-9a-fA-F]{8}|[0-9a-fA-F]{4})"`)
 )
 
+var rgbFuncAttr = regexp.MustCompile(`\s(fill|stroke|stop-color|flood-color)="rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*(?:,\s*([0-9.]+)\s*)?\)"`)
+
+func rgbFuncToHex(tag string) string {
+	return rgbFuncAttr.ReplaceAllStringFunc(tag, func(m string) string {
+		sub := rgbFuncAttr.FindStringSubmatch(m)
+		channel := func(v string) int {
+			f, _ := strconv.ParseFloat(v, 64)
+			return int(math.Round(math.Max(0, math.Min(255, f))))
+		}
+		alpha := 1.0
+		if sub[5] != "" {
+			alpha, _ = strconv.ParseFloat(sub[5], 64)
+			alpha = math.Max(0, math.Min(1, alpha))
+		}
+		return fmt.Sprintf(` %s="#%02x%02x%02x%02x"`, sub[1], channel(sub[2]), channel(sub[3]), channel(sub[4]), int(math.Round(alpha*255)))
+	})
+}
+
 func normalizeAlphaColors(s string) string {
 	return svgTag.ReplaceAllStringFunc(s, func(tag string) string {
+		tag = rgbFuncToHex(tag)
 		if !hexAlphaAttr.MatchString(tag) {
 			return tag
 		}

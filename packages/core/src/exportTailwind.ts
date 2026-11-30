@@ -173,7 +173,7 @@ export function tailwindClassesFor(key: string, value: string | number): string[
     }
     case "background":
     case "backgroundColor":
-      return [`bg-[color:${arb(v)}]`];
+      return [`bg-[${/(?:gradient|url)\(/.test(v) ? "image" : "color"}:${arb(v)}]`];
     case "border":
       return borderClasses(v);
     case "borderRadius":

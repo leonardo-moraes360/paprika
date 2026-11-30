@@ -2250,6 +2250,8 @@ describe("API: MCP", () => {
     expect(after.structuredContent?.steps).toEqual([{ kind: "undo", actor: "agent:parity", at: expect.any(Number), label: "draw 3" }]);
     expect(textOf(await call(c, "get_document_outline", {}))).toContain("tokens: (none)");
     expect(textOf(await call(c, "get_design_guide", { language: "pt-BR" }))).toMatch(/^# Paprika: guia para agentes/);
+    expect(textOf(await call(c, "get_design_guide", { topic: "styles" }))).toMatch(/^# Paprika: visual style recipes[\s\S]*\n## Glassmorphism\n/);
+    expect(textOf(await call(c, "get_design_guide", { topic: "styles", language: "pt-BR" }))).toMatch(/^# Paprika: receitas de estilos visuais/);
     const bad = await call(c, "delete_nodes", { ids: ["nope"] });
     expect(textOf(bad)).toBe('op[0]: node "nope" does not exist');
     await call(c, "create_nodes", {

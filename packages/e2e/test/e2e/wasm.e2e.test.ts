@@ -979,3 +979,24 @@ describe.skipIf(!wasmBuilt)("E2E: measureBoxes escala linear e não força layou
     expect(perBig).toBeLessThan(perSmall * 4 + 0.005);
   }, 120_000);
 });
+
+describe.skipIf(!wasmBuilt)("E2E: a prancha de estilos fica igual no DOM e no WASM (PAP-A-099)", () => {
+  const fx = useFixtureServer("styles.paprika.json");
+
+  it("os nove cards de estilo (flat a aurora) pintam igual nos dois renderizadores", async () => {
+    await openCanvas(fx.page, fx.url, "dom");
+    await fx.page.waitForTimeout(300);
+    const dom = await viewportShot(fx.page);
+    await openCanvas(fx.page, fx.url, "cpu");
+    expect(["cpu", "webgpu"]).toContain(await layerAttr(fx.page, "data-backend"));
+    await fx.page.waitForTimeout(300);
+    const wasm = await viewportShot(fx.page);
+    if (shots) {
+      const { writeFile } = await import("node:fs/promises");
+      await writeFile(join(shots, "styles-dom.png"), dom);
+      await writeFile(join(shots, "styles-wasm.png"), wasm);
+    }
+    expect(await diffRatio(fx.page, dom, wasm)).toBeLessThan(0.005);
+    expect(fx.errors).toEqual([]);
+  }, 30_000);
+});
