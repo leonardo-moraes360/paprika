@@ -520,16 +520,18 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				}
 			}
 		}
-		for i := len(outers) - 1; i >= 1; i-- {
-			shadowItem(kindShadow, n, b, opacity, outers[i])
+		if len(outers) > 1 {
+			for _, sh := range slices.Backward(outers[1:]) {
+				shadowItem(kindShadow, n, b, opacity, sh)
+			}
 		}
 		if len(inners) == 0 {
 			emit(kind, n, b, opacity, true, "all")
 			return
 		}
 		emit(kindRect, n, b, opacity, true, "fill")
-		for i := len(inners) - 1; i >= 0; i-- {
-			shadowItem(kindInner, n, b, opacity, inners[i])
+		for _, sh := range slices.Backward(inners) {
+			shadowItem(kindInner, n, b, opacity, sh)
 		}
 		emit(kind, n, b, opacity, true, "stroke")
 	}
