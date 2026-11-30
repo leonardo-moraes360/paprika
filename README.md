@@ -15,7 +15,7 @@
 
 </div>
 
-<p align="center"><img src="docs/en-US/assets/paprika-window.png" alt="Paprika canvas open on the brand proposals: layers on the left, canvas in the middle, document tokens on the right" width="900"></p>
+<p align="center"><img src="docs/en-US/assets/paprika-window.png" alt="Paprika editor open on the default workspace, paprika: layers on the left, the workspace cover frame on the canvas, workspace panel on the right" width="900"></p>
 
 # Paprika
 

@@ -1319,3 +1319,16 @@ Tarefa: desenhar o inspector da grade (trilhas, gaps com elo, célula do filho) 
 | 293 | Esconder uma parte de uma instância cuja prop de texto está vazia | `lint_design` ainda acusa `empty-text` na parte escondida | Pular partes escondidas (e de um ramo escondido) no `empty-text` | P3 |
 
 - Funcionou: o bento da prancha é um frame `layout.mode: "grid"` de verdade, e o `get_bounds` bateu com as células em que as guias foram desenhadas.
+
+## 2026-11-30 · Screenshot de destaque do README (Paprika local por Remote Control)
+
+Tarefa: trocar a imagem de destaque do README pelo app atual, mostrando a capa do workspace padrão "paprika". Um contêiner novo (`paprika:local` em bbed2ed9, porta 4788) recebeu o frame de capa escuro de "App · nova interface (nov/2026)" por `import_document`, com título e nomes trocados para inglês via `update_nodes`, e o editor foi capturado com Playwright.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 294 | Preencher o workspace padrão que um servidor novo cria | `import_document` sempre cria um workspace novo, então o "paprika" vazio teve de ser apagado depois (duas chamadas, com `confirmToken`) | Aceitar um `id` de destino (ou `replace: true`) no `import_document` para carregar o arquivo num workspace vazio existente | P3 |
+| 295 | Tirar um screenshot limpo do editor um minuto depois da última escrita por MCP | O cursor do agente, o selo "working", o rótulo da ferramenta e o destaque amarelo do frame continuavam no canvas depois de 45 s numa aba recém-aberta; só reiniciar o servidor limpou | Expirar a presença do agente no servidor após pouco tempo ocioso (e quando a sessão MCP termina), e não repassar presença antiga para uma aba que conecta depois | P2 |
+| 296 | Rodar um segundo servidor ao lado do do usuário em outra porta do host | Com `-p 4788:4777` toda requisição recebia `Host/Origin not allowed`, porque a checagem usa a porta em que o servidor escuta; precisou de `serve --port 4788` | Dizer o host e a porta esperados no corpo do 403, ou aceitar origens extras por uma flag | P3 |
+| 297 | Adivinhar nomes de argumentos a partir de outras ferramentas | `update_nodes` quer `{id, props}` (não os campos no topo) e `render_screenshot` quer `rootId` (não `nodeId`); os dois erros diziam isso com clareza, o que deixou a correção rápida | Está bom assim; registrado só porque a dica "did you mean" poupou uma ida e volta | — |
+
+- Funcionou: `set_workspace_cover` com `rootId` deu ao cartão do overview o frame de capa numa chamada só.

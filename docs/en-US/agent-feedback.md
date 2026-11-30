@@ -1316,3 +1316,16 @@ Task: draw the grid inspector (tracks, linked gaps, child cell) and the canvas t
 | 293 | Hide one part of an instance whose text prop is empty | `lint_design` still reports `empty-text` for the hidden part | Skip hidden parts (and parts of a hidden branch) in `empty-text` | P3 |
 
 - Fine: the bento on the board is a real `layout.mode: "grid"` frame, and `get_bounds` matched the cells the dashed guides were drawn on.
+
+## 2026-11-30 · README hero screenshot (local Paprika over Remote Control)
+
+Task: replace the README hero image with the current app, showing the cover of the default workspace "paprika". A fresh container (`paprika:local` at bbed2ed9, port 4788) got the dark workspace cover frame from "App · nova interface (nov/2026)" through `import_document`, retitled and renamed in English with `update_nodes`, then the editor was captured with Playwright.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 294 | Fill the default workspace a fresh server creates | `import_document` always makes a new workspace, so the empty default "paprika" had to be deleted afterwards (two calls, with `confirmToken`) | Let `import_document` take a target `id` (or `replace: true`) to load the file into an existing empty workspace | P3 |
+| 295 | Take a clean screenshot of the editor a minute after the last MCP write | The agent's cursor, its "working" badge, the tool label and the yellow frame highlight were still on the canvas after 45 s in a freshly opened tab; only a server restart cleared them | Expire agent presence on the server after a short idle time (and when the MCP session ends), and do not replay old presence to a tab that connects later | P2 |
+| 296 | Run a second server next to the user's on another host port | With `-p 4788:4777` every request got `Host/Origin not allowed`, because the check uses the port the server listens on; it took `serve --port 4788` | Name the expected host and port in the 403 body, or accept extra origins through a flag | P3 |
+| 297 | Guess argument names from other tools | `update_nodes` wants `{id, props}` (not the fields at top level) and `render_screenshot` wants `rootId` (not `nodeId`); both errors said so clearly, which made the fix quick | Fine as it is; noting it only because the "did you mean" hint saved a round trip | — |
+
+- Fine: `set_workspace_cover` with `rootId` gave the overview card the cover frame in one call.
