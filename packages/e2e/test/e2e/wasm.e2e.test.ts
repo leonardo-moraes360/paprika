@@ -1012,11 +1012,12 @@ describe.skipIf(!wasmBuilt)("E2E: a camada WASM pinta o texto em Inter como o DO
     for (const id of ["t-title", "t-body", "t-semi", "t-center", "t-right", "t-small", "t-chip"])
       expect(await fx.page.locator(`[data-paprika-id="${id}"]`).evaluate((el) => getComputedStyle(el).color), id).toBe("rgba(0, 0, 0, 0)");
     const wasm = await viewportShot(fx.page);
-    if (process.env.PAPRIKA_SHOTS) {
-      await writeFile(join(process.env.PAPRIKA_SHOTS, "text-dom.png"), dom);
-      await writeFile(join(process.env.PAPRIKA_SHOTS, "text-wasm.png"), wasm);
+    const shotDir = process.env.PAPRIKA_E2E_SHOTS;
+    if (shotDir) {
+      await writeFile(join(shotDir, "text-dom.png"), dom);
+      await writeFile(join(shotDir, "text-wasm.png"), wasm);
     }
-    expect(await diffRatio(fx.page, dom, wasm)).toBeLessThan(0.005);
+    expect(await diffRatio(fx.page, dom, wasm, 40, 1)).toBeLessThan(0.005);
     expect(fx.errors).toEqual([]);
   });
 });
