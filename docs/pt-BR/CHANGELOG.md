@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- O export PNG, JPEG, WebP e AVIF desenha sombras, recorte e opacidade de grupo. Antes ele descartava toda sombra, então um card neubrutalista ou material saía chapado, e agora mantém a largura do traço em qualquer escala (uma borda de 3px saía com cerca de 1px em 2×). Todo card da prancha de estilos agora dá 0,99 ou mais contra o screenshot no teste de similaridade do export; sombra interna, `filter` e `backdropFilter` continuam como antes até o export SVG desenhá-los.
+- Um frame com traço interno diagrama o conteúdo por dentro do traço, como o navegador faz com uma borda CSS: filhos, padding e tamanho por conteúdo agora deixam espaço para ele. O `get_bounds` e os exports SVG, PNG e PDF punham o conteúdo embaixo da borda.
 - `get_design_guide {topic: "styles"}` traz uma receita por estilo visual: flat, minimalismo, modo escuro, neubrutalismo, glassmorphism, neumorfismo, claymorphism, material e aurora, além de aproximações para skeuomorfismo e interface espacial. Cada receita diz quais campos usar, valores típicos e seus cuidados de contraste, tudo com campos que já existem. O guia principal aponta para lá quando o briefing cita um estilo, e `language: "pt-BR"` traz em português. Uma prancha com um card por estilo (`packages/e2e/fixtures/styles.paprika.json`) é conferida nos testes de WASM, export e ida e volta de import.
 - O export PNG, JPEG, WebP e AVIF não falha mais num nó com cor escrita como `rgb()` ou `rgba()`, como um traço translúcido.
 - Um frame preenchido com gradiente mantém o gradiente no export Tailwind (`export_code` `tailwind`); antes saía sem fundo.

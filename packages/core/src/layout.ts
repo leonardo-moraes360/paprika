@@ -1,6 +1,6 @@
 import { variantHidden } from "./component.js";
-import { modeOf, resolveLength, resolveValue } from "./style.js";
-import { firstPage, ignoresLayout, isContainer, isScene, pageRoots, type Document, type Layout, type Node, type SceneNode, type Size } from "./schema.js";
+import { modeOf, resolveLength, resolveValue, strokePositionOf } from "./style.js";
+import { contourPathOf, firstPage, ignoresLayout, isContainer, isScene, pageRoots, type Document, type Layout, type Node, type SceneNode, type Size } from "./schema.js";
 import { round4 } from "./num.js";
 
 export interface LayoutBox {
@@ -138,9 +138,16 @@ function lengthOr(doc: Document, v: number | string | undefined, mode: string | 
   return resolveLength(doc, v, mode) ?? fallback;
 }
 
+/** The width of a frame's inside stroke: HTML draws it as a CSS border, which moves the content inwards (a path contour draws it in SVG instead). */
+function borderInset(doc: Document, n: Node): number {
+  if (n.type !== "frame" || !n.stroke || contourPathOf(n) || strokePositionOf(n) !== "inside") return 0;
+  return Math.max(0, resolveLength(doc, n.stroke.width, modeOf(doc, n)) ?? 0);
+}
+
 function padOf(doc: Document, n: Extract<Node, { type: "frame" }>, p: Layout["padding"]): [number, number, number, number] {
   const mode = modeOf(doc, n);
-  const one = (v: number | string) => lengthOr(doc, v, mode, 0);
+  const b = borderInset(doc, n);
+  const one = (v: number | string) => lengthOr(doc, v, mode, 0) + b;
   return Array.isArray(p) ? [one(p[0]), one(p[1]), one(p[2]), one(p[3])] : [one(p), one(p), one(p), one(p)];
 }
 
@@ -287,7 +294,8 @@ function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number
         maxX = Math.max(maxX, c.x + s.w);
         maxY = Math.max(maxY, c.y + s.h);
       }
-      return { w: fw ?? maxX, h: fh ?? maxY };
+      const b = borderInset(doc, n);
+      return { w: fw ?? maxX + 2 * b, h: fh ?? maxY + 2 * b };
     }
     const [pt, pr, pb, pl] = padOf(doc, n, n.layout.padding);
     const gap = gapOf(doc, n);
@@ -365,6 +373,7 @@ function placeSized(doc: Document, n: Node, absX: number, absY: number, w: numbe
   const rotation = n.type === "group" ? 0 : "rotation" in n ? n.rotation : 0;
   out.push({ id: n.id, x: absX, y: absY, w, h, rotation });
   if (isContainer(n)) {
+    const b = borderInset(doc, n);
     for (const c of n.children) {
       const child = doc.nodes[c];
       if (!child) continue;
@@ -373,7 +382,7 @@ function placeSized(doc: Document, n: Node, absX: number, absY: number, w: numbe
         continue;
       }
       if (!isScene(child)) continue;
-      placeTree(doc, c, absX + child.x, absY + child.y, out, { w, h });
+      placeTree(doc, c, absX + b + child.x, absY + b + child.y, out, { w, h });
     }
   }
 }
@@ -497,7 +506,7 @@ function placeFlowFrame(doc: Document, n: Extract<Node, { type: "frame" }> & { l
   for (const id of n.children) {
     const child = doc.nodes[id];
     if (!child || !isScene(child) || child.visible === false || variantHidden(doc, child) || child.type === "connector" || !ignoresLayout(child)) continue;
-    placeTree(doc, id, absX + child.x, absY + child.y, out, { w: frameW, h: frameH });
+    placeTree(doc, id, absX + borderInset(doc, n) + child.x, absY + borderInset(doc, n) + child.y, out, { w: frameW, h: frameH });
   }
 
   for (const c of n.children) {
@@ -539,6 +548,7 @@ function placeTree(doc: Document, id: string, absX: number, absY: number, out: P
   out.push({ id, x: absX, y: absY, w, h, rotation });
 
   if (isContainer(n)) {
+    const b = borderInset(doc, n);
     for (const c of n.children) {
       const child = doc.nodes[c];
       if (!child) continue;
@@ -547,7 +557,7 @@ function placeTree(doc: Document, id: string, absX: number, absY: number, out: P
         continue;
       }
       if (!isScene(child)) continue;
-      placeTree(doc, c, absX + child.x, absY + child.y, out);
+      placeTree(doc, c, absX + b + child.x, absY + b + child.y, out);
     }
   }
 }

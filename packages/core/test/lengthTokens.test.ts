@@ -83,16 +83,16 @@ describe("length tokens", () => {
     const text = nodeStyle(doc, doc.nodes.t!);
     expect(text).toMatchObject({ fontSize: "18px", lineHeight: 1.5, letterSpacing: "4px" });
     const boxes = layout(doc);
-    expect(boxes.a1).toMatchObject({ y: 8 });
-    expect(boxes.a2).toMatchObject({ y: 36 });
+    expect(boxes.a1).toMatchObject({ y: 4 + 8 });
+    expect(boxes.a2).toMatchObject({ y: 4 + 36 });
     expect(boxes.b1).toMatchObject({ x: 200 + 4, y: 8 });
   });
 
   it("re-lays out every frame that uses a $space token when the token changes", () => {
     const next = applyOps(frames(8), [{ op: "set_tokens", tokens: { "space.md": 24 } }]).doc;
     const boxes = layout(next);
-    expect(boxes.a1).toMatchObject({ y: 24 });
-    expect(boxes.a2).toMatchObject({ y: 68 });
+    expect(boxes.a1).toMatchObject({ y: 4 + 24 });
+    expect(boxes.a2).toMatchObject({ y: 4 + 68 });
     expect(boxes.b1).toMatchObject({ y: 24 });
     expect(nodeStyle(next, next.nodes.a!).gap).toBe("24px");
     expect(nodeStyle(next, next.nodes.b!).padding).toBe("24px 4px 24px 4px");
