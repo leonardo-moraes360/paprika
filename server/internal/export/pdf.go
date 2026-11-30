@@ -3,6 +3,8 @@ package export
 import (
 	"bytes"
 	"fmt"
+	"image"
+	"image/png"
 	"math"
 	"strings"
 	"unicode/utf16"
@@ -41,7 +43,11 @@ func WritePDF(doc *core.Document, rootID string, scale float64) (Result, error) 
 		return Result{}, err
 	}
 	warnings := append([]string{}, svg.Warnings...)
-	if err := paintPDF(doc, rootID, pdf, measure, scale, reg); err != nil {
+	layers, err := core.ExportSVGLayers(doc, rootID, &measure, pdfEffectNodes(doc, rootID))
+	if err != nil {
+		return Result{}, err
+	}
+	if err := paintPDF(doc, rootID, pdf, measure, scale, reg, layers); err != nil {
 		return Result{}, err
 	}
 	var buf bytes.Buffer
@@ -84,9 +90,84 @@ func registerPDFFonts(pdf *gofpdf.Fpdf) (pdfFonts, error) {
 	return out, nil
 }
 
-func paintPDF(doc *core.Document, rootID string, pdf *gofpdf.Fpdf, measure core.Measure, scale float64, fonts pdfFonts) error {
-	var walk func(id string, clip *[4]float64) error
-	walk = func(id string, clip *[4]float64) error {
+func hasBoxEffects(n *core.Node) bool {
+	switch n.Str("type") {
+	case "frame":
+		if core.ContourPathOf(n) != nil {
+			return false
+		}
+	case "rect", "ellipse":
+	default:
+		return false
+	}
+	if n.Obj("filter") != nil || n.Obj("backdropFilter") != nil || n.Obj("gradient") != nil {
+		return true
+	}
+	v, _ := n.Get("shadow")
+	switch s := v.(type) {
+	case []any:
+		return len(s) > 0
+	case nil:
+		return false
+	default:
+		return true
+	}
+}
+
+func pdfEffectNodes(doc *core.Document, rootID string) []string {
+	var ids []string
+	var visit func(id string)
+	visit = func(id string) {
+		n := core.GetNode(doc, id)
+		if n == nil || !n.Bool("visible") {
+			return
+		}
+		if hasBoxEffects(n) {
+			ids = append(ids, id)
+		}
+		for _, c := range n.Strings("children") {
+			visit(c)
+		}
+	}
+	switch {
+	case rootID != "":
+		visit(rootID)
+	case core.FirstPage(doc) != nil:
+		visit(core.FirstPage(doc).Str("id"))
+	}
+	return ids
+}
+
+func drawPDFLayer(pdf *gofpdf.Fpdf, id string, layer core.SVGLayer, scale float64) error {
+	px := math.Max(2, scale*2)
+	r := layer.Region
+	w := int(math.Ceil(r[2] * px))
+	h := int(math.Ceil(r[3] * px))
+	if w < 1 || h < 1 {
+		return nil
+	}
+	if w > 8192 || h > 8192 {
+		k := 8192 / float64(max(w, h))
+		w, h = max(1, int(float64(w)*k)), max(1, int(float64(h)*k))
+	}
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	if err := compositeSVG(img, prepareSVGForLayers(layer.SVG)); err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return err
+	}
+	opts := gofpdf.ImageOptions{ImageType: "PNG", AllowNegativePosition: true}
+	name := "fx-" + id
+	pdf.RegisterImageOptionsReader(name, opts, &buf)
+	pdf.ImageOptions(name, r[0]*scale, r[1]*scale, r[2]*scale, r[3]*scale, false, opts, 0, "")
+	return nil
+}
+
+func paintPDF(doc *core.Document, rootID string, pdf *gofpdf.Fpdf, measure core.Measure, scale float64, fonts pdfFonts, layers map[string]core.SVGLayer) error {
+	var walk func(id string, clip *[4]float64, textOnly bool) error
+	walk = func(id string, clip *[4]float64, textOnly bool) error {
 		n := core.GetNode(doc, id)
 		if n == nil || !n.Bool("visible") {
 			return nil
@@ -99,33 +180,42 @@ func paintPDF(doc *core.Document, rootID string, pdf *gofpdf.Fpdf, measure core.
 		switch typ {
 		case "page":
 			for _, c := range n.Strings("children") {
-				if err := walk(c, clip); err != nil {
+				if err := walk(c, clip, textOnly); err != nil {
 					return err
 				}
 			}
 			return nil
 		case "group":
 			for _, c := range n.Strings("children") {
-				if err := walk(c, clip); err != nil {
+				if err := walk(c, clip, textOnly); err != nil {
 					return err
 				}
 			}
 			return nil
-		case "frame", "rect":
+		}
+		layer, isLayer := layers[n.Str("id")]
+		switch {
+		case textOnly:
+			if typ == "text" || typ == "shape" {
+				drawPDFText(doc, n, pdf, measure, box, scale, fonts)
+			}
+		case isLayer:
+			if err := drawPDFLayer(pdf, n.Str("id"), layer, scale); err != nil {
+				return err
+			}
+		case typ == "frame" || typ == "rect":
 			drawPDFRect(doc, n, pdf, box, scale)
-		case "ellipse":
+		case typ == "ellipse":
 			drawPDFEllipse(doc, n, pdf, box, scale)
-		case "path":
+		case typ == "path" || typ == "connector":
 			drawPDFPath(doc, n, pdf, box, scale)
-		case "text", "shape":
+		case typ == "text" || typ == "shape":
 			if typ == "shape" {
 				drawPDFShape(doc, n, pdf, box, scale)
 			}
 			drawPDFText(doc, n, pdf, measure, box, scale, fonts)
-		case "image":
-		case "connector":
-			drawPDFPath(doc, n, pdf, box, scale)
 		}
+		childText := textOnly || (isLayer && n.Obj("filter") != nil)
 		if typ == "frame" && core.IsContainer(typ) {
 			var nextClip *[4]float64
 			if n.Bool("clip") {
@@ -134,7 +224,7 @@ func paintPDF(doc *core.Document, rootID string, pdf *gofpdf.Fpdf, measure core.
 				pdf.ClipRect(b[0], b[1], b[2], b[3], false)
 			}
 			for _, c := range n.Strings("children") {
-				if err := walk(c, nextClip); err != nil {
+				if err := walk(c, nextClip, childText); err != nil {
 					return err
 				}
 			}
@@ -145,74 +235,87 @@ func paintPDF(doc *core.Document, rootID string, pdf *gofpdf.Fpdf, measure core.
 		return nil
 	}
 	if rootID != "" {
-		return walk(rootID, nil)
+		return walk(rootID, nil, false)
 	}
 	if page := core.FirstPage(doc); page != nil {
-		return walk(page.Str("id"), nil)
+		return walk(page.Str("id"), nil, false)
 	}
 	for _, id := range doc.Strings("rootIds") {
-		if err := walk(id, nil); err != nil {
+		if err := walk(id, nil, false); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func pdfFillStroke(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf) (fill bool, stroke bool, sw float64) {
+func pdfPaint(pdf *gofpdf.Fpdf, fill, stroke bool, fa, sa float64, draw func(style string)) {
+	switch {
+	case fill && stroke && fa != sa:
+		pdf.SetAlpha(fa, "Normal")
+		draw("F")
+		pdf.SetAlpha(sa, "Normal")
+		draw("D")
+	case fill && stroke:
+		pdf.SetAlpha(fa, "Normal")
+		draw("FD")
+	case fill:
+		pdf.SetAlpha(fa, "Normal")
+		draw("F")
+	case stroke:
+		pdf.SetAlpha(sa, "Normal")
+		draw("D")
+	default:
+		return
+	}
+	pdf.SetAlpha(1, "Normal")
+}
+
+func pdfFillStroke(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf) (fill bool, stroke bool, fa, sa float64) {
 	mode := core.ModeOf(doc, n)
 	if v, ok := n.Get("fill"); ok && v != nil && fmt.Sprint(v) != "" && fmt.Sprint(v) != "none" {
 		if c, ok := core.ParseColor(fmt.Sprint(core.ResolveValue(doc, v, mode))); ok && c.A > 0 {
 			pdf.SetFillColor(int(c.R), int(c.G), int(c.B))
 			fill = true
+			fa = c.A
 		}
 	}
 	if st := n.Obj("stroke"); st != nil && st.Num("width") > 0 {
 		sc, _ := st.Get("color")
 		if c, ok := core.ParseColor(fmt.Sprint(core.ResolveValue(doc, sc, mode))); ok && c.A > 0 {
 			pdf.SetDrawColor(int(c.R), int(c.G), int(c.B))
-			sw = st.Num("width")
-			pdf.SetLineWidth(sw)
+			pdf.SetLineWidth(st.Num("width"))
 			stroke = true
+			sa = c.A
 		}
 	}
 	return
 }
 
 func drawPDFRect(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, box [4]float64, scale float64) {
-	fill, stroke, _ := pdfFillStroke(doc, n, pdf)
+	fill, stroke, fa, sa := pdfFillStroke(doc, n, pdf)
 	if !fill && !stroke {
 		return
 	}
 	x, y, w, h := box[0]*scale, box[1]*scale, box[2]*scale, box[3]*scale
 	r := math.Min(n.Num("radius")*scale, math.Min(w/2, h/2))
-	style := ""
-	if fill {
-		style += "F"
-	}
-	if stroke {
-		style += "D"
-	}
-	if r > 0 {
-		pdf.RoundedRect(x, y, w, h, r, "1234", style)
-	} else {
-		pdf.Rect(x, y, w, h, style)
-	}
+	pdfPaint(pdf, fill, stroke, fa, sa, func(style string) {
+		if r > 0 {
+			pdf.RoundedRect(x, y, w, h, r, "1234", style)
+		} else {
+			pdf.Rect(x, y, w, h, style)
+		}
+	})
 }
 
 func drawPDFEllipse(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, box [4]float64, scale float64) {
-	fill, stroke, _ := pdfFillStroke(doc, n, pdf)
+	fill, stroke, fa, sa := pdfFillStroke(doc, n, pdf)
 	if !fill && !stroke {
 		return
 	}
 	x, y, w, h := box[0]*scale, box[1]*scale, box[2]*scale, box[3]*scale
-	style := ""
-	if fill {
-		style += "F"
-	}
-	if stroke {
-		style += "D"
-	}
-	pdf.Ellipse(x+w/2, y+h/2, w/2, h/2, 0, style)
+	pdfPaint(pdf, fill, stroke, fa, sa, func(style string) {
+		pdf.Ellipse(x+w/2, y+h/2, w/2, h/2, 0, style)
+	})
 }
 
 func drawPDFShape(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, box [4]float64, scale float64) {
@@ -229,30 +332,23 @@ func drawPDFPath(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, box [4]floa
 	if d == "" {
 		return
 	}
-	fill, stroke, _ := pdfFillStroke(doc, n, pdf)
+	fill, stroke, fa, sa := pdfFillStroke(doc, n, pdf)
 	if n.Str("type") == "path" {
 		if v, ok := n.Get("fill"); ok && fmt.Sprint(v) != "" && fmt.Sprint(v) != "none" {
 			mode := core.ModeOf(doc, n)
 			if c, ok := core.ParseColor(fmt.Sprint(core.ResolveValue(doc, v, mode))); ok && c.A > 0 {
 				pdf.SetFillColor(int(c.R), int(c.G), int(c.B))
 				fill = true
+				fa = c.A
 			}
 		}
 	}
 	ox, oy := box[0]*scale, box[1]*scale
-	style := ""
-	if fill {
-		style += "F"
-	}
-	if stroke {
-		style += "D"
-	}
-	if style == "" {
-		return
-	}
 	pdf.SetLineCapStyle("round")
 	pdf.SetLineJoinStyle("round")
-	writeSVGPath(pdf, d, ox, oy, scale, style)
+	pdfPaint(pdf, fill, stroke, fa, sa, func(style string) {
+		writeSVGPath(pdf, d, ox, oy, scale, style)
+	})
 }
 
 func writeSVGPath(pdf *gofpdf.Fpdf, d string, ox, oy, scale float64, style string) {

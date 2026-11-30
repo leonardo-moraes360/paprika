@@ -158,14 +158,61 @@ func svgPaint(doc *Document, n *Node, k string, warn func(string)) (string, bool
 	return s, true
 }
 
+type SVGLayer struct {
+	SVG    string
+	Region [4]float64
+}
+
 func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error) {
+	r, _, err := exportSVG(doc, rootID, measure, nil)
+	return r, err
+}
+
+func ExportSVGLayers(doc *Document, rootID string, measure *Measure, ids []string) (map[string]SVGLayer, error) {
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	_, layers, err := exportSVG(doc, rootID, measure, want)
+	return layers, err
+}
+
+const (
+	emitFull = iota
+	emitBody
+	emitLayer
+)
+
+func effectReach(doc *Document, n *Node) float64 {
+	reach := 0.0
+	for _, s := range shadowNodes(n) {
+		x, y, blur, sp := shadowLengths(doc, n, s)
+		reach = math.Max(reach, math.Abs(x)+math.Abs(y)+math.Max(0, blur)*2+math.Abs(sp))
+	}
+	if fx := n.Obj("filter"); fx != nil {
+		reach = math.Max(reach, filterBlurMargin(doc, n, fx))
+	}
+	if o := n.Obj("outline"); o != nil {
+		ow, _ := o.Get("width")
+		off, _ := o.Get("offset")
+		reach = math.Max(reach, svgLen(doc, n, ow)+math.Abs(svgLen(doc, n, off)))
+	}
+	if st := n.Obj("stroke"); st != nil && StrokePositionOf(n) != "inside" {
+		sw, _ := st.Get("width")
+		reach = math.Max(reach, svgLen(doc, n, sw))
+	}
+	return reach + 2
+}
+
+func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[string]bool) (SVGResult, map[string]SVGLayer, error) {
 	warnings, warn := newWarner()
+	layers := map[string]SVGLayer{}
 	f := r2
 	var node *Node
 	if rootID != "" {
 		node = GetNode(doc, rootID)
 		if node == nil {
-			return SVGResult{}, fmt.Errorf(`node "%s" does not exist`, rootID)
+			return SVGResult{}, nil, fmt.Errorf(`node "%s" does not exist`, rootID)
 		}
 	}
 	var page, single *Node
@@ -194,7 +241,7 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 	if measure == nil {
 		m, err := MeasureFromLayout(doc, rootID)
 		if err != nil {
-			return SVGResult{}, err
+			return SVGResult{}, nil, err
 		}
 		measure = &m
 	}
@@ -215,7 +262,7 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 	}
 
 	var emit func(n *Node, parent box, root bool) (string, error)
-	var emitNode func(n *Node, parent box, root, bodyOnly bool) (string, error)
+	var emitNode func(n *Node, parent box, root bool, mode int) (string, error)
 	emitted := map[string]string{}
 	rootSet := map[string]bool{}
 	for _, r := range roots {
@@ -273,7 +320,7 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 				}
 				pa = got
 			}
-			s, err := emitNode(a, pa, i == 0, true)
+			s, err := emitNode(a, pa, i == 0, emitBody)
 			if err != nil {
 				return "", err
 			}
@@ -296,9 +343,24 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 		return parts.String(), nil
 	}
 	emit = func(n *Node, parent box, root bool) (string, error) {
-		out, err := emitNode(n, parent, root, false)
+		out, err := emitNode(n, parent, root, emitFull)
 		if err == nil {
 			emitted[n.Str("id")] = out
+		}
+		if err == nil && layerIDs[n.Str("id")] {
+			if b, ok := boxes[n.Str("id")]; ok {
+				markup, lerr := emitNode(n, parent, root, emitLayer)
+				if lerr != nil {
+					return "", lerr
+				}
+				reach := effectReach(doc, n)
+				region := [4]float64{b[0] - reach, b[1] - reach, b[2] + reach*2, b[3] + reach*2}
+				layers[n.Str("id")] = SVGLayer{
+					SVG: fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="%s %s %s %s"><g transform="translate(%s %s)">%s</g></svg>`,
+						f(region[2]), f(region[3]), f(region[0]), f(region[1]), f(region[2]), f(region[3]), f(parent[0]), f(parent[1]), markup),
+					Region: region,
+				}
+			}
 		}
 		return out, err
 	}
@@ -389,7 +451,7 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 		return body.String()
 	}
 
-	emitNode = func(n *Node, parent box, root, bodyOnly bool) (string, error) {
+	emitNode = func(n *Node, parent box, root bool, mode int) (string, error) {
 		typ := n.Str("type")
 		if typ == "page" {
 			return "", nil
@@ -434,7 +496,7 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 		}
 		open.WriteString(">")
 		kids := func() (string, error) {
-			if bodyOnly || !IsContainer(typ) {
+			if mode == emitBody || (mode == emitLayer && n.Obj("filter") == nil) || !IsContainer(typ) {
 				return "", nil
 			}
 			var sb strings.Builder
@@ -647,7 +709,7 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 			bdBody := ""
 			if n.Obj("backdropFilter") != nil {
 				behind := ""
-				if !bodyOnly {
+				if mode != emitBody {
 					got, err := behindOf(n, b)
 					if err != nil {
 						return "", err
@@ -784,7 +846,7 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 		if n := GetNode(doc, id); n != nil {
 			s, err := emit(n, box{}, true)
 			if err != nil {
-				return SVGResult{}, err
+				return SVGResult{}, nil, err
 			}
 			content.WriteString(s)
 		}
@@ -800,7 +862,7 @@ func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error
 	}
 	bg := pageBackdrop
 	svg := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s">%s%s</svg>`, f(width), f(height), f(width), f(height), bg, content.String())
-	return SVGResult{SVG: svg, Width: width, Height: height, Warnings: *warnings}, nil
+	return SVGResult{SVG: svg, Width: width, Height: height, Warnings: *warnings}, layers, nil
 }
 
 func outlineRing(doc *Document, n *Node, w, h float64, radii [4]float64, hasBox bool, f func(float64) string) string {
