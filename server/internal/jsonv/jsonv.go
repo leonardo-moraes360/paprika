@@ -1,11 +1,9 @@
 package jsonv
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"math"
 	"sort"
@@ -90,7 +88,7 @@ func NewObject(kv ...any) *Object {
 }
 
 func arrayIndex(k string) (uint64, bool) {
-	if k == "" || len(k) > 10 || (len(k) > 1 && k[0] == '0') {
+	if k == "" || len(k) > 10 || k[0] < '0' || k[0] > '9' || (len(k) > 1 && k[0] == '0') {
 		return 0, false
 	}
 	n, err := strconv.ParseUint(k, 10, 64)
@@ -291,79 +289,6 @@ func (o *Object) MarshalJSON() ([]byte, error) {
 }
 
 var ErrSyntax = errors.New("JSON inválido")
-
-func Parse(data []byte) (any, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	v, err := parseValue(dec)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return nil, fmt.Errorf("%w: conteúdo após o valor", ErrSyntax)
-	}
-	return v, nil
-}
-
-func parseValue(dec *json.Decoder) (any, error) {
-	tok, err := dec.Token()
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrSyntax, err)
-	}
-	return fromToken(dec, tok)
-}
-
-func fromToken(dec *json.Decoder, tok json.Token) (any, error) {
-	switch t := tok.(type) {
-	case json.Delim:
-		switch t {
-		case '{':
-			o := NewObject()
-			for dec.More() {
-				kt, err := dec.Token()
-				if err != nil {
-					return nil, fmt.Errorf("%w: %v", ErrSyntax, err)
-				}
-				k, ok := kt.(string)
-				if !ok {
-					return nil, ErrSyntax
-				}
-				v, err := parseValue(dec)
-				if err != nil {
-					return nil, err
-				}
-				o.Set(k, v)
-			}
-			if _, err := dec.Token(); err != nil {
-				return nil, fmt.Errorf("%w: %v", ErrSyntax, err)
-			}
-			return o, nil
-		case '[':
-			arr := []any{}
-			for dec.More() {
-				v, err := parseValue(dec)
-				if err != nil {
-					return nil, err
-				}
-				arr = append(arr, v)
-			}
-			if _, err := dec.Token(); err != nil {
-				return nil, fmt.Errorf("%w: %v", ErrSyntax, err)
-			}
-			return arr, nil
-		}
-		return nil, ErrSyntax
-	case json.Number:
-		f, err := strconv.ParseFloat(string(t), 64)
-		if err != nil && !errors.Is(err, strconv.ErrRange) {
-			return nil, fmt.Errorf("%w: número %q", ErrSyntax, string(t))
-		}
-		return f, nil
-	case string, bool, nil:
-		return t, nil
-	}
-	return nil, ErrSyntax
-}
 
 func FromGo(v any) any {
 	switch t := v.(type) {

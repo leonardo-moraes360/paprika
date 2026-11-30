@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
 )
@@ -609,9 +611,21 @@ func (o *ObjectSchema) parse(v any, present bool, path []any, c *ctx) (any, bool
 	return out, true
 }
 
-type record struct{ key, value Schema }
+type record struct {
+	key, value Schema
+	parallel   bool
+}
 
-func Record(key, value Schema) Schema { return record{key, value} }
+func Record(key, value Schema) Schema { return record{key: key, value: value} }
+
+func ParallelRecord(key, value Schema) Schema { return record{key: key, value: value, parallel: true} }
+
+const parallelRecordMin = 4096
+
+type recordSlot struct {
+	val any
+	ok  bool
+}
 
 func (r record) parse(v any, present bool, path []any, c *ctx) (any, bool) {
 	in, ok := v.(*jsonv.Object)
@@ -619,28 +633,59 @@ func (r record) parse(v any, present bool, path []any, c *ctx) (any, bool) {
 		invalidType(c, path, "record", v, present)
 		return nil, false
 	}
+	keys := in.Keys()
 	out := jsonv.NewObject()
-	for _, k := range in.Keys() {
-		if k == "__proto__" {
-			continue
-		}
-		sub := &ctx{}
-		r.key.parse(k, true, nil, sub)
-		if len(sub.issues) > 0 {
-			list := make([]any, len(sub.issues))
-			for i, is := range sub.issues {
-				list[i] = is.JSON()
+	if workers := runtime.GOMAXPROCS(0); r.parallel && workers > 1 && len(keys) >= parallelRecordMin {
+		slots := make([]recordSlot, len(keys))
+		chunk := (len(keys) + workers - 1) / workers
+		subs := make([]ctx, workers)
+		var wg sync.WaitGroup
+		for w := range workers {
+			lo, hi := w*chunk, min((w+1)*chunk, len(keys))
+			if lo >= hi {
+				break
 			}
-			c.add(push(path, k), "invalid_key", "Invalid key in record", "code", "invalid_key", "origin", "record", "issues", list)
-			continue
+			wg.Go(func() {
+				for i := lo; i < hi; i++ {
+					slots[i].val, slots[i].ok = r.entry(in, keys[i], path, &subs[w])
+				}
+			})
 		}
-		val, _ := in.Get(k)
-		res, rok := r.value.parse(val, true, push(path, k), c)
-		if rok {
+		wg.Wait()
+		for w := range subs {
+			c.issues = append(c.issues, subs[w].issues...)
+		}
+		for i, k := range keys {
+			if slots[i].ok {
+				out.Set(k, slots[i].val)
+			}
+		}
+		return out, true
+	}
+	for _, k := range keys {
+		if res, rok := r.entry(in, k, path, c); rok {
 			out.Set(k, res)
 		}
 	}
 	return out, true
+}
+
+func (r record) entry(in *jsonv.Object, k string, path []any, c *ctx) (any, bool) {
+	if k == "__proto__" {
+		return nil, false
+	}
+	sub := &ctx{}
+	r.key.parse(k, true, nil, sub)
+	if len(sub.issues) > 0 {
+		list := make([]any, len(sub.issues))
+		for i, is := range sub.issues {
+			list[i] = is.JSON()
+		}
+		c.add(push(path, k), "invalid_key", "Invalid key in record", "code", "invalid_key", "origin", "record", "issues", list)
+		return nil, false
+	}
+	val, _ := in.Get(k)
+	return r.value.parse(val, true, push(path, k), c)
 }
 
 type DiscUnion struct {
