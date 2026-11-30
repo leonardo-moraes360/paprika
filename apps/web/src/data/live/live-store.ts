@@ -367,6 +367,9 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
   const applyDoc = (state: LiveState, message: DocMessage): LiveState => {
     resyncing = false;
     if (fromCache !== null) {
+      // A snapshot of another workspace while the tab still wants the cached one was sent before our `view` (the server's pick for a
+      // tab that had not asked yet): taking it would drop the delta that resumes the cached document, so it is ignored.
+      if (message.doc.id !== fromCache && viewId === fromCache) return state;
       fromCache = null;
       return { ...record(state, message.doc, message), activity: [], loadedPages: message.partial ? message.partial.loaded : null, loadingPages: [] };
     }

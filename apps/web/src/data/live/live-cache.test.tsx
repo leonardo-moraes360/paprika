@@ -77,6 +77,25 @@ describe("cache of the last version (PAP-A-073)", () => {
     expect(socket.sentOf("view")).toHaveLength(1);
   });
 
+  it("a snapshot of the active workspace sent before the view does not replace the cached one", async () => {
+    const cache = memoryDocCache();
+    (await openAndCache(cache)).rig.client.stop();
+
+    const rig = createLiveRig({ cache });
+    const socket = await rig.connect();
+    const viewed = rig.client.view("w1");
+    await flushMicrotasks();
+    rig.deliver(docMessage(makeDocument(10, { id: "active", name: "Active" }), 3));
+    expect(rig.client.store.state.doc?.id).toBe("w1");
+    rig.deliver({ ...nodeDelta(rig.client.store.state.doc!, b, { x: 5 }, 9), base: 8, actor: "server", kind: "reload", label: "" });
+    act(() => socket.ack(socket.lastReqId("view"), 9, { workspaceId: "w1", epoch: 1234, resumed: true }));
+    await viewed;
+    expect(rig.client.store.state.doc?.id).toBe("w1");
+    expect(rig.client.store.state.version).toBe(9);
+    expect((rig.client.store.state.doc?.nodes[b] as { x: number }).x).toBe(5);
+    rig.client.stop();
+  });
+
   it("a reconnection resumes from the version in hand", async () => {
     const cache = memoryDocCache();
     const { rig, socket } = await openAndCache(cache);
