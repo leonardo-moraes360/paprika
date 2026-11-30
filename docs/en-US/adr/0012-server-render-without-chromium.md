@@ -1,0 +1,67 @@
+🇺🇸 English | [🇧🇷 Português](../../pt-BR/adr/0012-render-no-servidor-sem-chromium.md)
+
+# ADR 0012: Server rendering without Chromium
+
+- **Status:** Accepted (maintainer's choice, 2026-11-30: option C)
+- **Date:** 2026-11-30
+- **Code:** `crates/render`, `server/internal/server` (`screenshot.go`, `screenshot_canvas.go`, `webfonts.go`, `comparereference.go`, `fittoreference.go`, `mcp.go`), `server/internal/export`, `server/internal/core/layout.go`, `packages/core/src/displayList.ts`, `Dockerfile`
+- **Backlog:** PAP-A-089 "Remove Chromium from the image" (P2; the maintainer decided on 2026-11-27 that Chromium leaves the image)
+
+## Context
+
+The `runtime` image ships Chrome headless shell (159.0.8154.6) and drives it with chromedp. Chrome is most of the image, the reason for `--no-sandbox`, the `ldd` closure in the `Dockerfile`, the system fonts and the memory headroom in `memlimit.go`. The `slim` image has no Chrome and so no `render_screenshot`. Measured on `main` 9cfe62e, Chrome serves seven things:
+
+| Use | Where | Without Chrome today |
+|---|---|---|
+| `render_screenshot` (DOM) | `mcp.go`, `Chrome.ScreenshotMode` | Tool missing |
+| `render_screenshot {renderer: "wasm"}` | `screenshot_canvas.go`: Chrome loads the canvas page and reads the WASM layer | Tool missing |
+| `GET /api/screenshot` and the PNG archive | `http.go` | 404 |
+| `compare_reference` | `comparereference.go` | Fails |
+| `fit_to_reference`, the "Chromium" IoU that decides whether to write | `fittoreference.go` | Fails |
+| `export_image` raster (PNG, JPEG, WebP, AVIF) | `mcp.go` | Falls back to the Go compositor with a warning (PAP-A-100) |
+| `import_html {computed: true}` | `Chrome.ComputedHTML` | Fails with how to install Chromium |
+
+Two renderers already run without Chrome, and both stop short of a screenshot:
+
+- **Rust (`crates/render`, ADR 0002).** vello on WebGPU and `vello_cpu`, compiled to WASM, about 1,100 lines. It paints frames, rects, ellipses and paths only. `WASM_FALLBACK_RULES` in `displayList.ts` lists 20 reasons a node goes back to the DOM: text, images, groups, connectors and shapes; uneven corners; oval and path contours; gradients; non-sRGB colors; outlines; filters and backdrop filters; more than one shadow, inset shadows, path shadows; dashed strokes; strokes outside or centred. The display list is built in TypeScript only.
+- **Go (`server/internal/export`).** oksvg + rasterx with layered effects from PAP-A-100 (shadows, filters, backdrop). Its known gaps are no even-odd fill, no `<image>`, and text drawn with `x/image` and the three embedded Inter weights, without shaping or fallback fonts.
+
+**Text is the hard part.** The browser lays text out with real font metrics. The cores do not: `MeasureText` in `layout.go` (and `layout.ts`) uses an average advance of `0.552 × fontSize`. A `hug` frame around a label is sized by that estimate everywhere except the DOM. A server renderer with no browser must therefore shape text with the real fonts and break lines the way Chromium does. Otherwise both the glyphs and every box sized by text move.
+
+## Options
+
+| | A. Grow the Go compositor | B. Rust paints, hosted in Go through wazero | C. Rust paints, as a native sidecar (chosen) |
+|---|---|---|---|
+| Painter on the server | `server/internal/export` (oksvg/rasterx) | `crates/render` compiled to WASM (`vello_cpu`), run by wazero inside the Go binary | `crates/render` built native, a second process next to `paprika` (the way `paprika-sync` runs) |
+| Text | `go-text/typesetting` (HarfBuzz port) in Go | `parley` + `skrifa` in Rust, the same code the canvas WASM layer would use | Same as B |
+| Parity with the canvas | Two painters, Go on the server and Rust in the browser, kept equal by hand. Parity between the DOM and the GPU is already a recurring issue | One painter for the GPU canvas and the server. Every gap closed for screenshots also closes on the canvas (text leaves `non-shape`) | Same as B |
+| Display list | Not needed (works from the SVG) | Ported to Go, or computed by the TS core and sent along. Proposed: a Go port with golden tests against `displayList.ts` | Same as B |
+| Image and process | One static binary, as today | One static binary; the `.wasm` is embedded | Two binaries; the slim image grows by the Rust binary |
+| Speed (to measure) | Fast for paths, slow for blur | wazero compiles to native code on amd64 and arm64; expected 2–4× slower than native. Not measured yet | Native |
+| Risk | oksvg is not maintained; even-odd and `<image>` need a new rasterizer | wazero has no SIMD auto-vectorization, so large boards may be slow | Process supervision, a protocol, and a second build target to ship |
+
+**Recommendation was B; the maintainer chose C (2026-11-30).** B and C share the painter, so closing a gap once serves both the server and the GPU canvas. C runs it native, with no WASM runtime between Go and Rust and no speed spike to pass, at the cost of a second binary and a process to supervise. The sidecar follows `paprika-sync` (ADR 0004): same crate layout, same supervisor style in Go, same build stage in the `Dockerfile`.
+
+## Decisions common to every option
+
+1. **Text measurement becomes real in the cores.** `MeasureText` uses the shaped advances of the same font files (Inter embedded, plus the Google Fonts cache of PAP-A-088), with an average-advance fallback for faces that are not available. This changes `hug` sizes and `get_bounds` for text. The goldens are regenerated once, in their own PR, with a before/after table.
+2. **Gate before Chrome leaves.** For every board in `packages/e2e/fixtures` and the style board, the new renderer scores at least 0.99 similarity against the current Chrome capture (the `visualdiff` measure PAP-A-100 used). Until every board passes, Chrome stays the default whenever it is present, and the new renderer serves `slim`.
+3. **`import_html {computed: true}`** keeps working only when `PAPRIKA_CHROMIUM` points at a browser the user installed. It leaves the image; the error says how to install one. A CSS cascade of our own is out of scope.
+4. **`render_screenshot {renderer}`** keeps `dom` and `wasm` as names. Without Chrome, both are served by the server renderer, and the result says which painter drew it. `fit_to_reference` renames its `chromium` IoU field to `rendered` and keeps `chromium` as an alias for one release.
+5. **One image.** When the gate passes, `runtime` and `slim` merge into one image (Go, `paprika-sync`, `paprika-render`, web assets; no Chrome, no system fonts). Cold builds lose the Chrome download and the `ldd` stage.
+
+## Steps (option C)
+
+0. **Sidecar skeleton:** a native binary `paprika-render` from `crates/render` (a `bin` target; `vello_cpu` only, no `wgpu`), started on demand by a Go supervisor in `server/internal/render`. Protocol (maintainer's call, 2026-11-30): an internal gRPC API, `tonic` in Rust and `grpc-go` in Go, over a Unix socket the supervisor creates in a private directory (never TCP, so nothing listens on the network). A `proto/render/v1/render.proto` contract with `Render(RenderRequest{display list, width, height, scale, format}) → RenderReply{bytes, width, height, warnings}` and the standard health service; a deadline per call, restart on crash, `PAPRIKA_RENDER` to point at the binary. Built in CI and copied into both images. Numbers for three fixture boards go into this ADR.
+1. **Text in Rust:** `parley` + `skrifa` with the embedded fonts. Text nodes and the text of shapes go on the WASM canvas (the `non-shape` rule narrows). Core `MeasureText` uses the real advances (decision 1).
+2. **Display list in Go**, with golden tests against `displayList.ts`. The Go server renders through `paprika-render`, and `slim` gets `render_screenshot`.
+3. **Close the fallback rules** in the order they appear on the fixture boards: images, gradients, uneven corners and contours, dashed strokes and stroke positions, shadows (several, inset), filters and backdrop, outlines, non-sRGB colors. Each rule removed also shows on the GPU canvas.
+4. **Gate and switch:** run the parity report (decision 2). The server renderer becomes the default, then Chrome leaves the image and the two images merge (decision 5).
+
+## Consequences
+
+- Paprika needs no browser on the server. The image loses Chrome, `--no-sandbox`, the system fonts and the memory reserved for Chrome.
+- The GPU canvas gains text and the remaining CSS-only features over time, so the DOM fallback shrinks.
+- Text boxes change size once, when real measurement lands. That is a visible change for existing documents, called out in the CHANGELOG.
+- The Go export compositor (PAP-A-100) remains for SVG-layer export and PDF until the Rust renderer covers effects, then it is removed or kept only for PDF.
+- More Rust code (text, effects), a second binary in the image, a process for the Go server to supervise, and gRPC (`grpc-go`, `tonic`, `prost`) plus a `.proto` contract with generated code in both languages. Without the binary (a plain `go build`), the server keeps today's fallbacks.
