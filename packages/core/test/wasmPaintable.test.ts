@@ -19,9 +19,7 @@ const fallbacks: Array<[string, string, Spec, Spec?]> = [
   ["text-color", "text in oklch", { type: "text", text: "hi", color: "oklch(0.6 0.2 30)" }],
   ["non-shape", "image", { type: "image", src: "data:image/png;base64,aaaa", width: 20, height: 20 }],
   ["non-shape", "group", { type: "group", children: [] }],
-  ["uneven-corners", "frame with four radii", { type: "frame", width: 40, height: 40, fill: "#fff", radius: [1, 2, 3, 4] }],
-  ["uneven-corners", "rect with four radii", rect({ radius: [4, 0, 4, 0] })],
-  ["under-uneven-frame", "child of an uneven frame", rect(), { fill: "#fff", radius: [8, 0, 8, 0] }],
+  ["uneven-corner-shadow", "shadow under four radii", rect({ radius: [4, 0, 4, 0], shadow: { x: 0, y: 2, blur: 4, color: "#0008" } })],
   ["oval-frame", "frame with an ellipse contour", { type: "frame", width: 60, height: 40, fill: "#fff", contour: "ellipse" }],
   ["under-oval-frame", "child of a clipping oval frame", rect(), { fill: "#fff", contour: "ellipse", clip: true }],
   ["path-contour-frame", "frame with a path contour", { type: "frame", width: 60, height: 40, fill: "#fff", contour: "path", contourPath: { d: "M0 0L10 0L5 10Z", viewBox: [0, 0, 10, 10] } }],
@@ -39,10 +37,6 @@ const fallbacks: Array<[string, string, Spec, Spec?]> = [
   ["inner-shadow", "inset shadow", rect({ shadow: { x: 0, y: 2, blur: 4, color: "#0008", inner: true } })],
   ["path-shadow", "shadow on a path", { type: "path", d: "M0 0 L10 10", width: 10, height: 10, fill: "#fff", shadow: { x: 0, y: 2, blur: 4, color: "#0008" } }],
   ["non-solid-shadow-color", "oklch shadow", rect({ shadow: { x: 0, y: 2, blur: 4, color: "oklch(0.3 0.1 30)" } })],
-  ["non-solid-stroke-style", "dashed stroke", rect({ stroke: { ...solid, style: "dashed" } })],
-  ["non-solid-stroke-style", "dotted stroke", rect({ stroke: { ...solid, style: "dotted" } })],
-  ["stroke-position", "centered rect stroke", rect({ stroke: { ...solid, position: "center" } })],
-  ["stroke-position", "outside ellipse stroke", { type: "ellipse", width: 40, height: 40, fill: "#fff", stroke: { ...solid, position: "outside" } }],
   ["stroke-position", "inside path stroke", { type: "path", d: "M0 0 L10 10", width: 10, height: 10, stroke: { ...solid, position: "inside" } }],
 ];
 
@@ -63,6 +57,14 @@ const paintable: Array<[string, Spec, Spec?]> = [
   ["child of a frame with equal corners", rect(), { fill: "#123", radius: [6, 6, 6, 6] }],
   ["frame with a rect contour", { type: "frame", width: 40, height: 40, fill: "#fff", contour: "rect" }],
   ["child of an oval frame that does not clip", rect(), { fill: "#123", contour: "ellipse", clip: false }],
+  ["frame with four radii", { type: "frame", width: 40, height: 40, fill: "#fff", radius: [1, 2, 3, 4] }],
+  ["rect with four radii", rect({ radius: [4, 0, 4, 0] })],
+  ["child of a clipping frame with uneven corners", rect(), { fill: "#fff", radius: [8, 0, 8, 0], clip: true }],
+  ["dashed stroke", rect({ stroke: { ...solid, style: "dashed" } })],
+  ["dotted stroke", rect({ stroke: { ...solid, style: "dotted" } })],
+  ["centered rect stroke", rect({ stroke: { ...solid, position: "center" } })],
+  ["outside ellipse stroke", { type: "ellipse", width: 40, height: 40, fill: "#fff", stroke: { ...solid, position: "outside" } }],
+  ["dashed path stroke", { type: "path", d: "M0 0 L10 10", width: 10, height: 10, stroke: { ...solid, style: "dashed" } }],
 ];
 
 describe("wasmPaintable: explicit fallback rules", () => {

@@ -1,0 +1,168 @@
+{
+  "format": "paprika/1",
+  "id": "wasm-strokes",
+  "name": "WASM corners and strokes",
+  "tokens": {},
+  "rootIds": [
+    "board"
+  ],
+  "nodes": {
+    "board": {
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "width": 640,
+      "height": 300,
+      "fill": "#fbf8f4",
+      "children": [
+        "uneven",
+        "dashed",
+        "outside",
+        "centre",
+        "ellipse",
+        "dotted",
+        "clip"
+      ],
+      "id": "board",
+      "name": "board",
+      "parentId": null
+    },
+    "uneven": {
+      "type": "rect",
+      "x": 20,
+      "y": 20,
+      "width": 140,
+      "height": 90,
+      "fill": "#2a9d8f",
+      "radius": [
+        32,
+        4,
+        16,
+        0
+      ],
+      "id": "uneven",
+      "name": "uneven",
+      "parentId": "board"
+    },
+    "dashed": {
+      "type": "rect",
+      "x": 200,
+      "y": 20,
+      "width": 140,
+      "height": 90,
+      "fill": "#f4a261",
+      "radius": 12,
+      "stroke": {
+        "color": "#264653",
+        "width": 4,
+        "style": "dashed"
+      },
+      "id": "dashed",
+      "name": "dashed",
+      "parentId": "board"
+    },
+    "outside": {
+      "type": "rect",
+      "x": 380,
+      "y": 20,
+      "width": 140,
+      "height": 90,
+      "fill": "#e9c46a",
+      "radius": 16,
+      "stroke": {
+        "color": "#9b2226",
+        "width": 6,
+        "position": "outside"
+      },
+      "id": "outside",
+      "name": "outside",
+      "parentId": "board"
+    },
+    "centre": {
+      "type": "rect",
+      "x": 20,
+      "y": 160,
+      "width": 140,
+      "height": 90,
+      "fill": "#e76f51",
+      "radius": [
+        20,
+        0,
+        20,
+        0
+      ],
+      "stroke": {
+        "color": "#1d3557",
+        "width": 4,
+        "position": "center"
+      },
+      "id": "centre",
+      "name": "centre",
+      "parentId": "board"
+    },
+    "ellipse": {
+      "type": "ellipse",
+      "x": 200,
+      "y": 160,
+      "width": 140,
+      "height": 90,
+      "fill": "#a8dadc",
+      "stroke": {
+        "color": "#1d3557",
+        "width": 5,
+        "position": "outside"
+      },
+      "id": "ellipse",
+      "name": "ellipse",
+      "parentId": "board"
+    },
+    "dotted": {
+      "type": "rect",
+      "x": 380,
+      "y": 160,
+      "width": 140,
+      "height": 90,
+      "fill": "#ffffff",
+      "stroke": {
+        "color": "#264653",
+        "width": 3,
+        "style": "dotted"
+      },
+      "id": "dotted",
+      "name": "dotted",
+      "parentId": "board"
+    },
+    "clip": {
+      "type": "frame",
+      "x": 540,
+      "y": 160,
+      "width": 80,
+      "height": 120,
+      "fill": "#264653",
+      "radius": [
+        30,
+        0,
+        30,
+        0
+      ],
+      "clip": true,
+      "children": [
+        "clipped"
+      ],
+      "id": "clip",
+      "name": "clip",
+      "parentId": "board"
+    },
+    "clipped": {
+      "type": "rect",
+      "x": -10,
+      "y": -10,
+      "width": 100,
+      "height": 60,
+      "fill": "#e9c46a",
+      "id": "clipped",
+      "name": "clipped",
+      "parentId": "clip"
+    }
+  }
+}

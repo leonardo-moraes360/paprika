@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-const stride = 25
+const stride = 32
 
 func binary(t *testing.T) string {
 	t.Helper()

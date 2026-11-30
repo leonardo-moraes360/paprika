@@ -5,7 +5,8 @@ import { textGlyphRun } from "./layout.js";
 import { textFace } from "./textMetrics.js";
 import { modeOf, nodeGradient, resolvedFontFamily, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
 
-export const DISPLAY_STRIDE = 25;
+export const DISPLAY_STRIDE = 32;
+const STROKE_POSITION = { inside: 0, center: 1, outside: 2 } as const;
 const KIND = { rect: 0, ellipse: 1, pushClip: 2, popClip: 3, path: 4, text: 5 } as const;
 
 export interface Box {
@@ -67,7 +68,6 @@ function underAncestor(doc: Document, n: Node, test: (p: Node) => boolean): bool
   return false;
 }
 
-const underUnevenFrame = (doc: Document, n: Node) => underAncestor(doc, n, (p) => p.type === "frame" && unevenCorners(doc, p));
 const ovalFrame = (n: Node) => n.type === "frame" && isOval(n);
 const underOvalFrame = (doc: Document, n: Node) => underAncestor(doc, n, (p) => p.type === "frame" && p.clip && ovalFrame(p));
 const pathFrame = (n: Node) => !!contourPathOf(n);
@@ -92,12 +92,11 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "text-runs", reason: "rich text runs (per-range size, weight, color, style) are drawn by the browser", blocks: (_doc, n) => n.type === "text" && !!n.runs?.length },
   { id: "text-link", reason: "a link is underlined by the browser", blocks: (_doc, n) => n.type === "text" && !!n.href },
   { id: "text-color", reason: "text color is not a classic solid color", blocks: (doc, n) => n.type === "text" && !solidColor(doc, n.color, modeOf(doc, n)) },
-  { id: "uneven-corners", reason: "per-corner radii differ: the Rust renderer takes a single radius", blocks: (doc, n) => unevenCorners(doc, n) },
+  { id: "uneven-corner-shadow", reason: "a shadow under per-corner radii: the Rust renderer blurs a box with one radius", blocks: (doc, n) => unevenCorners(doc, n) && "shadow" in n && nodeShadows(doc, n).length > 0 },
   { id: "oval-frame", reason: "a frame with an ellipse contour paints and clips an oval; the Rust renderer draws frames as rounded rectangles", blocks: (_doc, n) => ovalFrame(n) },
   { id: "under-oval-frame", reason: "an ancestor frame has an ellipse contour and clips its content with an oval mask the WASM layer cannot draw", blocks: underOvalFrame },
   { id: "path-contour-frame", reason: "a frame with a path contour paints and clips that path; the Rust renderer draws frames as rounded rectangles", blocks: (_doc, n) => pathFrame(n) },
   { id: "under-path-contour-frame", reason: "an ancestor frame has a path contour and clips its content with a mask the WASM layer cannot draw", blocks: underPathFrame },
-  { id: "under-uneven-frame", reason: "an ancestor frame has uneven corners and clips its content with a rounded mask the WASM layer cannot draw", blocks: underUnevenFrame },
   { id: "under-rotated-ancestor", reason: "an ancestor is rotated: the display list rotates a box about its own centre only, so a descendant would be drawn unrotated", blocks: underRotated },
   { id: "gradient", reason: "structured gradients (linear, radial, conic) are CSS only", blocks: (_doc, n) => !!nodeGradient(n) },
   { id: "non-solid-fill", reason: "fill is not a classic solid color (oklch, color-mix, Display P3, named colors outside the basic set)", blocks: (doc, n) => "fill" in n && !solidColor(doc, n.fill, modeOf(doc, n)) },
@@ -109,11 +108,10 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "inner-shadow", reason: "inset shadows are CSS only", blocks: (doc, n) => "shadow" in n && nodeShadows(doc, n).some((s) => s.inner) },
   { id: "path-shadow", reason: "a path shadow follows the glyph outline in CSS, not the box", blocks: (doc, n) => n.type === "path" && "shadow" in n && nodeShadows(doc, n).length > 0 },
   { id: "non-solid-shadow-color", reason: "shadow color is not a classic solid color", blocks: (doc, n) => "shadow" in n && !!nodeShadows(doc, n)[0] && !solidColor(doc, nodeShadows(doc, n)[0]!.color, modeOf(doc, n)) },
-  { id: "non-solid-stroke-style", reason: "dashed and dotted strokes are CSS only", blocks: (doc, n) => "stroke" in n && !!n.stroke && strokeWidthOf(doc, n) > 0 && strokeStyleOf(n.stroke) !== "solid" },
   {
     id: "stroke-position",
-    reason: "WASM strokes frames, rects and ellipses inside and paths on the centre line; any other position is drawn by CSS",
-    blocks: (doc, n) => "stroke" in n && !!n.stroke && strokeWidthOf(doc, n) > 0 && strokePositionOf(n) !== (n.type === "path" ? "center" : "inside"),
+    reason: "WASM strokes a path on its centre line only; an inside or outside path stroke is clipped by SVG",
+    blocks: (doc, n) => n.type === "path" && !!n.stroke && strokeWidthOf(doc, n) > 0 && strokePositionOf(n) !== "center",
   },
 ];
 
@@ -275,6 +273,13 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
   const regions: AABB[] = [];
   const clips: AABB[] = [];
 
+  const extras = (n: Shape, sw: number, mode: string | undefined): number[] => {
+    const radii = (n.type === "frame" || n.type === "rect") && Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : null;
+    const style = sw > 0 && n.stroke ? strokeStyleOf(n.stroke) : "solid";
+    const dash = style === "dashed" ? [sw * 3, sw * 2.5] : style === "dotted" ? [sw, sw * 1.5] : [0, 0];
+    return [radii ? radii[1] : -1, radii ? radii[2] : -1, radii ? radii[3] : -1, n.stroke ? STROKE_POSITION[strokePositionOf(n)] : 0, ...dash, style === "dotted" ? 1 : 0];
+  };
+
   const emit = (kind: number, n: Shape, b: Box, opacity: number, paint: boolean) => {
     const mode = modeOf(doc, n);
     const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
@@ -300,6 +305,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
       sh && one ? len(one.blur) : 0,
       sh && one ? len(one.spread) : 0,
       ...(sh ?? [0, 0, 0, 0]),
+      ...extras(n, s ? sw : 0, mode),
     );
   };
 
@@ -326,7 +332,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const childPivots = rot ? [{ cx: originX, cy: originY, rad: (rot * Math.PI) / 180 }, ...pivots] : pivots;
     switch (n.type) {
       case "frame": {
-        const clip = n.clip && !unevenCorners(doc, n) && !ovalFrame(n);
+        const clip = n.clip && !ovalFrame(n);
         if (clip) emit(KIND.pushClip, n, b, o, onWasm);
         else if (onWasm) emit(KIND.rect, n, b, o, true);
         if (n.clip) clips.push(placed({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }, originX, originY, rot, pivots));

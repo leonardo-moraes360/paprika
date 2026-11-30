@@ -45,7 +45,7 @@ export const scenes: Scene[] = [
     { id: "f1b", type: "ellipse", parentId: "f1", x: 120, y: 90, width: 100, height: 80, fill: "#f1faee" },
     { id: "p2", type: "path", x: 290, y: 140, width: 250, height: 190, fill: "#6d597a", fillRule: "evenodd", d: "M0 0 H250 V190 H0 Z M60 45 H190 V145 H60 Z" },
   ]),
-  scene("strokes", "inside solid strokes 1/2/6 px, center and dashed strokes (DOM fallback), path stroke", {}, [
+  scene("strokes", "inside solid strokes 1/2/6 px, center and dashed strokes, path stroke", {}, [
     { id: "s1", type: "rect", x: 24, y: 24, width: 120, height: 80, fill: "#ffffff", stroke: { color: "#1d3557", width: 1 } },
     { id: "s2", type: "rect", x: 164, y: 24, width: 120, height: 80, fill: "#ffffff", stroke: { color: "#1d3557", width: 2 } },
     { id: "s3", type: "rect", x: 304, y: 24, width: 120, height: 80, fill: "#ffffff", stroke: { color: "#e63946", width: 6 } },

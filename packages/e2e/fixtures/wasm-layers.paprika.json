@@ -41,7 +41,8 @@
       "width": 110,
       "height": 120,
       "fill": "#f4a261",
-      "stroke": { "color": "#e76f51", "width": 8, "style": "dashed" }
+      "stroke": { "color": "#e76f51", "width": 8, "style": "dashed" },
+      "backdropFilter": { "blur": 2 }
     },
     "front": {
       "id": "front",
@@ -67,6 +68,7 @@
       "height": 220,
       "fill": "#e9c46a",
       "stroke": { "color": "#9b2226", "width": 6, "style": "dashed" },
+      "backdropFilter": { "blur": 2 },
       "clip": false,
       "children": ["child"]
     },
