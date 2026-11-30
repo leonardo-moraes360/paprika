@@ -5,9 +5,9 @@
 // Re-executável: apaga e recria só o que é dele (ids com prefixo grd- e lib-{d|l}-{alca-espaco,rotulo-trilha}).
 // Só escreve no workspace de --workspace (todas as chamadas levam workspaceId; nunca open_workspace).
 // Uso:
-//   node design/ui-app/grid/draw-grid.mjs --workspace a4dsy2qnvp            desenha
-//   node design/ui-app/grid/draw-grid.mjs --workspace a4dsy2qnvp --png-only  só exporta os PNGs (render_screenshot)
-import { writeFileSync, mkdirSync } from "node:fs";
+//   node docs/en-US/design/draw-grid.mjs --workspace a4dsy2qnvp            desenha
+//   node docs/en-US/design/draw-grid.mjs --workspace a4dsy2qnvp --png-only  só exporta os PNGs para docs/en-US/assets/boards/grid/
+import { saveBoardShots } from "./board-mcp.mjs";
 
 const argv = process.argv.slice(2);
 const arg = (k) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : undefined; };
@@ -262,7 +262,6 @@ function modoRow(t, id, modo = "grade") {
 }
 
 function panelTracks(t, id, rowsDefined) {
-  const c = P[t];
   const linhas = rowsDefined
     ? tracksBlock(t, `${id}-lin`, "Linhas", [["px", "120"], ["fr", "1"], ["hug"]], "+ linha",
       [btn(`${id}-lin-auto`, "Linhas · voltar ao automático", "Automático")])
@@ -469,11 +468,13 @@ const ITEMS = [
 ];
 function tracks(sizes, inner, gap, hugH) {
   const fixed = sizes.reduce((a, s) => a + (typeof s === "number" ? s : s === "hug" ? hugH : 0), 0);
-  const fr = sizes.reduce((a, s) => a + (typeof s === "string" && s.endsWith("fr") ? parseFloat(s) : 0), 0);
+  const fr = sizes.reduce((a, s) => a + (typeof s === "string" && s.endsWith("fr") ? Number.parseFloat(s) : 0), 0);
   const unit = fr ? (inner - fixed - gap * (sizes.length - 1)) / fr : 0;
   let p = 0;
   return sizes.map((s) => {
-    const size = typeof s === "number" ? s : s === "hug" ? hugH : parseFloat(s) * unit;
+    let size = Number.parseFloat(s) * unit;
+    if (typeof s === "number") size = s;
+    else if (s === "hug") size = hugH;
     const t = { a: p, b: p + size, label: String(s) };
     p += size + gap;
     return t;
@@ -537,7 +538,6 @@ function bentoNode(t, id, colGap, rowGap, selectedKey) {
     })),
   };
 }
-const ABS = { layoutPositioning: "absolute" };
 function canvasFrame(t, id, name) {
   const c = P[t];
   const { w, h } = CV;
@@ -703,15 +703,8 @@ const PNGS = [
   ["grd-lib-d", "grid-biblioteca-novos-escuro"], ["grd-lib-l", "grid-biblioteca-novos-claro"],
 ];
 async function pngs() {
-  const out = new URL("./", import.meta.url);
-  mkdirSync(out, { recursive: true });
-  for (const [nodeId, name] of PNGS) {
-    const r = await read("render_screenshot", { rootId: nodeId, scale: 2 });
-    const img = r._content.find((x) => x.type === "image");
-    if (!img) throw new Error(`render_screenshot ${nodeId}: sem imagem (${JSON.stringify(r).slice(0, 300)})`);
-    writeFileSync(new URL(`${name}.png`, out), Buffer.from(img.data, "base64"));
-    console.log("png", name);
-  }
+  const shoot = async (tool, a) => ({ content: (await read(tool, a))._content });
+  await saveBoardShots(shoot, "grid", PNGS.map(([id, name]) => ({ id, name })), (r) => `${r.name}.png`);
 }
 
 async function main() {
