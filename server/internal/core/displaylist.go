@@ -1,0 +1,694 @@
+package core
+
+import (
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+)
+
+const DisplayStride = 25
+
+const (
+	kindRect     = 0
+	kindEllipse  = 1
+	kindPushClip = 2
+	kindPopClip  = 3
+	kindPath     = 4
+	kindText     = 5
+)
+
+type DisplayList struct {
+	Data       []float32
+	Paths      string
+	Texts      string
+	Count      int
+	Painted    map[string]bool
+	DOMPainted map[string]bool
+}
+
+type DisplayListOptions struct {
+	NoText bool
+	Hidden map[string]bool
+}
+
+type WASMRule struct {
+	ID     string
+	Reason string
+	blocks func(doc *Document, n *Node) bool
+}
+
+type rgba4 [4]float64
+
+var (
+	classicHexRe = regexp.MustCompile(`^#[0-9a-f]{3,8}$`)
+	classicRGBRe = regexp.MustCompile(`^rgba?\(`)
+	spaceRunRe   = regexp.MustCompile(`\s+`)
+)
+
+func filterEffects(f *jsonv.Object) bool {
+	if f == nil {
+		return false
+	}
+	for _, k := range []string{"blur", "saturate", "grayscale", "brightness", "sepia", "invert", "hueRotate"} {
+		if f.Has(k) {
+			return true
+		}
+	}
+	return false
+}
+
+func classicSolid(css string) bool {
+	return css == "white" || css == "black" || classicHexRe.MatchString(css) || classicRGBRe.MatchString(css)
+}
+
+func SolidColor(doc *Document, value any, present bool, mode string) (rgba4, bool) {
+	if !present {
+		return rgba4{}, true
+	}
+	css := strings.ToLower(jsonv.Trim(jsString(ResolveValue(doc, value, mode))))
+	if css == "transparent" || css == "none" {
+		return rgba4{}, true
+	}
+	if !classicSolid(css) {
+		return rgba4{}, false
+	}
+	c, ok := ParseColor(css)
+	if !ok {
+		return rgba4{}, false
+	}
+	return rgba4{c.R / 255, c.G / 255, c.B / 255, c.A}, true
+}
+
+func fieldColor(doc *Document, o *jsonv.Object, key, mode string) (rgba4, bool) {
+	v, ok := o.Get(key)
+	return SolidColor(doc, v, ok, mode)
+}
+
+func isDisplayShape(n *Node) bool {
+	switch n.Str("type") {
+	case "frame", "rect", "ellipse", "path":
+		return true
+	}
+	return false
+}
+
+func unevenCorners(doc *Document, n *Node) bool {
+	t := n.Str("type")
+	if t != "frame" && t != "rect" {
+		return false
+	}
+	r, _ := n.Get("radius")
+	if _, ok := r.([]any); !ok {
+		return false
+	}
+	c := ResolveCorners(doc, r, ModeOf(doc, n))
+	return !(c[0] == c[1] && c[1] == c[2] && c[2] == c[3])
+}
+
+func underAncestor(doc *Document, n *Node, test func(p *Node) bool) bool {
+	seen := map[string]bool{}
+	id, _ := n.Get("parentId")
+	for {
+		s, ok := id.(string)
+		if !ok || s == "" || seen[s] {
+			return false
+		}
+		seen[s] = true
+		p := GetNode(doc, s)
+		if p == nil {
+			return false
+		}
+		if test(p) {
+			return true
+		}
+		id, _ = p.Get("parentId")
+	}
+}
+
+func ovalFrame(n *Node) bool { return n.Str("type") == "frame" && IsOval(n) }
+
+func pathFrame(n *Node) bool { return ContourPathOf(n) != nil }
+
+func strokeWidthOf(doc *Document, n *Node) float64 {
+	st := n.Obj("stroke")
+	if st == nil {
+		return 0
+	}
+	w, _ := st.Get("width")
+	v, _ := ResolveLength(doc, w, ModeOf(doc, n))
+	return v
+}
+
+func lengthOf(doc *Document, o *jsonv.Object, key, mode string) float64 {
+	v, _ := o.Get(key)
+	f, _ := ResolveLength(doc, v, mode)
+	return f
+}
+
+func firstOuterShadow(doc *Document, n *Node) *jsonv.Object {
+	if !n.Has("shadow") {
+		return nil
+	}
+	list := nodeShadows(doc, n)
+	if len(list) == 0 {
+		return nil
+	}
+	return list[0]
+}
+
+var WASMFallbackRules = []WASMRule{
+	{"non-shape", "only frame, rect, ellipse, path and text are drawn by the WASM layer; image, group, connector and shape stay on the DOM", func(_ *Document, n *Node) bool {
+		return !isDisplayShape(n) && n.Str("type") != "text"
+	}},
+	{"text-font", "the WASM layer has the embedded Inter weights only; other font families are drawn by the browser", func(doc *Document, n *Node) bool {
+		if n.Str("type") != "text" {
+			return false
+		}
+		ff, _ := n.Get("fontFamily")
+		return TextFaceFor(ResolvedFontFamily(doc, ff, ModeOf(doc, n)), 400).kind != "inter"
+	}},
+	{"text-runs", "rich text runs (per-range size, weight, color, style) are drawn by the browser", func(_ *Document, n *Node) bool {
+		return n.Str("type") == "text" && len(n.Arr("runs")) > 0
+	}},
+	{"text-link", "a link is underlined by the browser", func(_ *Document, n *Node) bool {
+		return n.Str("type") == "text" && n.Str("href") != ""
+	}},
+	{"text-color", "text color is not a classic solid color", func(doc *Document, n *Node) bool {
+		if n.Str("type") != "text" {
+			return false
+		}
+		_, ok := fieldColor(doc, n, "color", ModeOf(doc, n))
+		return !ok
+	}},
+	{"uneven-corners", "per-corner radii differ: the Rust renderer takes a single radius", unevenCorners},
+	{"oval-frame", "a frame with an ellipse contour paints and clips an oval; the Rust renderer draws frames as rounded rectangles", func(_ *Document, n *Node) bool {
+		return ovalFrame(n)
+	}},
+	{"under-oval-frame", "an ancestor frame has an ellipse contour and clips its content with an oval mask the WASM layer cannot draw", func(doc *Document, n *Node) bool {
+		return underAncestor(doc, n, func(p *Node) bool { return p.Str("type") == "frame" && p.Bool("clip") && ovalFrame(p) })
+	}},
+	{"path-contour-frame", "a frame with a path contour paints and clips that path; the Rust renderer draws frames as rounded rectangles", func(_ *Document, n *Node) bool {
+		return pathFrame(n)
+	}},
+	{"under-path-contour-frame", "an ancestor frame has a path contour and clips its content with a mask the WASM layer cannot draw", func(doc *Document, n *Node) bool {
+		return underAncestor(doc, n, func(p *Node) bool { return p.Str("type") == "frame" && p.Bool("clip") && pathFrame(p) })
+	}},
+	{"under-uneven-frame", "an ancestor frame has uneven corners and clips its content with a rounded mask the WASM layer cannot draw", func(doc *Document, n *Node) bool {
+		return underAncestor(doc, n, func(p *Node) bool { return p.Str("type") == "frame" && unevenCorners(doc, p) })
+	}},
+	{"under-rotated-ancestor", "an ancestor is rotated: the display list rotates a box about its own centre only, so a descendant would be drawn unrotated", func(doc *Document, n *Node) bool {
+		return underAncestor(doc, n, func(p *Node) bool { return p.Num("rotation") != 0 })
+	}},
+	{"gradient", "structured gradients (linear, radial, conic) are CSS only", func(_ *Document, n *Node) bool {
+		return nodeGradient(n) != nil
+	}},
+	{"non-solid-fill", "fill is not a classic solid color (oklch, color-mix, Display P3, named colors outside the basic set)", func(doc *Document, n *Node) bool {
+		if !n.Has("fill") {
+			return false
+		}
+		_, ok := fieldColor(doc, n, "fill", ModeOf(doc, n))
+		return !ok
+	}},
+	{"non-solid-stroke-color", "stroke color is not a classic solid color", func(doc *Document, n *Node) bool {
+		st := n.Obj("stroke")
+		if st == nil {
+			return false
+		}
+		_, ok := fieldColor(doc, st, "color", ModeOf(doc, n))
+		return !ok
+	}},
+	{"outline", "outline (width, style, offset) is drawn by CSS", func(_ *Document, n *Node) bool {
+		return n.Obj("outline") != nil
+	}},
+	{"filter", "CSS filter functions (blur, saturate, grayscale, brightness, sepia, invert, hue-rotate)", func(_ *Document, n *Node) bool {
+		return filterEffects(n.Obj("filter"))
+	}},
+	{"backdrop-filter", "backdrop filters sample the DOM behind the node", func(_ *Document, n *Node) bool {
+		return filterEffects(n.Obj("backdropFilter"))
+	}},
+	{"several-shadows", "the display list carries one outer shadow", func(doc *Document, n *Node) bool {
+		return n.Has("shadow") && len(nodeShadows(doc, n)) > 1
+	}},
+	{"inner-shadow", "inset shadows are CSS only", func(doc *Document, n *Node) bool {
+		if !n.Has("shadow") {
+			return false
+		}
+		for _, s := range nodeShadows(doc, n) {
+			if s.Bool("inner") {
+				return true
+			}
+		}
+		return false
+	}},
+	{"path-shadow", "a path shadow follows the glyph outline in CSS, not the box", func(doc *Document, n *Node) bool {
+		return n.Str("type") == "path" && n.Has("shadow") && len(nodeShadows(doc, n)) > 0
+	}},
+	{"non-solid-shadow-color", "shadow color is not a classic solid color", func(doc *Document, n *Node) bool {
+		s := firstOuterShadow(doc, n)
+		if s == nil {
+			return false
+		}
+		_, ok := fieldColor(doc, s, "color", ModeOf(doc, n))
+		return !ok
+	}},
+	{"non-solid-stroke-style", "dashed and dotted strokes are CSS only", func(doc *Document, n *Node) bool {
+		st := n.Obj("stroke")
+		return st != nil && strokeWidthOf(doc, n) > 0 && StrokeStyleOf(st) != "solid"
+	}},
+	{"stroke-position", "WASM strokes frames, rects and ellipses inside and paths on the centre line; any other position is drawn by CSS", func(doc *Document, n *Node) bool {
+		if n.Obj("stroke") == nil || strokeWidthOf(doc, n) <= 0 {
+			return false
+		}
+		want := "inside"
+		if n.Str("type") == "path" {
+			want = "center"
+		}
+		return StrokePositionOf(n) != want
+	}},
+}
+
+func WASMFallbackRule(doc *Document, n *Node) *WASMRule {
+	for i := range WASMFallbackRules {
+		if WASMFallbackRules[i].blocks(doc, n) {
+			return &WASMFallbackRules[i]
+		}
+	}
+	return nil
+}
+
+func WASMPaintable(doc *Document, n *Node) bool { return WASMFallbackRule(doc, n) == nil }
+
+type aabb struct{ minX, minY, maxX, maxY float64 }
+
+type pivot struct{ cx, cy, rad float64 }
+
+const blurPad = 2
+
+func spin(x, y, cx, cy, rad float64) (float64, float64) {
+	if rad == 0 {
+		return x, y
+	}
+	cos, sin := math.Cos(rad), math.Sin(rad)
+	dx, dy := x-cx, y-cy
+	return cx + dx*cos - dy*sin, cy + dx*sin + dy*cos
+}
+
+func placedBox(r aabb, ox, oy, rotation float64, pivots []pivot) aabb {
+	pts := [4][2]float64{{r.minX, r.minY}, {r.maxX, r.minY}, {r.maxX, r.maxY}, {r.minX, r.maxY}}
+	for i := range pts {
+		pts[i][0], pts[i][1] = spin(pts[i][0], pts[i][1], ox, oy, rotation*math.Pi/180)
+	}
+	for _, p := range pivots {
+		for i := range pts {
+			pts[i][0], pts[i][1] = spin(pts[i][0], pts[i][1], p.cx, p.cy, p.rad)
+		}
+	}
+	out := aabb{math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)}
+	for _, p := range pts {
+		out.minX = math.Min(out.minX, p[0])
+		out.minY = math.Min(out.minY, p[1])
+		out.maxX = math.Max(out.maxX, p[0])
+		out.maxY = math.Max(out.maxY, p[1])
+	}
+	return out
+}
+
+func clipTo(a aabb, clips []aabb) (aabb, bool) {
+	r := a
+	for _, c := range clips {
+		minX, minY := math.Max(r.minX, c.minX), math.Max(r.minY, c.minY)
+		maxX, maxY := math.Min(r.maxX, c.maxX), math.Min(r.maxY, c.maxY)
+		if minX >= maxX || minY >= maxY {
+			return aabb{}, false
+		}
+		r = aabb{minX, minY, maxX, maxY}
+	}
+	return r, true
+}
+
+func overlaps(a, b aabb) bool {
+	return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY
+}
+
+func displayPathScale(n *Node, w, h float64) float64 {
+	vb := n.Arr("viewBox")
+	if n.Str("type") != "path" || len(vb) != 4 {
+		return 1
+	}
+	vw, _ := vb[2].(float64)
+	vh, _ := vb[3].(float64)
+	if !(vw > 0 && vh > 0) {
+		return 1
+	}
+	return math.Min(w/vw, h/vh)
+}
+
+func strokeOutset(doc *Document, n *Node, b LayoutBox) float64 {
+	if n.Obj("stroke") == nil {
+		return 0
+	}
+	w := strokeWidthOf(doc, n) * displayPathScale(n, b.Width, b.Height)
+	if w <= 0 {
+		return 0
+	}
+	if n.Str("type") == "connector" {
+		return w / 2
+	}
+	switch StrokePositionOf(n) {
+	case "outside":
+		return w
+	case "center":
+		return w / 2
+	}
+	return 0
+}
+
+func coversArea(doc *Document, n *Node) bool {
+	mode := ModeOf(doc, n)
+	switch n.Str("type") {
+	case "group", "page":
+		return false
+	case "image", "shape", "connector":
+		return true
+	case "text":
+		if n.Str("text") != "" {
+			return true
+		}
+	}
+	if nodeGradient(n) != nil {
+		return true
+	}
+	if f, ok := n.Get("fill"); ok {
+		css := strings.ToLower(jsonv.Trim(jsString(ResolveValue(doc, f, mode))))
+		if css != "" && css != "transparent" && css != "none" {
+			return true
+		}
+	}
+	if n.Obj("stroke") != nil && strokeWidthOf(doc, n) > 0 {
+		return true
+	}
+	if n.Has("shadow") {
+		for _, s := range nodeShadows(doc, n) {
+			if !s.Bool("inner") {
+				return true
+			}
+		}
+	}
+	if o := n.Obj("outline"); o != nil && lengthOf(doc, o, "width", mode) > 0 {
+		return true
+	}
+	return filterEffects(n.Obj("filter"))
+}
+
+func coverage(doc *Document, n *Node, b LayoutBox) aabb {
+	mode := ModeOf(doc, n)
+	pad := math.Max(strokeOutset(doc, n, b), 0)
+	if o := n.Obj("outline"); o != nil {
+		w := lengthOf(doc, o, "width", mode)
+		off := 0.0
+		if o.Has("offset") {
+			off = lengthOf(doc, o, "offset", mode)
+		}
+		pad = math.Max(pad, w+math.Max(0, off))
+	}
+	if f := n.Obj("filter"); f != nil && f.Has("blur") {
+		pad = math.Max(pad, lengthOf(doc, f, "blur", mode)*blurPad)
+	}
+	r := aabb{b.X - pad, b.Y - pad, b.X + b.Width + pad, b.Y + b.Height + pad}
+	if n.Has("shadow") {
+		for _, s := range nodeShadows(doc, n) {
+			if s.Bool("inner") {
+				continue
+			}
+			reach := math.Max(0, lengthOf(doc, s, "spread", mode)) + lengthOf(doc, s, "blur", mode)*blurPad
+			dx, dy := lengthOf(doc, s, "x", mode), lengthOf(doc, s, "y", mode)
+			r.minX = math.Min(r.minX, b.X+dx-reach)
+			r.minY = math.Min(r.minY, b.Y+dy-reach)
+			r.maxX = math.Max(r.maxX, b.X+b.Width+dx+reach)
+			r.maxY = math.Max(r.maxY, b.Y+b.Height+dy+reach)
+		}
+	}
+	return r
+}
+
+func boxPainted(n *Node) bool {
+	return n.Has("fill") || n.Obj("stroke") != nil || n.Has("shadow")
+}
+
+func numList(vs []float64) string {
+	parts := make([]string, len(vs))
+	for i, v := range vs {
+		parts[i] = jsonv.FormatNumber(v)
+	}
+	return strings.Join(parts, " ")
+}
+
+func BuildDisplayList(doc *Document, boxes map[string]LayoutBox, pageID string, opts DisplayListOptions) DisplayList {
+	roots, _ := PageRoots(doc, pageID)
+	return BuildDisplayListFrom(doc, boxes, roots, opts)
+}
+
+func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []string, opts DisplayListOptions) DisplayList {
+	var out []float64
+	var paths, texts []string
+	painted := map[string]bool{}
+	domPainted := map[string]bool{}
+	var regions, clips []aabb
+
+	emit := func(kind float64, n *Node, b LayoutBox, opacity float64, paint bool) {
+		mode := ModeOf(doc, n)
+		var f rgba4
+		if paint {
+			f, _ = fieldColor(doc, n, "fill", mode)
+		}
+		st := n.Obj("stroke")
+		sw := 0.0
+		if st != nil {
+			sw = lengthOf(doc, st, "width", mode)
+		}
+		var s rgba4
+		hasS := false
+		if paint && st != nil && sw > 0 {
+			s, hasS = fieldColor(doc, st, "color", mode)
+		}
+		var one *jsonv.Object
+		if paint {
+			if list := nodeShadows(doc, n); len(list) > 0 {
+				one = list[0]
+			}
+		}
+		var sh rgba4
+		hasSh := false
+		if one != nil && !one.Bool("inner") {
+			sh, hasSh = fieldColor(doc, one, "color", mode)
+		}
+		radius := 0.0
+		if t := n.Str("type"); t != "ellipse" && t != "path" {
+			r, _ := n.Get("radius")
+			if _, isArr := r.([]any); isArr {
+				radius = ResolveCorners(doc, r, mode)[0]
+			} else {
+				radius, _ = ResolveLength(doc, r, mode)
+			}
+		}
+		out = append(out, kind, b.X, b.Y, b.Width, b.Height, radius, n.Num("rotation"), opacity, f[0], f[1], f[2], f[3])
+		if hasS {
+			out = append(out, sw, s[0], s[1], s[2], s[3])
+		} else {
+			out = append(out, 0, 0, 0, 0, 0)
+		}
+		if hasSh {
+			out = append(out, lengthOf(doc, one, "x", mode), lengthOf(doc, one, "y", mode), lengthOf(doc, one, "blur", mode), lengthOf(doc, one, "spread", mode), sh[0], sh[1], sh[2], sh[3])
+		} else {
+			out = append(out, 0, 0, 0, 0, 0, 0, 0, 0)
+		}
+	}
+
+	var walk func(id string, parentOpacity float64, pivots []pivot)
+	walk = func(id string, parentOpacity float64, pivots []pivot) {
+		n := GetNode(doc, id)
+		b, ok := boxes[id]
+		if n == nil || n.Str("type") == "page" || !ok || !n.Bool("visible") || variantHidden(doc, n) {
+			return
+		}
+		o := parentOpacity * n.Num("opacity")
+		t := n.Str("type")
+		if t == "group" {
+			for _, c := range n.Strings("children") {
+				walk(c, o, pivots)
+			}
+			return
+		}
+		rot := n.Num("rotation")
+		originX, originY := b.X+b.Width/2, b.Y+b.Height/2
+		visual := placedBox(coverage(doc, n, b), originX, originY, rot, pivots)
+		clipped, inside := clipTo(visual, clips)
+		blocked := false
+		if inside {
+			for _, r := range regions {
+				if overlaps(clipped, r) {
+					blocked = true
+					break
+				}
+			}
+		}
+		textOff := t == "text" && (opts.NoText || opts.Hidden[id])
+		onWASM := !textOff && WASMPaintable(doc, n) && inside && !blocked
+		if isDisplayShape(n) {
+			if onWASM {
+				painted[id] = true
+			} else {
+				domPainted[id] = true
+			}
+		} else if t == "text" && onWASM {
+			painted[id] = true
+		}
+		if !onWASM && o > 0 && coversArea(doc, n) && inside {
+			regions = append(regions, clipped)
+		}
+		childPivots := pivots
+		if rot != 0 {
+			childPivots = append([]pivot{{originX, originY, rot * math.Pi / 180}}, pivots...)
+		}
+		switch t {
+		case "frame":
+			clip := n.Bool("clip") && !unevenCorners(doc, n) && !ovalFrame(n)
+			if clip {
+				emit(kindPushClip, n, b, o, onWASM)
+			} else if onWASM {
+				emit(kindRect, n, b, o, true)
+			}
+			if n.Bool("clip") {
+				clips = append(clips, placedBox(aabb{b.X, b.Y, b.X + b.Width, b.Y + b.Height}, originX, originY, rot, pivots))
+			}
+			for _, c := range n.Strings("children") {
+				walk(c, o, childPivots)
+			}
+			if n.Bool("clip") {
+				clips = clips[:len(clips)-1]
+			}
+			if clip {
+				out = append(out, kindPopClip)
+				out = append(out, make([]float64, DisplayStride-1)...)
+			}
+		case "rect":
+			if onWASM {
+				emit(kindRect, n, b, o, true)
+			}
+		case "ellipse":
+			if onWASM {
+				emit(kindEllipse, n, b, o, true)
+			}
+		case "path":
+			if onWASM {
+				vb := []float64{0, 0, 0, 0}
+				if arr := n.Arr("viewBox"); len(arr) == 4 {
+					for i, v := range arr {
+						vb[i], _ = v.(float64)
+					}
+				}
+				paths = append(paths, numList(vb)+" "+n.Str("fillRule")+" "+n.Str("strokeCap")+" "+n.Str("strokeJoin")+"|"+spaceRunRe.ReplaceAllString(n.Str("d"), " "))
+				emit(kindPath, n, b, o, true)
+				out[len(out)-DisplayStride+5] = float64(len(paths) - 1)
+			}
+		case "text":
+			if onWASM {
+				if boxPainted(n) {
+					emit(kindRect, n, b, o, true)
+				}
+				run := TextGlyphRunOf(doc, n, b.Width)
+				color, ok := fieldColor(doc, n, "color", ModeOf(doc, n))
+				if run != nil && len(run.Lines) > 0 && ok && color[3] > 0 {
+					var line strings.Builder
+					line.WriteString(strconv.Itoa(run.Weight) + " " + jsonv.FormatNumber(run.FontSize))
+					for _, l := range run.Lines {
+						line.WriteString("|" + numList(append([]float64{l.Baseline}, l.Glyphs...)))
+					}
+					texts = append(texts, line.String())
+					out = append(out, kindText, b.X, b.Y, b.Width, b.Height, float64(len(texts)-1), n.Num("rotation"), o, color[0], color[1], color[2], color[3])
+					out = append(out, make([]float64, DisplayStride-12)...)
+				}
+			}
+		}
+	}
+	for _, id := range roots {
+		walk(id, 1, nil)
+	}
+	data := make([]float32, len(out))
+	for i, v := range out {
+		data[i] = float32(v)
+	}
+	return DisplayList{data, strings.Join(paths, "\n"), strings.Join(texts, "\n"), len(out) / DisplayStride, painted, domPainted}
+}
+
+type GlyphLine struct {
+	Baseline float64
+	Glyphs   []float64
+}
+
+type GlyphRun struct {
+	Weight   int
+	FontSize float64
+	Lines    []GlyphLine
+}
+
+func TextGlyphRunOf(doc *Document, n *Node, boxWidth float64) *GlyphRun {
+	mode := ModeOf(doc, n)
+	fsRaw, _ := n.Get("fontSize")
+	fontSize := 16.0
+	switch v := ResolveValue(doc, fsRaw, mode).(type) {
+	case float64:
+		fontSize = v
+	case string:
+		if f, err := parseFloat(v); err == nil && f != 0 {
+			fontSize = f
+		}
+	}
+	fontWeight := 400.0
+	fwRaw, _ := n.Get("fontWeight")
+	if v, ok := ResolveValue(doc, fwRaw, mode).(float64); ok {
+		fontWeight = v
+	}
+	ffRaw, _ := n.Get("fontFamily")
+	face := TextFaceFor(ResolvedFontFamily(doc, ffRaw, mode), fontWeight)
+	if face.kind != "inter" {
+		return nil
+	}
+	lhRaw, _ := n.Get("lineHeight")
+	lineHeight, ok := ResolveLength(doc, lhRaw, mode)
+	if !ok {
+		lineHeight = 1.4
+	}
+	lsRaw, _ := n.Get("letterSpacing")
+	letterSpacing, _ := ResolveLength(doc, lsRaw, mode)
+	style := TextStyleAt{Face: face, FontSize: fontSize}
+	w, _ := n.Get("width")
+	hug := w == "hug"
+	_, lines := BreakLines(n.Str("text"), func(int) TextStyleAt { return style }, letterSpacing, boxWidth, !hug, fontSize, true)
+	content := (InterAscent + InterDescent) * fontSize
+	run := &GlyphRun{Weight: MatchInterWeight(fontWeight), FontSize: fontSize}
+	top := 0.0
+	for _, line := range lines {
+		lh := line.MaxSize * lineHeight
+		baseline := top + (lh-content)/2 + InterAscent*fontSize
+		offset := 0.0
+		switch n.Str("textAlign") {
+		case "center":
+			offset = (boxWidth - line.Width) / 2
+		case "right":
+			offset = boxWidth - line.Width
+		}
+		placed := make([]float64, 0, len(line.Glyphs))
+		for i := 0; i+1 < len(line.Glyphs); i += 2 {
+			placed = append(placed, line.Glyphs[i], Round4(line.Glyphs[i+1]+offset))
+		}
+		if len(placed) > 0 {
+			run.Lines = append(run.Lines, GlyphLine{Round4(baseline), placed})
+		}
+		top += lh
+	}
+	return run
+}

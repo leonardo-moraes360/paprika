@@ -9,6 +9,11 @@ import (
 
 const MonoAdvance = 0.6
 
+const (
+	InterAscent  = float64(fontAscent) / fontUPM
+	InterDescent = float64(fontDescent) / fontUPM
+)
+
 type fontFaceData struct {
 	advances, chars, left, right, values string
 }
@@ -133,6 +138,7 @@ type TextStyleAt struct {
 
 type MeasuredLine struct {
 	Width, MaxSize float64
+	Glyphs         []float64
 }
 
 const textEps = 0.01
@@ -141,7 +147,7 @@ func sameStyle(a, b TextStyleAt) bool {
 	return a.Face.kind == b.Face.kind && a.Face.face == b.Face.face && a.Face.weight == b.Face.weight && a.FontSize == b.FontSize
 }
 
-func BreakLines(text string, styleAt func(unit int) TextStyleAt, letterSpacing float64, maxWidth float64, hasMax bool, baseSize float64) (float64, []MeasuredLine) {
+func BreakLines(text string, styleAt func(unit int) TextStyleAt, letterSpacing float64, maxWidth float64, hasMax bool, baseSize float64, withGlyphs bool) (float64, []MeasuredLine) {
 	var lines []MeasuredLine
 	width := 0.0
 	unit := 0
@@ -174,14 +180,25 @@ func BreakLines(text string, styleAt func(unit int) TextStyleAt, letterSpacing f
 			for i := start; i < end; i++ {
 				maxSize = max(maxSize, styles[i].FontSize)
 			}
+			var glyphs []float64
+			if withGlyphs {
+				glyphs = []float64{}
+			}
 			for i := start; i < last; i++ {
+				if withGlyphs && runes[i] != ' ' {
+					glyphs = append(glyphs, float64(runes[i]), w)
+				}
 				w += own(i, start)
 			}
-			lines = append(lines, MeasuredLine{w, maxSize})
+			lines = append(lines, MeasuredLine{w, maxSize, glyphs})
 			width = max(width, w)
 		}
 		if len(runes) == 0 {
-			lines = append(lines, MeasuredLine{0, baseSize})
+			var glyphs []float64
+			if withGlyphs {
+				glyphs = []float64{}
+			}
+			lines = append(lines, MeasuredLine{0, baseSize, glyphs})
 			continue
 		}
 		start := 0

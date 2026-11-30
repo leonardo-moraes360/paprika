@@ -64,7 +64,7 @@ func MeasureRichFamily(text, family string, fontSize, fontWeight, lineHeight, le
 		}
 		return base
 	}
-	width, lines := BreakLines(text, styleAt, letterSpacing, maxW, hasMax, fontSize)
+	width, lines := BreakLines(text, styleAt, letterSpacing, maxW, hasMax, fontSize, false)
 	height := 0.0
 	for _, l := range lines {
 		height += l.MaxSize * lineHeight

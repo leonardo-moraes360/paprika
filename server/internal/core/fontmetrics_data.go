@@ -1,6 +1,10 @@
 package core
 
-const fontUPM = 2048
+const (
+	fontUPM     = 2048
+	fontAscent  = 1984
+	fontDescent = 494
+)
 
 var fontFaces = map[int]fontFaceData{
 	400: {
