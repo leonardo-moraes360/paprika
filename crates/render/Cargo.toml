@@ -19,8 +19,9 @@ server = ["dep:tonic", "dep:tonic-prost", "dep:tonic-health", "dep:prost", "dep:
 
 [dependencies]
 vello = { version = "0.12", default-features = false, features = ["wgpu"] }
-vello_cpu = { version = "0.4", default-features = false, features = ["std", "u8_pipeline"] }
+vello_cpu = { version = "0.4", default-features = false, features = ["std", "u8_pipeline", "text"] }
 vello_common = { version = "0.4", default-features = false, features = ["std"] }
+skrifa = { version = "0.49", default-features = false, features = ["std"] }
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "webgpu"] }
 
 tonic = { version = "0.14", optional = true, default-features = false, features = ["transport", "codegen", "router"] }

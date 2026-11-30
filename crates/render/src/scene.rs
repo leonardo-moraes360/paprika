@@ -9,6 +9,7 @@ pub enum Kind {
     PushClip,
     PopClip,
     Path,
+    Text,
 }
 
 #[derive(Clone, Debug)]
@@ -21,9 +22,17 @@ pub struct PathData {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct TextData {
+    pub weight: u16,
+    pub size: f32,
+    pub glyphs: Vec<(u32, f32, f32)>,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct Scene {
     pub items: Vec<Item>,
     pub paths: Vec<PathData>,
+    pub texts: Vec<TextData>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -55,7 +64,7 @@ pub struct Shadow {
 impl Item {
     pub fn shadow_geometry(&self) -> Option<(Rect, f64, f64, [f32; 4])> {
         let s = self.shadow?;
-        if s.color[3] <= 0.0 || matches!(self.kind, Kind::Path | Kind::PopClip) {
+        if s.color[3] <= 0.0 || matches!(self.kind, Kind::Path | Kind::PopClip | Kind::Text) {
             return None;
         }
         let r = Rect::new(
@@ -129,14 +138,23 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
                 2 => Kind::PushClip,
                 3 => Kind::PopClip,
                 4 => Kind::Path,
+                5 => Kind::Text,
                 _ => Kind::Rect,
             },
-            path_index: if c[0] as u32 == 4 { c[5] as usize } else { 0 },
+            path_index: if matches!(c[0] as u32, 4 | 5) {
+                c[5] as usize
+            } else {
+                0
+            },
             x: c[1] as f64,
             y: c[2] as f64,
             w: c[3] as f64,
             h: c[4] as f64,
-            radius: if c[0] as u32 == 4 { 0.0 } else { c[5] as f64 },
+            radius: if matches!(c[0] as u32, 4 | 5) {
+                0.0
+            } else {
+                c[5] as f64
+            },
             rotation: c[6] as f64,
             opacity: c[7],
             fill: [c[8], c[9], c[10], c[11] * c[7]],
@@ -197,15 +215,57 @@ pub fn parse_paths(table: &str, items: &[Item]) -> Vec<PathData> {
         .collect()
 }
 
+pub fn parse_texts(table: &str) -> Vec<TextData> {
+    table
+        .lines()
+        .map(|line| {
+            let mut groups = line.split('|');
+            let head: Vec<f32> = groups
+                .next()
+                .unwrap_or("")
+                .split_whitespace()
+                .filter_map(|v| v.parse().ok())
+                .collect();
+            let mut glyphs = Vec::new();
+            for g in groups {
+                let nums: Vec<f32> = g
+                    .split_whitespace()
+                    .filter_map(|v| v.parse().ok())
+                    .collect();
+                let Some((&baseline, rest)) = nums.split_first() else {
+                    continue;
+                };
+                for pair in rest.chunks_exact(2) {
+                    glyphs.push((pair[0] as u32, pair[1], baseline));
+                }
+            }
+            TextData {
+                weight: head.first().copied().unwrap_or(400.0) as u16,
+                size: head.get(1).copied().unwrap_or(16.0),
+                glyphs,
+            }
+        })
+        .collect()
+}
+
 impl Scene {
     pub fn parse(data: &[f32], paths: &str) -> Self {
+        Self::parse_with_texts(data, paths, "")
+    }
+
+    pub fn parse_with_texts(data: &[f32], paths: &str, texts: &str) -> Self {
         let items = parse(data);
         let paths = parse_paths(paths, &items);
-        Self { items, paths }
+        let texts = parse_texts(texts);
+        Self {
+            items,
+            paths,
+            texts,
+        }
     }
 }
 
-pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, view: Affine) {
+pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Fonts, view: Affine) {
     use vello::{
         kurbo::Stroke,
         peniko::{Color, Fill},
@@ -236,6 +296,31 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, view: Affine) {
                         .with_join(p.join);
                     scene.stroke(&st, t, Color::new(it.stroke), None, &p.path);
                 }
+            }
+            Kind::Text => {
+                let Some(run) = s.texts.get(it.path_index) else {
+                    continue;
+                };
+                let Some(face) = fonts.face(run.weight) else {
+                    continue;
+                };
+                if it.fill[3] <= 0.0 {
+                    continue;
+                }
+                scene
+                    .draw_glyphs(&face.data)
+                    .font_size(run.size)
+                    .transform(t)
+                    .hint(false)
+                    .brush(Color::new(it.fill))
+                    .draw(
+                        Fill::NonZero,
+                        run.glyphs.iter().map(|&(cp, x, y)| vello::Glyph {
+                            id: face.glyph(cp),
+                            x,
+                            y,
+                        }),
+                    );
             }
             Kind::PopClip => scene.pop_layer(),
             Kind::PushClip => {

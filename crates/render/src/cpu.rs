@@ -1,4 +1,5 @@
 use crate::scene::{Item, Kind, Scene};
+use crate::text::Fonts;
 use vello_cpu::{
     Pixmap, RenderContext, Resources,
     color::{AlphaColor, Srgb},
@@ -36,6 +37,7 @@ impl CpuRenderer {
     pub fn render(
         &mut self,
         scene: &Scene,
+        fonts: &Fonts,
         view: vello::kurbo::Affine,
         background: [f32; 4],
     ) -> &[u8] {
@@ -85,6 +87,27 @@ impl CpuRenderer {
                         self.ctx.set_paint(AlphaColor::<Srgb>::new(it.stroke));
                         self.ctx.stroke_path(&bp);
                     }
+                }
+                Kind::Text => {
+                    let (Some(run), true) = (scene.texts.get(it.path_index), it.fill[3] > 0.0)
+                    else {
+                        continue;
+                    };
+                    let Some(face) = fonts.face(run.weight) else {
+                        continue;
+                    };
+                    self.ctx.set_paint(AlphaColor::<Srgb>::new(it.fill));
+                    let glyphs = run.glyphs.iter().map(|&(cp, x, y)| vello_cpu::Glyph {
+                        id: face.glyph(cp),
+                        x,
+                        y,
+                    });
+                    let _ = self
+                        .ctx
+                        .glyph_run(&mut self.resources, &face.data)
+                        .font_size(run.size)
+                        .hint(false)
+                        .fill_glyphs(glyphs);
                 }
                 Kind::PopClip => self.ctx.pop_layer(),
                 Kind::PushClip => {
@@ -150,7 +173,12 @@ mod tests {
         let items = Scene::parse(&data, "");
         let mut r = CpuRenderer::new(64, 64);
         let buf = r
-            .render(&items, vello::kurbo::Affine::IDENTITY, [1.0, 1.0, 1.0, 1.0])
+            .render(
+                &items,
+                &Fonts::default(),
+                vello::kurbo::Affine::IDENTITY,
+                [1.0, 1.0, 1.0, 1.0],
+            )
             .to_vec();
         assert_eq!(px(&buf, 64, 20, 20), [255, 0, 0, 255], "rect center");
         assert_eq!(px(&buf, 64, 50, 10), [0, 0, 255, 255], "ellipse center");
@@ -169,7 +197,12 @@ mod tests {
         let items = Scene::parse(&data, "");
         let mut r = CpuRenderer::new(32, 32);
         let buf = r
-            .render(&items, vello::kurbo::Affine::scale(3.0), [1.0; 4])
+            .render(
+                &items,
+                &Fonts::default(),
+                vello::kurbo::Affine::scale(3.0),
+                [1.0; 4],
+            )
             .to_vec();
         assert_eq!(px(&buf, 32, 25, 25), [255, 0, 0, 255]);
         assert_eq!(px(&buf, 32, 31, 31), [255, 255, 255, 255]);
@@ -184,6 +217,7 @@ mod tests {
         let buf = r
             .render(
                 &Scene::parse(&d, table),
+                &Fonts::default(),
                 vello::kurbo::Affine::IDENTITY,
                 [1.0; 4],
             )
@@ -208,6 +242,7 @@ mod tests {
         let buf = r
             .render(
                 &Scene::parse(&d, table),
+                &Fonts::default(),
                 vello::kurbo::Affine::IDENTITY,
                 [1.0; 4],
             )
@@ -237,6 +272,7 @@ mod tests {
         let buf = r
             .render(
                 &Scene::parse(&d, ""),
+                &Fonts::default(),
                 vello::kurbo::Affine::IDENTITY,
                 [1.0; 4],
             )
@@ -279,7 +315,12 @@ mod tests {
         let zoom = 1.04;
         let mut r = CpuRenderer::new(1280, 960);
         let buf = r
-            .render(&scene, vello::kurbo::Affine::scale(zoom), [0.0; 4])
+            .render(
+                &scene,
+                &Fonts::default(),
+                vello::kurbo::Affine::scale(zoom),
+                [0.0; 4],
+            )
             .to_vec();
         let at = |x: f64, y: f64| px(&buf, 1280, (x * zoom) as usize, (y * zoom) as usize);
         let dark = [11, 11, 11, 255];
@@ -307,6 +348,7 @@ mod tests {
         let buf = r
             .render(
                 &Scene::parse(&d, ""),
+                &Fonts::default(),
                 vello::kurbo::Affine::IDENTITY,
                 [1.0; 4],
             )
@@ -321,5 +363,35 @@ mod tests {
             [255, 255, 255, 255],
             "no longer horizontal"
         );
+    }
+}
+
+#[cfg(test)]
+mod text_tests {
+    use super::*;
+    use crate::scene::{STRIDE, Scene};
+
+    const INTER: &[u8] = include_bytes!("../../../server/internal/export/fonts/Inter-Bold.ttf");
+
+    #[test]
+    fn draws_glyphs_on_the_baseline() {
+        let mut fonts = Fonts::default();
+        fonts.add(700, INTER.to_vec()).unwrap();
+        let mut d = [0.0; STRIDE];
+        d[..12].copy_from_slice(&[
+            5.0, 10.0, 0.0, 60.0, 40.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
+        ]);
+        let scene = Scene::parse_with_texts(&d, "", "700 32|30 72 0 72 22");
+        let mut r = CpuRenderer::new(80, 40);
+        let buf = r
+            .render(&scene, &fonts, vello::kurbo::Affine::IDENTITY, [1.0; 4])
+            .to_vec();
+        let dark = |x: usize, y: usize| buf[(y * 80 + x) * 4] < 64;
+        assert!(dark(12, 20), "left stem of the first H");
+        assert!(!dark(12, 35), "below the baseline");
+        assert!(!dark(12, 3), "above the cap height");
+        assert!(dark(34, 20), "left stem of the second H");
+        assert!(!dark(75, 20), "after the run");
+        assert!(Fonts::default().face(400).is_none());
     }
 }

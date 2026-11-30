@@ -26,7 +26,7 @@ const boxes = new Map<string, Box>([
 ]);
 
 describe("displayList", () => {
-  const list = displayList(doc, boxes);
+  const list = displayList(doc, boxes, undefined, { text: false });
   const entry = (i: number) => Array.from(list.data.slice(i * DISPLAY_STRIDE, (i + 1) * DISPLAY_STRIDE));
 
   it("emits clip and shapes in paint order, sending an overlapped path back to the DOM", () => {
@@ -68,7 +68,8 @@ describe("displayList", () => {
   it("knows which paints it cannot reproduce", () => {
     expect(solidColor(doc, "transparent")).toEqual([0, 0, 0, 0]);
     expect(solidColor(doc, "linear-gradient(#fff, #000)")).toBeNull();
-    expect(wasmPaintable(doc, doc.nodes.t!)).toBe(false);
+    expect(wasmPaintable(doc, doc.nodes.t!)).toBe(true);
+    expect(wasmPaintable(doc, { ...doc.nodes.t!, fontFamily: "Georgia" } as typeof doc.nodes.t)).toBe(false);
     const shadowPath = { ...doc.nodes.p!, shadow: { x: 0, y: 0, blur: 2, spread: 0, color: "#000" } } as typeof doc.nodes.p;
     expect(wasmPaintable(doc, shadowPath!)).toBe(false);
     const dashed = { ...doc.nodes.r!, stroke: { color: "#000", width: 2, style: "dashed" as const } };
@@ -80,7 +81,7 @@ describe("displayList", () => {
 
 function scene(nodes: Record<string, unknown>, rootIds: string[], boxList: Record<string, Box>) {
   const doc = parseDocument({ format: "paprika/1", id: "d", rootIds, nodes });
-  return displayList(doc, new Map(Object.entries(boxList)));
+  return displayList(doc, new Map(Object.entries(boxList)), undefined, { text: false });
 }
 
 function absBoxes(doc: Document): Map<string, Box> {
@@ -213,14 +214,14 @@ describe("displayList paint order", () => {
 
   it("matches the three overlap cases in packages/e2e/fixtures/wasm-layers.paprika.json", () => {
     const doc = parseDocument(JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../packages/e2e/fixtures/wasm-layers.paprika.json"), "utf8")));
-    const list = displayList(doc, absBoxes(doc));
+    const list = displayList(doc, absBoxes(doc), undefined, { text: false });
     expect([...list.painted].sort()).toEqual(["back", "board", "card"]);
     expect([...list.domPainted].sort()).toEqual(["child", "cover", "dash", "front", "nest"]);
   });
 
   it("paints every shape of the flat-board logo (PAP-A-012) on WASM, in paint order", () => {
     const doc = parseDocument(JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../packages/e2e/fixtures/wasm-gpu-blank.paprika.json"), "utf8")));
-    const list = displayList(doc, absBoxes(doc));
+    const list = displayList(doc, absBoxes(doc), undefined, { text: false });
     expect(list.count).toBe(14);
     expect([...list.painted].sort()).toEqual(["board", "cell0", "cell1", "cell2", "cell3", "cell4", "cell5", "cell6", "cell7", "cell8", "eye", "fluke", "hull"].sort());
     expect([...list.domPainted]).toEqual([]);
@@ -262,15 +263,61 @@ describe("displayList path stroke", () => {
   ]);
 
   it("keeps the stroke width in viewBox units in the entry", () => {
-    const list = displayList(make(10), boxes);
+    const list = displayList(make(10), boxes, undefined, { text: false });
     const at = Array.from({ length: list.count }, (_, i) => i).find((i) => list.data[i * DISPLAY_STRIDE] === 4)!;
     expect(list.data[at * DISPLAY_STRIDE + 12]).toBe(10);
   });
 
   it("measures the painted bounds with the stroke scaled by the viewBox", () => {
-    const list = displayList(make(10), boxes);
+    const list = displayList(make(10), boxes, undefined, { text: false });
     expect(list.painted.has("p")).toBe(true);
-    const wide = displayList(make(80), boxes);
+    const wide = displayList(make(80), boxes, undefined, { text: false });
     expect(wide.painted.has("p")).toBe(false);
+  });
+});
+
+describe("displayList text", () => {
+  const textDoc = (extra: Record<string, unknown>) =>
+    parseDocument({
+      format: "paprika/1",
+      id: "d",
+      rootIds: ["t"],
+      nodes: { t: { id: "t", type: "text", text: "Hi you", fontSize: 20, lineHeight: 1.5, color: "#ff0000", ...extra } },
+    });
+
+  it("emits a text entry with glyphs on the Inter baseline and the color packed", () => {
+    const list = displayList(textDoc({ fontWeight: 600 }), new Map([["t", { x: 10, y: 20, w: 100, h: 30 }]]));
+    expect(list.count).toBe(1);
+    const e = Array.from(list.data.slice(0, DISPLAY_STRIDE));
+    expect(e.slice(0, 6)).toEqual([5, 10, 20, 100, 30, 0]);
+    expect(e.slice(8, 12)).toEqual([1, 0, 0, 1]);
+    expect([...list.painted]).toEqual(["t"]);
+    const [head, line] = list.texts.split("|") as [string, string];
+    expect(head).toBe("600 20");
+    const nums = line.split(" ").map(Number);
+    expect(nums[0]).toBeCloseTo((30 - 20 * (1984 + 494) / 2048) / 2 + (20 * 1984) / 2048, 3);
+    expect(nums.slice(1, 3)).toEqual(["H".codePointAt(0), 0]);
+    expect(nums.filter((_, i) => i % 2 === 1)).not.toContain(" ".codePointAt(0));
+    expect((nums.length - 1) / 2).toBe(5);
+  });
+
+  it("wraps at the box width, aligns each line and skips hidden or fontless text", () => {
+    const doc = textDoc({ width: 40, textAlign: "right" });
+    const list = displayList(doc, new Map([["t", { x: 0, y: 0, w: 40, h: 60 }]]));
+    const lines = list.texts.split("|").slice(1).map((l) => l.split(" ").map(Number));
+    expect(lines).toHaveLength(2);
+    expect(lines[1]![0]! - lines[0]![0]!).toBeCloseTo(30, 4);
+    expect(lines[1]![2]!).toBeGreaterThan(0);
+    expect(displayList(doc, new Map([["t", { x: 0, y: 0, w: 40, h: 60 }]]), undefined, { text: false }).count).toBe(0);
+    const hidden = displayList(doc, new Map([["t", { x: 0, y: 0, w: 40, h: 60 }]]), undefined, { hidden: new Set(["t"]) });
+    expect(hidden.count).toBe(0);
+    expect(hidden.painted.size).toBe(0);
+  });
+
+  it("paints the box of a filled text node under its glyphs", () => {
+    const list = displayList(textDoc({ fill: "#00ff00" }), new Map([["t", { x: 0, y: 0, w: 60, h: 30 }]]));
+    expect(list.count).toBe(2);
+    expect(list.data[0]).toBe(0);
+    expect(list.data[DISPLAY_STRIDE]).toBe(5);
   });
 });

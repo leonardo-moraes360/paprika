@@ -9,7 +9,8 @@ export interface WasmRenderer {
   readonly deviceError: string;
   finish(): Promise<void>;
   setBackground(r: number, g: number, b: number, a: number): void;
-  setScene(data: Float32Array, paths: string): void;
+  setScene(data: Float32Array, paths: string, texts: string): void;
+  addFont(weight: number, bytes: Uint8Array): void;
   resize(width: number, height: number): void;
   render(tx: number, ty: number, zoom: number): void;
   free(): void;
@@ -20,6 +21,7 @@ export type WasmMode = "cpu" | "gpu";
 
 export interface WasmModule {
   createRenderer(canvas: HTMLCanvasElement, mode: WasmMode): Promise<WasmRenderer>;
+  fonts?: () => Promise<[number, Uint8Array][]>;
 }
 
 /** Resolves the module with its binary already instantiated. A rejection means the module cannot run here. */

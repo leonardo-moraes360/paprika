@@ -12,7 +12,11 @@ const rect = (extra: Spec = {}): Spec => ({ type: "rect", width: 40, height: 40,
 const solid = { color: "#000", width: 2 };
 
 const fallbacks: Array<[string, string, Spec, Spec?]> = [
-  ["non-shape", "text", { type: "text", text: "hi" }],
+  ["non-shape", "connector", { type: "connector", from: { x: 0, y: 0 }, to: { x: 20, y: 20 } }],
+  ["text-font", "text in a serif family", { type: "text", text: "hi", fontFamily: "Georgia" }],
+  ["text-runs", "rich text", { type: "text", text: "hi there", runs: [{ start: 0, end: 2, fontWeight: 700 }] }],
+  ["text-link", "linked text", { type: "text", text: "hi", href: "https://example.com" }],
+  ["text-color", "text in oklch", { type: "text", text: "hi", color: "oklch(0.6 0.2 30)" }],
   ["non-shape", "image", { type: "image", src: "data:image/png;base64,aaaa", width: 20, height: 20 }],
   ["non-shape", "group", { type: "group", children: [] }],
   ["uneven-corners", "frame with four radii", { type: "frame", width: 40, height: 40, fill: "#fff", radius: [1, 2, 3, 4] }],
@@ -44,6 +48,8 @@ const fallbacks: Array<[string, string, Spec, Spec?]> = [
 
 const paintable: Array<[string, Spec, Spec?]> = [
   ["plain rect", rect()],
+  ["plain Inter text", { type: "text", text: "hi", fontFamily: "Inter", fontWeight: 600 }],
+  ["text in the default family", { type: "text", text: "hi" }],
   ["uniform radius", rect({ radius: 8 })],
   ["four equal radii", rect({ radius: [8, 8, 8, 8] })],
   ["ellipse", { type: "ellipse", width: 40, height: 40, fill: "#fff" }],
