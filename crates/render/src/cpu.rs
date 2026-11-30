@@ -124,10 +124,10 @@ impl CpuRenderer {
                     }
                 }
                 Kind::PushClip => {
-                    self.paint(it);
+                    self.paint(scene, it);
                     self.ctx.push_clip_layer(&path(&it.path()));
                 }
-                _ => self.paint(it),
+                _ => self.paint(scene, it),
             }
         }
         self.ctx.flush();
@@ -138,14 +138,19 @@ impl CpuRenderer {
         self.pixmap.data_as_u8_slice()
     }
 
-    fn paint(&mut self, it: &Item) {
+    fn paint(&mut self, scene: &Scene, it: &Item) {
         if let Some((r, radius, std_dev, c)) = it.shadow_geometry() {
             self.ctx.set_paint(AlphaColor::<Srgb>::new(c));
             let r = vello_cpu::kurbo::Rect::new(r.x0, r.y0, r.x1, r.y1);
             self.ctx
                 .fill_blurred_rounded_rect(&r, radius as f32, std_dev as f32);
         }
-        if it.fill[3] > 0.0 {
+        if let Some((g, bt)) = scene.fill_gradient(it) {
+            self.ctx.set_paint(g);
+            self.ctx.set_paint_transform(affine(bt));
+            self.ctx.fill_path(&path(&it.path()));
+            self.ctx.reset_paint_transform();
+        } else if it.fill[3] > 0.0 {
             self.ctx.set_paint(AlphaColor::<Srgb>::new(it.fill));
             self.ctx.fill_path(&path(&it.path()));
         }
@@ -285,6 +290,87 @@ mod tests {
         assert_eq!(px(&buf, 64, 50, 30), [0, 0, 255, 255], "second shadow");
         assert_eq!(px(&buf, 64, 10, 30), [0, 255, 0, 255], "first shadow");
         assert_eq!(px(&buf, 64, 30, 30), [255, 0, 0, 255], "the box on top");
+    }
+
+    fn draw_gradient(line: &str) -> Vec<u8> {
+        let mut it = item(0.0, 0.0, 0.0, 60.0, 40.0, [0.0; 4]);
+        it[32] = 1.0;
+        let scene = Scene::parse_tables(&it, "", "", line);
+        let mut r = CpuRenderer::new(60, 40);
+        r.render(
+            &scene,
+            &Fonts::default(),
+            vello::kurbo::Affine::IDENTITY,
+            [1.0, 1.0, 1.0, 1.0],
+        )
+        .to_vec()
+    }
+
+    #[test]
+    fn fills_a_linear_gradient_along_the_css_angle() {
+        let buf = draw_gradient("linear 90 0.5 0.5 0.5|0 1 0 0 1|1 0 0 1 1");
+        assert!(px(&buf, 60, 1, 20)[0] > 240, "red on the left");
+        assert!(px(&buf, 60, 58, 20)[2] > 240, "blue on the right");
+        let buf = draw_gradient("linear 180 0.5 0.5 0.5|0 1 0 0 1|1 0 0 1 1");
+        assert!(px(&buf, 60, 30, 1)[0] > 240, "red on top");
+        assert!(px(&buf, 60, 30, 38)[2] > 240, "blue at the bottom");
+    }
+
+    #[test]
+    fn fills_an_elliptical_radial_gradient() {
+        let buf = draw_gradient("radial 0 0.5 0.5 0.5|0 1 0 0 1|1 0 0 1 1");
+        assert!(px(&buf, 60, 30, 20)[0] > 240, "red in the middle");
+        assert!(px(&buf, 60, 0, 0)[2] > 240, "blue past the ellipse");
+        let edge = px(&buf, 60, 58, 20);
+        let top = px(&buf, 60, 30, 1);
+        assert!(
+            (i32::from(edge[2]) - i32::from(top[2])).abs() < 30,
+            "the ellipse is as wide as the box: {edge:?} {top:?}"
+        );
+    }
+
+    #[test]
+    fn starts_a_conic_gradient_at_the_top_and_turns_clockwise() {
+        let buf = draw_gradient("conic 0 0.5 0.5 0.5|0 1 0 0 1|0.25 0 1 0 1|0.5 0 0 1 1|1 1 0 0 1");
+        assert!(
+            px(&buf, 60, 58, 20)[1] > 200,
+            "green on the right: {:?}",
+            px(&buf, 60, 58, 20)
+        );
+        assert!(
+            px(&buf, 60, 30, 38)[2] > 200,
+            "blue at the bottom: {:?}",
+            px(&buf, 60, 30, 38)
+        );
+    }
+
+    #[test]
+    fn turns_a_conic_gradient_from_its_angle() {
+        let buf = draw_gradient("conic 30 0.5 0.5 0.5|0 1 0 0 1|0.5 0 1 0 1|1 1 0 0 1");
+        let at = |deg: f64| {
+            let r = deg.to_radians();
+            px(
+                &buf,
+                60,
+                (30.0 + 15.0 * r.sin()) as usize,
+                (20.0 - 15.0 * r.cos()) as usize,
+            )
+        };
+        assert!(
+            at(210.0)[1] > 230,
+            "green half a turn after 30deg: {:?}",
+            at(210.0)
+        );
+        assert!(
+            at(40.0)[0] > 230 && at(40.0)[1] < 40,
+            "red just after the start: {:?}",
+            at(40.0)
+        );
+        assert!(
+            at(120.0)[1] > 100 && at(120.0)[0] > 100,
+            "a mix a quarter turn later: {:?}",
+            at(120.0)
+        );
     }
 
     fn px(buf: &[u8], w: usize, x: usize, y: usize) -> [u8; 4] {

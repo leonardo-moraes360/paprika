@@ -81,6 +81,7 @@ func TestGoldenDisplayLists(t *testing.T) {
 			}
 			eq(t, name+" paths", got.Paths, p.Str("paths"))
 			eq(t, name+" texts", got.Texts, p.Str("texts"))
+			eq(t, name+" gradients", got.Gradients, p.Str("gradients"))
 			eq(t, name+" painted", sortedKeys(got.Painted), goldenStrings(p.Arr("painted")))
 			eq(t, name+" domPainted", sortedKeys(got.DOMPainted), goldenStrings(p.Arr("domPainted")))
 		}

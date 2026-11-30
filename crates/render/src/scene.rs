@@ -2,7 +2,7 @@ use vello::kurbo::{
     Affine, BezPath, Cap, Ellipse, Rect, RoundedRect, RoundedRectRadii, Shape, Stroke,
 };
 
-pub const STRIDE: usize = 32;
+pub const STRIDE: usize = 33;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -32,11 +32,71 @@ pub struct TextData {
     pub glyphs: Vec<(u32, f32, f32)>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GradientKind {
+    Linear,
+    Radial,
+    Conic,
+}
+
+#[derive(Clone, Debug)]
+pub struct GradientData {
+    pub kind: GradientKind,
+    pub angle: f64,
+    pub cx: f64,
+    pub cy: f64,
+    pub radius: f64,
+    pub stops: Vec<(f32, [f32; 4])>,
+}
+
+impl GradientData {
+    pub fn brush(&self, w: f64, h: f64, opacity: f32) -> Option<(vello::peniko::Gradient, Affine)> {
+        use vello::peniko::{Gradient, color::AlphaColor};
+        let stops: Vec<(f32, AlphaColor<vello::peniko::color::Srgb>)> = self
+            .stops
+            .iter()
+            .map(|&(o, c)| (o, AlphaColor::new([c[0], c[1], c[2], c[3] * opacity])))
+            .collect();
+        let (cx, cy) = (self.cx * w, self.cy * h);
+        let (g, t) = match self.kind {
+            GradientKind::Linear => {
+                let a = self.angle.to_radians();
+                let (dx, dy) = (a.sin(), -a.cos());
+                let half = ((w * dx).abs() + (h * dy).abs()) / 2.0;
+                let (mx, my) = (w / 2.0, h / 2.0);
+                (
+                    Gradient::new_linear(
+                        (mx - dx * half, my - dy * half),
+                        (mx + dx * half, my + dy * half),
+                    ),
+                    Affine::IDENTITY,
+                )
+            }
+            GradientKind::Radial => {
+                let (rx, ry) = (self.radius * w, self.radius * h);
+                if rx <= 0.0 || ry <= 0.0 {
+                    return None;
+                }
+                (
+                    Gradient::new_radial((0.0, 0.0), 1.0),
+                    Affine::translate((cx, cy)) * Affine::scale_non_uniform(rx, ry),
+                )
+            }
+            GradientKind::Conic => (
+                Gradient::new_sweep((0.0, 0.0), 0.0, std::f32::consts::TAU),
+                Affine::translate((cx, cy)) * Affine::rotate((self.angle - 90.0).to_radians()),
+            ),
+        };
+        Some((g.with_stops(stops.as_slice()), t))
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
     pub items: Vec<Item>,
     pub paths: Vec<PathData>,
     pub texts: Vec<TextData>,
+    pub gradients: Vec<GradientData>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -58,6 +118,7 @@ pub struct Item {
     pub stroke_position: StrokePosition,
     pub dash: [f64; 2],
     pub dotted: bool,
+    pub gradient: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -284,6 +345,7 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
             },
             dash: [c[29] as f64, c[30] as f64],
             dotted: c[31] > 0.0,
+            gradient: (c[32] >= 1.0).then(|| c[32] as usize - 1),
         })
         .collect()
 }
@@ -365,20 +427,67 @@ pub fn parse_texts(table: &str) -> Vec<TextData> {
         .collect()
 }
 
+pub fn parse_gradients(table: &str) -> Vec<GradientData> {
+    table
+        .lines()
+        .map(|line| {
+            let mut groups = line.split('|');
+            let head: Vec<&str> = groups.next().unwrap_or("").split_whitespace().collect();
+            let num = |k: usize| {
+                head.get(k)
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .unwrap_or(0.0)
+            };
+            let stops = groups
+                .filter_map(|g| {
+                    let v: Vec<f32> = g
+                        .split_whitespace()
+                        .filter_map(|x| x.parse().ok())
+                        .collect();
+                    (v.len() == 5).then(|| (v[0], [v[1], v[2], v[3], v[4]]))
+                })
+                .collect();
+            GradientData {
+                kind: match head.first() {
+                    Some(&"radial") => GradientKind::Radial,
+                    Some(&"conic") => GradientKind::Conic,
+                    _ => GradientKind::Linear,
+                },
+                angle: num(1),
+                cx: num(2),
+                cy: num(3),
+                radius: num(4),
+                stops,
+            }
+        })
+        .collect()
+}
+
 impl Scene {
     pub fn parse(data: &[f32], paths: &str) -> Self {
-        Self::parse_with_texts(data, paths, "")
+        Self::parse_tables(data, paths, "", "")
     }
 
     pub fn parse_with_texts(data: &[f32], paths: &str, texts: &str) -> Self {
+        Self::parse_tables(data, paths, texts, "")
+    }
+
+    pub fn parse_tables(data: &[f32], paths: &str, texts: &str, gradients: &str) -> Self {
         let items = parse(data);
         let paths = parse_paths(paths, &items);
         let texts = parse_texts(texts);
+        let gradients = parse_gradients(gradients);
         Self {
             items,
             paths,
             texts,
+            gradients,
         }
+    }
+
+    pub fn fill_gradient(&self, it: &Item) -> Option<(vello::peniko::Gradient, Affine)> {
+        let g = self.gradients.get(it.gradient?)?;
+        g.brush(it.w, it.h, it.opacity)
     }
 }
 
@@ -455,16 +564,17 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                 }
             }
             Kind::PushClip => {
-                paint_gpu(scene, it, t, Color::new);
+                paint_gpu(scene, s, it, t, Color::new);
                 scene.push_clip_layer(Fill::NonZero, t, &it.path());
             }
-            _ => paint_gpu(scene, it, t, Color::new),
+            _ => paint_gpu(scene, s, it, t, Color::new),
         }
     }
 }
 
 fn paint_gpu(
     scene: &mut vello::Scene,
+    s: &Scene,
     it: &Item,
     t: Affine,
     color: fn([f32; 4]) -> vello::peniko::Color,
@@ -473,7 +583,9 @@ fn paint_gpu(
     if let Some((r, radius, std_dev, c)) = it.shadow_geometry() {
         scene.draw_blurred_rounded_rect(t, r, color(c), radius, std_dev);
     }
-    if it.fill[3] > 0.0 {
+    if let Some((g, bt)) = s.fill_gradient(it) {
+        scene.fill(Fill::NonZero, t, &g, Some(bt), &it.path());
+    } else if it.fill[3] > 0.0 {
         scene.fill(Fill::NonZero, t, color(it.fill), None, &it.path());
     }
     if let Some(p) = it.stroke_path() {

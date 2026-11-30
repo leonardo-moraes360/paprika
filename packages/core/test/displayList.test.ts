@@ -358,3 +358,24 @@ describe("displayList shadows", () => {
     expect(l.data[3 * DISPLAY_STRIDE + 12]).toBe(3);
   });
 });
+
+describe("displayList gradients", () => {
+  it("writes one gradient line per filled node and points the item at it", () => {
+    const d = parseDocument({
+      format: "paprika/1",
+      id: "g",
+      tokens: { warm: "#ff0000" },
+      rootIds: ["a", "b"],
+      nodes: {
+        a: { id: "a", type: "rect", x: 0, y: 0, width: 40, height: 20, fill: "#00ff00", gradient: { type: "linear", angle: 90, stops: [{ color: "#0000ff", offset: 1 }, { color: "$warm", offset: 0 }] } },
+        b: { id: "b", type: "ellipse", x: 50, y: 0, width: 20, height: 20, gradient: { type: "radial", cx: 0.25, radius: 0.75, stops: [{ color: "#fff", offset: 0 }, { color: "#00000000", offset: 1 }] } },
+      },
+    });
+    const l = displayList(d, new Map([["a", { x: 0, y: 0, w: 40, h: 20 }], ["b", { x: 50, y: 0, w: 20, h: 20 }]]));
+    expect(l.gradients.split("\n")).toEqual(["linear 90 0.5 0.5 0.5|0 1 0 0 1|1 0 0 1 1", "radial 180 0.25 0.5 0.75|0 1 1 1 1|1 0 0 0 0"]);
+    expect(l.data[32]).toBe(1);
+    expect(Array.from(l.data.slice(8, 12))).toEqual([0, 0, 0, 0]);
+    expect(l.data[DISPLAY_STRIDE + 32]).toBe(2);
+    expect([...l.painted].sort()).toEqual(["a", "b"]);
+  });
+});

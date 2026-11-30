@@ -5,7 +5,7 @@ import { textGlyphRun } from "./layout.js";
 import { textFace } from "./textMetrics.js";
 import { modeOf, nodeGradient, resolvedFontFamily, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
 
-export const DISPLAY_STRIDE = 32;
+export const DISPLAY_STRIDE = 33;
 const STROKE_POSITION = { inside: 0, center: 1, outside: 2 } as const;
 const KIND = { rect: 0, ellipse: 1, pushClip: 2, popClip: 3, path: 4, text: 5, shadow: 6, innerShadow: 7 } as const;
 
@@ -20,6 +20,7 @@ export interface DisplayList {
   data: Float32Array;
   paths: string;
   texts: string;
+  gradients: string;
   count: number;
   painted: Set<string>;
   domPainted: Set<string>;
@@ -98,7 +99,16 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "path-contour-frame", reason: "a frame with a path contour paints and clips that path; the Rust renderer draws frames as rounded rectangles", blocks: (_doc, n) => pathFrame(n) },
   { id: "under-path-contour-frame", reason: "an ancestor frame has a path contour and clips its content with a mask the WASM layer cannot draw", blocks: underPathFrame },
   { id: "under-rotated-ancestor", reason: "an ancestor is rotated: the display list rotates a box about its own centre only, so a descendant would be drawn unrotated", blocks: underRotated },
-  { id: "gradient", reason: "structured gradients (linear, radial, conic) are CSS only", blocks: (_doc, n) => !!nodeGradient(n) },
+  {
+    id: "gradient",
+    reason: "the Rust renderer fills frames, rectangles and ellipses with gradients of classic solid colors; other nodes and other colors stay on the DOM",
+    blocks: (doc, n) => {
+      const g = nodeGradient(n);
+      if (!g) return false;
+      if (n.type !== "frame" && n.type !== "rect" && n.type !== "ellipse") return true;
+      return g.stops.some((s) => !solidColor(doc, s.color, modeOf(doc, n)));
+    },
+  },
   { id: "non-solid-fill", reason: "fill is not a classic solid color (oklch, color-mix, Display P3, named colors outside the basic set)", blocks: (doc, n) => "fill" in n && !solidColor(doc, n.fill, modeOf(doc, n)) },
   { id: "non-solid-stroke-color", reason: "stroke color is not a classic solid color", blocks: (doc, n) => "stroke" in n && !!n.stroke && !solidColor(doc, n.stroke.color, modeOf(doc, n)) },
   { id: "outline", reason: "outline (width, style, offset) is drawn by CSS", blocks: (_doc, n) => "outline" in n && !!n.outline },
@@ -267,6 +277,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
   const out: number[] = [];
   const paths: string[] = [];
   const texts: string[] = [];
+  const gradients: string[] = [];
   const painted = new Set<string>();
   const domPainted = new Set<string>();
   const regions: AABB[] = [];
@@ -284,10 +295,19 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     return Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode)[0]! : (resolveLength(doc, n.radius, mode) ?? 0);
   };
 
+  const gradientIndex = (n: Shape, mode: string | undefined): number => {
+    const g = nodeGradient(n);
+    if (!g || n.type === "path") return 0;
+    const stops = [...g.stops].sort((a, b) => a.offset - b.offset).map((s) => [s.offset, ...(solidColor(doc, s.color, mode) ?? [0, 0, 0, 0])].join(" "));
+    gradients.push([`${g.type} ${g.angle} ${g.cx} ${g.cy} ${g.radius}`, ...stops].join("|"));
+    return gradients.length;
+  };
+
   const emit = (kind: number, n: Shape, b: Box, opacity: number, paint: boolean, part: "all" | "fill" | "stroke" = "all") => {
     const mode = modeOf(doc, n);
     const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
-    const f = (paint && part !== "stroke" && solidColor(doc, n.fill, mode)) || [0, 0, 0, 0];
+    const grad = paint && part !== "stroke" ? gradientIndex(n, mode) : 0;
+    const f = (paint && part !== "stroke" && !grad && solidColor(doc, n.fill, mode)) || [0, 0, 0, 0];
     const sw = n.stroke ? len(n.stroke.width) : 0;
     const s = paint && part !== "fill" && n.stroke && sw > 0 ? solidColor(doc, n.stroke.color, mode) : null;
     const one = paint && part !== "stroke" ? nodeShadows(doc, n).find((x) => !x.inner) : undefined;
@@ -310,6 +330,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
       sh && one ? len(one.spread) : 0,
       ...(sh ?? [0, 0, 0, 0]),
       ...extras(n, s ? sw : 0, mode),
+      grad,
     );
   };
 
@@ -319,7 +340,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const border = kind === KIND.innerShadow && n.stroke && strokePositionOf(n) === "inside" ? Math.max(0, len(n.stroke.width)) : 0;
     const radius = n.type === "ellipse" ? Math.min(b.w, b.h) / 2 : cornerRadius(n, mode);
     const c = solidColor(doc, sh.color, mode) ?? [0, 0, 0, 0];
-    out.push(kind, b.x, b.y, b.w, b.h, radius, n.rotation, opacity, 0, 0, 0, 0, border, 0, 0, 0, 0, len(sh.x), len(sh.y), len(sh.blur), len(sh.spread), ...c, -1, -1, -1, 0, 0, 0, 0);
+    out.push(kind, b.x, b.y, b.w, b.h, radius, n.rotation, opacity, 0, 0, 0, 0, border, 0, 0, 0, 0, len(sh.x), len(sh.y), len(sh.blur), len(sh.spread), ...c, -1, -1, -1, 0, 0, 0, 0, 0);
   };
 
   const paintShape = (kind: number, n: Shape, b: Box, opacity: number) => {
@@ -399,5 +420,5 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     }
   };
   for (const id of pageRoots(doc, pageId)) walk(id, 1, []);
-  return { data: new Float32Array(out), paths: paths.join("\n"), texts: texts.join("\n"), count: out.length / DISPLAY_STRIDE, painted, domPainted };
+  return { data: new Float32Array(out), paths: paths.join("\n"), texts: texts.join("\n"), gradients: gradients.join("\n"), count: out.length / DISPLAY_STRIDE, painted, domPainted };
 }

@@ -114,6 +114,7 @@ func (c *Chrome) renderSidecar(ctx context.Context, client *render.Client, doc *
 		Items:      s.list.Data,
 		Paths:      s.list.Paths,
 		Texts:      s.list.Texts,
+		Gradients:  s.list.Gradients,
 		Width:      uint32(pw),
 		Height:     uint32(ph),
 		Tx:         -s.x * scale,

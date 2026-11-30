@@ -9,7 +9,7 @@ export interface WasmRenderer {
   readonly deviceError: string;
   finish(): Promise<void>;
   setBackground(r: number, g: number, b: number, a: number): void;
-  setScene(data: Float32Array, paths: string, texts: string): void;
+  setScene(data: Float32Array, paths: string, texts: string, gradients: string): void;
   addFont(weight: number, bytes: Uint8Array): void;
   resize(width: number, height: number): void;
   render(tx: number, ty: number, zoom: number): void;
