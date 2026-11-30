@@ -89,6 +89,28 @@ describe("the module is missing", () => {
     expect(world.dataset.wasmActive).toBeUndefined();
   });
 
+  it("hands plain text to the renderer once the module gave it the Inter faces, and keeps it on the DOM without them", async () => {
+    const textDoc = () =>
+      applyOps(everyKindDocument(), [{ op: "create", parentId: "page", node: { type: "text", id: "words", text: "Hi there", x: 760, y: 640, width: 200, height: 40 } } as unknown as Op]).doc;
+    const without = mount({ doc: textDoc() });
+    await elapse();
+    expect(fakeWasm.last!.fonts).toEqual([]);
+    expect(fakeWasm.last!.scenes.at(-1)!.texts).toBe("");
+    expect(node(without.world, "words").style.color).not.toBe("transparent");
+    without.unmount();
+    fakeWasm.fonts = async () => [
+      [400, new Uint8Array([1])],
+      [600, new Uint8Array([2])],
+      [700, new Uint8Array([3])],
+    ];
+    const withFonts = mount({ doc: textDoc() });
+    await elapse();
+    expect(fakeWasm.last!.fonts).toEqual([400, 600, 700]);
+    expect(fakeWasm.last!.scenes.at(-1)!.texts).toMatch(/^400 16\|/);
+    expect(node(withFonts.world, "words").style.color).toBe("transparent");
+    expect(node(withFonts.world, "title").style.color).not.toBe("transparent");
+  });
+
   it("the DOM renderer never loads the module nor mounts the canvas", async () => {
     const { viewport, world } = mount({ renderer: "dom" });
     await elapse();

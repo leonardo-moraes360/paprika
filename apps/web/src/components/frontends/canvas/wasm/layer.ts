@@ -66,6 +66,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
   let epoch = 0;
   let creates = 0;
   let painted: ReadonlySet<string> = NO_PAINTED;
+  let fontsReady = false;
   let status: CanvasRendererStatus = { backend: loader() ? "idle" : "unavailable", detail: "" };
   let frame = 0;
   let attached: (() => void) | null = null;
@@ -193,8 +194,9 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     el.__paprikaMeasure = () => measureBoxes(el, rt.view.get().zoom);
     let list: ReturnType<typeof displayList>;
     try {
-      list = displayList(shownDocument(), boxes, rt.pageId() ?? undefined);
-      renderer.setScene(list.data, list.paths);
+      const editing = rt.store.state.editingId;
+      list = displayList(shownDocument(), boxes, rt.pageId() ?? undefined, { text: fontsReady, hidden: editing ? new Set([editing]) : undefined });
+      renderer.setScene(list.data, list.paths, list.texts);
     } catch (e) {
       fail(messageOf(e));
       return;
@@ -217,9 +219,11 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     offs.push(rt.view.onFrame(() => void draw()));
     offs.push(rt.index.subscribeDoc(schedule));
     let preview = rt.store.state.preview;
+    let editing = rt.store.state.editingId;
     const sub = rt.store.subscribe(() => {
-      if (rt.store.state.preview === preview) return;
+      if (rt.store.state.preview === preview && rt.store.state.editingId === editing) return;
       preview = rt.store.state.preview;
+      editing = rt.store.state.editingId;
       schedule();
     });
     offs.push(() => sub.unsubscribe());
@@ -272,8 +276,8 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     setStatus({ backend: "loading", detail: "" });
     sizeCanvas();
     load()
-      .then((mod) => mod.createRenderer(target, mode))
-      .then((r) => {
+      .then((mod) => Promise.all([mod.createRenderer(target, mode), mod.fonts ? mod.fonts().catch(() => null) : null]))
+      .then(([r, faces]) => {
         if (mine !== epoch || canvas !== target) {
           r.free();
           return;
@@ -285,6 +289,15 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
           return;
         }
         rendererMode = mode;
+        fontsReady = false;
+        if (faces) {
+          try {
+            for (const [weight, bytes] of faces) r.addFont(weight, bytes);
+            fontsReady = true;
+          } catch {
+            fontsReady = false;
+          }
+        }
         r.setBackground(0, 0, 0, 0);
         renderer = r;
         creates += 1;

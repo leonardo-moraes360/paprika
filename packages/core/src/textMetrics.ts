@@ -118,10 +118,19 @@ export interface TextStyleAt {
   fontSize: number;
 }
 
+export interface MeasuredLine {
+  width: number;
+  maxSize: number;
+  glyphs?: number[];
+}
+
 export interface MeasuredLines {
   width: number;
-  lines: { width: number; maxSize: number }[];
+  lines: MeasuredLine[];
 }
+
+export const INTER_ASCENT = FONT_METRICS.ascent / FONT_METRICS.upm;
+export const INTER_DESCENT = FONT_METRICS.descent / FONT_METRICS.upm;
 
 const SPACE = 0x20;
 const EPS = 0.01;
@@ -132,8 +141,9 @@ export function breakLines(
   letterSpacing: number,
   maxWidth: number | undefined,
   baseSize: number,
+  withGlyphs = false,
 ): MeasuredLines {
-  const lines: { width: number; maxSize: number }[] = [];
+  const lines: MeasuredLine[] = [];
   let width = 0;
   let unit = 0;
   const wrap = maxWidth !== undefined && maxWidth > 0;
@@ -165,12 +175,22 @@ export function breakLines(
       let maxSize = baseSize;
       for (let i = start; i < end; i++)
         maxSize = Math.max(maxSize, styles[i]!.fontSize);
-      for (let i = start; i < last; i++) w += own(i, start);
-      lines.push({ width: w, maxSize });
+      const glyphs: number[] | undefined = withGlyphs ? [] : undefined;
+      for (let i = start; i < last; i++) {
+        if (glyphs && cps[i] !== SPACE) glyphs.push(cps[i]!, w);
+        w += own(i, start);
+      }
+      lines.push(
+        glyphs ? { width: w, maxSize, glyphs } : { width: w, maxSize },
+      );
       width = Math.max(width, w);
     };
     if (cps.length === 0) {
-      lines.push({ width: 0, maxSize: baseSize });
+      lines.push(
+        withGlyphs
+          ? { width: 0, maxSize: baseSize, glyphs: [] }
+          : { width: 0, maxSize: baseSize },
+      );
       continue;
     }
     let start = 0;

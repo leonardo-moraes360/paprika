@@ -1,10 +1,12 @@
 import { variantHidden } from "./component.js";
 import { parseColor } from "./lint.js";
 import { contourPathOf, isOval, pageRoots, type Document, type Node, type SceneNode } from "./schema.js";
-import { modeOf, nodeGradient, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
+import { textGlyphRun } from "./layout.js";
+import { textFace } from "./textMetrics.js";
+import { modeOf, nodeGradient, resolvedFontFamily, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
 
 export const DISPLAY_STRIDE = 25;
-const KIND = { rect: 0, ellipse: 1, pushClip: 2, popClip: 3, path: 4 } as const;
+const KIND = { rect: 0, ellipse: 1, pushClip: 2, popClip: 3, path: 4, text: 5 } as const;
 
 export interface Box {
   x: number;
@@ -16,6 +18,7 @@ export interface Box {
 export interface DisplayList {
   data: Float32Array;
   paths: string;
+  texts: string;
   count: number;
   painted: Set<string>;
   domPainted: Set<string>;
@@ -80,7 +83,15 @@ export interface WasmRule {
 const strokeWidthOf = (doc: Document, n: Node): number => ("stroke" in n && n.stroke ? (resolveLength(doc, n.stroke.width, modeOf(doc, n)) ?? 0) : 0);
 
 export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
-  { id: "non-shape", reason: "only frame, rect, ellipse and path are drawn by the WASM layer; text, image, group, connector and shape stay on the DOM", blocks: (_doc, n) => !isShape(n) },
+  { id: "non-shape", reason: "only frame, rect, ellipse, path and text are drawn by the WASM layer; image, group, connector and shape stay on the DOM", blocks: (_doc, n) => !isShape(n) && n.type !== "text" },
+  {
+    id: "text-font",
+    reason: "the WASM layer has the embedded Inter weights only; other font families are drawn by the browser",
+    blocks: (doc, n) => n.type === "text" && textFace(resolvedFontFamily(doc, n.fontFamily, modeOf(doc, n)), 400).kind !== "inter",
+  },
+  { id: "text-runs", reason: "rich text runs (per-range size, weight, color, style) are drawn by the browser", blocks: (_doc, n) => n.type === "text" && !!n.runs?.length },
+  { id: "text-link", reason: "a link is underlined by the browser", blocks: (_doc, n) => n.type === "text" && !!n.href },
+  { id: "text-color", reason: "text color is not a classic solid color", blocks: (doc, n) => n.type === "text" && !solidColor(doc, n.color, modeOf(doc, n)) },
   { id: "uneven-corners", reason: "per-corner radii differ: the Rust renderer takes a single radius", blocks: (doc, n) => unevenCorners(doc, n) },
   { id: "oval-frame", reason: "a frame with an ellipse contour paints and clips an oval; the Rust renderer draws frames as rounded rectangles", blocks: (_doc, n) => ovalFrame(n) },
   { id: "under-oval-frame", reason: "an ancestor frame has an ellipse contour and clips its content with an oval mask the WASM layer cannot draw", blocks: underOvalFrame },
@@ -248,9 +259,17 @@ function coverage(doc: Document, n: Node, b: Box): AABB {
   return { minX, minY, maxX, maxY };
 }
 
-export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, pageId?: string): DisplayList {
+export interface DisplayListOptions {
+  text?: boolean;
+  hidden?: ReadonlySet<string>;
+}
+
+const boxPainted = (n: Node): boolean => ("fill" in n && n.fill !== undefined) || ("stroke" in n && !!n.stroke) || ("shadow" in n && n.shadow !== undefined);
+
+export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, pageId?: string, opts: DisplayListOptions = {}): DisplayList {
   const out: number[] = [];
   const paths: string[] = [];
+  const texts: string[] = [];
   const painted = new Set<string>();
   const domPainted = new Set<string>();
   const regions: AABB[] = [];
@@ -299,8 +318,10 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const visual = placed(coverage(doc, n, b), originX, originY, rot, pivots);
     const clipped = clipTo(visual, clips);
     const blocked = !!clipped && regions.some((r) => overlaps(clipped, r));
-    const onWasm = wasmPaintable(doc, n) && clipped !== null && !blocked;
+    const textOff = n.type === "text" && (opts.text === false || !!opts.hidden?.has(id));
+    const onWasm = !textOff && wasmPaintable(doc, n) && clipped !== null && !blocked;
     if (isShape(n)) (onWasm ? painted : domPainted).add(id);
+    else if (n.type === "text" && onWasm) painted.add(id);
     if (!onWasm && o > 0 && covers(doc, n) && clipped) regions.push(clipped);
     const childPivots = rot ? [{ cx: originX, cy: originY, rad: (rot * Math.PI) / 180 }, ...pivots] : pivots;
     switch (n.type) {
@@ -328,10 +349,21 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
           out[out.length - DISPLAY_STRIDE + 5] = paths.length - 1;
         }
         break;
+      case "text":
+        if (onWasm) {
+          if (boxPainted(n)) emit(KIND.rect, n as unknown as Shape, b, o, true);
+          const run = textGlyphRun(doc, n, b.w);
+          const color = solidColor(doc, n.color, modeOf(doc, n));
+          if (run && run.lines.length > 0 && color && color[3] > 0) {
+            texts.push(`${run.weight} ${run.fontSize}|${run.lines.map((l) => [l.baseline, ...l.glyphs].join(" ")).join("|")}`);
+            out.push(KIND.text, b.x, b.y, b.w, b.h, texts.length - 1, n.rotation, o, ...color, ...new Array<number>(DISPLAY_STRIDE - 12).fill(0));
+          }
+        }
+        break;
       default:
         break;
     }
   };
   for (const id of pageRoots(doc, pageId)) walk(id, 1, []);
-  return { data: new Float32Array(out), paths: paths.join("\n"), count: out.length / DISPLAY_STRIDE, painted, domPainted };
+  return { data: new Float32Array(out), paths: paths.join("\n"), texts: texts.join("\n"), count: out.length / DISPLAY_STRIDE, painted, domPainted };
 }

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -999,4 +999,25 @@ describe.skipIf(!wasmBuilt)("E2E: a prancha de estilos fica igual no DOM e no WA
     expect(await diffRatio(fx.page, dom, wasm)).toBeLessThan(0.005);
     expect(fx.errors).toEqual([]);
   }, 30_000);
+});
+
+describe.skipIf(!wasmBuilt)("E2E: a camada WASM pinta o texto em Inter como o DOM (ADR 0012)", () => {
+  const fx = useFixtureServer("wasm-text.paprika.json");
+
+  it("o texto sai do DOM e o quadro fica igual", async () => {
+    await openCanvas(fx.page, fx.url, "dom");
+    const dom = await viewportShot(fx.page);
+    await openCanvas(fx.page, fx.url, "cpu");
+    expect(["cpu", "webgpu"]).toContain(await layerAttr(fx.page, "data-backend"));
+    for (const id of ["t-title", "t-body", "t-semi", "t-center", "t-right", "t-small", "t-chip"])
+      expect(await fx.page.locator(`[data-paprika-id="${id}"]`).evaluate((el) => getComputedStyle(el).color), id).toBe("rgba(0, 0, 0, 0)");
+    const wasm = await viewportShot(fx.page);
+    const shotDir = process.env.PAPRIKA_E2E_SHOTS;
+    if (shotDir) {
+      await writeFile(join(shotDir, "text-dom.png"), dom);
+      await writeFile(join(shotDir, "text-wasm.png"), wasm);
+    }
+    expect(await diffRatio(fx.page, dom, wasm, 40, 1)).toBeLessThan(0.005);
+    expect(fx.errors).toEqual([]);
+  });
 });

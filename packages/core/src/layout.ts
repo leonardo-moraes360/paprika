@@ -2,7 +2,7 @@ import { variantHidden } from "./component.js";
 import { modeOf, resolvedFontFamily, resolveLength, resolveValue, strokePositionOf } from "./style.js";
 import { contourPathOf, firstPage, ignoresLayout, isContainer, isScene, pageRoots, type Document, type Layout, type Node, type SceneNode, type Size } from "./schema.js";
 import { round4 } from "./num.js";
-import { breakLines, textFace, type TextFace, type TextStyleAt } from "./textMetrics.js";
+import { breakLines, INTER_ASCENT, INTER_DESCENT, matchInterWeight, textFace, type TextFace, type TextStyleAt } from "./textMetrics.js";
 
 export interface LayoutBox {
   x: number;
@@ -60,6 +60,40 @@ export function measureRichText(text: string, fontSize: number, opts: TextMeasur
   let height = 0;
   for (const line of m.lines) height += line.maxSize * lineHeight;
   return { width: round4(m.width), height: round4(height), lines: m.lines.length };
+}
+
+export interface TextGlyphRun {
+  weight: number;
+  fontSize: number;
+  lines: { baseline: number; glyphs: number[] }[];
+}
+
+export function textGlyphRun(doc: Document, n: Extract<Node, { type: "text" }>, boxWidth: number): TextGlyphRun | null {
+  const mode = modeOf(doc, n);
+  const fs = resolveValue(doc, n.fontSize, mode);
+  const fontSize = typeof fs === "number" ? fs : Number.parseFloat(String(fs)) || 16;
+  const w = resolveValue(doc, n.fontWeight, mode);
+  const fontWeight = typeof w === "number" ? w : 400;
+  const face = textFace(resolvedFontFamily(doc, n.fontFamily, mode), fontWeight);
+  if (face.kind !== "inter") return null;
+  const lineHeight = lengthOr(doc, n.lineHeight, mode, 1.4);
+  const letterSpacing = lengthOr(doc, n.letterSpacing, mode, 0);
+  const style: TextStyleAt = { face, fontSize };
+  const m = breakLines(n.text, () => style, letterSpacing, n.width === "hug" ? undefined : boxWidth, fontSize, true);
+  const content = (INTER_ASCENT + INTER_DESCENT) * fontSize;
+  const lines: TextGlyphRun["lines"] = [];
+  let top = 0;
+  for (const line of m.lines) {
+    const lh = line.maxSize * lineHeight;
+    const baseline = top + (lh - content) / 2 + INTER_ASCENT * fontSize;
+    const offset = n.textAlign === "center" ? (boxWidth - line.width) / 2 : n.textAlign === "right" ? boxWidth - line.width : 0;
+    const glyphs = line.glyphs ?? [];
+    const placed: number[] = [];
+    for (let i = 0; i < glyphs.length; i += 2) placed.push(glyphs[i]!, round4(glyphs[i + 1]! + offset));
+    if (placed.length) lines.push({ baseline: round4(baseline), glyphs: placed });
+    top += lh;
+  }
+  return { weight: matchInterWeight(fontWeight), fontSize, lines };
 }
 
 function lengthOr(doc: Document, v: number | string | undefined, mode: string | undefined, fallback: number): number {

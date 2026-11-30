@@ -833,6 +833,7 @@ dependencies = [
  "png",
  "prost",
  "protox",
+ "skrifa",
  "tokio",
  "tokio-stream",
  "tonic",

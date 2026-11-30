@@ -105,6 +105,7 @@
       "height": 36,
       "text": "above",
       "color": "#1d3557",
+      "fontFamily": "Georgia",
       "fontSize": 22
     },
     "cover": {

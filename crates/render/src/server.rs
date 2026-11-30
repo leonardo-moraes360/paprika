@@ -49,7 +49,9 @@ pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
     let scene = Scene::parse(&req.items, &req.paths);
     let mut renderer = CpuRenderer::new(w as u16, h as u16);
     let view = Affine::translate((req.tx, req.ty)) * Affine::scale(req.zoom);
-    let rgba = renderer.render(&scene, view, background).to_vec();
+    let rgba = renderer
+        .render(&scene, &crate::text::Fonts::default(), view, background)
+        .to_vec();
     let format = Format::try_from(req.format).unwrap_or(Format::Unspecified);
     let (data, format) = match format {
         Format::Rgba => (rgba, Format::Rgba),

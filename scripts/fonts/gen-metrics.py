@@ -87,11 +87,12 @@ def main() -> None:
         path = FONTS / name
         tt = TTFont(str(path))
         upm = tt["head"].unitsPerEm
+        ascent, descent = tt["hhea"].ascent, -tt["hhea"].descent
         faces[weight] = {"advances": advances(tt), **kerning(path, tt)}
-    data = {"upm": upm, "faces": faces}
+    data = {"upm": upm, "ascent": ascent, "descent": descent, "faces": faces}
     ts = ROOT / "packages/core/src/fontMetrics.ts"
     ts.write_text(
-        "export const FONT_METRICS: { upm: number; faces: Record<number, { advances: string; chars: string; left: string; right: string; values: string }> } = "
+        "export const FONT_METRICS: { upm: number; ascent: number; descent: number; faces: Record<number, { advances: string; chars: string; left: string; right: string; values: string }> } = "
         + json.dumps(data, separators=(",", ":"))
         + ";\n"
     )

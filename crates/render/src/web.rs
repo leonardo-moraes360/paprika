@@ -36,6 +36,7 @@ enum Backend {
 pub struct Renderer {
     backend: Backend,
     scene: scene::Scene,
+    fonts: crate::text::Fonts,
     width: u32,
     height: u32,
     fallback_reason: String,
@@ -228,6 +229,7 @@ pub async fn create_renderer(canvas: HtmlCanvasElement, mode: String) -> Result<
     Ok(Renderer {
         backend,
         scene: scene::Scene::default(),
+        fonts: crate::text::Fonts::default(),
         width,
         height,
         fallback_reason,
@@ -272,8 +274,13 @@ impl Renderer {
     }
 
     #[wasm_bindgen(js_name = setScene)]
-    pub fn set_scene(&mut self, data: &[f32], paths: &str) {
-        self.scene = scene::Scene::parse(data, paths);
+    pub fn set_scene(&mut self, data: &[f32], paths: &str, texts: &str) {
+        self.scene = scene::Scene::parse_with_texts(data, paths, texts);
+    }
+
+    #[wasm_bindgen(js_name = addFont)]
+    pub fn add_font(&mut self, weight: u16, bytes: Vec<u8>) -> Result<(), JsValue> {
+        self.fonts.add(weight, bytes).map_err(err)
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -309,7 +316,7 @@ impl Renderer {
                     return Err(err(&*f));
                 }
                 g.scene.reset();
-                scene::encode_gpu(&mut g.scene, &self.scene, view);
+                scene::encode_gpu(&mut g.scene, &self.scene, &self.fonts, view);
                 let params = RenderParams {
                     base_color: Color::new(self.background),
                     width: w,
@@ -341,7 +348,9 @@ impl Renderer {
                 g.queue.present(frame);
             }
             Backend::Cpu(c) => {
-                let buf = c.renderer.render(&self.scene, view, self.background);
+                let buf = c
+                    .renderer
+                    .render(&self.scene, &self.fonts, view, self.background);
                 let img = ImageData::new_with_u8_clamped_array_and_sh(Clamped(buf), w, h)?;
                 c.ctx.put_image_data(&img, 0.0, 0.0)?;
             }
