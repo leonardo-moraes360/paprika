@@ -51,6 +51,8 @@ pnpm test:render  # Rust renderer (crates/render): native tests with vello_cpu, 
 
 The render sidecar (`paprika-render`, [ADR 0012](adr/0012-server-render-without-chromium.md)) talks gRPC over a Unix socket. Its contract is `proto/render/v1/render.proto`: Rust generates its side at build time (`protox`, no `protoc`), and the Go side in `server/internal/render/renderv1` is committed. After editing the `.proto`, build the pinned tools (`go -C proto/tools build -o <dir>/ github.com/bufbuild/buf/cmd/buf google.golang.org/protobuf/cmd/protoc-gen-go google.golang.org/grpc/cmd/protoc-gen-go-grpc`; versions and checksums in `proto/tools/go.mod`), put `<dir>` on `PATH` and run `buf lint && buf generate` in `proto/`; CI fails when the committed Go code is out of date.
 
+Text is measured from tables of the embedded Inter files (advances and kerning). They are generated, not edited: after changing a font in `server/internal/export/fonts`, run `python3 -m venv /tmp/paprika-fonts && /tmp/paprika-fonts/bin/pip install -r scripts/fonts/requirements.txt && /tmp/paprika-fonts/bin/python scripts/fonts/gen-metrics.py`, which rewrites `packages/core/src/fontMetrics.ts` and `server/internal/core/fontmetrics_data.go`, then `pnpm go:golden`.
+
 CI runs on pull requests only and picks the jobs from the files the PR changes: see [docs/en-US/ci.md](ci.md).
 
 This repository uses [toolbelt](https://github.com/leonardo-moraes360/toolbelt) (`tb`) as its agent harness: invariants live in `.toolbelt/invariants.yaml` (`tb mem list`), and `tb verify run` / `tb stack verify guard` run before work is called done. Claude Code cloud sessions install the pinned `tb` on start ([docs/en-US/agent-sessions.md](agent-sessions.md)).

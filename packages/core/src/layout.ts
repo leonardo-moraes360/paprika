@@ -1,7 +1,8 @@
 import { variantHidden } from "./component.js";
-import { modeOf, resolveLength, resolveValue, strokePositionOf } from "./style.js";
+import { modeOf, resolvedFontFamily, resolveLength, resolveValue, strokePositionOf } from "./style.js";
 import { contourPathOf, firstPage, ignoresLayout, isContainer, isScene, pageRoots, type Document, type Layout, type Node, type SceneNode, type Size } from "./schema.js";
 import { round4 } from "./num.js";
+import { breakLines, textFace, type TextFace, type TextStyleAt } from "./textMetrics.js";
 
 export interface LayoutBox {
   x: number;
@@ -12,7 +13,7 @@ export interface LayoutBox {
   corners: [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }];
 }
 
-export const FONT_AVG = 0.552;
+export { FONT_AVG } from "./textMetrics.js";
 
 export interface TextMetrics {
   width: number;
@@ -20,42 +21,16 @@ export interface TextMetrics {
   lines: number;
 }
 
-export function measureText(
-  text: string,
-  fontSize: number,
-  opts: { fontWeight?: number; lineHeight?: number; letterSpacing?: number; maxWidth?: number } = {},
-): TextMetrics {
-  const weight = opts.fontWeight ?? 400;
-  const lineHeight = opts.lineHeight ?? 1.4;
-  const letterSpacing = opts.letterSpacing ?? 0;
-  const advance = FONT_AVG * fontSize * (1 + (weight - 400) / 4000);
-  const lineH = fontSize * lineHeight;
-  const paragraphs = text.split("\n");
-  const lines: string[] = [];
-  const maxW = opts.maxWidth;
-  for (const para of paragraphs) {
-    if (maxW === undefined || maxW <= 0 || para.length === 0) {
-      lines.push(para);
-      continue;
-    }
-    let cur = "";
-    for (const ch of para) {
-      const next = cur + ch;
-      const w = next.length * advance + Math.max(0, next.length - 1) * letterSpacing;
-      if (cur && w > maxW) {
-        lines.push(cur);
-        cur = ch;
-      } else cur = next;
-    }
-    lines.push(cur);
-  }
-  if (lines.length === 0) lines.push("");
-  let width = 0;
-  for (const line of lines) {
-    const w = line.length === 0 ? 0 : line.length * advance + Math.max(0, line.length - 1) * letterSpacing;
-    width = Math.max(width, w);
-  }
-  return { width: round4(width), height: round4(lines.length * lineH), lines: lines.length };
+export interface TextMeasureOptions {
+  fontFamily?: string;
+  fontWeight?: number;
+  lineHeight?: number;
+  letterSpacing?: number;
+  maxWidth?: number;
+}
+
+export function measureText(text: string, fontSize: number, opts: TextMeasureOptions = {}): TextMetrics {
+  return measureRichText(text, fontSize, opts);
 }
 
 export interface RichSpan {
@@ -65,73 +40,26 @@ export interface RichSpan {
   fontWeight: number;
 }
 
-function advanceOf(fontSize: number, fontWeight: number): number {
-  return FONT_AVG * fontSize * (1 + (fontWeight - 400) / 4000);
-}
-
-export function measureRichText(
-  text: string,
-  fontSize: number,
-  opts: { fontWeight?: number; lineHeight?: number; letterSpacing?: number; maxWidth?: number; runs?: RichSpan[] } = {},
-): TextMetrics {
-  const runs = opts.runs;
-  if (!runs?.length) return measureText(text, fontSize, opts);
+export function measureRichText(text: string, fontSize: number, opts: TextMeasureOptions & { runs?: RichSpan[] } = {}): TextMetrics {
   const weight = opts.fontWeight ?? 400;
   const lineHeight = opts.lineHeight ?? 1.4;
   const letterSpacing = opts.letterSpacing ?? 0;
-  const maxW = opts.maxWidth;
-  const at = (i: number) => {
-    for (const run of runs) {
-      if (i >= run.start && i < run.end) return { fontSize: run.fontSize, fontWeight: run.fontWeight };
-    }
-    return { fontSize, fontWeight: weight };
+  const runs = opts.runs ?? [];
+  const faces = new Map<number, TextFace>();
+  const faceOf = (w: number) => {
+    let f = faces.get(w);
+    if (!f) faces.set(w, (f = textFace(opts.fontFamily, w)));
+    return f;
   };
-  let width = 0;
+  const base: TextStyleAt = { face: faceOf(weight), fontSize };
+  const styleAt = (i: number): TextStyleAt => {
+    for (const run of runs) if (i >= run.start && i < run.end) return { face: faceOf(run.fontWeight), fontSize: run.fontSize };
+    return base;
+  };
+  const m = breakLines(text, styleAt, letterSpacing, opts.maxWidth, fontSize);
   let height = 0;
-  let lines = 0;
-  let abs = 0;
-  const paras = text.split("\n");
-  for (const para of paras) {
-    let curUnits = 0;
-    let curW = 0;
-    let curMax = fontSize;
-    const flush = () => {
-      width = Math.max(width, curW);
-      height += curMax * lineHeight;
-      lines++;
-      curUnits = 0;
-      curW = 0;
-      curMax = fontSize;
-    };
-    if (para.length === 0) flush();
-    else {
-      for (let i = 0; i < para.length; ) {
-        const cp = para.codePointAt(i)!;
-        const n = cp > 0xffff ? 2 : 1;
-        const st = at(abs + i);
-        const adv = advanceOf(st.fontSize, st.fontWeight);
-        const gap = curUnits > 0 ? n : Math.max(0, n - 1);
-        const add = adv * n + letterSpacing * gap;
-        if (maxW !== undefined && maxW > 0 && curUnits > 0 && curW + add > maxW) {
-          width = Math.max(width, curW);
-          height += curMax * lineHeight;
-          lines++;
-          curUnits = n;
-          curW = adv * n + letterSpacing * Math.max(0, n - 1);
-          curMax = Math.max(fontSize, st.fontSize);
-        } else {
-          curUnits += n;
-          curW += add;
-          curMax = Math.max(curMax, st.fontSize);
-        }
-        i += n;
-      }
-      flush();
-    }
-    abs += para.length + 1;
-  }
-  if (lines === 0) return { width: 0, height: round4(fontSize * lineHeight), lines: 1 };
-  return { width: round4(width), height: round4(height), lines };
+  for (const line of m.lines) height += line.maxSize * lineHeight;
+  return { width: round4(m.width), height: round4(height), lines: m.lines.length };
 }
 
 function lengthOr(doc: Document, v: number | string | undefined, mode: string | undefined, fallback: number): number {
@@ -197,6 +125,7 @@ function intrinsicText(doc: Document, n: Extract<Node, { type: "text" }>, maxW?:
   const weight = resolveValue(doc, n.fontWeight, mode);
   const fontWeight = typeof weight === "number" ? weight : 400;
   const measureOpts = {
+    fontFamily: resolvedFontFamily(doc, n.fontFamily, mode),
     fontWeight,
     lineHeight: lengthOr(doc, n.lineHeight, mode, 1.4),
     letterSpacing: lengthOr(doc, n.letterSpacing, mode, 0),

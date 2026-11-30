@@ -53,7 +53,7 @@ Dois renderizadores já rodam sem Chrome, e nenhum dos dois chega a um screensho
 ## Etapas (opção C)
 
 0. **Esqueleto do sidecar:** um binário nativo `paprika-render` a partir de `crates/render` (alvo `bin` atrás da feature `server`; pinta com `vello_cpu`), iniciado sob demanda por um supervisor Go em `server/internal/render`. Protocolo (escolha do mantenedor, 2026-11-30): uma API gRPC interna, `tonic` no Rust e `grpc-go` no Go, sobre um socket Unix que o supervisor cria num diretório privado (nunca TCP, então nada escuta na rede). Um contrato `proto/render/v1/render.proto` com `RenderService.Render(RenderRequest{items, paths, width, height, tx, ty, zoom, background, format}) → RenderResponse{data, width, height, format, warnings}` e o serviço de health padrão; deadline por chamada, reinício em caso de queda, `PAPRIKA_RENDER` para apontar o binário. Compilado na CI e copiado para as duas imagens. Os números de três pranchas de fixture entram neste ADR. **Feito (2026-11-30):** veja "Resultados da etapa 0" abaixo.
-1. **Texto em Rust:** `parley` + `skrifa` com as fontes embutidas. Nós de texto e o texto de shapes passam para o canvas WASM (a regra `non-shape` encolhe). O `MeasureText` dos cores usa os avanços reais (decisão 1).
+1. **Texto em Rust:** `parley` + `skrifa` com as fontes embutidas. Nós de texto e o texto de shapes passam para o canvas WASM (a regra `non-shape` encolhe). O `MeasureText` dos cores usa os avanços reais (decisão 1). **1a feita (2026-11-30):** medição real nos cores, veja "Resultados da etapa 1a" abaixo.
 2. **Display list em Go**, com testes golden contra `displayList.ts`. O servidor Go renderiza pelo `paprika-render`, e a `slim` ganha `render_screenshot`.
 3. **Fechar as regras de reserva** na ordem em que aparecem nas pranchas de fixture: imagens, gradientes, cantos desiguais e contornos, traço tracejado e posição do traço, sombras (várias, internas), filtros e fundo, outline, cores fora do sRGB. Cada regra removida aparece também no canvas GPU.
 4. **Portão e troca:** rodar o relatório de paridade (decisão 2). O renderizador do servidor vira o padrão, depois o Chrome sai da imagem e as duas imagens se juntam (decisão 5).
@@ -69,6 +69,24 @@ Dois renderizadores já rodam sem Chrome, e nenhum dos dois chega a um screensho
 | `brand.paprika.json` | 326 | 1120×2240 | 13 ms | 76 ms |
 | `demo.paprika.json` | 17 | 780×760 | 3 ms | 11 ms |
 | `styles.paprika.json` | 84 | 1056×1000 | 4 ms | 17 ms |
+
+## Resultados da etapa 1a (2026-11-30)
+
+- O `MeasureText` dos dois cores (`packages/core/src/textMetrics.ts`, `server/internal/core/textmetrics.go`) usa os avanços por caractere dos três arquivos da Inter embutidos e o kerning deles para texto latino (U+0020–U+007E, U+00A0–U+017F), com os pesos casados como as faixas do `@font-face` servido (100–499 Regular, 500–649 SemiBold, 650–900 Bold). Famílias monoespaçadas usam 0,6 em; as outras famílias mantêm o avanço médio até seus arquivos serem medidos.
+- As linhas quebram como `white-space: pre-wrap; overflow-wrap: anywhere` no Chromium: depois dos espaços, os espaços finais ficam pendurados, uma palavra maior que a caixa quebra por caractere, e o espaçamento entre letras vem depois de cada caractere.
+- As tabelas são geradas por `scripts/fonts/gen-metrics.py` (fontTools e HarfBuzz, fixados em `scripts/fonts/requirements.txt`) em `packages/core/src/fontMetrics.ts` e `server/internal/core/fontmetrics_data.go`, cerca de 83 KB cada.
+- O `text-bounds.e2e.test.ts` compara o `get_bounds` com o DOM para texto `hug` em cinco pares de tamanho e peso e para texto que quebra: todos os casos ficam dentro de 0,5 px. Os goldens foram regenerados no mesmo PR. Largura de um rótulo `hug`, antes e depois:
+
+| Texto | Tamanho/peso | Antes (px) | Depois (px) |
+|---|---|---|---|
+| Button | 14/600 | 46.4 | 44.5 |
+| Get started | 16/600 | 97.2 | 86.4 |
+| Throw in a little spice | 24/700 | 304.7 | 247.7 |
+| Settings | 13/400 | 57.4 | 50.1 |
+| The quick brown fox jumps over the lazy dog | 16/400 | 379.8 | 339.8 |
+| WAVY AVATAR | 20/700 | 121.4 | 146.4 |
+| iiiiiiii | 16/400 | 70.7 | 31.0 |
+| MMMMMMMM | 16/400 | 70.7 | 115.6 |
 
 ## Consequências
 
