@@ -66,7 +66,7 @@ export const scenes: Scene[] = [
     { id: "c5", type: "rect", x: 300, y: 150, width: 100, height: 100, fill: "#6d597a", radius: 50 },
     { id: "c6", type: "rect", x: 420, y: 150, width: 110, height: 170, fill: "#ffffff", radius: 16, stroke: { color: "#264653", width: 2 } },
   ]),
-  scene("shadows", "one outer shadow (WASM), spread, several shadows and inner shadow (DOM fallback)", { fill: "#ffffff" }, [
+  scene("shadows", "outer shadows with spread, several shadows and an inner shadow", { fill: "#ffffff" }, [
     { id: "h1", type: "rect", x: 40, y: 40, width: 130, height: 90, fill: "#ffffff", radius: 10, shadow: { x: 0, y: 6, blur: 18, spread: 0, color: "#00000040" } },
     { id: "h2", type: "rect", x: 210, y: 40, width: 130, height: 90, fill: "#e9f5f2", radius: 0, shadow: { x: 8, y: 8, blur: 0, spread: 2, color: "#264653" } },
     { id: "h3", type: "ellipse", x: 380, y: 40, width: 120, height: 90, fill: "#fefae0", shadow: { x: 0, y: 10, blur: 24, spread: -4, color: "#1d355766" } },

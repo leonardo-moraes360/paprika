@@ -13,7 +13,7 @@ describe("shadows, outline and filters", () => {
     expect(wasmPaintable(doc, doc.nodes.r!)).toBe(true);
   });
 
-  it("paints a list with an inner shadow and leaves it on the DOM", () => {
+  it("paints a list with an inner shadow and draws it on the WASM layer", () => {
     const doc = rect({
       shadow: [
         { x: 0, y: 8, blur: 16, color: "#00000055" },
@@ -22,7 +22,7 @@ describe("shadows, outline and filters", () => {
     });
     expect(nodeStyle(doc, doc.nodes.r!).boxShadow).toBe("0px 8px 16px 0px #00000055, inset 0px 2px 4px 0px #4cc7d8");
     expect(listShadows(doc.nodes.r!.shadow)).toHaveLength(2);
-    expect(wasmPaintable(doc, doc.nodes.r!)).toBe(false);
+    expect(wasmPaintable(doc, doc.nodes.r!)).toBe(true);
   });
 
   it("paints outline, filter and backdrop-filter", () => {

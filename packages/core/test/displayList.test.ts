@@ -323,3 +323,38 @@ describe("displayList text", () => {
     expect(list.data[DISPLAY_STRIDE]).toBe(5);
   });
 });
+
+describe("displayList shadows", () => {
+  const card = (shadow: unknown) =>
+    parseDocument({
+      format: "paprika/1",
+      id: "s",
+      tokens: {},
+      rootIds: ["c"],
+      nodes: { c: { id: "c", type: "frame", x: 0, y: 0, width: 80, height: 40, fill: "#fff", radius: 6, stroke: { color: "#000", width: 3 }, shadow } },
+    });
+  const kinds = (d: Document) => {
+    const l = displayList(d, new Map([["c", { x: 0, y: 0, w: 80, h: 40 }]]));
+    return { l, kinds: Array.from({ length: l.count }, (_, i) => l.data[i * DISPLAY_STRIDE]) };
+  };
+
+  it("draws the first outer shadow with the box and the others below it, last first", () => {
+    const { l, kinds: k } = kinds(card([{ x: 0, y: 2, blur: 4, color: "#000" }, { x: 0, y: 8, blur: 16, color: "#f00" }, { x: 0, y: 16, blur: 32, color: "#0f0" }]));
+    expect(k).toEqual([6, 6, 2, 3]);
+    expect(l.data[18]).toBe(16);
+    expect(l.data[DISPLAY_STRIDE + 18]).toBe(8);
+    expect(l.data[2 * DISPLAY_STRIDE + 18]).toBe(2);
+  });
+
+  it("splits fill and stroke around inset shadows, which know the border width", () => {
+    const { l, kinds: k } = kinds(card([{ x: 0, y: 2, blur: 4, color: "#000", inner: true }, { x: 1, y: 1, blur: 0, color: "#f00", inner: true }]));
+    expect(k).toEqual([0, 7, 7, 2, 3]);
+    expect(l.data[12]).toBe(0);
+    expect(l.data[11]).toBe(1);
+    expect(l.data[DISPLAY_STRIDE + 12]).toBe(3);
+    expect(l.data[DISPLAY_STRIDE + 17]).toBe(1);
+    expect(l.data[2 * DISPLAY_STRIDE + 18]).toBe(2);
+    expect(l.data[3 * DISPLAY_STRIDE + 11]).toBe(0);
+    expect(l.data[3 * DISPLAY_STRIDE + 12]).toBe(3);
+  });
+});

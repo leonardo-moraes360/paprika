@@ -111,6 +111,18 @@ impl CpuRenderer {
                         .fill_glyphs(glyphs);
                 }
                 Kind::PopClip => self.ctx.pop_layer(),
+                Kind::InnerShadow => {
+                    if let Some((shape, r, radius, std_dev, c)) = it.inner_shadow_geometry() {
+                        self.ctx.set_paint(AlphaColor::<Srgb>::new(c));
+                        self.ctx.fill_blurred_rounded_rect_in(
+                            &path(&shape),
+                            &vello_cpu::kurbo::Rect::new(r.x0, r.y0, r.x1, r.y1),
+                            radius as f32,
+                            std_dev as f32,
+                            true,
+                        );
+                    }
+                }
                 Kind::PushClip => {
                     self.paint(it);
                     self.ctx.push_clip_layer(&path(&it.path()));
@@ -227,6 +239,52 @@ mod tests {
             ink > 20 && ink < 45,
             "dashed top edge has gaps: {ink} of 60 inked"
         );
+    }
+
+    #[test]
+    fn paints_an_inset_shadow_inside_the_border() {
+        let mut data = Vec::new();
+        data.extend(item(0.0, 0.0, 0.0, 60.0, 60.0, [1.0, 1.0, 1.0, 1.0]));
+        let mut sh = item(7.0, 0.0, 0.0, 60.0, 60.0, [0.0; 4]);
+        sh[12] = 4.0;
+        sh[17..25].copy_from_slice(&[6.0, 6.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+        data.extend(sh);
+        let buf = draw(&data, 60);
+        assert_eq!(
+            px(&buf, 60, 1, 30),
+            [255, 255, 255, 255],
+            "the border area stays clear"
+        );
+        assert_eq!(
+            px(&buf, 60, 7, 30),
+            [0, 0, 0, 255],
+            "the shadow falls on the left padding edge"
+        );
+        assert_eq!(
+            px(&buf, 60, 30, 30),
+            [255, 255, 255, 255],
+            "the middle is clear"
+        );
+        assert_eq!(
+            px(&buf, 60, 53, 30),
+            [255, 255, 255, 255],
+            "the offset leaves the right edge clear"
+        );
+    }
+
+    #[test]
+    fn stacks_outer_shadows() {
+        let mut data = Vec::new();
+        let mut far = item(6.0, 20.0, 20.0, 20.0, 20.0, [0.0; 4]);
+        far[17..25].copy_from_slice(&[20.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0]);
+        data.extend(far);
+        let mut box_ = item(0.0, 20.0, 20.0, 20.0, 20.0, [1.0, 0.0, 0.0, 1.0]);
+        box_[17..25].copy_from_slice(&[-20.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0]);
+        data.extend(box_);
+        let buf = draw(&data, 64);
+        assert_eq!(px(&buf, 64, 50, 30), [0, 0, 255, 255], "second shadow");
+        assert_eq!(px(&buf, 64, 10, 30), [0, 255, 0, 255], "first shadow");
+        assert_eq!(px(&buf, 64, 30, 30), [255, 0, 0, 255], "the box on top");
     }
 
     fn px(buf: &[u8], w: usize, x: usize, y: usize) -> [u8; 4] {

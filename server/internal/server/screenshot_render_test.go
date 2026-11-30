@@ -151,7 +151,7 @@ func TestSidecarMatchesChromium(t *testing.T) {
 	defer chrome.Close()
 	client := render.New(bin)
 	defer client.Close()
-	for _, name := range []string{"wasm-text.paprika.json", "wasm-strokes.paprika.json"} {
+	for _, name := range []string{"wasm-text.paprika.json", "wasm-strokes.paprika.json", "wasm-shadows.paprika.json"} {
 		doc := fixtureDoc(t, name)
 		want, _, _, err := chrome.ScreenshotMode(context.Background(), doc, "board", 1, "")
 		if err != nil {
