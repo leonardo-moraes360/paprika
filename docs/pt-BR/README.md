@@ -15,7 +15,7 @@
 
 </div>
 
-<p align="center"><img src="../en-US/assets/paprika-window.png" alt="Canvas do Paprika aberto nas propostas de marca: camadas à esquerda, canvas ao centro, tokens do documento à direita" width="900"></p>
+<p align="center"><img src="../en-US/assets/paprika-window.png" alt="Editor do Paprika aberto no workspace padrão, paprika: camadas à esquerda, o frame de capa do workspace no canvas, painel do workspace à direita" width="900"></p>
 
 # Paprika
 
