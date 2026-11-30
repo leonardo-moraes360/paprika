@@ -1491,13 +1491,14 @@ const layouts = Object.entries(docs).map(([name, doc]) => ({
     doc.rootIds.slice(0, 8).map((id) => [id, err(() => stableLayout(doc, { rootId: id }))]),
   ),
 }));
+const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const displayCase = (doc) => {
   const pages = doc.rootIds.filter((id) => doc.nodes[id]?.type === "page");
   return (pages.length ? pages : [undefined]).map((pageId) => {
     const boxes = layout(doc, pageId ? { rootId: pageId } : {});
     const map = new Map(Object.entries(boxes).map(([id, b]) => [id, { x: b.x, y: b.y, w: b.width, h: b.height }]));
     const list = displayList(doc, map, pageId);
-    return { pageId: pageId ?? "", data: Array.from(list.data).join(" "), paths: list.paths, texts: list.texts, count: list.count, painted: [...list.painted].sort(), domPainted: [...list.domPainted].sort() };
+    return { pageId: pageId ?? "", data: Array.from(list.data).join(" "), paths: list.paths, texts: list.texts, count: list.count, painted: [...list.painted].sort(byCodeUnit), domPainted: [...list.domPainted].sort(byCodeUnit) };
   });
 };
 const displayFixtures = readdirSync(join(root, "packages/e2e/fixtures")).filter((f) => f.endsWith(".paprika.json") && !(f.replace(".paprika.json", "") in docs)).sort();

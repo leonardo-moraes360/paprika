@@ -3,6 +3,7 @@ package core
 import (
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -52,12 +53,7 @@ func filterEffects(f *jsonv.Object) bool {
 	if f == nil {
 		return false
 	}
-	for _, k := range []string{"blur", "saturate", "grayscale", "brightness", "sepia", "invert", "hueRotate"} {
-		if f.Has(k) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc([]string{"blur", "saturate", "grayscale", "brightness", "sepia", "invert", "hueRotate"}, f.Has)
 }
 
 func classicSolid(css string) bool {
