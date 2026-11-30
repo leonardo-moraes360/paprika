@@ -136,7 +136,8 @@ export const Shadow = z.object({
   inner: z.boolean().optional(),
 });
 
-export const ShadowValue = z.union([Shadow, z.array(Shadow).min(1).max(8)]);
+export const ShadowTokenRef = z.string().regex(/^\$[\w.-]+$/, "a shadow token reference must be $name");
+export const ShadowValue = z.union([Shadow, z.array(Shadow).min(1).max(8), ShadowTokenRef]);
 
 export const Outline = z.object({
   color: ColorValue,
@@ -170,8 +171,8 @@ export const FilterEffects = z
 
 export type ShadowSpec = z.infer<typeof Shadow>;
 
-export function listShadows(shadow: ShadowSpec | readonly ShadowSpec[] | undefined | null): ShadowSpec[] {
-  if (shadow == null) return [];
+export function listShadows(shadow: ShadowSpec | readonly ShadowSpec[] | string | undefined | null): ShadowSpec[] {
+  if (shadow == null || typeof shadow === "string") return [];
   if (Array.isArray(shadow)) return shadow.slice();
   return [shadow as ShadowSpec];
 }
@@ -250,7 +251,7 @@ export const ModeName = z
   .regex(/^[A-Za-z0-9_-]{1,40}$/, "mode name must be [A-Za-z0-9_-]{1,40}")
   .refine((v) => v !== "__proto__", "mode name cannot be __proto__");
 
-export const TokenTypeName = z.enum(["color", "length", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing"]);
+export const TokenTypeName = z.enum(["color", "length", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "shadow"]);
 
 export const CollectionName = z
   .string()

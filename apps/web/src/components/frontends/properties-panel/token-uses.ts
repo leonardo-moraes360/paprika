@@ -16,7 +16,8 @@ export function tokenUses(node: Node): TokenUse[] {
     push("stroke.color", stroke.color);
     push("stroke.width", stroke.width);
   }
-  const shadows = Array.isArray(rec.shadow) ? rec.shadow : rec.shadow ? [rec.shadow] : [];
+  if (typeof rec.shadow === "string") push("shadow", rec.shadow);
+  const shadows = Array.isArray(rec.shadow) ? rec.shadow : rec.shadow && typeof rec.shadow === "object" ? [rec.shadow] : [];
   for (const shadow of shadows as Record<string, unknown>[]) {
     for (const key of ["x", "y", "blur", "spread", "color"]) push(`shadow.${key}`, shadow[key]);
   }

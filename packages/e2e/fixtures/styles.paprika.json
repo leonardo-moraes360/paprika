@@ -2,7 +2,25 @@
   "format": "paprika/1",
   "id": "styles",
   "name": "Style recipes",
-  "tokens": {},
+  "tokens": {
+    "neu.raised": "-8px -8px 16px #ffffff, 8px 8px 16px #a3b1c6",
+    "neu.pressed": "inset -3px -3px 6px #ffffff, inset 3px 3px 6px #a3b1c6",
+    "elev.2": "0 1px 3px rgba(0,0,0,0.3), 0 4px 8px 3px rgba(0,0,0,0.15)"
+  },
+  "tokenMeta": {
+    "neu.raised": {
+      "type": "shadow",
+      "collection": "effects"
+    },
+    "neu.pressed": {
+      "type": "shadow",
+      "collection": "effects"
+    },
+    "elev.2": {
+      "type": "shadow",
+      "collection": "effects"
+    }
+  },
   "rootIds": [
     "board"
   ],
@@ -1023,22 +1041,7 @@
       "locked": false,
       "fill": "#e0e5ec",
       "radius": 20,
-      "shadow": [
-        {
-          "x": -8,
-          "y": -8,
-          "blur": 16,
-          "spread": 0,
-          "color": "#ffffff"
-        },
-        {
-          "x": 8,
-          "y": 8,
-          "blur": 16,
-          "spread": 0,
-          "color": "#a3b1c6"
-        }
-      ],
+      "shadow": "$neu.raised",
       "type": "frame",
       "children": [
         "neu-card-title",
@@ -1138,24 +1141,7 @@
         "width": 1
       },
       "radius": 12,
-      "shadow": [
-        {
-          "x": -3,
-          "y": -3,
-          "blur": 6,
-          "spread": 0,
-          "color": "#ffffff",
-          "inner": true
-        },
-        {
-          "x": 3,
-          "y": 3,
-          "blur": 6,
-          "spread": 0,
-          "color": "#a3b1c6",
-          "inner": true
-        }
-      ],
+      "shadow": "$neu.pressed",
       "type": "frame",
       "children": [
         "neu-btn-label"
@@ -1446,22 +1432,7 @@
       "locked": false,
       "fill": "#ffffff",
       "radius": 12,
-      "shadow": [
-        {
-          "x": 0,
-          "y": 1,
-          "blur": 3,
-          "spread": 0,
-          "color": "rgba(0,0,0,0.3)"
-        },
-        {
-          "x": 0,
-          "y": 4,
-          "blur": 8,
-          "spread": 3,
-          "color": "rgba(0,0,0,0.15)"
-        }
-      ],
+      "shadow": "$elev.2",
       "type": "frame",
       "children": [
         "material-card-title",

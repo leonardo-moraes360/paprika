@@ -3,6 +3,7 @@ export * from "./color.js";
 export * from "./ops.js";
 export * from "./history.js";
 export * from "./style.js";
+export * from "./shadowToken.js";
 export * from "./render.js";
 export * from "./exportTailwind.js";
 export * from "./exportFrameworks.js";

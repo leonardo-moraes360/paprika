@@ -1,4 +1,4 @@
-import { listShadows, modeOf, type Document, type Node, type ShadowSpec } from "@paprika/core";
+import { modeOf, shadowsOf, type Document, type Node, type ShadowSpec } from "@paprika/core";
 import { Plus, Trash2 } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { IconToggle } from "@/components/ui/icon-toggle";
 import { PropertyRow } from "@/components/ui/property-row";
+import { TokenChip } from "@/components/ui/token-chip";
 import { ChoiceField } from "../fields/choice-field";
 import { ColorValueField } from "../fields/color-value-field";
 import { NumericField } from "../fields/numeric-field";
@@ -14,7 +15,7 @@ import type { SetProps } from "../types";
 
 type Filter = Partial<Record<"blur" | "saturate" | "grayscale" | "brightness" | "sepia" | "invert" | "hueRotate", number | string>>;
 type Outline = { color: string; width: number | string; style?: string; offset?: number | string };
-type EffectNode = { shadow?: ShadowSpec | ShadowSpec[]; outline?: Outline; filter?: Filter; backdropFilter?: Filter };
+type EffectNode = { shadow?: ShadowSpec | ShadowSpec[] | string; outline?: Outline; filter?: Filter; backdropFilter?: Filter };
 
 export type EffectsSectionProps = {
   doc: Document;
@@ -38,7 +39,8 @@ export function EffectsSection({ doc, node, set }: EffectsSectionProps) {
   const { t } = useTranslation();
   const mode = modeOf(doc, node);
   const effects = node as unknown as EffectNode;
-  const shadows = listShadows(effects.shadow);
+  const shadows = shadowsOf(doc, effects.shadow, mode);
+  const shadowToken = typeof effects.shadow === "string" ? effects.shadow : undefined;
   const label = t("frontends.propertiesPanel.ops.effects");
   const addButton = useRef<HTMLButtonElement>(null);
 
@@ -74,6 +76,7 @@ export function EffectsSection({ doc, node, set }: EffectsSectionProps) {
 
   return (
     <PanelSection id="effects" title={t("frontends.propertiesPanel.effects.title")} defaultOpen={shadows.length > 0 || !!outline}>
+      {shadowToken ? <TokenChip label={shadowToken} kind={t("frontends.propertiesPanel.effects.shadowTokenKind")} /> : null}
       <ul className="flex flex-col gap-2">
         {shadows.map((shadow, index) => (
           <li key={index} role="group" aria-label={t("frontends.propertiesPanel.effects.shadowN", { index: index + 1 })} className="flex flex-col gap-2 rounded-md border border-line p-2">

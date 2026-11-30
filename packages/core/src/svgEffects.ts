@@ -1,11 +1,9 @@
 import { escapeHtml } from "./render.js";
 import {
-  listShadows,
   type Document,
   type Node,
-  type ShadowSpec,
 } from "./schema.js";
-import { modeOf, resolveLength, resolveValue } from "./style.js";
+import { modeOf, nodeShadows, resolveLength, resolveValue } from "./style.js";
 import { formatSvgNumber as f, roundedRectD } from "./pathOutline.js";
 
 type Radii = [number, number, number, number];
@@ -60,11 +58,7 @@ export function svgBoxShadows(
   id: string,
   g: BoxGeometry,
 ): { defs: string; outer: string; inner: string } {
-  const shadows = listShadows(
-    "shadow" in n
-      ? (n.shadow as ShadowSpec | ShadowSpec[] | undefined)
-      : undefined,
-  );
+  const shadows = nodeShadows(doc, n);
   if (!shadows.length) return { defs: "", outer: "", inner: "" };
   const mode = modeOf(doc, n);
   let defs = "";

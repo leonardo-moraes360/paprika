@@ -23,6 +23,7 @@ import {
 } from "./schema.js";
 import { variantHidden } from "./component.js";
 import { NOTE_FOLD_FILL, shapeOutline, shapePadding } from "./diagram.js";
+import { parseShadowToken } from "./shadowToken.js";
 
 export type CSS = Record<string, string | number>;
 
@@ -62,6 +63,22 @@ export function tokenTypeOf(doc: Document, name: string, depth = 0): TokenTypeNa
   const base = Object.hasOwn(doc.tokens, name) ? doc.tokens[name] : undefined;
   if (typeof base === "string" && base.startsWith("$")) return tokenTypeOf(doc, base.slice(1), depth + 1);
   return;
+}
+
+export function shadowsOf(doc: Document, shadow: ShadowSpec | readonly ShadowSpec[] | string | undefined | null, mode?: string): ShadowSpec[] {
+  if (typeof shadow !== "string") return listShadows(shadow);
+  const r = resolveValue(doc, shadow, mode);
+  if (typeof r !== "string" || r.startsWith("$")) return [];
+  return parsedShadowList(doc, r);
+}
+
+function parsedShadowList(doc: Document, text: string): ShadowSpec[] {
+  const parsed = parseShadowToken(text, doc);
+  return "shadows" in parsed ? parsed.shadows : [];
+}
+
+export function nodeShadows(doc: Document, n: Node): ShadowSpec[] {
+  return "shadow" in n ? shadowsOf(doc, n.shadow, modeOf(doc, n)) : [];
 }
 
 export function resolvedFontFamily(doc: Document, v: string, mode?: string): string {
@@ -244,8 +261,12 @@ function tokenDecls(doc: Document, tokens: Record<string, string | number>): str
   return Object.entries(tokens)
     .map(([k, v]) => {
       const type = doc.tokenMeta?.[k]?.type;
-      const value =
-        typeof v === "number"
+      const shadow = type === "shadow" && typeof v === "string" && !v.startsWith("$") ? parsedShadowList(doc, v) : undefined;
+      const value = shadow
+        ? shadow.length
+          ? shadowBoxes(doc, shadow, undefined, true, (c) => paintValue(doc, c, undefined, true))
+          : "none"
+        : typeof v === "number"
           ? type === "fontWeight" || type === "lineHeight"
             ? String(round(v))
             : `${round(v)}px`
@@ -436,7 +457,8 @@ function paintBox(css: CSS, doc: Document, node: Exclude<Node, { type: "group" |
     const cssR = radiusCSS(doc, node.radius, mode, vars);
     if (cssR) css.borderRadius = cssR;
   }
-  if (listShadows(node.shadow).length) css.boxShadow = shadowBoxes(doc, node.shadow, mode, vars, paint);
+  if (vars && typeof node.shadow === "string" && isKnownToken(doc, node.shadow.slice(1)) && tokenTypeOf(doc, node.shadow.slice(1)) === "shadow") css.boxShadow = `var(${cssVarName(node.shadow.slice(1))})`;
+  else if (shadowsOf(doc, node.shadow, mode).length) css.boxShadow = shadowBoxes(doc, shadowsOf(doc, node.shadow, mode), mode, vars, paint);
 }
 
 const SVG_URL_ESCAPES: Record<string, string> = { "%": "%25", "#": "%23", "<": "%3C", ">": "%3E", '"': "%22" };
@@ -617,7 +639,7 @@ function applyOutline(css: CSS, doc: Document, node: Extract<Node, { outline?: {
 }
 
 function applyShapeEffects(css: CSS, doc: Document, node: Extract<Node, { type: "path" | "shape" }>, mode: string | undefined, vars: boolean | undefined, paint: PaintFn) {
-  const shadows = listShadows(node.shadow);
+  const shadows = shadowsOf(doc, node.shadow, mode);
   const drop = shadows.filter((s) => !s.inner).map((s) => shadowFilter(doc, s, mode, vars, paint)).join(" ");
   if (drop) css.filter = drop;
   const inners = shadows.filter((s) => s.inner);
@@ -882,6 +904,16 @@ function colorTokenProblem(doc: Document, id: string, field: string, value: unkn
   return typeMismatch(doc, id, field, value, "color");
 }
 
+function shadowTokenProblem(doc: Document, id: string, value: string, mode?: string): string | undefined {
+  const mismatch = typeMismatch(doc, id, "shadow", value, "shadow");
+  if (mismatch) return mismatch;
+  const resolved = resolveValue(doc, value, mode);
+  if (typeof resolved === "string" && resolved.startsWith("$")) return;
+  if (typeof resolved !== "string") return `node "${id}" shadow: token "${value}" resolved to ${JSON.stringify(resolved)}, expected a shadow`;
+  const parsed = parseShadowToken(resolved, doc);
+  if ("error" in parsed) return `node "${id}" shadow: token "${value}": ${parsed.error}`;
+}
+
 function fontFamilyProblem(doc: Document, id: string, value: unknown, mode?: string): string | undefined {
   const mismatch = typeMismatch(doc, id, "fontFamily", value, "fontFamily");
   if (mismatch) return mismatch;
@@ -965,7 +997,8 @@ export function lengthTokenError(doc: Document): string | undefined {
         msg = msg ?? check("stroke.width", n.stroke.width, { min: 0, max: 1000 }, "length");
         msg = msg ?? colorTokenProblem(doc, n.id, "stroke.color", n.stroke.color);
       }
-      listShadows(n.shadow).forEach((s, i) => {
+      if (typeof n.shadow === "string") msg = msg ?? shadowTokenProblem(doc, n.id, n.shadow, mode);
+      shadowsOf(doc, n.shadow, mode).forEach((s, i) => {
         const p = Array.isArray(n.shadow) ? `shadow.${i}` : "shadow";
         msg = msg ?? check(`${p}.x`, s.x, {}, "length");
         msg = msg ?? check(`${p}.y`, s.y, {}, "length");

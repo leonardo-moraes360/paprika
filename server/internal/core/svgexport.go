@@ -13,7 +13,7 @@ import (
 var svgIDAttrs = regexp.MustCompile(` data-paprika-id="[^"]*"| data-name="[^"]*"`)
 
 func svgShadow(doc *Document, n *Node, id string, warn func(string)) (defs, attr string) {
-	shadows := shadowNodes(n)
+	shadows := nodeShadows(doc, n)
 	if len(shadows) == 0 {
 		return "", ""
 	}
@@ -185,7 +185,7 @@ const (
 
 func effectReach(doc *Document, n *Node) float64 {
 	reach := 0.0
-	for _, s := range shadowNodes(n) {
+	for _, s := range nodeShadows(doc, n) {
 		x, y, blur, sp := shadowLengths(doc, n, s)
 		reach = math.Max(reach, math.Abs(x)+math.Abs(y)+math.Max(0, blur)*2+math.Abs(sp))
 	}

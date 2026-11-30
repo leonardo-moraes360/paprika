@@ -56,6 +56,7 @@ Regras gerais:
 - Card e fundo dividem um preenchimento (#e0e5ec). A profundidade vem de um par de sombras clara e escura:
   shadow [{x: -8, y: -8, blur: 16, spread: 0, color: "#ffffff"}, {x: 8, y: 8, blur: 16, spread: 0, color: "#a3b1c6"}].
 - Controles pressionados ou afundados: o mesmo par com inner: true e valores menores (3/6).
+- Guarde os dois pares como tokens de sombra ("neu.raised": "-8px -8px 16px #ffffff, 8px 8px 16px #a3b1c6", "neu.pressed" com inset) para cada card e botão repetir pelo nome.
 - radius 16 a 24, sem traço nas superfícies.
 - Cuidado: o visual quase não tem contraste por natureza. Texto do corpo precisa de #4b5563 ou mais escuro, e todo controle precisa
   de borda visível (traço de 1px a 3:1, como #4b5563) ou preenchimento de acento; o non-text-contrast do lint_design confere.
@@ -69,9 +70,9 @@ Regras gerais:
 
 ## Material
 - Superfícies brancas sobre #f5f5f5, radius 12 (cards) e 20 (botões pílula), grade de 8px, uma cor primária (#6750a4).
-- Elevação é um par de sombras; repita a mesma lista por nível (ainda não há token de sombra, PAP-A-101):
-  nível 1 [{x: 0, y: 1, blur: 2, spread: 0, color: "rgba(0,0,0,0.3)"}, {x: 0, y: 1, blur: 3, spread: 1, color: "rgba(0,0,0,0.15)"}];
-  nível 2 [{x: 0, y: 1, blur: 3, spread: 0, color: "rgba(0,0,0,0.3)"}, {x: 0, y: 4, blur: 8, spread: 3, color: "rgba(0,0,0,0.15)"}].
+- Elevação é um par de sombras por nível. Guarde cada nível num token de sombra e dê aos nós shadow: "$elev.1":
+  set_tokens {type: "shadow", collection: "effects", tokens: {"elev.1": "0 1px 2px rgba(0,0,0,0.3), 0 1px 3px 1px rgba(0,0,0,0.15)",
+  "elev.2": "0 1px 3px rgba(0,0,0,0.3), 0 4px 8px 3px rgba(0,0,0,0.15)"}}. Um modo escuro pode trocar o mesmo token.
 - Texto #1d1b20, secundário #49454f.
 
 ## Aurora
