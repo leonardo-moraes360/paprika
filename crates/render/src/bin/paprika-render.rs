@@ -44,7 +44,7 @@ async fn main() {
             std::process::exit(2);
         }
     };
-    let _ = std::fs::remove_file(&socket);
+    let _ = tokio::fs::remove_file(&socket).await;
     let listener = match UnixListener::bind(&socket) {
         Ok(l) => l,
         Err(e) => {
@@ -62,7 +62,7 @@ async fn main() {
         .add_service(service)
         .serve_with_incoming_shutdown(UnixListenerStream::new(listener), parent_gone())
         .await;
-    let _ = std::fs::remove_file(&socket);
+    let _ = tokio::fs::remove_file(&socket).await;
     if let Err(e) = result {
         eprintln!("serve: {e}");
         std::process::exit(1);

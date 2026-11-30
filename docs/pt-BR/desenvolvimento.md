@@ -49,7 +49,7 @@ pnpm test:gpu     # paridade DOM × WASM numa GPU real (Chrome com janela; manua
 pnpm test:render  # renderizador Rust (crates/render): testes nativos com vello_cpu, depois o sidecar paprika-render contra o cliente Go
 ```
 
-O sidecar de renderização (`paprika-render`, [ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)) fala gRPC por um socket Unix. O contrato é `proto/render/v1/render.proto`: o Rust gera o lado dele no build (`protox`, sem `protoc`), e o lado Go em `server/internal/render/renderv1` fica versionado. Depois de editar o `.proto`, rode `buf lint && buf generate` em `proto/` com `buf`, `protoc-gen-go` e `protoc-gen-go-grpc` no `PATH` (versões no job `rust` de `.github/workflows/ci.yml`); a CI falha quando o código Go versionado está desatualizado.
+O sidecar de renderização (`paprika-render`, [ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)) fala gRPC por um socket Unix. O contrato é `proto/render/v1/render.proto`: o Rust gera o lado dele no build (`protox`, sem `protoc`), e o lado Go em `server/internal/render/renderv1` fica versionado. Depois de editar o `.proto`, compile as ferramentas fixadas (`go -C proto/tools build -o <dir>/ github.com/bufbuild/buf/cmd/buf google.golang.org/protobuf/cmd/protoc-gen-go google.golang.org/grpc/cmd/protoc-gen-go-grpc`; versões e checksums em `proto/tools/go.mod`), coloque `<dir>` no `PATH` e rode `buf lint && buf generate` em `proto/`; a CI falha quando o código Go versionado está desatualizado.
 
 O CI roda só em pull requests e escolhe os jobs pelos arquivos que a PR altera: veja [docs/pt-BR/ci.md](ci.md).
 

@@ -49,7 +49,7 @@ pnpm test:gpu     # DOM × WASM parity on a real GPU (headed Chrome; manual, bef
 pnpm test:render  # Rust renderer (crates/render): native tests with vello_cpu, then the paprika-render sidecar against the Go client
 ```
 
-The render sidecar (`paprika-render`, [ADR 0012](adr/0012-server-render-without-chromium.md)) talks gRPC over a Unix socket. Its contract is `proto/render/v1/render.proto`: Rust generates its side at build time (`protox`, no `protoc`), and the Go side in `server/internal/render/renderv1` is committed. After editing the `.proto`, run `buf lint && buf generate` in `proto/` with `buf`, `protoc-gen-go` and `protoc-gen-go-grpc` on `PATH` (versions in the `rust` job of `.github/workflows/ci.yml`); CI fails when the committed Go code is out of date.
+The render sidecar (`paprika-render`, [ADR 0012](adr/0012-server-render-without-chromium.md)) talks gRPC over a Unix socket. Its contract is `proto/render/v1/render.proto`: Rust generates its side at build time (`protox`, no `protoc`), and the Go side in `server/internal/render/renderv1` is committed. After editing the `.proto`, build the pinned tools (`go -C proto/tools build -o <dir>/ github.com/bufbuild/buf/cmd/buf google.golang.org/protobuf/cmd/protoc-gen-go google.golang.org/grpc/cmd/protoc-gen-go-grpc`; versions and checksums in `proto/tools/go.mod`), put `<dir>` on `PATH` and run `buf lint && buf generate` in `proto/`; CI fails when the committed Go code is out of date.
 
 CI runs on pull requests only and picks the jobs from the files the PR changes: see [docs/en-US/ci.md](ci.md).
 
