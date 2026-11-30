@@ -3,6 +3,8 @@ package core
 import (
 	"fmt"
 	"regexp"
+	"strconv"
+	"strings"
 	"unicode/utf16"
 
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
@@ -134,14 +136,56 @@ var (
 		z.Field{Name: "stops", Schema: z.Array(gradientStopSchema).Min(2).Max(12)},
 	)
 	layoutSchema = z.Object(
-		z.Field{Name: "mode", Schema: z.Default(z.Enum("none", "row", "column"), "none")},
+		z.Field{Name: "mode", Schema: z.Default(z.Enum("none", "row", "column", "grid"), "none")},
 		z.Field{Name: "gap", Schema: z.Default(lengthMin(0), 0.0)},
 		z.Field{Name: "padding", Schema: z.Default(paddingSchema, 0.0)},
 		z.Field{Name: "align", Schema: z.Default(z.Enum("start", "center", "end", "stretch"), "start")},
 		z.Field{Name: "justify", Schema: z.Default(z.Enum("start", "center", "end", "between"), "start")},
 		z.Field{Name: "wrap", Schema: z.Default(z.Bool(), false)},
+		z.Field{Name: "columns", Schema: z.Optional(z.Array(gridTrackSchema()).Min(1).Max(24))},
+		z.Field{Name: "rows", Schema: z.Optional(z.Array(gridTrackSchema()).Min(1).Max(24))},
+		z.Field{Name: "columnGap", Schema: z.Optional(lengthMin(0))},
+		z.Field{Name: "rowGap", Schema: z.Optional(lengthMin(0))},
+	).Check(func(v any) string {
+		o, _ := v.(*jsonv.Object)
+		if o != nil && o.Str("mode") == "grid" && !o.Has("columns") {
+			return gridColumnsMsg
+		}
+		return ""
+	})
+	gridPlaceSchema = z.Object(
+		z.Field{Name: "start", Schema: z.Optional(z.Int().Min(1).Max(25))},
+		z.Field{Name: "span", Schema: z.Optional(z.Int().Min(1).Max(24))},
 	)
 )
+
+const (
+	trackMsg       = `a grid track is a number (px), a length "$token", "<n>fr" (like "1fr") or "hug"`
+	gridColumnsMsg = `layout.mode "grid" needs layout.columns, a list of 1 to 24 tracks (like ["1fr", "1fr"])`
+)
+
+var frTrackRe = regexp.MustCompile(`^(\d+(\.\d+)?|\.\d+)fr$`)
+
+func gridTrackSchema() z.Schema {
+	num := z.Number().Min(0).Max(100_000)
+	return z.Custom(func(v any, present bool, x *z.Cx) (any, bool) {
+		if s, ok := v.(string); ok {
+			if s == "hug" || lengthTokenRe.MatchString(s) {
+				return s, true
+			}
+			if frTrackRe.MatchString(s) {
+				if f, err := strconv.ParseFloat(strings.TrimSuffix(s, "fr"), 64); err == nil && f > 0 && f <= 1000 {
+					return s, true
+				}
+			}
+		}
+		if _, ok := v.(float64); ok {
+			return x.Sub(num, v, nil)
+		}
+		x.Fail(trackMsg)
+		return nil, false
+	})
+}
 
 const paddingMsg = `layout.padding takes one value (all sides), [vertical, horizontal] or [top, right, bottom, left]; each a number or "$token"`
 
@@ -192,6 +236,8 @@ func baseFields() []z.Field {
 		{Name: "locked", Schema: z.Default(z.Bool(), false)},
 		{Name: "layoutPositioning", Schema: z.Optional(z.Enum("auto", "absolute"))},
 		{Name: "layoutGrow", Schema: z.Optional(z.Number().Min(0).Max(1000))},
+		{Name: "gridColumn", Schema: z.Optional(gridPlaceSchema)},
+		{Name: "gridRow", Schema: z.Optional(gridPlaceSchema)},
 		{Name: "constraints", Schema: z.Optional(z.Object(
 			z.Field{Name: "horizontal", Schema: z.Default(z.Enum("left", "right", "center", "scale"), "left")},
 			z.Field{Name: "vertical", Schema: z.Default(z.Enum("top", "bottom", "center", "scale"), "top")},
@@ -271,6 +317,8 @@ func groupSchema() *z.ObjectSchema {
 		baseField("opacity"), baseField("visible"), baseField("locked"), baseField("notes"), baseField("sourceId"), baseField("lintIgnore"),
 		baseField("layoutPositioning"),
 		baseField("layoutGrow"),
+		baseField("gridColumn"),
+		baseField("gridRow"),
 		baseField("constraints"),
 		z.Field{Name: "children", Schema: z.Default(z.Array(z.String()), []any{})},
 		z.Field{Name: "bind", Schema: z.Optional(bindSchema())},

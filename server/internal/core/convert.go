@@ -109,6 +109,11 @@ func ConvertToPathOps(doc *Document, ids []string) ([]any, error) {
 		if g := n.Num("layoutGrow"); g != 0 {
 			node.Set("layoutGrow", g)
 		}
+		for _, k := range []string{"gridColumn", "gridRow"} {
+			if v, ok := n.Get(k); ok {
+				node.Set(k, v)
+			}
+		}
 		if v, ok := n.Get("constraints"); ok {
 			node.Set("constraints", v)
 		}

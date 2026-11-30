@@ -227,7 +227,13 @@ function flowItems(doc: Document, n: Node): SceneNode[] {
 }
 
 function hasFlow(n: Node): n is Extract<Node, { type: "frame" }> & { layout: Layout & { mode: "row" | "column" } } {
-  return n.type === "frame" && !!n.layout && n.layout.mode !== "none";
+  return n.type === "frame" && !!n.layout && (n.layout.mode === "row" || n.layout.mode === "column");
+}
+
+type GridFrame = Extract<Node, { type: "frame" }> & { layout: Layout & { mode: "grid" } };
+
+function hasGrid(n: Node): n is GridFrame {
+  return n.type === "frame" && !!n.layout && n.layout.mode === "grid";
 }
 
 const LINE_EPS = 1e-9;
@@ -251,13 +257,17 @@ function splitLines(mains: readonly number[], avail: number | undefined, gap: nu
 }
 
 function hasWrap(doc: Document, n: Node): boolean {
-  if (hasFlow(n) && n.layout.wrap) return true;
+  if ((hasFlow(n) && n.layout.wrap) || hasGrid(n)) return true;
   if (!isContainer(n)) return false;
   for (const id of n.children) {
     const c = doc.nodes[id];
     if (c && hasWrap(doc, c)) return true;
   }
   return false;
+}
+
+function reflows(doc: Document, n: Node): boolean {
+  return (hasFlow(n) || hasGrid(n)) && hasWrap(doc, n);
 }
 
 function growOf(c: SceneNode, row: boolean): number {
@@ -281,6 +291,16 @@ function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number
   if (n.type === "connector") return { w: fw ?? n.width, h: fh ?? n.height };
   if (n.type === "shape" || n.type === "rect" || n.type === "ellipse" || n.type === "image" || n.type === "path") {
     return { w: fw ?? 0, h: fh ?? 0 };
+  }
+  if (hasGrid(n)) {
+    const [pt, pr, pb, pl] = padOf(doc, n, n.layout.padding);
+    const baseW = force?.w ?? fw ?? (n.width === "fill" ? sizedHint.maxW : undefined);
+    const baseH = force?.h ?? fh ?? (n.height === "fill" ? sizedHint.maxH : undefined);
+    const g = gridSizes(doc, n, baseW === undefined ? undefined : Math.max(0, baseW - pl - pr), baseH === undefined ? undefined : Math.max(0, baseH - pt - pb));
+    return {
+      w: force?.w ?? fw ?? g.width + pl + pr,
+      h: force?.h ?? fh ?? g.height + pt + pb,
+    };
   }
   if (n.type === "frame") {
     if (!hasFlow(n)) {
@@ -311,7 +331,7 @@ function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number
     const rowLines = row ? splitLines(mainsOf(), wrap ? availW : undefined, gap) : [];
     kids.forEach((c, i) => {
       if (c.height !== "hug" || c.width !== "fill" || availW === undefined) return;
-      if (c.type !== "text" && !(hasFlow(c) && hasWrap(doc, c))) return;
+      if (c.type !== "text" && !reflows(doc, c)) return;
       let w = availW;
       if (row) {
         const mains = mainsOf();
@@ -370,6 +390,10 @@ function placeSized(doc: Document, n: Node, absX: number, absY: number, w: numbe
     placeFlowFrame(doc, n, absX, absY, w, h, out);
     return;
   }
+  if (hasGrid(n)) {
+    placeGridFrame(doc, n, absX, absY, w, h, out);
+    return;
+  }
   const rotation = n.type === "group" ? 0 : "rotation" in n ? n.rotation : 0;
   out.push({ id: n.id, x: absX, y: absY, w, h, rotation });
   if (isContainer(n)) {
@@ -407,7 +431,7 @@ function placeFlowFrame(doc: Document, n: Extract<Node, { type: "frame" }> & { l
       fillMain: row ? c.width === "fill" : c.height === "fill",
       fillCross: row ? c.height === "fill" : c.width === "fill",
       grow: growOf(c, row),
-      reflow: hasFlow(c) && hasWrap(doc, c),
+      reflow: reflows(doc, c),
     };
   });
   type Base = (typeof bases)[number];
@@ -515,6 +539,311 @@ function placeFlowFrame(doc: Document, n: Extract<Node, { type: "frame" }> & { l
   }
 }
 
+type Track = { kind: "fixed"; size: number } | { kind: "hug" } | { kind: "fr"; fr: number };
+
+function trackOf(doc: Document, v: number | string, mode: string | undefined): Track {
+  if (v === "hug") return { kind: "hug" };
+  if (typeof v === "string" && !v.startsWith("$") && v.endsWith("fr")) return { kind: "fr", fr: Number.parseFloat(v) };
+  return { kind: "fixed", size: Math.max(0, lengthOr(doc, v, mode, 0)) };
+}
+
+interface GridCell {
+  n: SceneNode;
+  col: number;
+  row: number;
+  colSpan: number;
+  rowSpan: number;
+}
+
+function gridCells(items: readonly SceneNode[], explicitCols: number): { cells: GridCell[]; cols: number; rows: number } {
+  const taken: boolean[][] = [];
+  const free = (r: number, c: number, rs: number, cs: number) => {
+    for (let i = r; i < r + rs; i++) for (let j = c; j < c + cs; j++) if (taken[i]?.[j]) return false;
+    return true;
+  };
+  const take = (r: number, c: number, rs: number, cs: number) => {
+    for (let i = r; i < r + rs; i++) {
+      const line = (taken[i] ??= []);
+      for (let j = c; j < c + cs; j++) line[j] = true;
+    }
+  };
+  const specs = items.map((n) => {
+    const gc = "gridColumn" in n ? n.gridColumn : undefined;
+    const gr = "gridRow" in n ? n.gridRow : undefined;
+    return {
+      n,
+      col: gc?.start === undefined ? undefined : gc.start - 1,
+      row: gr?.start === undefined ? undefined : gr.start - 1,
+      colSpan: gc?.span ?? 1,
+      rowSpan: gr?.span ?? 1,
+    };
+  });
+  const placed = new Map<number, GridCell>();
+  const put = (i: number, row: number, col: number) => {
+    const s = specs[i]!;
+    take(row, col, s.rowSpan, s.colSpan);
+    placed.set(i, { n: s.n, col, row, colSpan: s.colSpan, rowSpan: s.rowSpan });
+  };
+  specs.forEach((s, i) => {
+    if (s.col !== undefined && s.row !== undefined) put(i, s.row, s.col);
+  });
+  const rowCursor = new Map<number, number>();
+  specs.forEach((s, i) => {
+    if (s.row === undefined || s.col !== undefined) return;
+    let c = rowCursor.get(s.row) ?? 0;
+    while (!free(s.row, c, s.rowSpan, s.colSpan)) c++;
+    put(i, s.row, c);
+    rowCursor.set(s.row, c + s.colSpan);
+  });
+  let cols = explicitCols;
+  specs.forEach((s, i) => {
+    const p = placed.get(i);
+    if (p) cols = Math.max(cols, p.col + p.colSpan);
+    else if (s.col !== undefined) cols = Math.max(cols, s.col + s.colSpan);
+    else cols = Math.max(cols, s.colSpan);
+  });
+  let cr = 0;
+  let cc = 0;
+  specs.forEach((s, i) => {
+    if (placed.has(i)) return;
+    if (s.col !== undefined) {
+      if (s.col < cc) cr++;
+      cc = s.col;
+      while (!free(cr, cc, s.rowSpan, s.colSpan)) cr++;
+      put(i, cr, cc);
+      return;
+    }
+    for (;;) {
+      while (cc + s.colSpan <= cols && !free(cr, cc, s.rowSpan, s.colSpan)) cc++;
+      if (cc + s.colSpan <= cols) break;
+      cr++;
+      cc = 0;
+    }
+    put(i, cr, cc);
+  });
+  let rows = 0;
+  for (const p of placed.values()) rows = Math.max(rows, p.row + p.rowSpan);
+  return { cells: specs.map((_, i) => placed.get(i)!), cols, rows };
+}
+
+interface Contribution {
+  start: number;
+  span: number;
+  size: number;
+}
+
+interface TrackState {
+  t: Track;
+  base: number;
+  limit: number;
+  infinitelyGrowable: boolean;
+}
+
+function distribute(space: number, affected: TrackState[], sizeOf: (t: TrackState) => number, limitOf: (t: TrackState) => number): number[] {
+  const inc = affected.map(() => 0);
+  let left = space;
+  let open = affected.map((_, i) => i);
+  while (left > LINE_EPS && open.length) {
+    const share = left / open.length;
+    const next: number[] = [];
+    let used = 0;
+    for (const i of open) {
+      const room = limitOf(affected[i]!) - sizeOf(affected[i]!) - inc[i]!;
+      if (room <= share) {
+        const add = Math.max(0, room);
+        inc[i]! += add;
+        used += add;
+      } else {
+        inc[i]! += share;
+        used += share;
+        next.push(i);
+      }
+    }
+    left -= used;
+    if (next.length === open.length) break;
+    open = next;
+  }
+  if (left > LINE_EPS && affected.length) for (let i = 0; i < affected.length; i++) inc[i]! += left / affected.length;
+  return inc;
+}
+
+function sizeTracks(tracks: readonly Track[], gap: number, avail: number | undefined, items: readonly Contribution[]): number[] {
+  const ts: TrackState[] = tracks.map((t) => (t.kind === "fixed" ? { t, base: t.size, limit: t.size, infinitelyGrowable: false } : { t, base: 0, limit: Infinity, infinitelyGrowable: false }));
+  const crossesFr = (it: Contribution) => ts.slice(it.start, it.start + it.span).some((s) => s.t.kind === "fr");
+  const intrinsic = items.filter((it) => !crossesFr(it));
+  for (const it of intrinsic) {
+    if (it.span !== 1) continue;
+    const s = ts[it.start]!;
+    if (s.t.kind !== "hug") continue;
+    s.base = Math.max(s.base, it.size);
+    s.limit = s.limit === Infinity ? it.size : Math.max(s.limit, it.size);
+  }
+  for (const s of ts) if (s.limit < s.base) s.limit = s.base;
+  const spans = [...new Set(intrinsic.filter((it) => it.span > 1).map((it) => it.span))].sort((a, b) => a - b);
+  for (const span of spans) {
+    const group = intrinsic.filter((it) => it.span === span);
+    const pass = (growLimits: boolean) => {
+      const planned = new Map<TrackState, number>();
+      for (const it of group) {
+        const spanned = ts.slice(it.start, it.start + it.span);
+        const affected = spanned.filter((s) => s.t.kind === "hug");
+        if (!affected.length) continue;
+        const sizeOf = (s: TrackState) => (growLimits ? (s.limit === Infinity ? s.base : s.limit) : s.base);
+        const space = Math.max(0, it.size - spanned.reduce((sum, s) => sum + sizeOf(s), 0) - gap * (it.span - 1));
+        const limitOf = (s: TrackState) => (growLimits ? (s.limit === Infinity || s.infinitelyGrowable ? Infinity : s.limit) : s.limit);
+        const inc = distribute(space, affected, sizeOf, limitOf);
+        affected.forEach((s, i) => planned.set(s, Math.max(planned.get(s) ?? 0, inc[i]!)));
+      }
+      for (const [s, add] of planned) {
+        if (!growLimits) s.base += add;
+        else if (s.limit === Infinity) {
+          s.limit = s.base + add;
+          s.infinitelyGrowable = true;
+        } else s.limit += add;
+      }
+      for (const s of ts) if (s.limit < s.base) s.limit = s.base;
+    };
+    pass(false);
+    pass(true);
+    pass(true);
+  }
+  for (const s of ts) if (s.limit === Infinity) s.limit = s.base;
+  const gaps = gap * Math.max(0, ts.length - 1);
+  if (avail === undefined) for (const s of ts) s.base = s.limit;
+  else {
+    const freeSpace = avail - gaps - ts.reduce((sum, s) => sum + s.base, 0);
+    if (freeSpace > 0) {
+      const inc = distribute(freeSpace, ts, (s) => s.base, (s) => s.limit);
+      ts.forEach((s, i) => {
+        s.base += Math.min(inc[i]!, Math.max(0, s.limit - s.base));
+      });
+    }
+  }
+  const flex = ts.filter((s) => s.t.kind === "fr");
+  if (flex.length) {
+    const frOf = (s: TrackState) => (s.t.kind === "fr" ? s.t.fr : 0);
+    const frSize = (spanned: TrackState[], space: number) => {
+      const fixed = spanned.reduce((sum, s) => sum + (s.t.kind === "fr" ? 0 : s.base), 0);
+      const sum = spanned.reduce((acc, s) => acc + frOf(s), 0);
+      return (space - fixed) / Math.max(1, sum);
+    };
+    let fraction: number;
+    if (avail !== undefined) fraction = frSize(ts, avail - gaps);
+    else {
+      fraction = 0;
+      for (const it of items) {
+        const spanned = ts.slice(it.start, it.start + it.span);
+        if (!spanned.some((s) => s.t.kind === "fr")) continue;
+        fraction = Math.max(fraction, frSize(spanned, it.size - gap * (it.span - 1)));
+      }
+    }
+    for (const s of flex) s.base = Math.max(s.base, fraction * frOf(s));
+  }
+  return ts.map((s) => s.base);
+}
+
+interface GridSizes {
+  cells: GridCell[];
+  cols: number[];
+  rows: number[];
+  colGap: number;
+  rowGap: number;
+  width: number;
+  height: number;
+}
+
+function gridItemWidth(doc: Document, c: SceneNode, areaW: number): number {
+  if (typeof c.width === "number") return c.width;
+  if (c.width === "fill") return areaW;
+  if (c.type === "text") return intrinsicText(doc, c).w;
+  return preferred(doc, c).w;
+}
+
+function gridItemHeight(doc: Document, c: SceneNode, w: number, areaH: number | undefined): number {
+  if (typeof c.height === "number") return c.height;
+  if (c.height === "fill" && areaH !== undefined) return areaH;
+  if (c.type === "text") return intrinsicText(doc, c, w).h;
+  return preferred(doc, c, { maxW: w }, { w }).h;
+}
+
+function gridSizes(doc: Document, n: GridFrame, availW: number | undefined, availH: number | undefined): GridSizes {
+  const mode = modeOf(doc, n);
+  const l = n.layout;
+  const gap = gapOf(doc, n);
+  const colGap = l.columnGap === undefined ? gap : lengthOr(doc, l.columnGap, mode, 0);
+  const rowGap = l.rowGap === undefined ? gap : lengthOr(doc, l.rowGap, mode, 0);
+  const explicitCols = (l.columns ?? ["1fr"]).map((v) => trackOf(doc, v, mode));
+  const explicitRows = (l.rows ?? []).map((v) => trackOf(doc, v, mode));
+  const { cells, cols: nCols, rows: nRows } = gridCells(flowItems(doc, n), explicitCols.length);
+  const colTracks: Track[] = Array.from({ length: nCols }, (_, i) => explicitCols[i] ?? { kind: "hug" });
+  const rowTracks: Track[] = Array.from({ length: Math.max(nRows, explicitRows.length) }, (_, i) => explicitRows[i] ?? { kind: "hug" });
+  const cols = sizeTracks(
+    colTracks,
+    colGap,
+    availW,
+    cells.map((c) => ({ start: c.col, span: c.colSpan, size: typeof c.n.width === "number" ? c.n.width : c.n.type === "text" ? intrinsicText(doc, c.n).w : preferred(doc, c.n).w })),
+  );
+  const spanSize = (sizes: number[], start: number, span: number, g: number) => sizes.slice(start, start + span).reduce((s, v) => s + v, 0) + g * (span - 1);
+  const rows = sizeTracks(
+    rowTracks,
+    rowGap,
+    availH,
+    cells.map((c) => {
+      const w = gridItemWidth(doc, c.n, spanSize(cols, c.col, c.colSpan, colGap));
+      return { start: c.row, span: c.rowSpan, size: gridItemHeight(doc, c.n, w, undefined) };
+    }),
+  );
+  const total = (sizes: number[], g: number) => sizes.reduce((s, v) => s + v, 0) + g * Math.max(0, sizes.length - 1);
+  return { cells, cols, rows, colGap, rowGap, width: total(cols, colGap), height: total(rows, rowGap) };
+}
+
+function placeGridFrame(doc: Document, n: GridFrame, absX: number, absY: number, frameW: number, frameH: number, out: Place[]): void {
+  const [pt, pr, pb, pl] = padOf(doc, n, n.layout.padding);
+  out.push({ id: n.id, x: absX, y: absY, w: frameW, h: frameH, rotation: n.rotation });
+  const innerW = Math.max(0, frameW - pl - pr);
+  const innerH = Math.max(0, frameH - pt - pb);
+  const definiteH = typeof n.height === "number" || n.height === "fill";
+  const g = gridSizes(doc, n, innerW, definiteH ? innerH : undefined);
+  const spare = innerW - g.width;
+  let x0 = 0;
+  let colGap = g.colGap;
+  const justify = n.layout.justify;
+  if (justify === "center") x0 = spare / 2;
+  else if (justify === "end") x0 = spare;
+  else if (justify === "between" && g.cols.length > 1 && spare > 0) colGap += spare / (g.cols.length - 1);
+  const starts = (sizes: number[], g0: number, gp: number) => {
+    const out: number[] = [];
+    let cur = g0;
+    for (const v of sizes) {
+      out.push(cur);
+      cur += v + gp;
+    }
+    return out;
+  };
+  const colX = starts(g.cols, x0, colGap);
+  const rowY = starts(g.rows, 0, g.rowGap);
+  const align = n.layout.align;
+  const offset = (spareCell: number) => (align === "center" ? spareCell / 2 : align === "end" ? spareCell : 0);
+  for (const c of g.cells) {
+    const areaW = g.cols.slice(c.col, c.col + c.colSpan).reduce((s, v) => s + v, 0) + colGap * (c.colSpan - 1);
+    const areaH = g.rows.slice(c.row, c.row + c.rowSpan).reduce((s, v) => s + v, 0) + g.rowGap * (c.rowSpan - 1);
+    const w = Math.max(0, gridItemWidth(doc, c.n, areaW));
+    const h = Math.max(0, gridItemHeight(doc, c.n, w, areaH));
+    const x = pl + colX[c.col]! + (c.n.width === "fill" ? 0 : offset(areaW - w));
+    const y = pt + rowY[c.row]! + (c.n.height === "fill" ? 0 : offset(areaH - h));
+    placeSized(doc, c.n, absX + x, absY + y, w, h, out);
+  }
+  for (const id of n.children) {
+    const child = doc.nodes[id];
+    if (!child || !isScene(child) || child.visible === false || variantHidden(doc, child) || child.type === "connector" || !ignoresLayout(child)) continue;
+    placeTree(doc, id, absX + borderInset(doc, n) + child.x, absY + borderInset(doc, n) + child.y, out, { w: frameW, h: frameH });
+  }
+  for (const c of n.children) {
+    const child = doc.nodes[c];
+    if (child?.type === "connector") placeTree(doc, c, absX, absY, out);
+  }
+}
+
 function placeTree(doc: Document, id: string, absX: number, absY: number, out: Place[], parentInner?: WH): void {
   const n = doc.nodes[id];
   if (!n || n.type === "page") {
@@ -528,11 +857,12 @@ function placeTree(doc: Document, id: string, absX: number, absY: number, out: P
     return;
   }
 
-  if (hasFlow(n)) {
+  if (hasFlow(n) || hasGrid(n)) {
     const pref = preferred(doc, n, parentInner ? { maxW: parentInner.w, maxH: parentInner.h } : undefined);
     const frameW = sizeNum(n.width) ?? (n.width === "fill" && parentInner ? parentInner.w : pref.w);
     const frameH = sizeNum(n.height) ?? (n.height === "fill" && parentInner ? parentInner.h : pref.h);
-    placeFlowFrame(doc, n, absX, absY, frameW, frameH, out);
+    if (hasGrid(n)) placeGridFrame(doc, n, absX, absY, frameW, frameH, out);
+    else placeFlowFrame(doc, n, absX, absY, frameW, frameH, out);
     return;
   }
 

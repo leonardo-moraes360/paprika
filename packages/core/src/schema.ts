@@ -203,14 +203,52 @@ export const PropValues = z.record(PropName, z.union([z.string().max(2000), z.bo
 const NodeId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "id must be [A-Za-z0-9_-]{1,64}");
 export const SlotFills = z.record(PropName, z.array(NodeId).max(40));
 
-export const Layout = z.object({
-  mode: z.enum(["none", "row", "column"]).default("none"),
-  gap: lengthValue(0).default(0),
-  padding: paddingValue.default(0),
-  align: z.enum(["start", "center", "end", "stretch"]).default("start"),
-  justify: z.enum(["start", "center", "end", "between"]).default("start"),
-  wrap: z.boolean().default(false),
+const TRACK_MSG = 'a grid track is a number (px), a length "$token", "<n>fr" (like "1fr") or "hug"';
+const FR_TRACK = /^(\d+(\.\d+)?|\.\d+)fr$/;
+
+export const GridTrack = z.unknown().transform((v, ctx): number | string => {
+  if (v === "hug") return v;
+  if (typeof v === "string" && /^\$[\w.-]+$/.test(v)) return v;
+  if (typeof v === "string" && FR_TRACK.test(v)) {
+    const f = Number.parseFloat(v);
+    if (f > 0 && f <= 1000) return v;
+  }
+  if (typeof v === "number") {
+    const parsed = sizeNumber.safeParse(v);
+    if (parsed.success) return parsed.data;
+    forward(ctx, parsed.error.issues);
+    return z.NEVER;
+  }
+  ctx.issues.push({ code: "custom", message: TRACK_MSG, input: v });
+  return z.NEVER;
 });
+
+const GridTracks = z.array(GridTrack).min(1).max(24);
+
+export const GridPlace = z.object({
+  start: z.number().int().min(1).max(25).optional(),
+  span: z.number().int().min(1).max(24).optional(),
+});
+
+const GRID_COLUMNS_MSG = 'layout.mode "grid" needs layout.columns, a list of 1 to 24 tracks (like ["1fr", "1fr"])';
+
+export const Layout = z
+  .object({
+    mode: z.enum(["none", "row", "column", "grid"]).default("none"),
+    gap: lengthValue(0).default(0),
+    padding: paddingValue.default(0),
+    align: z.enum(["start", "center", "end", "stretch"]).default("start"),
+    justify: z.enum(["start", "center", "end", "between"]).default("start"),
+    wrap: z.boolean().default(false),
+    columns: GridTracks.optional(),
+    rows: GridTracks.optional(),
+    columnGap: lengthValue(0).optional(),
+    rowGap: lengthValue(0).optional(),
+  })
+  .check((ctx) => {
+    const v = ctx.value as { mode?: string; columns?: unknown } | undefined;
+    if (v?.mode === "grid" && v.columns === undefined) ctx.issues.push({ code: "custom", message: GRID_COLUMNS_MSG, input: ctx.value });
+  });
 
 const Base = {
   id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "id must be [A-Za-z0-9_-]{1,64}"),
@@ -226,6 +264,8 @@ const Base = {
   locked: z.boolean().default(false),
   layoutPositioning: z.enum(["auto", "absolute"]).optional(),
   layoutGrow: z.number().min(0).max(1000).optional(),
+  gridColumn: GridPlace.optional(),
+  gridRow: GridPlace.optional(),
   constraints: z
     .object({
       horizontal: z.enum(["left", "right", "center", "scale"]).default("left"),
@@ -477,6 +517,8 @@ export const GroupNode = z.object({
   lintIgnore: Base.lintIgnore,
   layoutPositioning: Base.layoutPositioning,
   layoutGrow: Base.layoutGrow,
+  gridColumn: Base.gridColumn,
+  gridRow: Base.gridRow,
   constraints: Base.constraints,
   children: z.array(z.string()).default([]),
   bind: Bind.optional(),
@@ -536,6 +578,7 @@ export type Stroke = z.infer<typeof Stroke>;
 export type StrokeStyle = z.infer<typeof StrokeStyle>;
 export type StrokePosition = z.infer<typeof StrokePosition>;
 export type Layout = z.infer<typeof Layout>;
+export type GridPlace = z.infer<typeof GridPlace>;
 export type FrameNode = z.infer<typeof FrameNode>;
 export type RectNode = z.infer<typeof RectNode>;
 export type EllipseNode = z.infer<typeof EllipseNode>;

@@ -334,6 +334,14 @@ func sizeProps(css *CSS, axis string, size any, parentMode string) {
 		css.Set(axis, "max-content")
 		return
 	}
+	if parentMode == "grid" {
+		if axis == "width" {
+			css.Set("justifySelf", "stretch")
+		} else {
+			css.Set("alignSelf", "stretch")
+		}
+		return
+	}
 	if parentMode == "row" || parentMode == "column" {
 		main := (parentMode == "row" && axis == "width") || (parentMode == "column" && axis == "height")
 		if main {
@@ -355,6 +363,79 @@ var (
 	justifyMap = map[string]string{"start": "flex-start", "center": "center", "end": "flex-end", "between": "space-between"}
 	alignMap   = map[string]string{"start": "flex-start", "center": "center", "end": "flex-end", "stretch": "stretch"}
 )
+
+var gridJustifyMap = map[string]string{"start": "start", "center": "center", "end": "end", "between": "space-between"}
+
+func gridAreaCSS(p *jsonv.Object) string {
+	if p == nil {
+		return ""
+	}
+	start, hasStart := p.Get("start")
+	span, hasSpan := p.Get("span")
+	switch {
+	case !hasStart && !hasSpan:
+		return ""
+	case !hasStart:
+		return "span " + jsonv.FormatNumber(span.(float64))
+	case !hasSpan || span.(float64) == 1:
+		return jsonv.FormatNumber(start.(float64))
+	}
+	return jsonv.FormatNumber(start.(float64)) + " / span " + jsonv.FormatNumber(span.(float64))
+}
+
+func gridTrackCSS(doc *Document, v any, mode string, vars bool) string {
+	if s, ok := v.(string); ok {
+		if s == "hug" {
+			return "auto"
+		}
+		if !strings.HasPrefix(s, "$") {
+			return "minmax(0, " + s + ")"
+		}
+	}
+	return cssLen(doc, v, mode, vars)
+}
+
+func gridCSS(css *CSS, doc *Document, l *jsonv.Object, mode string, vars, visible bool) {
+	if visible {
+		css.Set("display", "grid")
+	} else {
+		css.Set("display", "none")
+	}
+	tracks := func(key string, fallback []any) (string, bool) {
+		v, ok := l.Get(key)
+		list, _ := v.([]any)
+		if !ok {
+			if fallback == nil {
+				return "", false
+			}
+			list = fallback
+		}
+		parts := make([]string, len(list))
+		for i, t := range list {
+			parts[i] = gridTrackCSS(doc, t, mode, vars)
+		}
+		return strings.Join(parts, " "), true
+	}
+	cols, _ := tracks("columns", []any{"1fr"})
+	css.Set("gridTemplateColumns", cols)
+	if rows, ok := tracks("rows", nil); ok {
+		css.Set("gridTemplateRows", rows)
+	}
+	gap, _ := l.Get("gap")
+	css.Set("gap", cssLen(doc, gap, mode, vars))
+	if v, ok := l.Get("columnGap"); ok {
+		css.Set("columnGap", cssLen(doc, v, mode, vars))
+	}
+	if v, ok := l.Get("rowGap"); ok {
+		css.Set("rowGap", cssLen(doc, v, mode, vars))
+	}
+	pad, _ := l.Get("padding")
+	css.Set("padding", paddingCSS(doc, pad, mode, vars))
+	css.Set("justifyItems", l.Str("align"))
+	css.Set("alignItems", l.Str("align"))
+	css.Set("justifyContent", gridJustifyMap[l.Str("justify")])
+	css.Set("alignContent", "start")
+}
 
 func parentOf(doc *Document, n *Node) *Node {
 	pid, ok := ParentID(n)
@@ -411,7 +492,15 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 	h, _ := node.Get("height")
 	sizeProps(css, "width", w, mode)
 	sizeProps(css, "height", h, mode)
-	if g := node.Num("layoutGrow"); mode != "" && g != 0 {
+	if mode == "grid" {
+		if col := gridAreaCSS(node.Obj("gridColumn")); col != "" {
+			css.Set("gridColumn", col)
+		}
+		if row := gridAreaCSS(node.Obj("gridRow")); row != "" {
+			css.Set("gridRow", row)
+		}
+	}
+	if g := node.Num("layoutGrow"); (mode == "row" || mode == "column") && g != 0 {
 		mainSize := h
 		if mode == "row" {
 			mainSize = w
@@ -517,7 +606,9 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 				css.Set("maskRepeat", "no-repeat")
 			}
 		}
-		if l := node.Obj("layout"); l != nil && l.Str("mode") != "none" {
+		if l := node.Obj("layout"); l != nil && l.Str("mode") == "grid" {
+			gridCSS(css, doc, l, themeMode, vars, visible)
+		} else if l != nil && l.Str("mode") != "none" {
 			if visible {
 				css.Set("display", "flex")
 			} else {

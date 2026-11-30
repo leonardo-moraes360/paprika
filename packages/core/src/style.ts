@@ -20,6 +20,7 @@ import {
   contourPathOf,
   type ContourPath,
   type FrameNode,
+  type GridPlace,
 } from "./schema.js";
 import { variantHidden } from "./component.js";
 import { NOTE_FOLD_FILL, shapeOutline, shapePadding } from "./diagram.js";
@@ -349,6 +350,7 @@ function radiusCSS(doc: Document, radius: number | string | readonly (number | s
 function sizeProps(axis: "width" | "height", size: Size, parentMode: Layout["mode"] | null): CSS {
   if (typeof size === "number") return { [axis]: px(size), flexShrink: 0 };
   if (size === "hug") return { [axis]: "max-content" };
+  if (parentMode === "grid") return { [axis === "width" ? "justifySelf" : "alignSelf"]: "stretch" };
   if (parentMode === "row" || parentMode === "column") {
     const main = (parentMode === "row" && axis === "width") || (parentMode === "column" && axis === "height");
     return main ? { flex: "1 1 0", [axis === "width" ? "minWidth" : "minHeight"]: 0 } : { alignSelf: "stretch" };
@@ -357,6 +359,7 @@ function sizeProps(axis: "width" | "height", size: Size, parentMode: Layout["mod
 }
 
 const JUSTIFY = { start: "flex-start", center: "center", end: "flex-end", between: "space-between" } as const;
+const GRID_JUSTIFY = { start: "start", center: "center", end: "end", between: "space-between" } as const;
 const ALIGN = { start: "flex-start", center: "center", end: "flex-end", stretch: "stretch" } as const;
 
 export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; vars?: boolean } = {}): CSS {
@@ -380,7 +383,14 @@ export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; v
   const sizeMode = opts.asRoot || absoluteChild ? null : parentMode;
   Object.assign(css, sizeProps("width", node.width, sizeMode));
   Object.assign(css, sizeProps("height", node.height, sizeMode));
-  if (sizeMode && "layoutGrow" in node && node.layoutGrow) {
+  if (sizeMode === "grid") {
+    const area = (p: GridPlace | undefined) => (!p || (p.start === undefined && p.span === undefined) ? undefined : p.start === undefined ? `span ${p.span}` : p.span === undefined || p.span === 1 ? String(p.start) : `${p.start} / span ${p.span}`);
+    const col = area("gridColumn" in node ? node.gridColumn : undefined);
+    const row = area("gridRow" in node ? node.gridRow : undefined);
+    if (col) css.gridColumn = col;
+    if (row) css.gridRow = row;
+  }
+  if ((sizeMode === "row" || sizeMode === "column") && "layoutGrow" in node && node.layoutGrow) {
     const mainSize = sizeMode === "row" ? node.width : node.height;
     if (mainSize !== "fill") css.flexGrow = node.layoutGrow;
   }
@@ -516,7 +526,20 @@ function frameCSS(css: CSS, doc: Document, node: Node, mode: string | undefined,
         }
       }
       const l = node.layout;
-      if (l && l.mode !== "none") {
+      if (l && l.mode === "grid") {
+        const track = (v: number | string) => (v === "hug" ? "auto" : typeof v === "string" && !v.startsWith("$") ? `minmax(0, ${v})` : String(lengthCSS(doc, v, mode, opts.vars, "px")));
+        css.display = vis ? "grid" : "none";
+        css.gridTemplateColumns = (l.columns ?? ["1fr"]).map(track).join(" ");
+        if (l.rows) css.gridTemplateRows = l.rows.map(track).join(" ");
+        css.gap = lengthCSS(doc, l.gap, mode, opts.vars, "px");
+        if (l.columnGap !== undefined) css.columnGap = lengthCSS(doc, l.columnGap, mode, opts.vars, "px");
+        if (l.rowGap !== undefined) css.rowGap = lengthCSS(doc, l.rowGap, mode, opts.vars, "px");
+        css.padding = paddingCSS(doc, l.padding, mode, opts.vars);
+        css.justifyItems = l.align;
+        css.alignItems = l.align;
+        css.justifyContent = GRID_JUSTIFY[l.justify];
+        css.alignContent = "start";
+      } else if (l && l.mode !== "none") {
         css.display = vis ? "flex" : "none";
         css.flexDirection = l.mode;
         css.gap = lengthCSS(doc, l.gap, mode, opts.vars, "px");

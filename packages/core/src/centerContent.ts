@@ -53,7 +53,7 @@ export function contentTarget(doc: Document, node: Node | undefined): ContentTar
 
 export function contentAxes(frame: FrameNode): ContentAxes {
   const layout = frame.layout;
-  if (!layout || layout.mode === "none") return { horizontal: null, vertical: null };
+  if (!layout || layout.mode === "none" || layout.mode === "grid") return { horizontal: null, vertical: null };
   const main = layout.mode === "row" ? "horizontal" : "vertical";
   const justify = pick(main === "horizontal" ? H_FROM_EDGE : V_FROM_EDGE, layout.justify);
   const align = pick(main === "horizontal" ? V_FROM_EDGE : H_FROM_EDGE, layout.align);

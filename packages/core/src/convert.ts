@@ -61,6 +61,8 @@ export function convertToPathOps(doc: Document, ids: string[]): { ops: Op[] } {
     if (n.locked) node.locked = n.locked;
     if (n.layoutPositioning) node.layoutPositioning = n.layoutPositioning;
     if (n.layoutGrow) node.layoutGrow = n.layoutGrow;
+    if (n.gridColumn) node.gridColumn = n.gridColumn;
+    if (n.gridRow) node.gridRow = n.gridRow;
     if (n.constraints) node.constraints = n.constraints;
     if (n.fill) node.fill = n.fill;
     if (n.gradient) node.gradient = n.gradient;
