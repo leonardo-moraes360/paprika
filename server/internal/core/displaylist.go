@@ -42,8 +42,9 @@ type DisplayList struct {
 }
 
 type DisplayListOptions struct {
-	NoText bool
-	Hidden map[string]bool
+	NoText    bool
+	Hidden    map[string]bool
+	TextScale float64
 }
 
 type WASMRule struct {
@@ -838,7 +839,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				if boxPainted(n) {
 					paintShape(kindRect, n, b, o)
 				}
-				run := TextGlyphRunOf(doc, n, b.Width)
+				run := TextGlyphRunOf(doc, n, b.Width, opts.TextScale)
 				color, ok := fieldColor(doc, n, "color", ModeOf(doc, n))
 				if run != nil && len(run.Lines) > 0 && ok && color[3] > 0 {
 					var line strings.Builder
@@ -879,7 +880,10 @@ type GlyphRun struct {
 	Lines    []GlyphLine
 }
 
-func TextGlyphRunOf(doc *Document, n *Node, boxWidth float64) *GlyphRun {
+func TextGlyphRunOf(doc *Document, n *Node, boxWidth, scale float64) *GlyphRun {
+	if scale <= 0 {
+		scale = 1
+	}
 	mode := ModeOf(doc, n)
 	fsRaw, _ := n.Get("fontSize")
 	fontSize := 16.0
@@ -912,12 +916,13 @@ func TextGlyphRunOf(doc *Document, n *Node, boxWidth float64) *GlyphRun {
 	w, _ := n.Get("width")
 	hug := w == "hug"
 	_, lines := BreakLines(n.Str("text"), func(int) TextStyleAt { return style }, letterSpacing, boxWidth, !hug, fontSize, true)
-	content := (InterAscent + InterDescent) * fontSize
+	ascent := math.Round(InterAscent*fontSize*scale) / scale
+	content := ascent + math.Round(InterDescent*fontSize*scale)/scale
 	run := &GlyphRun{Weight: MatchInterWeight(fontWeight), FontSize: fontSize}
 	top := 0.0
 	for _, line := range lines {
-		lh := line.MaxSize * lineHeight
-		baseline := top + (lh-content)/2 + InterAscent*fontSize
+		lh := math.Floor(line.MaxSize*lineHeight*scale*64+1e-6) / (scale * 64)
+		baseline := top + math.Floor((lh-content)/2*scale+1e-6)/scale + ascent
 		offset := 0.0
 		switch n.Str("textAlign") {
 		case "center":

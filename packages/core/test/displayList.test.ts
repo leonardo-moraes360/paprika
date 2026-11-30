@@ -297,10 +297,18 @@ describe("displayList text", () => {
     const [head, line] = list.texts.split("|") as [string, string];
     expect(head).toBe("600 20");
     const nums = line.split(" ").map(Number);
-    expect(nums[0]).toBeCloseTo((30 - 20 * (1984 + 494) / 2048) / 2 + (20 * 1984) / 2048, 3);
+    const ascent = Math.round((20 * 1984) / 2048);
+    const descent = Math.round((20 * 494) / 2048);
+    expect(nums[0]).toBe(Math.floor((30 - ascent - descent) / 2) + ascent);
     expect(nums.slice(1, 3)).toEqual(["H".codePointAt(0), 0]);
     expect(nums.filter((_, i) => i % 2 === 1)).not.toContain(" ".codePointAt(0));
     expect((nums.length - 1) / 2).toBe(5);
+  });
+
+  it("rounds ascent, descent and half-leading as Chromium does, on the device pixel grid", () => {
+    const at = (textScale: number) => Number(displayList(textDoc({ fontSize: 13 }), new Map([["t", { x: 0, y: 0, w: 100, h: 20 }]]), undefined, { textScale }).texts.split("|")[1]!.split(" ")[0]);
+    expect(at(1)).toBe(14);
+    expect(at(2)).toBe(14.5);
   });
 
   it("wraps at the box width, aligns each line and skips hidden or fontless text", () => {

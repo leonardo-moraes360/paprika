@@ -647,7 +647,7 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                         run.glyphs.iter().map(|&(cp, x, y)| vello::Glyph {
                             id: face.glyph(cp),
                             x,
-                            y,
+                            y: crate::text::snap_baseline(t.as_coeffs(), y),
                         }),
                     );
             }

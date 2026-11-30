@@ -287,6 +287,7 @@ export interface DisplayListOptions {
   text?: boolean;
   hidden?: ReadonlySet<string>;
   blur?: boolean;
+  textScale?: number;
 }
 
 const boxPainted = (n: Node): boolean => ("fill" in n && n.fill !== undefined) || ("stroke" in n && !!n.stroke) || ("shadow" in n && n.shadow !== undefined);
@@ -492,7 +493,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
       case "text":
         if (onWasm) {
           if (boxPainted(n)) paintShape(KIND.rect, n as unknown as Shape, b, o);
-          const run = textGlyphRun(doc, n, b.w);
+          const run = textGlyphRun(doc, n, b.w, opts.textScale ?? 1);
           const color = solidColor(doc, n.color, modeOf(doc, n));
           if (run && run.lines.length > 0 && color && color[3] > 0) {
             texts.push(`${run.weight} ${run.fontSize}|${run.lines.map((l) => [l.baseline, ...l.glyphs].join(" ")).join("|")}`);
