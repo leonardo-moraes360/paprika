@@ -23,6 +23,7 @@ const (
 	kindInner    = 7
 	kindImage    = 8
 	kindFilter   = 9
+	kindBackdrop = 10
 )
 
 var imageFitCode = map[string]float64{"cover": 0, "contain": 1, "fill": 2}
@@ -71,6 +72,14 @@ func colorEffects(f *jsonv.Object) bool {
 
 func layerBlur(doc *Document, n *Node) float64 {
 	f := n.Obj("filter")
+	if f == nil || !f.Has("blur") {
+		return 0
+	}
+	return math.Max(0, lengthOf(doc, f, "blur", ModeOf(doc, n)))
+}
+
+func backdropBlur(doc *Document, n *Node) float64 {
+	f := n.Obj("backdropFilter")
 	if f == nil || !f.Has("blur") {
 		return 0
 	}
@@ -247,8 +256,9 @@ var WASMFallbackRules = []WASMRule{
 	{"filter", "CSS filter functions other than blur (saturate, grayscale, brightness, sepia, invert, hue-rotate)", func(_ *Document, n *Node) bool {
 		return colorEffects(n.Obj("filter"))
 	}},
-	{"backdrop-filter", "backdrop filters sample the DOM behind the node", func(_ *Document, n *Node) bool {
-		return filterEffects(n.Obj("backdropFilter"))
+	{"backdrop-filter", "backdrop filter functions other than blur (saturate, grayscale, brightness, sepia, invert, hue-rotate), or a backdrop filter on a path or an ellipse", func(_ *Document, n *Node) bool {
+		f := n.Obj("backdropFilter")
+		return colorEffects(f) || ((n.Str("type") == "path" || n.Str("type") == "ellipse") && filterEffects(f))
 	}},
 	{"inner-shadow", "the Rust renderer draws inset shadows in frames, rectangles and images only", func(doc *Document, n *Node) bool {
 		if t := n.Str("type"); t == "frame" || t == "rect" || t == "image" || !n.Has("shadow") {
@@ -410,7 +420,7 @@ func coversArea(doc *Document, n *Node) bool {
 	if o := n.Obj("outline"); o != nil && lengthOf(doc, o, "width", mode) > 0 {
 		return true
 	}
-	return filterEffects(n.Obj("filter"))
+	return filterEffects(n.Obj("filter")) || filterEffects(n.Obj("backdropFilter"))
 }
 
 func coverage(doc *Document, n *Node, b LayoutBox) aabb {
@@ -763,6 +773,12 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			item := make([]float64, DisplayStride)
 			item[0], item[19] = kindFilter, blur
 			out = append(out, item...)
+		}
+		if onWASM && isDisplayShape(n) {
+			if bd := backdropBlur(doc, n); bd > 0 {
+				emit(kindBackdrop, n, b, o, false, "all")
+				out[len(out)-DisplayStride+19] = bd
+			}
 		}
 		switch t {
 		case "frame":

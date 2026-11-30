@@ -291,6 +291,29 @@ describe("layer blur", () => {
   });
 });
 
+describe("backdrop blur", () => {
+  const frosted = () =>
+    applyOps(everyKindDocument(), [
+      { op: "create", parentId: "page", node: { type: "rect", id: "frost", name: "Frost", x: 600, y: 800, width: 80, height: 40, radius: 8, fill: "#ffffff40", backdropFilter: { blur: 10 } } },
+    ] as unknown as Op[]).doc;
+
+  it("the CPU renderer blurs what lies behind the node, and the DOM drops its own backdrop filter", async () => {
+    const { world } = mount({ doc: frosted() });
+    await elapse();
+    expect(records(fakeWasm.last!.scenes.at(-1)!.data).some((r) => r[0] === 10 && r[19] === 10)).toBe(true);
+    expect(domPaints(node(world, "frost"))).toBe(false);
+    expect(node(world, "frost").style.backdropFilter).toBe("");
+  });
+
+  it("WebGPU has no filters: the frosted node stays on the DOM with its backdrop filter", async () => {
+    const { world } = mount({ doc: frosted(), renderer: "gpu" });
+    await elapse();
+    expect(records(fakeWasm.last!.scenes.at(-1)!.data).some((r) => r[0] === 10)).toBe(false);
+    expect(domPaints(node(world, "frost"))).toBe(true);
+    expect(node(world, "frost").style.backdropFilter).toContain("blur");
+  });
+});
+
 describe("going back and forth", () => {
   it("a node with a border keeps the colour of that border after WASM paints it and DOM takes it back (no `borderColor` is left behind a `border`)", async () => {
     const doc = applyOps(everyKindDocument(), [{ op: "update", id: "btn", props: { stroke: { color: "#ff0000", width: 6 } } } as Op]).doc;
@@ -449,8 +472,8 @@ describe("the scene follows the page", () => {
     await elapse();
     expect(domPaints(node(world, "btn"))).toBe(false);
     const doc = feed.get().doc!;
-    // A backdrop blur is CSS only (`WASM_FALLBACK_RULES`).
-    const blurred = { ...doc, nodes: { ...doc.nodes, btn: { ...doc.nodes.btn!, backdropFilter: { blur: 4 } } } } as unknown as Document;
+    // A backdrop saturate is CSS only (`WASM_FALLBACK_RULES`).
+    const blurred = { ...doc, nodes: { ...doc.nodes, btn: { ...doc.nodes.btn!, backdropFilter: { saturate: 2 } } } } as unknown as Document;
     feed.update({ doc: blurred });
     await elapse();
     expect(domPaints(node(world, "btn"))).toBe(true);

@@ -99,6 +99,7 @@ export const NodeView = memo(function NodeViewOf({ id }: { id: string }) {
     if (node.type === "image") css.opacity = 0;
     if (css.background) css.background = "transparent";
     delete css.boxShadow;
+    delete css.backdropFilter;
     delete css.outline;
     delete css.outlineOffset;
   }
