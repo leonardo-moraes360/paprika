@@ -24,7 +24,7 @@ function modes(n: Node): { h: HMode; v: VMode } {
 
 function inFlow(parent: FrameNode, child: Node): boolean {
   const mode = parent.layout?.mode ?? "none";
-  if (mode !== "row" && mode !== "column") return false;
+  if (mode !== "row" && mode !== "column" && mode !== "grid") return false;
   return !ignoresLayout(child);
 }
 

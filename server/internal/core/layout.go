@@ -353,7 +353,11 @@ func hasFlow(n *Node) bool {
 		return false
 	}
 	lay := n.Obj("layout")
-	return lay != nil && lay.Str("mode") != "" && lay.Str("mode") != "none"
+	return lay != nil && (lay.Str("mode") == "row" || lay.Str("mode") == "column")
+}
+
+func reflows(doc *Document, n *Node) bool {
+	return (hasFlow(n) || hasGrid(n)) && hasWrap(doc, n)
 }
 
 const lineEps = 1e-9
@@ -381,7 +385,7 @@ func splitLines(mains []float64, avail float64, hasAvail bool, gap float64) [][]
 }
 
 func hasWrap(doc *Document, n *Node) bool {
-	if hasFlow(n) && n.Obj("layout").Bool("wrap") {
+	if (hasFlow(n) && n.Obj("layout").Bool("wrap")) || hasGrid(n) {
 		return true
 	}
 	if !IsContainer(n.Str("type")) {
@@ -436,6 +440,9 @@ func preferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH 
 		}
 		return wh{w, h}
 	case "frame":
+		if hasGrid(n) {
+			return gridPreferred(doc, n, hintW, hintH, hasHintW, hasHintH, fo)
+		}
 		if !hasFlow(n) {
 			if hasFW && hasFH {
 				return wh{fw, fh}
@@ -516,7 +523,7 @@ func preferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH 
 			if sizeKind(c, "height") != "hug" || sizeKind(c, "width") != "fill" || !hasBaseW {
 				continue
 			}
-			if c.Str("type") != "text" && !(hasFlow(c) && hasWrap(doc, c)) {
+			if c.Str("type") != "text" && !reflows(doc, c) {
 				continue
 			}
 			w := availW
@@ -624,6 +631,10 @@ func placeSized(doc *Document, n *Node, absX, absY, w, h float64, out *[]place) 
 		placeFlowFrame(doc, n, absX, absY, w, h, out)
 		return
 	}
+	if hasGrid(n) {
+		placeGridFrame(doc, n, absX, absY, w, h, out)
+		return
+	}
 	rot := 0.0
 	if t != "group" {
 		rot = n.Num("rotation")
@@ -687,7 +698,7 @@ func placeFlowFrame(doc *Document, n *Node, absX, absY, frameW, frameH float64, 
 			fillMain:  (row && sizeKind(c, "width") == "fill") || (!row && sizeKind(c, "height") == "fill"),
 			fillCross: (row && sizeKind(c, "height") == "fill") || (!row && sizeKind(c, "width") == "fill"),
 			grow:      growOf(c, row),
-			reflow:    hasFlow(c) && hasWrap(doc, c),
+			reflow:    reflows(doc, c),
 		}
 	}
 	mainOf := func(b base) float64 {
@@ -948,7 +959,7 @@ func placeTree(doc *Document, id string, absX, absY float64, out *[]place, paren
 		*out = append(*out, place{id, absX + n.Num("x"), absY + n.Num("y"), numOr0(n, "width"), numOr0(n, "height"), 0})
 		return
 	}
-	if hasFlow(n) {
+	if hasFlow(n) || hasGrid(n) {
 		pref := preferred(doc, n, parentW, parentH, hasParent, hasParent, pforce{})
 		frameW, frameH := pref.w, pref.h
 		if f, ok := sizeNum(n, "width"); ok {
@@ -961,7 +972,11 @@ func placeTree(doc *Document, id string, absX, absY float64, out *[]place, paren
 		} else if sizeKind(n, "height") == "fill" && hasParent {
 			frameH = parentH
 		}
-		placeFlowFrame(doc, n, absX, absY, frameW, frameH, out)
+		if hasGrid(n) {
+			placeGridFrame(doc, n, absX, absY, frameW, frameH, out)
+		} else {
+			placeFlowFrame(doc, n, absX, absY, frameW, frameH, out)
+		}
 		return
 	}
 	pref := preferred(doc, n, parentW, parentH, hasParent, hasParent, pforce{})

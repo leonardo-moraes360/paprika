@@ -400,6 +400,37 @@ const wrapped = () =>
     },
   ]).doc;
 
+const gridded = () => {
+  const r = (id, w, h, extra = {}) => ({ type: "rect", id, width: w, height: h, fill: "#c43d27", ...extra });
+  const g = (id, x, y, layout, children, w = 600, h = "hug", extra = {}) => ({ type: "frame", id, x, y, width: w, height: h, fill: "#eeeeee", layout: { mode: "grid", ...layout }, children, ...extra });
+  const nodes = [
+    g("gb", 0, 0, { columns: ["1fr", "1fr", "1fr"], gap: 12, padding: 16 }, [
+      r("gb1", "fill", 200, { gridColumn: { span: 2 }, gridRow: { span: 2 } }), r("gb2", "fill", 90), r("gb3", "fill", 98), r("gb4", "fill", 120), r("gb5", "fill", "fill", { gridColumn: { span: 2 } })]),
+    g("gf", 700, 0, { columns: [240, "1fr", "2fr"], gap: 10 }, [r("gf1", "fill", 50), r("gf2", "fill", 60), r("gf3", "fill", 40), r("gf4", 100, 30), r("gf5", "fill", "fill")]),
+    g("gh", 0, 500, { columns: ["hug", "hug", "1fr"], columnGap: 8, rowGap: "$grid.gap" }, [r("gh1", 80, 30), r("gh2", 120, 30), r("gh3", "fill", 30), r("gh4", 200, 40, { gridColumn: { span: 2 } }), r("gh5", 50, 50)]),
+    g("gw", 700, 500, { columns: ["hug", "1fr", "1fr"], gap: 4, padding: [4, 8, 4, 8] }, [r("gw1", 60, 20), r("gw2", 70, 20), r("gw3", 30, 50), r("gw4", 100, 10, { gridColumn: { span: 3 } })], "hug"),
+    g("gp", 0, 800, { columns: ["1fr", "1fr", "1fr", "1fr"], gap: 6 }, [
+      r("gp1", "fill", 40, { gridColumn: { start: 3 } }), r("gp2", "fill", 40), r("gp3", "fill", 40, { gridRow: { start: 2 } }), r("gp4", "fill", 40, { gridColumn: { start: 2, span: 2 }, gridRow: { start: 3 } }),
+      r("gp5", "fill", 40, { gridColumn: { span: 3 } }), r("gp6", "fill", 40), r("gp7", "fill", 40, { gridColumn: { start: 1 } }), r("gp8", 10, 10, { layoutPositioning: "absolute", x: 4, y: 4 })]),
+    g("ga", 700, 800, { columns: ["$grid.col", 100], rows: [80, 80], gap: 10, align: "center", justify: "center" }, [r("ga1", 40, 30), r("ga2", "fill", 20), r("ga3", 60, "fill"), r("ga4", 120, 100)], 400, 300),
+    g("ge", 0, 1200, { columns: [80, 80, 80], gap: 10, align: "end", justify: "between" }, [r("ge1", 40, 30), r("ge2", 50, 60), r("ge3", "fill", "fill"), r("ge4", 20, 20)], 500),
+    g("gr", 700, 1200, { columns: ["1fr"], rows: ["1fr", "2fr", 50], gap: 10 }, [r("gr1", "fill", "fill"), r("gr2", "fill", "fill"), r("gr3", "fill", "fill")], 200, 400),
+    g("gs", 0, 1700, { columns: ["hug", "hug", "hug"], gap: 10 }, [r("gs1", 50, 20), r("gs2", 200, 20, { gridColumn: { start: 1, span: 2 } }), r("gs3", 30, 20, { gridColumn: { start: 3 } }), r("gs4", 300, 20, { gridColumn: { span: 3 } })], "hug"),
+    g("gi", 700, 1700, { columns: ["1fr", "1fr"], gap: 10 }, [r("gi1", "fill", 20, { gridColumn: { start: 2, span: 2 } }), r("gi2", 40, 20), r("gi3", "fill", 30), r("gi4", "fill", 20, { gridRow: { start: 1 } })], 400),
+    g("gt", 0, 2000, { columns: ["1fr", "2fr"], gap: 16, padding: 12, justify: "end" }, [
+      { type: "text", id: "gt1", text: "A long caption that wraps inside the narrow column", width: "fill", height: "hug", fontSize: 14 },
+      { type: "frame", id: "gt2", width: "fill", height: "fill", layout: { mode: "row", gap: 8, align: "center" }, children: [r("gt2a", 40, 40), r("gt2b", "fill", 20)] },
+      { type: "text", id: "gt3", text: "Hug", width: "hug", height: "hug", fontSize: 12 },
+      { type: "frame", id: "gt4", width: "hug", height: "hug", layout: { mode: "grid", columns: ["hug", "hug"], gap: 4 }, children: [r("gt4a", 30, 30), r("gt4b", 40, 20), r("gt4c", 50, 10)] }], 360),
+    { type: "frame", id: "gc", x: 700, y: 2000, width: 500, height: "hug", layout: { mode: "row", gap: 10 }, children: [
+      r("gc0", 100, 60), { type: "frame", id: "gc1", width: "fill", height: "hug", layout: { mode: "grid", columns: ["1fr", 50], gap: 8 }, children: [{ type: "text", id: "gc1a", text: "Wrapping words in a grid inside a row", width: "fill", height: "hug", fontSize: 14 }, r("gc1b", "fill", 50)] }] },
+  ];
+  return applyOps(base(), [
+    { op: "set_tokens", tokens: { "grid.gap": 20, "grid.col": 120 }, type: "length" },
+    ...nodes.map((node) => ({ op: "create", node })),
+  ]).doc;
+};
+
 const rich = () =>
   applyOps(base(), [
     { op: "set_tokens", tokens: { brand: "#c43d27", "text.lg": 28 } },
@@ -442,6 +473,7 @@ const docs = {
   wrapped: wrapped(),
   oval: oval(),
   contourPath: contourPath(),
+  gridded: parseDocument(gridded()),
 };
 
 const chain = (n, p) => {
@@ -540,6 +572,16 @@ const opCases = [
   ["empty", [{ op: "create", node: { type: "image", id: "i" } }]],
   ["empty", [{ op: "create", node: { type: "image", id: "i", src: "https://e.x/a.png", alt: "  " } }]],
   ["empty", [{ op: "create", node: { type: "frame", id: "f", layout: { mode: "grid" } } }]],
+  ["empty", [{ op: "create", node: { type: "frame", id: "f", layout: { mode: "grid", columns: ["1fr", 120, "hug", "$c", "0.5fr"], rows: ["hug"], columnGap: 4, rowGap: "$g" } } }]],
+  ["empty", [{ op: "create", node: { type: "frame", id: "f", layout: { mode: "grid", columns: [] } } }]],
+  ["empty", [{ op: "create", node: { type: "frame", id: "f", layout: { mode: "grid", columns: ["1px"] } } }]],
+  ["empty", [{ op: "create", node: { type: "frame", id: "f", layout: { mode: "grid", columns: ["0fr", -2] } } }]],
+  ["empty", [{ op: "create", node: { type: "frame", id: "f", layout: { mode: "grid", columns: Array.from({ length: 25 }, () => "1fr") } } }]],
+  ["empty", [{ op: "create", node: { type: "frame", id: "f", layout: { mode: "row", columns: ["1fr"], columnGap: -1 } } }]],
+  ["empty", [R({ gridColumn: { start: 2, span: 3 }, gridRow: { span: 2 } })]],
+  ["empty", [R({ gridColumn: { start: 0 } })]],
+  ["empty", [R({ gridRow: { span: 1.5 } })]],
+  ["empty", [R({ gridColumn: { start: 26, span: 25 } })]],
   ["empty", [{ op: "create", node: { type: "frame", id: "f", layout: { padding: [1, 2] } } }]],
   ["empty", [{ op: "create", node: { type: "frame", id: "f", layout: { mode: "row", padding: [1, 2, 3, 4], wrap: true, justify: "between", align: "center" } } }]],
   ["empty", [{ op: "create", node: { type: "frame", id: "f", layout: { padding: [1, 2, 3] } } }]],
@@ -1433,6 +1475,9 @@ const tailwindMapCases = [
   ["fontWeight", "bold"], ["fontWeight", 600], ["lineHeight", 1.4], ["letterSpacing", "0.5px"], ["textAlign", "justify"], ["textAlign", "weird"],
   ["whiteSpace", "pre-wrap"], ["overflowWrap", "anywhere"], ["overflowWrap", "break-word"], ["overflowWrap", "normal"], ["objectFit", "scale-down"],
   ["objectFit", "weird"], ["unknownProp", "1"],
+  ["gridTemplateColumns", "minmax(0, 1fr) 240px auto"], ["gridTemplateRows", "auto var(--row\\.h)"], ["columnGap", "8px"], ["rowGap", "var(--g)"],
+  ["gridColumn", "2 / span 3"], ["gridColumn", "span 2"], ["gridRow", "4"], ["gridRow", " 1 / span 2 "], ["gridColumn", "1 / 3"], ["justifyItems", "center"],
+  ["justifyItems", "baseline"], ["justifySelf", "stretch"], ["alignContent", "start"], ["alignItems", "end"], ["justifyContent", "start"],
 ].map(([key, value]) => ({ key, value, classes: tailwindClassesFor(key, value) ?? null }));
 
 const stableLayout = (doc, opts) => {

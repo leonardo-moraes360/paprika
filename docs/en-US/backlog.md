@@ -70,7 +70,7 @@ The goal is to stabilize and cut v0.1.0. The release is manual, cut only with th
 | Constraints (behavior when the parent resizes) | `constraints: { horizontal: left\|right\|center\|scale, vertical: top\|bottom\|center\|scale }` on a child (omit = left/top). Applied when the parent frame's numeric width or height changes, for children that are not in the flow (free frames, or `layoutPositioning: "absolute"`). Inspector toggles on those children (2026-11-23, PAP-B-084, #158). | ✅ | — |
 | Gap and padding handles on the canvas | Selected auto-layout frame: drag a bar on each padding edge (Alt sets all four) and a bar in each gap (`layout.gap`). One undo per drag (2026-11-24, PAP-B-092). PR: https://github.com/leonardo-moraes360/paprika/pull/167. | ✅ | — |
 | Container and breakpoint tokens, responsive frames | — | ⬜ | P3 |
-| CSS Grid layout | — Raised 2026-11-28 for the bento grid style (section Z): cells that span rows and columns | ⬜ | P2 |
+| CSS Grid layout | — Raised 2026-11-28 for the bento grid style (section Z): cells that span rows and columns. [ADR 0011](adr/0011-grid-layout.md) accepted (option A); step 1 done: `layout.mode: "grid"` in both cores, exports and parity with Chromium. Left: bento recipe in the MCP and styles guides, lint rule, inspector (design first) | 🟡 | P2 |
 
 ## B. Selection and canvas navigation
 

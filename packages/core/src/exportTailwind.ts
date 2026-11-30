@@ -28,6 +28,8 @@ const DISPLAY = new Map([
   ["none", "hidden"],
 ]);
 const ALIGN_ITEMS = new Map([
+  ["start", "items-start"],
+  ["end", "items-end"],
   ["flex-start", "items-start"],
   ["flex-end", "items-end"],
   ["center", "items-center"],
@@ -43,6 +45,8 @@ const ALIGN_SELF = new Map([
   ["baseline", "self-baseline"],
 ]);
 const JUSTIFY = new Map([
+  ["start", "justify-start"],
+  ["end", "justify-end"],
   ["flex-start", "justify-start"],
   ["flex-end", "justify-end"],
   ["center", "justify-center"],
@@ -97,6 +101,18 @@ const BORDER_STYLE = new Map([
   ["dotted", "border-dotted"],
   ["none", "border-none"],
 ]);
+
+const PLACE = new Set(["start", "end", "center", "stretch"]);
+
+function gridAreaClasses(prefix: "col" | "row", value: string): string[] | undefined {
+  const m = /^(?:(\d+)(?: \/ span (\d+))?|span (\d+))$/.exec(value.trim());
+  if (!m) return undefined;
+  const out: string[] = [];
+  if (m[1]) out.push(`${prefix}-start-${m[1]}`);
+  const span = m[2] ?? m[3];
+  if (span) out.push(`${prefix}-span-${span}`);
+  return out;
+}
 
 function borderClasses(value: string): string[] | undefined {
   const [width, styleName, ...color] = value.split(/\s+/);
@@ -159,6 +175,24 @@ export function tailwindClassesFor(key: string, value: string | number): string[
       return v === "wrap" ? ["flex-wrap"] : v === "nowrap" ? ["flex-nowrap"] : undefined;
     case "gap":
       return [`gap-[${arb(v)}]`];
+    case "columnGap":
+      return [`gap-x-[${arb(v)}]`];
+    case "rowGap":
+      return [`gap-y-[${arb(v)}]`];
+    case "gridTemplateColumns":
+      return [`grid-cols-[${arb(v)}]`];
+    case "gridTemplateRows":
+      return [`grid-rows-[${arb(v)}]`];
+    case "gridColumn":
+      return gridAreaClasses("col", v);
+    case "gridRow":
+      return gridAreaClasses("row", v);
+    case "justifyItems":
+      return PLACE.has(v) ? [`justify-items-${v}`] : undefined;
+    case "justifySelf":
+      return PLACE.has(v) ? [`justify-self-${v}`] : undefined;
+    case "alignContent":
+      return PLACE.has(v) ? [`content-${v}`] : undefined;
     case "padding":
       return paddingClasses(v);
     case "margin":

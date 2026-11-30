@@ -43,7 +43,7 @@ func inFlow(parent, child *Node) bool {
 		return false
 	}
 	mode := lay.Str("mode")
-	if mode != "row" && mode != "column" {
+	if mode != "row" && mode != "column" && mode != "grid" {
 		return false
 	}
 	return child.Str("layoutPositioning") != "absolute"

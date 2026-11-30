@@ -15,15 +15,16 @@ var (
 	reUnsafe     = regexp.MustCompile(`[\[\]{};]`)
 	reBorder     = regexp.MustCompile(`^(\d+(?:\.\d+)?px)[` + jsWS + `]+(solid|dashed|dotted|none)[` + jsWS + `]+(.+)$`)
 	reRotate     = regexp.MustCompile(`^rotate\((-?[\d.]+)deg\)$`)
+	reGridArea   = regexp.MustCompile(`^(?:(\d+)(?: / span (\d+))?|span (\d+))$`)
 	reDropShadow = regexp.MustCompile(`^drop-shadow\(((?:[^()]|\([^()]*\))*)\)$`)
 )
 
 var (
 	twPosition   = map[string]bool{"static": true, "fixed": true, "absolute": true, "relative": true, "sticky": true}
 	twDisplay    = map[string]string{"block": "block", "inline-block": "inline-block", "inline": "inline", "flex": "flex", "inline-flex": "inline-flex", "grid": "grid", "none": "hidden"}
-	twAlignItems = map[string]string{"flex-start": "items-start", "flex-end": "items-end", "center": "items-center", "stretch": "items-stretch", "baseline": "items-baseline"}
+	twAlignItems = map[string]string{"start": "items-start", "end": "items-end", "flex-start": "items-start", "flex-end": "items-end", "center": "items-center", "stretch": "items-stretch", "baseline": "items-baseline"}
 	twAlignSelf  = map[string]string{"auto": "self-auto", "flex-start": "self-start", "flex-end": "self-end", "center": "self-center", "stretch": "self-stretch", "baseline": "self-baseline"}
-	twJustify    = map[string]string{"flex-start": "justify-start", "flex-end": "justify-end", "center": "justify-center", "space-between": "justify-between", "space-around": "justify-around", "space-evenly": "justify-evenly"}
+	twJustify    = map[string]string{"start": "justify-start", "end": "justify-end", "flex-start": "justify-start", "flex-end": "justify-end", "center": "justify-center", "space-between": "justify-between", "space-around": "justify-around", "space-evenly": "justify-evenly"}
 	twDirection  = map[string]string{"row": "flex-row", "row-reverse": "flex-row-reverse", "column": "flex-col", "column-reverse": "flex-col-reverse"}
 	twOverflow   = map[string]string{"visible": "overflow-visible", "hidden": "overflow-hidden", "scroll": "overflow-scroll", "auto": "overflow-auto"}
 	twObjectFit  = map[string]string{"cover": "object-cover", "contain": "object-contain", "fill": "object-fill", "none": "object-none", "scale-down": "object-scale-down"}
@@ -56,6 +57,34 @@ func twBorder(v string) ([]string, bool) {
 		return nil, false
 	}
 	return []string{"border-[length:" + twArb(m[1]) + "]", style, "border-[color:" + twArb(m[3]) + "]"}, true
+}
+
+var twPlace = map[string]bool{"start": true, "end": true, "center": true, "stretch": true}
+
+func twGridArea(prefix, v string) ([]string, bool) {
+	m := reGridArea.FindStringSubmatch(jsonv.Trim(v))
+	if m == nil {
+		return nil, false
+	}
+	var out []string
+	if m[1] != "" {
+		out = append(out, prefix+"-start-"+m[1])
+	}
+	span := m[2]
+	if span == "" {
+		span = m[3]
+	}
+	if span != "" {
+		out = append(out, prefix+"-span-"+span)
+	}
+	return out, true
+}
+
+func twPlaceClass(prefix, v string) ([]string, bool) {
+	if !twPlace[v] {
+		return nil, false
+	}
+	return []string{prefix + v}, true
 }
 
 func twPadding(v string) ([]string, bool) {
@@ -146,6 +175,24 @@ func tailwindClassesFor(key string, value any) ([]string, bool) {
 		return nil, false
 	case "gap":
 		return []string{"gap-[" + twArb(v) + "]"}, true
+	case "columnGap":
+		return []string{"gap-x-[" + twArb(v) + "]"}, true
+	case "rowGap":
+		return []string{"gap-y-[" + twArb(v) + "]"}, true
+	case "gridTemplateColumns":
+		return []string{"grid-cols-[" + twArb(v) + "]"}, true
+	case "gridTemplateRows":
+		return []string{"grid-rows-[" + twArb(v) + "]"}, true
+	case "gridColumn":
+		return twGridArea("col", v)
+	case "gridRow":
+		return twGridArea("row", v)
+	case "justifyItems":
+		return twPlaceClass("justify-items-", v)
+	case "justifySelf":
+		return twPlaceClass("justify-self-", v)
+	case "alignContent":
+		return twPlaceClass("content-", v)
 	case "padding":
 		return twPadding(v)
 	case "margin":
