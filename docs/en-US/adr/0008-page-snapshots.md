@@ -4,7 +4,7 @@
 
 > **Note (2026-11):** the app described here, `web-legacy`, was replaced by `apps/web` and removed from the tree; paths to it below are historical and no longer resolve.
 
-- **Status:** Accepted (implemented 2026-11-28, PAP-A-071)
+- **Status:** Accepted (implemented 2026-11-28, PAP-A-071; reopen from cache 2026-11-30, PAP-A-073)
 - **Date:** 2026-11-26
 - **Code:** `server/internal/server` (`serveWS`, outbox, delta), `web-legacy/src/useDocument.ts` and the consumers of `doc.nodes`
 - **Backlog:** PAP-A-071 (this ADR), PAP-A-070 (compression, done), PAP-A-072 (cold open on the server)
@@ -128,3 +128,39 @@ These read `doc.nodes` whole today and must decide per feature:
 - Tab: `apps/web/src/data/live/live-store.ts` announces `pages`, names the page in `view`, asks for a stub page with `page` (`showPage`), merges `nodes` and keeps `loadedPages`/`loadingPages`; `loadPageOf(nodeId)` serves the history jump. Presence carries `pages` for the agents' jump.
 - Interface: the page row shows a spinner and the canvas a neutral strip while the page is on its way; the layers panel says the layers come with the page. Board: `docs/en-US/assets/boards/PAP-A-071/` (source `docs/en-US/design/draw-page-loading.mjs`).
 - Decided per feature (section 5): lint, fonts in use and default names work on the loaded pages; no component library panel exists in the app yet, so master stubs were not needed; there is no cross-page search yet. Prefetch of the other pages when idle was left out.
+
+## Reopen from cache (PAP-A-073, 2026-11-30)
+
+Reopening a workspace used to download it again, even when nothing had changed since the tab last showed it. The maintainer
+chose a version change log (2026-11-30) over a hash per page, because it sends only the nodes that changed, not whole pages.
+
+- **Change log.** Each write that produces a usable delta also adds a row to `doc_changes` (`doc_id`, `version`, `change`). The row
+  holds the keys the write set or deleted in each map (nodes, tokens, modes, token metadata, assets) and whether `name` or `rootIds`
+  changed, not the values. The last 1000 versions of each workspace are kept. A write whose delta cannot be used (a reorder, a
+  document that is not a plain one), an import, an external writer and team sync add no row. The gap they leave makes any resume
+  across it fall back to the snapshot.
+- **Contract.** `view` takes `since` (the version the tab holds), `epoch` and, from a partial tab, `cachedPages`. The ack of every
+  `view` now carries `workspaceId`, `epoch` (the workspace's `created_at`: a workspace deleted and made again with the same id is
+  another one) and `resumed`. The server resumes only when all of these hold:
+  - the epoch matches;
+  - `since` is at most the head and at most 1000 versions back;
+  - every version after `since` has a row;
+  - the nodes touched are no more than 500, or no more than half of the document.
+
+  It then answers with one `delta` frame from `base = since` to the head (`actor` `server`, `kind` `reload`, so it is no activity).
+  Its content depends on the connection:
+  - **Whole-document connection:** the frame sets the current value of every key touched since and deletes the ones that are gone.
+    `since` equal to the head gives an empty delta, which means "unchanged".
+  - **Partial connection** (`"pages": true`): the frame holds the touched nodes that fall in the closure of `cachedPages` at the head.
+    It also holds what they bring in: the subtree of a touched node that is not a page, and the masters, slots and connector ends
+    they reference, with their subtrees and ancestors. Touched nodes now outside the closure are deleted. It carries `loaded`, and
+    the connection's page state becomes that closure, so later deltas are filtered as usual.
+
+  Otherwise the server sends the snapshot as before, and the ack says `resumed: false`.
+- **Tab.** `apps/web/src/data/live/doc-cache.ts` keeps the last version of up to 5 workspaces in IndexedDB. It saves after 2 s
+  without changes and when the tab is hidden, and forgets a workspace when it is deleted. On `view(id)`, the tab shows the
+  cached document at once and sends `since`, `epoch` and `cachedPages`. A snapshot that arrives instead always replaces the
+  cached document, even at the same version. The same fields go with every later `view` of that workspace: a reconnection and a
+  resync after a missed delta resume from the version in hand instead of downloading it again.
+- **Measured** on the 51,111-node worst case, after 10 edits to a component's text that 1000 instances repeat: the snapshot is
+  17.4 MB and the resume 1.47 MB; with one page cached, 1.20 MB and 0.17 MB. An unchanged workspace costs one empty delta.

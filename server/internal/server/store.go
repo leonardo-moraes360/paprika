@@ -159,6 +159,12 @@ CREATE TABLE IF NOT EXISTS history_steps (
   at     INTEGER NOT NULL            -- Unix ms
 );
 CREATE INDEX IF NOT EXISTS history_steps_doc ON history_steps(doc_id, seq DESC);
+CREATE TABLE IF NOT EXISTS doc_changes (
+  doc_id  TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,           -- the version this write produced
+  change  TEXT NOT NULL,              -- JSON: the keys it set or deleted per map, and whether name or rootIds changed
+  PRIMARY KEY (doc_id, version)
+);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '3');
 `
@@ -1443,6 +1449,9 @@ func (s *Store) persistLocked(docID string, doc, prev *core.Document, version in
 		if err := writeHistoryStep(tx, docID, *step); err != nil {
 			return nil, err
 		}
+	}
+	if err := logChange(tx, docID, version, dd); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		hist.SetPersisted(nil)

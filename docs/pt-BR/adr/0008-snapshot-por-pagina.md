@@ -4,7 +4,7 @@
 
 > **Nota (2026-11):** o app descrito aqui, o `web-legacy`, foi substituído pelo `apps/web` e removido da árvore; os caminhos para ele abaixo são históricos e não existem mais.
 
-- **Status:** Aceito (implementado em 2026-11-28, PAP-A-071)
+- **Status:** Aceito (implementado em 2026-11-28, PAP-A-071; reabrir do cache em 2026-11-30, PAP-A-073)
 - **Data:** 2026-11-26
 - **Código:** `server/internal/server` (`serveWS`, outbox, delta), `web-legacy/src/useDocument.ts` e quem lê `doc.nodes`
 - **Backlog:** PAP-A-071 (este ADR), PAP-A-070 (compressão, feito), PAP-A-072 (abertura fria no servidor)
@@ -129,3 +129,40 @@ Estes leem `doc.nodes` inteiro hoje, e cada um precisa de uma decisão:
 - Aba: `apps/web/src/data/live/live-store.ts` anuncia `pages`, nomeia a página no `view`, pede a página stub com `page` (`showPage`), mescla `nodes` e mantém `loadedPages`/`loadingPages`; `loadPageOf(nodeId)` atende o pulo do histórico. A presença leva `pages` para o pulo até o agente.
 - Interface: a linha da página mostra um spinner e o canvas uma faixa neutra enquanto a página chega; o painel de camadas diz que as camadas vêm com a página. Prancha: `docs/en-US/assets/boards/PAP-A-071/` (fonte `docs/en-US/design/draw-page-loading.mjs`).
 - Decidido por recurso (seção 5): lint, fontes em uso e nomes padrão trabalham nas páginas carregadas; o app ainda não tem painel de biblioteca de componentes, então stubs de másters não foram necessários; ainda não há busca entre páginas. O prefetch das outras páginas no ocioso ficou de fora.
+
+## Reabrir do cache (PAP-A-073, 2026-11-30)
+
+Reabrir um workspace o baixava de novo, mesmo quando nada tinha mudado desde a última vez que a aba o mostrou. O mantenedor
+escolheu um registro de mudanças por versão (2026-11-30) em vez de um hash por página, porque ele envia só os nós que mudaram, não
+páginas inteiras.
+
+- **Registro.** Cada escrita que produz um delta utilizável também grava uma linha em `doc_changes` (`doc_id`, `version`,
+  `change`). A linha guarda as chaves que a escrita definiu ou apagou em cada mapa (nós, tokens, modos, metadados de token, assets)
+  e se `name` ou `rootIds` mudaram, não os valores. As últimas 1000 versões de cada workspace ficam guardadas. Não gravam linha: a
+  escrita cujo delta não serve (reordenação, documento fora do formato simples), a importação, quem escreve por fora e a
+  sincronização de time. O buraco que elas deixam faz qualquer retomada que passe por ele cair no snapshot.
+- **Contrato.** `view` aceita `since` (a versão que a aba tem), `epoch` e, numa aba parcial, `cachedPages`. O ack de todo `view`
+  agora traz `workspaceId`, `epoch` (o `created_at` do workspace: um workspace apagado e recriado com o mesmo id é outro) e
+  `resumed`. O servidor só retoma quando tudo isto vale:
+  - o epoch confere;
+  - `since` não passa da versão atual e está no máximo 1000 versões atrás;
+  - toda versão depois de `since` tem linha;
+  - os nós tocados não passam de 500, ou de metade do documento.
+
+  Aí ele responde com um único quadro `delta` de `base = since` até a versão atual (`actor` `server`, `kind` `reload`, então não
+  vira atividade). O conteúdo depende da conexão:
+  - **Conexão de documento inteiro:** o quadro define o valor atual de cada chave tocada desde então e apaga as que sumiram.
+    `since` igual à versão atual dá um delta vazio, que quer dizer "não mudou".
+  - **Conexão parcial** (`"pages": true`): o quadro traz os nós tocados que caem no fecho de `cachedPages` na versão atual. Traz
+    também o que eles puxam: a subárvore de um nó tocado que não é página, e os másters, slots e pontas de conector que eles
+    referenciam, com subárvores e ancestrais. Os nós tocados que saíram do fecho são apagados. Ele leva `loaded`, e o estado de
+    páginas da conexão passa a ser esse fecho, então os deltas seguintes são filtrados como sempre.
+
+  Fora disso o servidor manda o snapshot como antes, e o ack diz `resumed: false`.
+- **Aba.** `apps/web/src/data/live/doc-cache.ts` guarda a última versão de até 5 workspaces no IndexedDB. Grava depois de 2 s sem
+  mudança e quando a aba fica oculta, e esquece um workspace apagado. No `view(id)`, a aba mostra na hora o documento do cache e
+  manda `since`, `epoch` e `cachedPages`. Um snapshot que chegue no lugar sempre substitui o documento do cache, mesmo na mesma
+  versão. Os mesmos campos vão em todo `view` seguinte desse workspace: uma reconexão e uma ressincronização depois de um delta
+  perdido retomam da versão em mãos em vez de baixar tudo de novo.
+- **Medido** no pior caso de 51.111 nós, depois de 10 edições no texto de um componente que 1000 instâncias repetem: o snapshot tem
+  17,4 MB e a retomada 1,47 MB; com uma página em cache, 1,20 MB e 0,17 MB. Um workspace sem mudança custa um delta vazio.

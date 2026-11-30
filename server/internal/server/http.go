@@ -189,6 +189,9 @@ var clientMessage = z.DiscriminatedUnion("type",
 		z.Field{Name: "type", Schema: z.Literal("view")},
 		z.Field{Name: "workspaceId", Schema: z.Optional(z.String().Max(64))},
 		z.Field{Name: "pageId", Schema: z.Optional(z.String().Max(64))},
+		z.Field{Name: "since", Schema: z.Optional(z.Int().Min(0))},
+		z.Field{Name: "epoch", Schema: z.Optional(z.Number())},
+		z.Field{Name: "cachedPages", Schema: z.Optional(z.Array(z.String().Max(64)).Max(4096))},
 		z.Field{Name: "reqId", Schema: z.Optional(z.String())},
 	)),
 	z.Option("hello", z.Object(
@@ -1010,6 +1013,33 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 			pv.commitLocked(c)
 		}
 	}
+	pushResume := func(doc *core.Document, head int64, cu, cr bool, since, epoch int64, cached []string, hasCached bool) bool {
+		id := doc.Str("id")
+		if epoch == 0 || epoch != store.DocEpoch(id) {
+			return false
+		}
+		dd, err := store.changesSince(doc, since, head)
+		if err != nil {
+			return false
+		}
+		pv := out.pages.Load()
+		if pv == nil {
+			if hasCached {
+				return false
+			}
+			msg, _ := resumeMessage(doc, dd, since, head, cu, cr, nil, nil)
+			return out.pushDoc(msg, id, head)
+		}
+		pv.mu.Lock()
+		defer pv.mu.Unlock()
+		msg, c := resumeMessage(doc, dd, since, head, cu, cr, pv, cached)
+		if !out.pushDoc(msg, id, head) {
+			return false
+		}
+		pv.docID = id
+		pv.commitLocked(*c)
+		return true
+	}
 	covers := func(id, pageID string) bool {
 		pv := out.pages.Load()
 		if pv == nil {
@@ -1136,13 +1166,14 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 				d, cu, cr = head.Doc, head.CanUndo, head.CanRedo
 			}
 			pageID := msg.Str("pageId")
-			if !(firstView && out.hasDoc(d.Str("id"), head.Version) && covers(d.Str("id"), pageID)) {
+			resumed := msg.Has("since") && pushResume(d, head.Version, cu, cr, int64(msg.Num("since")), int64(msg.Num("epoch")), msg.Strings("cachedPages"), msg.Has("cachedPages"))
+			if !resumed && !(firstView && out.hasDoc(d.Str("id"), head.Version) && covers(d.Str("id"), pageID)) {
 				pushSnapshot(d, head.Version, cu, cr, pageID)
 			}
 			firstView = false
 			out.release()
 			if hasReq {
-				reply(jsonv.NewObject("type", "ack", "reqId", reqID, "version", float64(head.Version)))
+				reply(jsonv.NewObject("type", "ack", "reqId", reqID, "version", float64(head.Version), "workspaceId", d.Str("id"), "epoch", float64(store.DocEpoch(d.Str("id"))), "resumed", resumed))
 			}
 			continue
 		case "page":

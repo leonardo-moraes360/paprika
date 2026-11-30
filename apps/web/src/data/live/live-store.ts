@@ -1,6 +1,7 @@
 import type { Document, Op } from "@paprika/core";
 import { createStore, type Store } from "@tanstack/react-store";
 import { fetchTeamStatus } from "../api";
+import { indexedDocCache, type DocCache } from "./doc-cache";
 import { applyDelta, touchedNodes } from "./doc-delta";
 import {
   isFullDocFrame,
@@ -100,6 +101,13 @@ export type LiveClientOptions = {
   now?: () => number;
   /** Announces `pages` in `hello`, so the server sends the page in view and the others on demand (ADR 0008). Default true. */
   pages?: boolean;
+  /**
+   * Where the tab keeps the last version of each workspace it showed, to open it again with only what changed since (PAP-A-073).
+   * Default: IndexedDB when the browser has it; `null` turns it off.
+   */
+  cache?: DocCache | null;
+  /** How long the document must stay still before the tab saves it to `cache` (default 2000 ms; it is also saved when the tab is hidden). */
+  cacheDelayMs?: number;
 };
 
 export type LiveClient = {
@@ -118,6 +126,7 @@ export type LiveClient = {
 };
 
 export const STALE_RESYNC_MS = 1500;
+export const CACHE_DELAY_MS = 2000;
 export const FLUSH_FALLBACK_MS = 50;
 /** How long `untilShown` waits for the echo of an ack: past the resync of a version left unseen (`STALE_RESYNC_MS`), so a lost delta still comes in first. */
 export const ECHO_WAIT_MS = 2 * STALE_RESYNC_MS;
@@ -219,6 +228,12 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
   const staleResyncMs = options.staleResyncMs ?? STALE_RESYNC_MS;
   const fetchTeam = options.fetchTeam ?? (() => fetchTeamStatus());
   const pagesEnabled = options.pages ?? true;
+  const cache = options.cache === undefined ? indexedDocCache() : options.cache;
+  const cacheDelayMs = options.cacheDelayMs ?? CACHE_DELAY_MS;
+  /** Creation time of each workspace the server named in a `view` ack: with it, the version in hand can be resumed instead of downloaded again. */
+  const epochs = new Map<string, number>();
+  /** The workspace whose document came from the cache and that no frame of the server has confirmed yet: a snapshot of it always replaces it. */
+  let fromCache: string | null = null;
   /** The page the editor shows (`null`: the first one): named in `view` and asked for with `page` when it is only a stub. */
   let wantedPage: string | null = null;
   const listeners = new Set<(event: LiveEvent) => void>();
@@ -244,11 +259,26 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
     if (next !== prev) store.setState(() => next);
   };
 
+  /** The version of the workspace in view that the tab already holds (in memory or from the cache), for the server to send only what changed since. */
+  const resumeFields = () => {
+    const { doc, version, loadedPages } = store.state;
+    const epoch = viewId ? epochs.get(viewId) : undefined;
+    if (!doc || !viewId || doc.id !== viewId || !epoch) return {};
+    return { since: version, epoch, ...(loadedPages !== null ? { cachedPages: [...loadedPages] } : {}) };
+  };
+
   const viewMessage = (): ClientMessage => ({
     type: "view",
     ...(viewId ? { workspaceId: viewId } : {}),
     ...(pagesEnabled && wantedPage ? { pageId: wantedPage } : {}),
+    ...resumeFields(),
   });
+
+  const learnEpoch = (ack: AckMessage) => {
+    if (!ack.workspaceId || !ack.epoch) return;
+    epochs.set(ack.workspaceId, ack.epoch);
+    scheduleSave();
+  };
 
   /** The view request on its way: a second `view` for the same workspace joins it instead of asking for another snapshot. */
   let inflight: { id: string | null; waiters: Deferred[] } | null = null;
@@ -265,7 +295,8 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
       if (inflight === entry) inflight = null;
     };
     socket.request(viewMessage()).then(
-      () => {
+      (ack) => {
+        learnEpoch(ack);
         // Only the latest request says what the server is showing now: the late ack of an earlier one (a quick a, then b) does not.
         if (inflight === entry) ackedView = { id: entry.id };
         settle();
@@ -288,7 +319,7 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
   const resync = () => {
     if (resyncing || !socket.isOpen) return;
     resyncing = true;
-    socket.request(viewMessage()).catch(() => {
+    socket.request(viewMessage()).then(learnEpoch, () => {
       resyncing = false;
     });
   };
@@ -308,7 +339,7 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
         return;
       }
       staleVersion = 0;
-      socket.request(viewMessage()).catch(() => {});
+      socket.request(viewMessage()).then(learnEpoch, () => {});
     }, wait);
   };
 
@@ -335,6 +366,13 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
 
   const applyDoc = (state: LiveState, message: DocMessage): LiveState => {
     resyncing = false;
+    if (fromCache !== null) {
+      // A snapshot of another workspace while the tab still wants the cached one was sent before our `view` (the server's pick for a
+      // tab that had not asked yet): taking it would drop the delta that resumes the cached document, so it is ignored.
+      if (message.doc.id !== fromCache && viewId === fromCache) return state;
+      fromCache = null;
+      return { ...record(state, message.doc, message), activity: [], loadedPages: message.partial ? message.partial.loaded : null, loadingPages: [] };
+    }
     const loadedPages = message.partial ? message.partial.loaded : null;
     const loadingPages = loadedPages === null ? [] : state.loadingPages.filter((id) => !loadedPages.includes(id));
     if (state.doc && state.doc.id !== message.doc.id) {
@@ -412,6 +450,7 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
           mismatch = true;
           break;
         }
+        if (fromCache === message.id) fromCache = null;
         const result = applyDelta(current.doc, message, owned);
         current = record(current, result.doc, message, result.created, touchedNodes(result.doc, result));
         if (message.loaded && current.loadedPages !== null) current = { ...current, loadedPages: message.loaded };
@@ -444,6 +483,10 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
         break;
       case "workspaceOp": {
         const { op } = message;
+        if (op.op === "delete" && cache) {
+          epochs.delete(op.workspaceId);
+          void cache.remove(op.workspaceId);
+        }
         emit({ type: "workspaceOp", op });
         if (!NOTICE_OPS.has(op.op) || !op.actor.startsWith("agent")) break;
         set((s) =>
@@ -524,6 +567,44 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
     showError: (message) => set((s) => ({ ...s, error: message })),
   };
 
+  /**
+   * Shows the cached version of a workspace before the server answers, and remembers its epoch so the `view` asks only for what
+   * changed since. `null` when there is nothing to read (no cache, the active workspace, or this workspace is already in hand).
+   */
+  const prime = (workspaceId: string | null): Promise<void> | null => {
+    if (!cache || !workspaceId || store.state.doc?.id === workspaceId) return null;
+    return cache.load(workspaceId).then((entry) => {
+      if (!entry || viewId !== workspaceId || store.state.doc?.id === workspaceId) return;
+      if (entry.loadedPages !== null && !pagesEnabled) return;
+      epochs.set(workspaceId, entry.epoch);
+      fromCache = workspaceId;
+      set((s) => ({ ...s, doc: entry.doc, version: entry.version, canUndo: false, canRedo: false, activity: [], loadedPages: entry.loadedPages, loadingPages: [] }));
+    });
+  };
+
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The version last written to the cache, per workspace, so a quiet tab does not write the same document again. */
+  const saved = new Map<string, number>();
+  const saveNow = () => {
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+    const { doc, version, loadedPages } = store.state;
+    if (!cache || !doc || fromCache === doc.id) return;
+    const epoch = epochs.get(doc.id);
+    if (!epoch || saved.get(doc.id) === version) return;
+    saved.set(doc.id, version);
+    void cache.save({ id: doc.id, epoch, version, doc, loadedPages, savedAt: now() });
+  };
+  const scheduleSave = () => {
+    if (!cache) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, cacheDelayMs);
+  };
+  const onHidden = () => {
+    if (typeof document === "undefined" || document.visibilityState === "hidden") saveNow();
+  };
+  let unsubscribeSave: (() => void) | null = null;
+
   let wanted = false;
   let started = false;
   let teamAbort: AbortController | null = null;
@@ -537,6 +618,25 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
         if (!wanted || started) return;
         started = true;
         socket.start();
+        if (cache && !unsubscribeSave) {
+          let last = store.state.doc;
+          const sub = store.subscribe(() => {
+            if (store.state.doc === last) return;
+            last = store.state.doc;
+            scheduleSave();
+          });
+          if (typeof window !== "undefined") {
+            window.addEventListener("pagehide", saveNow);
+            document.addEventListener("visibilitychange", onHidden);
+          }
+          unsubscribeSave = () => {
+            sub.unsubscribe();
+            if (typeof window !== "undefined") {
+              window.removeEventListener("pagehide", saveNow);
+              document.removeEventListener("visibilitychange", onHidden);
+            }
+          };
+        }
         const abort = new AbortController();
         teamAbort = abort;
         void fetchTeam().then((team) => {
@@ -552,6 +652,9 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
       started = false;
       teamAbort?.abort();
       teamAbort = null;
+      saveNow();
+      unsubscribeSave?.();
+      unsubscribeSave = null;
       clearTimeout(staleTimer);
       staleTimer = undefined;
       staleVersion = 0;
@@ -566,13 +669,18 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
     view: (workspaceId) => {
       viewId = workspaceId;
       asked = true;
-      return new Promise<void>((resolve, reject) => {
-        const waiter: Deferred = { resolve, reject };
-        if (!socket.isOpen) queuedViews.push(waiter);
-        else if (inflight && inflight.id === workspaceId) inflight.waiters.push(waiter);
-        else if (!inflight && ackedView && ackedView.id === workspaceId) resolve();
-        else sendView([waiter]);
-      });
+      const ask = () =>
+        new Promise<void>((resolve, reject) => {
+          const waiter: Deferred = { resolve, reject };
+          if (!socket.isOpen) queuedViews.push(waiter);
+          else if (inflight && inflight.id === workspaceId) inflight.waiters.push(waiter);
+          else if (!inflight && ackedView && ackedView.id === workspaceId) resolve();
+          else sendView([waiter]);
+        });
+      const priming = prime(workspaceId);
+      if (!priming) return ask();
+      // A newer view asked while the cache was read supersedes this one: its own request says what the server shows.
+      return priming.then(() => (viewId === workspaceId ? ask() : undefined));
     },
     showPage: (pageId) => {
       if (wantedPage === pageId) return;
