@@ -55,6 +55,7 @@ General rules:
 - Card and backdrop share one fill (#e0e5ec). Depth comes from a light and a dark shadow pair:
   shadow [{x: -8, y: -8, blur: 16, spread: 0, color: "#ffffff"}, {x: 8, y: 8, blur: 16, spread: 0, color: "#a3b1c6"}].
 - Pressed or inset controls: the same pair with inner: true and smaller values (3/6).
+- Keep both pairs as shadow tokens ("neu.raised": "-8px -8px 16px #ffffff, 8px 8px 16px #a3b1c6", "neu.pressed" with inset) so every card and button repeats them by name.
 - radius 16 to 24, no stroke on surfaces.
 - Caution: the look has almost no contrast by design. Body text needs #4b5563 or darker, and every control needs a visible edge
   (a 1px stroke at 3:1, such as #4b5563) or an accent fill; lint_design's non-text-contrast checks it.
@@ -68,9 +69,9 @@ General rules:
 
 ## Material
 - White surfaces on #f5f5f5, radius 12 (cards) and 20 (pill buttons), an 8px spacing grid, one primary color (#6750a4).
-- Elevation is a shadow pair; reuse the same list per level (there is no shadow token yet, PAP-A-101):
-  level 1 [{x: 0, y: 1, blur: 2, spread: 0, color: "rgba(0,0,0,0.3)"}, {x: 0, y: 1, blur: 3, spread: 1, color: "rgba(0,0,0,0.15)"}];
-  level 2 [{x: 0, y: 1, blur: 3, spread: 0, color: "rgba(0,0,0,0.3)"}, {x: 0, y: 4, blur: 8, spread: 3, color: "rgba(0,0,0,0.15)"}].
+- Elevation is a shadow pair per level. Keep each level in a shadow token and give nodes shadow: "$elev.1":
+  set_tokens {type: "shadow", collection: "effects", tokens: {"elev.1": "0 1px 2px rgba(0,0,0,0.3), 0 1px 3px 1px rgba(0,0,0,0.15)",
+  "elev.2": "0 1px 3px rgba(0,0,0,0.3), 0 4px 8px 3px rgba(0,0,0,0.15)"}}. A dark mode can swap the same token.
 - Text #1d1b20, secondary #49454f.
 
 ## Aurora

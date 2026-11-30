@@ -720,6 +720,23 @@ describe("Effects", () => {
     expect(screen.getByRole("button", { name: "Add shadow" })).toHaveFocus();
   });
 
+  it("shows a shadow token with its shadows, and an edit writes plain values", async () => {
+    const user = userEvent.setup();
+    const doc = applyOps(buildDocument(), [
+      { op: "set_tokens", tokens: { "elev.2": "0 4px 12px #0003, 0 1px 2px #0001" }, type: "shadow" },
+      { op: "update", id: "r1", props: { shadow: "$elev.2" } },
+    ]).doc;
+    const { onApply } = setup({ id: "r1", doc, open: ["effects"] });
+    expect(screen.getByText("shadow token")).toBeInTheDocument();
+    expect(screen.getAllByRole("group", { name: /Shadow \d/ })).toHaveLength(2);
+    await user.clear(screen.getAllByRole("textbox", { name: "Shadow blur" })[0]!);
+    await user.type(screen.getAllByRole("textbox", { name: "Shadow blur" })[0]!, "20{Enter}");
+    expect(onApply).toHaveBeenLastCalledWith(
+      [{ op: "update", id: "r1", props: { shadow: [{ x: 0, y: 4, blur: 20, spread: 0, color: "#0003" }, { x: 0, y: 1, blur: 2, spread: 0, color: "#0001" }] } }],
+      "effects",
+    );
+  });
+
   it("sets a filter and clears it when the field is emptied", async () => {
     const user = userEvent.setup();
     const doc = buildDocument();

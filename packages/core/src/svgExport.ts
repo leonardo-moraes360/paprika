@@ -1,11 +1,12 @@
 import { variantHidden } from "./component.js";
-import { contourPathOf, firstPage, listShadows, pageRoots, resolveAsset, isContainer, isOval, type Document, type Node, type ShadowSpec, type TextNode } from "./schema.js";
+import { contourPathOf, firstPage, pageRoots, resolveAsset, isContainer, isOval, type Document, type Node, type ShadowSpec, type TextNode } from "./schema.js";
 import { canvasBounds, escapeHtml, svgAttrs } from "./render.js";
 import {
   connectorAttrs,
   connectorLabelAttrs,
   modeOf,
   nodeGradient,
+  nodeShadows,
   outlineBleed,
   pathAttrs,
   svgGradientInner,
@@ -40,7 +41,7 @@ function svgShadowFilter(
   id: string,
   warn: (m: string) => void,
 ): { defs: string; attr: string } {
-  const shadows = listShadows("shadow" in n ? n.shadow : undefined);
+  const shadows = nodeShadows(doc, n);
   if (!shadows.length) return { defs: "", attr: "" };
   const mode = modeOf(doc, n);
   const outers: ShadowSpec[] = [];

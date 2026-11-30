@@ -1389,7 +1389,7 @@ func contourError(n *Node) string {
 		if n.Obj("contourPath") == nil {
 			return fmt.Sprintf(`frame "%s" has contour "path" but no contourPath {d, viewBox}`, id)
 		}
-		if len(shadowNodes(n)) > 0 {
+		if _, ref := shadowTokenRef(n); ref || len(shadowNodes(n)) > 0 {
 			return fmt.Sprintf(`frame "%s" has contour "path": shadow is not supported on it yet; put a path with the same d behind the frame and give it the shadow`, id)
 		}
 		if g := nodeGradient(n); g != nil && g.Str("type") == "conic" {

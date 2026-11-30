@@ -132,6 +132,14 @@ func tokenAssignProblem(doc *Document, name string, value any, kind, mode string
 		if !ok || math.IsNaN(n) || math.IsInf(n, 0) {
 			return fmt.Sprintf("token %q: type letterSpacing expects a number, got %s", name, shown)
 		}
+	case "shadow":
+		s, ok := literal.(string)
+		if !ok {
+			return fmt.Sprintf(`token %q: type shadow expects a shadow like "0 4px 12px #0003", got %s`, name, shown)
+		}
+		if _, err := ParseShadowToken(s, doc); err != "" {
+			return fmt.Sprintf("token %q: type shadow: %s", name, err)
+		}
 	default:
 		return fmt.Sprintf("token %q: unknown type %s", name, kind)
 	}
@@ -551,7 +559,28 @@ func detachTokenProps(doc *Document, node *Node, fields map[string]bool, opIndex
 			}
 			return next, changed, nil
 		}
-		if sh, ok := v.(*jsonv.Object); ok {
+		if _, isRef := v.(string); isRef {
+			if on("shadow") {
+				list := shadowsOf(doc, node, mode)
+				next := make([]any, 0, len(list))
+				for n, sh := range list {
+					prefix := "shadow"
+					if len(list) > 1 {
+						prefix = fmt.Sprintf("shadow.%d", n)
+					}
+					got, _, err := one(sh, prefix)
+					if err != nil {
+						return nil, err
+					}
+					next = append(next, got)
+				}
+				if len(next) == 1 {
+					props.Set("shadow", next[0])
+				} else if len(next) > 1 {
+					props.Set("shadow", next)
+				}
+			}
+		} else if sh, ok := v.(*jsonv.Object); ok {
 			next, changed, err := one(sh, "shadow")
 			if err != nil {
 				return nil, err

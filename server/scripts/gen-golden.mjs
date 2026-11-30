@@ -941,6 +941,15 @@ const opCases = [
   ["empty", [{ op: "create", node: { type: "ellipse", id: "e", radius: [1, 2, 3, 4] } }]],
   ["empty", [{ op: "set_tokens", tokens: { "radius.md": 12, brand: "#ff0000" } }, { op: "create", node: { type: "rect", id: "r", radius: ["$radius.md", "$brand", 0, 1] } }]],
   ["empty", [{ op: "set_tokens", tokens: { "text.huge": 2000 } }, { op: "create", node: { type: "text", id: "t", text: "a", fontSize: "$text.huge" } }]],
+  ["empty", [{ op: "set_tokens", tokens: { ink: "#10182880" }, type: "color" }, { op: "set_tokens", tokens: { "elev.2": "0 4px 12px $ink, inset 0 1px 0 rgba(255, 255, 255, 0.5)" }, type: "shadow" }, { op: "set_tokens", mode: "dark", tokens: { "elev.2": "0 6px 16px #000c" } }, { op: "create", node: { type: "rect", id: "r", width: 40, height: 40, shadow: "$elev.2" } }]],
+  ["empty", [{ op: "set_tokens", tokens: { "elev.2": "0 4px 12px #0003, 0 1px 2px #0001" }, type: "shadow" }, { op: "create", node: { type: "rect", id: "r", width: 40, height: 40, shadow: "$elev.2" } }, { op: "detach_tokens", ids: ["r"], fields: ["shadow"] }]],
+  ["empty", [{ op: "set_tokens", tokens: { e1: 4 }, type: "shadow" }]],
+  ["empty", [{ op: "set_tokens", tokens: { e1: "0 1px" }, type: "shadow" }]],
+  ["empty", [{ op: "set_tokens", tokens: { e1: "0 4px 2em #000" }, type: "shadow" }]],
+  ["empty", [{ op: "set_tokens", tokens: { e1: "inset inset 0 1px #000" }, type: "shadow" }]],
+  ["empty", [{ op: "set_tokens", tokens: { ink: "#112233" }, type: "color" }, { op: "create", node: { type: "rect", id: "r", width: 10, height: 10, shadow: "$ink" } }]],
+  ["empty", [{ op: "set_tokens", tokens: { odd: "big" } }, { op: "create", node: { type: "rect", id: "r", width: 10, height: 10, shadow: "$odd" } }]],
+  ["empty", [{ op: "create", node: { type: "rect", id: "r", width: 10, height: 10, shadow: "0 1px 2px #000" } }]],
   ["empty", [{ op: "set_tokens", tokens: { "space.md": 8, "radius.md": 12 } }, { op: "create", node: { type: "frame", id: "f", radius: "$radius.md", stroke: { color: "#111", width: "$space.md" }, layout: { mode: "column", gap: "$space.md", padding: ["$space.md", 4, "$space.md", 4] }, children: [{ type: "text", id: "t", text: "a", fontSize: "$space.md", lineHeight: 1.4, letterSpacing: "$space.md" }] } }]],
   ["empty", [{ op: "create", place: "free", node: { type: "frame", id: "a", name: "A", width: 200, height: 100 } }, { op: "create", place: "free", node: { type: "frame", id: "b", name: "B", width: 200, height: 100 } }, { op: "create", place: "free", node: { type: "frame", id: "c", name: "C", width: 2200, height: 100 } }]],
   ["empty", [{ op: "create", node: { type: "frame", id: "light", name: "Light", x: 0, y: 0, width: 400, height: 300, fill: "#ffffff" } }, { op: "create", place: "none", node: { type: "frame", id: "dark", name: "Dark", x: 40, y: 40, width: 400, height: 300, fill: "#111111" } }]],
@@ -1193,9 +1202,11 @@ const history = (() => {
   return steps;
 })();
 
+const DOC_KEYS = ["format", "id", "name", "tokens", "modes", "tokenMeta", "rootIds", "nodes"];
+const topLevelOrder = (d) => Object.fromEntries([...DOC_KEYS.filter((k) => k in d).map((k) => [k, d[k]]), ...Object.entries(d).filter(([k]) => !DOC_KEYS.includes(k))]);
 const viewDocs = { ...Object.fromEntries(Object.entries(docs).map(([k, d]) => [k, d])) };
 opResults.forEach((r, i) => {
-  if (r.ok) viewDocs[`op${i}`] = JSON.parse(r.result);
+  if (r.ok) viewDocs[`op${i}`] = topLevelOrder(JSON.parse(r.result));
 });
 const views = Object.entries(viewDocs).map(([name, doc]) => {
   const ids = Object.keys(doc.nodes);

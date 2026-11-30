@@ -200,6 +200,9 @@ func tokenRefs(n *Node) []string {
 		w, _ := st.Get("width")
 		check(w)
 	}
+	if ref, ok := shadowTokenRef(n); ok {
+		check(ref)
+	}
 	for _, sh := range shadowNodes(n) {
 		check(sh.Str("color"))
 		for _, k := range []string{"x", "y", "blur", "spread"} {

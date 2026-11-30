@@ -58,7 +58,7 @@ func shadowLengths(doc *Document, n *Node, s *jsonv.Object) (x, y, blur, spread 
 }
 
 func svgBoxShadows(doc *Document, n *Node, id string, g boxGeometry) (defs, outer, inner string) {
-	shadows := shadowNodes(n)
+	shadows := nodeShadows(doc, n)
 	if len(shadows) == 0 {
 		return "", "", ""
 	}

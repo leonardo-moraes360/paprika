@@ -214,6 +214,8 @@ func tokenDecls(doc *Document, tokens *jsonv.Object) string {
 		case string:
 			if strings.HasPrefix(t, "$") && isKnownToken(doc, t[1:]) {
 				value = "var(" + CSSVarName(t[1:]) + ")"
+			} else if tokenMetaType(doc, k) == "shadow" {
+				value = shadowTokenCSS(doc, t)
 			} else {
 				value = cssVarValue(t)
 			}
@@ -584,7 +586,7 @@ func shadowBoxCSS(doc *Document, s *jsonv.Object, mode string, vars bool, paint 
 
 func shadowBoxesCSS(doc *Document, node *Node, mode string, vars bool, paint func(any) any) string {
 	parts := []string{}
-	for _, s := range shadowNodes(node) {
+	for _, s := range shadowsOf(doc, node, mode) {
 		parts = append(parts, shadowBoxCSS(doc, s, mode, vars, paint))
 	}
 	return strings.Join(parts, ", ")
@@ -701,7 +703,7 @@ func applyOutline(css *CSS, doc *Document, node *Node, mode string, vars bool, p
 
 func applyShapeEffects(css *CSS, doc *Document, node *Node, mode string, vars bool, paint func(any) any) {
 	var drops, inners []string
-	for _, s := range shadowNodes(node) {
+	for _, s := range shadowsOf(doc, node, mode) {
 		if s.Bool("inner") {
 			inners = append(inners, shadowBoxCSS(doc, s, mode, vars, paint))
 			continue
@@ -1186,6 +1188,24 @@ func lengthProblem(doc *Document, id, field string, value any, min, max *float64
 	return ""
 }
 
+func shadowTokenProblem(doc *Document, id, ref, mode string) string {
+	if msg := typeMismatch(doc, id, "shadow", ref, "shadow"); msg != "" {
+		return msg
+	}
+	resolved := ResolveValue(doc, ref, mode)
+	s, ok := resolved.(string)
+	if ok && strings.HasPrefix(s, "$") {
+		return ""
+	}
+	if !ok {
+		return fmt.Sprintf("node %q shadow: token %q resolved to %s, expected a shadow", id, ref, shownJSON(resolved))
+	}
+	if _, err := ParseShadowToken(s, doc); err != "" {
+		return fmt.Sprintf("node %q shadow: token %q: %s", id, ref, err)
+	}
+	return ""
+}
+
 func colorTokenProblem(doc *Document, id, field string, value any) string {
 	return typeMismatch(doc, id, field, value, "color")
 }
@@ -1275,8 +1295,11 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 				msg = colorTokenProblem(doc, n.Str("id"), "stroke.color", c)
 			}
 		}
+		if ref, ok := shadowTokenRef(n); ok && msg == "" {
+			msg = shadowTokenProblem(doc, n.Str("id"), ref, mode)
+		}
 		if msg == "" {
-			list := shadowNodes(n)
+			list := shadowsOf(doc, n, mode)
 			indexed := n.Obj("shadow") == nil && n.Arr("shadow") != nil
 			for i, sh := range list {
 				p := "shadow"
@@ -1458,7 +1481,9 @@ func paintBox(css *CSS, doc *Document, node *Node, themeMode string, vars bool, 
 			css.Set("borderRadius", cssR)
 		}
 	}
-	if boxes := shadowBoxesCSS(doc, node, themeMode, vars, paint); boxes != "" {
+	if ref, ok := shadowTokenRef(node); ok && vars && isKnownToken(doc, ref[1:]) && TokenTypeOf(doc, ref[1:]) == "shadow" {
+		css.Set("boxShadow", "var("+CSSVarName(ref[1:])+")")
+	} else if boxes := shadowBoxesCSS(doc, node, themeMode, vars, paint); boxes != "" {
 		css.Set("boxShadow", boxes)
 	}
 }

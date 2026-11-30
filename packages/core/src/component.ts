@@ -100,8 +100,8 @@ export function scaleGeometry(n: Record<string, unknown>, s: number, withPositio
   }
   const stroke = n.stroke as Record<string, unknown> | undefined;
   if (stroke) n.stroke = { ...stroke, width: sc(stroke.width) };
-  const shadow = n.shadow as Record<string, unknown> | Record<string, unknown>[] | undefined;
-  if (shadow) {
+  const shadow = n.shadow as Record<string, unknown> | Record<string, unknown>[] | string | undefined;
+  if (shadow && typeof shadow !== "string") {
     const scaleOne = (s: Record<string, unknown>) => ({ ...s, x: sc(s.x), y: sc(s.y), blur: sc(s.blur), spread: sc(s.spread) });
     n.shadow = Array.isArray(shadow) ? shadow.map(scaleOne) : scaleOne(shadow);
   }

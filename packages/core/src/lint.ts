@@ -143,6 +143,7 @@ function tokenRefs(node: Node): string[] {
   if (node.type === "page") return refs;
   check(node.stroke?.color);
   check(node.stroke?.width);
+  if (typeof node.shadow === "string") check(node.shadow);
   for (const s of listShadows(node.shadow)) {
     check(s.color);
     check(s.x);

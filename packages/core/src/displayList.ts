@@ -1,7 +1,7 @@
 import { variantHidden } from "./component.js";
 import { parseColor } from "./lint.js";
-import { contourPathOf, isOval, listShadows, pageRoots, type Document, type Node, type SceneNode } from "./schema.js";
-import { modeOf, nodeGradient, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
+import { contourPathOf, isOval, pageRoots, type Document, type Node, type SceneNode } from "./schema.js";
+import { modeOf, nodeGradient, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
 
 export const DISPLAY_STRIDE = 25;
 const KIND = { rect: 0, ellipse: 1, pushClip: 2, popClip: 3, path: 4 } as const;
@@ -94,10 +94,10 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "outline", reason: "outline (width, style, offset) is drawn by CSS", blocks: (_doc, n) => "outline" in n && !!n.outline },
   { id: "filter", reason: "CSS filter functions (blur, saturate, grayscale, brightness, sepia, invert, hue-rotate)", blocks: (_doc, n) => "filter" in n && hasEffects(n.filter) },
   { id: "backdrop-filter", reason: "backdrop filters sample the DOM behind the node", blocks: (_doc, n) => "backdropFilter" in n && hasEffects(n.backdropFilter) },
-  { id: "several-shadows", reason: "the display list carries one outer shadow", blocks: (_doc, n) => "shadow" in n && listShadows(n.shadow).length > 1 },
-  { id: "inner-shadow", reason: "inset shadows are CSS only", blocks: (_doc, n) => "shadow" in n && listShadows(n.shadow).some((s) => s.inner) },
-  { id: "path-shadow", reason: "a path shadow follows the glyph outline in CSS, not the box", blocks: (_doc, n) => n.type === "path" && "shadow" in n && listShadows(n.shadow).length > 0 },
-  { id: "non-solid-shadow-color", reason: "shadow color is not a classic solid color", blocks: (doc, n) => "shadow" in n && !!listShadows(n.shadow)[0] && !solidColor(doc, listShadows(n.shadow)[0]!.color, modeOf(doc, n)) },
+  { id: "several-shadows", reason: "the display list carries one outer shadow", blocks: (doc, n) => "shadow" in n && nodeShadows(doc, n).length > 1 },
+  { id: "inner-shadow", reason: "inset shadows are CSS only", blocks: (doc, n) => "shadow" in n && nodeShadows(doc, n).some((s) => s.inner) },
+  { id: "path-shadow", reason: "a path shadow follows the glyph outline in CSS, not the box", blocks: (doc, n) => n.type === "path" && "shadow" in n && nodeShadows(doc, n).length > 0 },
+  { id: "non-solid-shadow-color", reason: "shadow color is not a classic solid color", blocks: (doc, n) => "shadow" in n && !!nodeShadows(doc, n)[0] && !solidColor(doc, nodeShadows(doc, n)[0]!.color, modeOf(doc, n)) },
   { id: "non-solid-stroke-style", reason: "dashed and dotted strokes are CSS only", blocks: (doc, n) => "stroke" in n && !!n.stroke && strokeWidthOf(doc, n) > 0 && strokeStyleOf(n.stroke) !== "solid" },
   {
     id: "stroke-position",
@@ -213,7 +213,7 @@ function covers(doc: Document, n: Node): boolean {
     if (css !== "" && css !== "transparent" && css !== "none") return true;
   }
   if ("stroke" in n && n.stroke && (resolveLength(doc, n.stroke.width, modeOf(doc, n)) ?? 0) > 0) return true;
-  if ("shadow" in n && listShadows(n.shadow).some((s) => !s.inner)) return true;
+  if ("shadow" in n && nodeShadows(doc, n).some((s) => !s.inner)) return true;
   if ("outline" in n && n.outline && (resolveLength(doc, n.outline.width, modeOf(doc, n)) ?? 0) > 0) return true;
   if (hasEffects("filter" in n ? n.filter : undefined)) return true;
   return false;
@@ -234,7 +234,7 @@ function coverage(doc: Document, n: Node, b: Box): AABB {
   let maxX = b.x + b.w + pad;
   let maxY = b.y + b.h + pad;
   if ("shadow" in n) {
-    for (const s of listShadows(n.shadow)) {
+    for (const s of nodeShadows(doc, n)) {
       if (s.inner) continue;
       const reach = Math.max(0, len(s.spread)) + len(s.blur) * BLUR_PAD;
       const dx = len(s.x);
@@ -262,7 +262,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const f = (paint && solidColor(doc, n.fill, mode)) || [0, 0, 0, 0];
     const sw = n.stroke ? len(n.stroke.width) : 0;
     const s = paint && n.stroke && sw > 0 ? solidColor(doc, n.stroke.color, mode) : null;
-    const one = paint ? listShadows(n.shadow)[0] : undefined;
+    const one = paint ? nodeShadows(doc, n)[0] : undefined;
     const sh = one && !one.inner ? solidColor(doc, one.color, mode) : null;
     out.push(
       kind,

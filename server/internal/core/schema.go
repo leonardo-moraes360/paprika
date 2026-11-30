@@ -92,7 +92,7 @@ var (
 		z.Field{Name: "color", Schema: colorValue()},
 		z.Field{Name: "inner", Schema: z.Optional(z.Bool())},
 	)
-	shadowValue   = z.Union(shadowSchema, z.Array(shadowSchema).Min(1).Max(8))
+	shadowValue   = z.Union(shadowSchema, z.Array(shadowSchema).Min(1).Max(8), z.String().Regex(`^\$[A-Za-z0-9_.-]+$`, `/^\$[\w.-]+$/`, "a shadow token reference must be $name"))
 	outlineSchema = z.Object(
 		z.Field{Name: "color", Schema: colorValue()},
 		z.Field{Name: "width", Schema: lengthMinMax(0, 1000)},
@@ -714,7 +714,7 @@ func Assets(doc *Document) *jsonv.Object { return doc.Obj("assets") }
 
 func TokenMeta(doc *Document) *jsonv.Object { return doc.Obj("tokenMeta") }
 
-var TokenTypeSchema = z.Enum("color", "length", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing")
+var TokenTypeSchema = z.Enum("color", "length", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "shadow")
 
 var CollectionNameSchema = z.String().Regex(`^[A-Za-z0-9_-]{1,40}$`, `/^[A-Za-z0-9_-]{1,40}$/`, "collection name must be [A-Za-z0-9_-]{1,40}").
 	Refine(func(v string) string { return notProto(v, "collection name cannot be __proto__") })

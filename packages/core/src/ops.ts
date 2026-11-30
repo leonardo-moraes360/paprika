@@ -40,7 +40,8 @@ import { round4 } from "./num.js";
 import { PlaceSpecSchema, resolvePlace } from "./placement.js";
 import { ConnectorError, connectorsAttachedTo, routeConnectors, shapeDefaults } from "./diagram.js";
 import { parseColor } from "./lint.js";
-import { lengthTokenError, modeOf, nodeGradient, resolveValue } from "./style.js";
+import { parseShadowToken } from "./shadowToken.js";
+import { lengthTokenError, modeOf, nodeGradient, resolveValue, shadowsOf } from "./style.js";
 import { applyConstraints } from "./constraints.js";
 import {
   COPY_OVERRIDES,
@@ -847,6 +848,12 @@ function tokenAssignProblem(doc: DocumentT, name: string, value: string | number
     case "letterSpacing":
       if (typeof literal !== "number" || !Number.isFinite(literal)) return `token "${name}": type letterSpacing expects a number, got ${shown}`;
       return;
+    case "shadow": {
+      if (typeof literal !== "string") return `token "${name}": type shadow expects a shadow like "0 4px 12px #0003", got ${shown}`;
+      const parsed = parseShadowToken(literal, doc);
+      if ("error" in parsed) return `token "${name}": type shadow: ${parsed.error}`;
+      return;
+    }
     default:
       return `token "${name}": unknown type ${type}`;
   }
@@ -1034,7 +1041,12 @@ function detachTokenProps(doc: DocumentT, node: NodeT, fields: readonly string[]
       }
       return { next, changed };
     };
-    if (Array.isArray(node.shadow)) {
+    if (typeof node.shadow === "string") {
+      if (on("shadow")) {
+        const list = shadowsOf(doc, node.shadow, mode).map((shadow, i, all) => one(shadow, all.length > 1 ? `shadow.${i}` : "shadow").next);
+        if (list.length) props.shadow = list.length === 1 ? list[0]! : list;
+      }
+    } else if (Array.isArray(node.shadow)) {
       let changed = false;
       const next = node.shadow.map((shadow, i) => {
         const got = one(shadow, `shadow.${i}`);
@@ -1219,7 +1231,7 @@ function contourError(n: NodeT): string | null {
   if (n.type !== "frame") return null;
   if (n.contour === "path") {
     if (!n.contourPath) return `frame "${n.id}" has contour "path" but no contourPath {d, viewBox}`;
-    if (listShadows(n.shadow).length)
+    if (typeof n.shadow === "string" || listShadows(n.shadow).length)
       return `frame "${n.id}" has contour "path": shadow is not supported on it yet; put a path with the same d behind the frame and give it the shadow`;
     if (nodeGradient(n)?.type === "conic") return `frame "${n.id}" has contour "path": use a linear or radial gradient, a conic gradient is not supported on it yet`;
   }
