@@ -1,6 +1,8 @@
 package core
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"math"
 	"os"
 	"path/filepath"
@@ -82,6 +84,12 @@ func TestGoldenDisplayLists(t *testing.T) {
 			eq(t, name+" paths", got.Paths, p.Str("paths"))
 			eq(t, name+" texts", got.Texts, p.Str("texts"))
 			eq(t, name+" gradients", got.Gradients, p.Str("gradients"))
+			var shas []string
+			for _, src := range got.Images {
+				sum := sha256.Sum256([]byte(src))
+				shas = append(shas, hex.EncodeToString(sum[:]))
+			}
+			eq(t, name+" images", strings.Join(shas, ","), goldenStrings(p.Arr("images")))
 			eq(t, name+" painted", sortedKeys(got.Painted), goldenStrings(p.Arr("painted")))
 			eq(t, name+" domPainted", sortedKeys(got.DOMPainted), goldenStrings(p.Arr("domPainted")))
 		}

@@ -414,3 +414,53 @@ describe("displayList outlines", () => {
     expect(items[0]!.slice(17, 25)).toEqual([0, 0, 0, 3, 1, 0, 0, 1]);
   });
 });
+
+describe("displayList images", () => {
+  const PNG = "data:image/png;base64,iVBORw0KGgo=";
+  const one = (node: Record<string, unknown>, assets?: Record<string, string>) => {
+    const d = parseDocument({ format: "paprika/1", id: "o", tokens: {}, assets, rootIds: ["n"], nodes: { n: { id: "n", type: "image", x: 10, y: 10, width: 40, height: 20, src: PNG, ...node } } });
+    const l = displayList(d, new Map([["n", { x: 10, y: 10, w: 40, h: 20 }]]));
+    return { l, items: Array.from({ length: l.count }, (_, i) => Array.from(l.data.slice(i * DISPLAY_STRIDE, (i + 1) * DISPLAY_STRIDE))) };
+  };
+
+  it("draws the picture between the fill and the stroke, in the content box inside an inside border", () => {
+    const { l, items } = one({ fit: "contain", radius: 6, fill: "#ffffff", stroke: { color: "#000000", width: 2 } });
+    expect(items.map((it) => it[0])).toEqual([0, 8, 0]);
+    expect(items[0]![12]).toBe(0);
+    expect(items[2]![12]).toBe(2);
+    expect(items[1]!.slice(0, 9)).toEqual([8, 12, 12, 36, 16, 4, 0, 1, 1]);
+    expect(items[1]!.slice(25, 28)).toEqual([4, 4, 4]);
+    expect(items[1]![32]).toBe(1);
+    expect(l.images).toEqual([PNG]);
+    expect(l.painted.has("n")).toBe(true);
+  });
+
+  it("resolves an asset and shares one table entry between images with the same source", () => {
+    const d = parseDocument({
+      format: "paprika/1",
+      id: "o",
+      tokens: {},
+      assets: { photo: PNG },
+      rootIds: ["a", "b"],
+      nodes: { a: { id: "a", type: "image", width: 10, height: 10, src: "$photo" }, b: { id: "b", type: "image", width: 10, height: 10, src: PNG, fit: "fill" } },
+    });
+    const l = displayList(d, new Map([["a", { x: 0, y: 0, w: 10, h: 10 }], ["b", { x: 20, y: 0, w: 10, h: 10 }]]));
+    const pics = Array.from({ length: l.count }, (_, i) => Array.from(l.data.slice(i * DISPLAY_STRIDE, (i + 1) * DISPLAY_STRIDE))).filter((it) => it[0] === 8);
+    expect(pics.map((it) => [it[8], it[32]])).toEqual([[0, 1], [2, 1]]);
+    expect(l.images).toEqual([PNG]);
+  });
+
+  it("leaves a hidden image to the DOM", () => {
+    const d = parseDocument({ format: "paprika/1", id: "o", tokens: {}, rootIds: ["n"], nodes: { n: { id: "n", type: "image", width: 40, height: 20, src: PNG } } });
+    const l = displayList(d, new Map([["n", { x: 0, y: 0, w: 40, h: 20 }]]), undefined, { hidden: new Set(["n"]) });
+    expect(l.count).toBe(0);
+    expect(l.images).toEqual([]);
+    expect(l.domPainted.has("n")).toBe(true);
+  });
+
+  it("leaves a remote image to the DOM", () => {
+    const { l } = one({ src: "https://example.com/a.png" });
+    expect(l.count).toBe(0);
+    expect(l.domPainted.has("n")).toBe(true);
+  });
+});

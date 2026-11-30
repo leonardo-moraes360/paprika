@@ -1,13 +1,14 @@
 import { variantHidden } from "./component.js";
 import { parseColor } from "./lint.js";
-import { contourPathOf, isOval, pageRoots, type Document, type Node, type SceneNode, type ShadowSpec } from "./schema.js";
+import { contourPathOf, isOval, pageRoots, resolveAsset, type Document, type Node, type SceneNode, type ShadowSpec } from "./schema.js";
 import { textGlyphRun } from "./layout.js";
 import { textFace } from "./textMetrics.js";
 import { modeOf, nodeGradient, resolvedFontFamily, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
 
 export const DISPLAY_STRIDE = 33;
 const STROKE_POSITION = { inside: 0, center: 1, outside: 2 } as const;
-const KIND = { rect: 0, ellipse: 1, pushClip: 2, popClip: 3, path: 4, text: 5, shadow: 6, innerShadow: 7 } as const;
+const KIND = { rect: 0, ellipse: 1, pushClip: 2, popClip: 3, path: 4, text: 5, shadow: 6, innerShadow: 7, image: 8 } as const;
+const FIT = { cover: 0, contain: 1, fill: 2 } as const;
 
 export interface Box {
   x: number;
@@ -21,6 +22,7 @@ export interface DisplayList {
   paths: string;
   texts: string;
   gradients: string;
+  images: string[];
   count: number;
   painted: Set<string>;
   domPainted: Set<string>;
@@ -40,12 +42,13 @@ export function solidColor(doc: Document, value: string | undefined, mode?: stri
   return c ? [c.r / 255, c.g / 255, c.b / 255, c.a] : null;
 }
 
-type Shape = Exclude<SceneNode, { type: "group" | "text" | "image" | "shape" | "connector" }>;
-const SHAPES = new Set<Node["type"]>(["frame", "rect", "ellipse", "path"]);
+type Shape = Exclude<SceneNode, { type: "group" | "text" | "shape" | "connector" }>;
+const SHAPES = new Set<Node["type"]>(["frame", "rect", "ellipse", "path", "image"]);
+const RASTER_SRC = /^data:image\/(png|jpeg|webp|avif)[;,]/i;
 const isShape = (n: Node): n is Shape => SHAPES.has(n.type);
 
 function unevenCorners(doc: Document, n: Node): boolean {
-  if ((n.type !== "frame" && n.type !== "rect") || !Array.isArray(n.radius)) return false;
+  if ((n.type !== "frame" && n.type !== "rect" && n.type !== "image") || !Array.isArray(n.radius)) return false;
   return uniformCorner(resolveCorners(doc, n.radius, modeOf(doc, n))) === undefined;
 }
 
@@ -77,7 +80,12 @@ export interface WasmRule {
 const strokeWidthOf = (doc: Document, n: Node): number => ("stroke" in n && n.stroke ? (resolveLength(doc, n.stroke.width, modeOf(doc, n)) ?? 0) : 0);
 
 export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
-  { id: "non-shape", reason: "only frame, rect, ellipse, path and text are drawn by the WASM layer; image, group, connector and shape stay on the DOM", blocks: (_doc, n) => !isShape(n) && n.type !== "text" },
+  { id: "non-shape", reason: "only frame, rect, ellipse, path, image and text are drawn by the WASM layer; group, connector and shape stay on the DOM", blocks: (_doc, n) => !isShape(n) && n.type !== "text" },
+  {
+    id: "image-source",
+    reason: "the WASM layer draws PNG, JPEG, WebP and AVIF images embedded as data URLs; remote URLs, GIF (it may animate) and SVG stay on the DOM",
+    blocks: (doc, n) => n.type === "image" && !RASTER_SRC.test(resolveAsset(doc, n.src)),
+  },
   {
     id: "text-font",
     reason: "the WASM layer has the embedded Inter weights only; other font families are drawn by the browser",
@@ -98,7 +106,7 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
     blocks: (doc, n) => {
       const g = nodeGradient(n);
       if (!g) return false;
-      if (n.type !== "frame" && n.type !== "rect" && n.type !== "ellipse") return true;
+      if (n.type !== "frame" && n.type !== "rect" && n.type !== "ellipse" && n.type !== "image") return true;
       return g.stops.some((s) => !solidColor(doc, s.color, modeOf(doc, n)));
     },
   },
@@ -108,7 +116,7 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "non-solid-outline-color", reason: "outline color is not a color the core can resolve to sRGB", blocks: (doc, n) => "outline" in n && !!n.outline && !solidColor(doc, n.outline.color, modeOf(doc, n)) },
   { id: "filter", reason: "CSS filter functions (blur, saturate, grayscale, brightness, sepia, invert, hue-rotate)", blocks: (_doc, n) => "filter" in n && hasEffects(n.filter) },
   { id: "backdrop-filter", reason: "backdrop filters sample the DOM behind the node", blocks: (_doc, n) => "backdropFilter" in n && hasEffects(n.backdropFilter) },
-  { id: "inner-shadow", reason: "the Rust renderer draws inset shadows in frames and rectangles only", blocks: (doc, n) => n.type !== "frame" && n.type !== "rect" && "shadow" in n && nodeShadows(doc, n).some((s) => s.inner) },
+  { id: "inner-shadow", reason: "the Rust renderer draws inset shadows in frames, rectangles and images only", blocks: (doc, n) => n.type !== "frame" && n.type !== "rect" && n.type !== "image" && "shadow" in n && nodeShadows(doc, n).some((s) => s.inner) },
   { id: "path-shadow", reason: "a path shadow follows the glyph outline in CSS, not the box", blocks: (doc, n) => n.type === "path" && "shadow" in n && nodeShadows(doc, n).length > 0 },
   { id: "non-solid-shadow-color", reason: "shadow color is not a color the core can resolve to sRGB", blocks: (doc, n) => "shadow" in n && nodeShadows(doc, n).some((s) => !solidColor(doc, s.color, modeOf(doc, n))) },
   {
@@ -272,13 +280,15 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
   const paths: string[] = [];
   const texts: string[] = [];
   const gradients: string[] = [];
+  const images: string[] = [];
+  const imageIndex = new Map<string, number>();
   const painted = new Set<string>();
   const domPainted = new Set<string>();
   const regions: AABB[] = [];
   const clips: AABB[] = [];
 
   const extras = (n: Shape, sw: number, mode: string | undefined): number[] => {
-    const radii = (n.type === "frame" || n.type === "rect") && Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : null;
+    const radii = (n.type === "frame" || n.type === "rect" || n.type === "image") && Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : null;
     const style = sw > 0 && n.stroke ? strokeStyleOf(n.stroke) : "solid";
     const dash = style === "dashed" ? [sw * 3, sw * 2.5] : style === "dotted" ? [sw, sw * 1.5] : [0, 0];
     return [radii ? radii[1] : -1, radii ? radii[2] : -1, radii ? radii[3] : -1, n.stroke ? STROKE_POSITION[strokePositionOf(n)] : 0, ...dash, style === "dotted" ? 1 : 0];
@@ -373,6 +383,32 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     emit(kind, n, b, opacity, true, "stroke");
   };
 
+  const imageItem = (n: Extract<Node, { type: "image" }>, b: Box, opacity: number) => {
+    const mode = modeOf(doc, n);
+    const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
+    const src = resolveAsset(doc, n.src);
+    let index = imageIndex.get(src);
+    if (index === undefined) {
+      index = images.length;
+      images.push(src);
+      imageIndex.set(src, index);
+    }
+    const border = n.stroke && strokePositionOf(n) === "inside" ? Math.max(0, len(n.stroke.width)) : 0;
+    const r = Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : [len(n.radius), len(n.radius), len(n.radius), len(n.radius)];
+    const inner = r.map((v) => Math.max(0, v - border));
+    out.push(KIND.image, b.x + border, b.y + border, Math.max(0, b.w - 2 * border), Math.max(0, b.h - 2 * border), inner[0]!, n.rotation, opacity, FIT[n.fit], ...new Array<number>(16).fill(0), inner[1]!, inner[2]!, inner[3]!, 0, 0, 0, 0, index + 1);
+  };
+
+  const paintImage = (n: Extract<Node, { type: "image" }>, b: Box, opacity: number) => {
+    const list = [...nodeShadows(doc, n), ...outlineRing(n)];
+    for (const sh of list.filter((x) => !x.inner).slice(1).reverse()) shadowItem(KIND.shadow, n, b, opacity, sh);
+    emit(KIND.rect, n, b, opacity, true, "fill");
+    for (const sh of list.filter((x) => x.inner).reverse()) shadowItem(KIND.innerShadow, n, b, opacity, sh);
+    imageItem(n, b, opacity);
+    emit(KIND.rect, n, b, opacity, true, "stroke");
+    outlineItem(n, b, opacity);
+  };
+
   const walk = (id: string, parentOpacity: number, pivots: readonly Pivot[]) => {
     const n = doc.nodes[id];
     const b = boxes.get(id);
@@ -388,8 +424,8 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const visual = placed(coverage(doc, n, b), originX, originY, rot, pivots);
     const clipped = clipTo(visual, clips);
     const blocked = !!clipped && regions.some((r) => overlaps(clipped, r));
-    const textOff = n.type === "text" && (opts.text === false || !!opts.hidden?.has(id));
-    const onWasm = !textOff && wasmPaintable(doc, n) && clipped !== null && !blocked;
+    const off = (n.type === "text" && opts.text === false) || !!opts.hidden?.has(id);
+    const onWasm = !off && wasmPaintable(doc, n) && clipped !== null && !blocked;
     if (isShape(n)) (onWasm ? painted : domPainted).add(id);
     else if (n.type === "text" && onWasm) painted.add(id);
     if (!onWasm && o > 0 && covers(doc, n) && clipped) regions.push(clipped);
@@ -427,6 +463,9 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
           out[out.length - DISPLAY_STRIDE + 5] = paths.length - 1;
         }
         break;
+      case "image":
+        if (onWasm) paintImage(n, b, o);
+        break;
       case "text":
         if (onWasm) {
           if (boxPainted(n)) paintShape(KIND.rect, n as unknown as Shape, b, o);
@@ -444,5 +483,5 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     }
   };
   for (const id of pageRoots(doc, pageId)) walk(id, 1, []);
-  return { data: new Float32Array(out), paths: paths.join("\n"), texts: texts.join("\n"), gradients: gradients.join("\n"), count: out.length / DISPLAY_STRIDE, painted, domPainted };
+  return { data: new Float32Array(out), paths: paths.join("\n"), texts: texts.join("\n"), gradients: gradients.join("\n"), images, count: out.length / DISPLAY_STRIDE, painted, domPainted };
 }

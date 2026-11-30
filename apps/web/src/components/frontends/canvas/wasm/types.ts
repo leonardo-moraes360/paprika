@@ -9,7 +9,9 @@ export interface WasmRenderer {
   readonly deviceError: string;
   finish(): Promise<void>;
   setBackground(r: number, g: number, b: number, a: number): void;
-  setScene(data: Float32Array, paths: string, texts: string, gradients: string): void;
+  setScene(data: Float32Array, paths: string, texts: string, gradients: string, images: Uint32Array): void;
+  addImage(id: number, width: number, height: number, rgba: Uint8Array): void;
+  removeImage(id: number): void;
   addFont(weight: number, bytes: Uint8Array): void;
   resize(width: number, height: number): void;
   render(tx: number, ty: number, zoom: number): void;
@@ -19,9 +21,12 @@ export interface WasmRenderer {
 /** What `createRenderer` is asked for: the CPU rasteriser forced, or WebGPU (an error when there is none; never a silent fallback). */
 export type WasmMode = "cpu" | "gpu";
 
+export type DecodedImage = { width: number; height: number; data: Uint8Array };
+
 export interface WasmModule {
   createRenderer(canvas: HTMLCanvasElement, mode: WasmMode): Promise<WasmRenderer>;
   fonts?: () => Promise<[number, Uint8Array][]>;
+  decodeImage?: (src: string) => Promise<DecodedImage>;
 }
 
 /** Resolves the module with its binary already instantiated. A rejection means the module cannot run here. */

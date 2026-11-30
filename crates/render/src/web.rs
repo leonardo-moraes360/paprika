@@ -41,6 +41,7 @@ pub struct Renderer {
     height: u32,
     fallback_reason: String,
     background: [f32; 4],
+    pictures: std::collections::HashMap<u32, std::sync::Arc<scene::Picture>>,
 }
 
 fn err(e: impl std::fmt::Display) -> JsValue {
@@ -234,6 +235,7 @@ pub async fn create_renderer(canvas: HtmlCanvasElement, mode: String) -> Result<
         height,
         fallback_reason,
         background: BACKGROUND,
+        pictures: std::collections::HashMap::new(),
     })
 }
 
@@ -274,8 +276,38 @@ impl Renderer {
     }
 
     #[wasm_bindgen(js_name = setScene)]
-    pub fn set_scene(&mut self, data: &[f32], paths: &str, texts: &str, gradients: &str) {
+    pub fn set_scene(
+        &mut self,
+        data: &[f32],
+        paths: &str,
+        texts: &str,
+        gradients: &str,
+        images: &[u32],
+    ) {
         self.scene = scene::Scene::parse_tables(data, paths, texts, gradients);
+        self.scene.images = images
+            .iter()
+            .map(|id| self.pictures.get(id).cloned())
+            .collect();
+    }
+
+    #[wasm_bindgen(js_name = addImage)]
+    pub fn add_image(
+        &mut self,
+        id: u32,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    ) -> Result<(), JsValue> {
+        let pic = scene::Picture::from_rgba(width, height, rgba)
+            .ok_or_else(|| err(format!("image {id}: bad size {width}x{height}")))?;
+        self.pictures.insert(id, std::sync::Arc::new(pic));
+        Ok(())
+    }
+
+    #[wasm_bindgen(js_name = removeImage)]
+    pub fn remove_image(&mut self, id: u32) {
+        self.pictures.remove(&id);
     }
 
     #[wasm_bindgen(js_name = addFont)]

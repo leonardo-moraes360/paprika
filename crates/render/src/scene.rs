@@ -14,6 +14,7 @@ pub enum Kind {
     Text,
     Shadow,
     InnerShadow,
+    Image,
 }
 
 #[derive(Clone, Debug)]
@@ -91,12 +92,58 @@ impl GradientData {
     }
 }
 
+#[derive(Debug)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub pixmap: std::sync::Arc<vello_common::pixmap::Pixmap>,
+    gpu: std::sync::OnceLock<vello::peniko::ImageData>,
+}
+
+impl Picture {
+    pub fn from_rgba(width: u32, height: u32, rgba: Vec<u8>) -> Option<Self> {
+        use vello_common::peniko::ImageAlphaType;
+        use vello_common::pixmap::{PixelMetadata, Pixmap};
+        let (w, h) = (u16::try_from(width).ok()?, u16::try_from(height).ok()?);
+        if w == 0 || h == 0 || rgba.len() != usize::from(w) * usize::from(h) * 4 {
+            return None;
+        }
+        let pixmap = Pixmap::from_parts(
+            rgba,
+            w,
+            h,
+            PixelMetadata {
+                may_have_transparency: true,
+                alpha_type: ImageAlphaType::Alpha,
+            },
+        );
+        Some(Self {
+            width,
+            height,
+            pixmap: std::sync::Arc::new(pixmap),
+            gpu: std::sync::OnceLock::new(),
+        })
+    }
+
+    pub fn gpu(&self) -> &vello::peniko::ImageData {
+        use vello::peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
+        self.gpu.get_or_init(|| ImageData {
+            data: Blob::new(std::sync::Arc::new(self.pixmap.data_as_u8_slice().to_vec())),
+            format: ImageFormat::Rgba8,
+            alpha_type: ImageAlphaType::AlphaPremultiplied,
+            width: self.width,
+            height: self.height,
+        })
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
     pub items: Vec<Item>,
     pub paths: Vec<PathData>,
     pub texts: Vec<TextData>,
     pub gradients: Vec<GradientData>,
+    pub images: Vec<Option<std::sync::Arc<Picture>>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -119,6 +166,7 @@ pub struct Item {
     pub dash: [f64; 2],
     pub dotted: bool,
     pub gradient: Option<usize>,
+    pub fit: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -262,6 +310,38 @@ impl Item {
             * Affine::translate((-c.0, -c.1))
     }
 
+    pub fn rounded(&self) -> bool {
+        let r = self.used_radii();
+        r.top_left > 0.0 || r.top_right > 0.0 || r.bottom_right > 0.0 || r.bottom_left > 0.0
+    }
+
+    pub fn image_placement(&self, iw: f64, ih: f64) -> Option<(Affine, Rect)> {
+        if iw <= 0.0 || ih <= 0.0 || self.w <= 0.0 || self.h <= 0.0 {
+            return None;
+        }
+        let (sx, sy) = match self.fit {
+            2 => (self.w / iw, self.h / ih),
+            1 => {
+                let s = (self.w / iw).min(self.h / ih);
+                (s, s)
+            }
+            _ => {
+                let s = (self.w / iw).max(self.h / ih);
+                (s, s)
+            }
+        };
+        let (dw, dh) = (iw * sx, ih * sy);
+        let (ox, oy) = ((self.w - dw) / 2.0, (self.h - dh) / 2.0);
+        let dest =
+            Rect::new(ox, oy, ox + dw, oy + dh).intersect(Rect::new(0.0, 0.0, self.w, self.h));
+        (dest.width() > 0.0 && dest.height() > 0.0).then(|| {
+            (
+                Affine::translate((ox, oy)) * Affine::scale_non_uniform(sx, sy),
+                dest,
+            )
+        })
+    }
+
     pub fn stroke_path(&self) -> Option<BezPath> {
         if self.stroke_width <= 0.0 || self.stroke[3] <= 0.0 {
             return None;
@@ -301,12 +381,14 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
                 5 => Kind::Text,
                 6 => Kind::Shadow,
                 7 => Kind::InnerShadow,
+                8 => Kind::Image,
                 _ => Kind::Rect,
             },
-            path_index: if matches!(c[0] as u32, 4 | 5) {
-                c[5] as usize
-            } else {
-                0
+            path_index: match c[0] as u32 {
+                4 | 5 => c[5] as usize,
+                8 if c[32] >= 1.0 => c[32] as usize - 1,
+                8 => usize::MAX,
+                _ => 0,
             },
             x: c[1] as f64,
             y: c[2] as f64,
@@ -319,7 +401,11 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
             },
             rotation: c[6] as f64,
             opacity: c[7],
-            fill: [c[8], c[9], c[10], c[11] * c[7]],
+            fill: if c[0] as u32 == 8 {
+                [0.0; 4]
+            } else {
+                [c[8], c[9], c[10], c[11] * c[7]]
+            },
             stroke_width: c[12] as f64,
             stroke: [c[13], c[14], c[15], c[16] * c[7]],
             shadow: (c[24] > 0.0).then(|| Shadow {
@@ -345,7 +431,8 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
             },
             dash: [c[29] as f64, c[30] as f64],
             dotted: c[31] > 0.0,
-            gradient: (c[32] >= 1.0).then(|| c[32] as usize - 1),
+            gradient: (c[32] >= 1.0 && c[0] as u32 != 8).then(|| c[32] as usize - 1),
+            fit: if c[0] as u32 == 8 { c[8] as u8 } else { 0 },
         })
         .collect()
 }
@@ -482,7 +569,12 @@ impl Scene {
             paths,
             texts,
             gradients,
+            images: Vec::new(),
         }
+    }
+
+    pub fn picture(&self, it: &Item) -> Option<&Picture> {
+        self.images.get(it.path_index)?.as_deref()
     }
 
     pub fn fill_gradient(&self, it: &Item) -> Option<(vello::peniko::Gradient, Affine)> {
@@ -550,6 +642,30 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                     );
             }
             Kind::PopClip => scene.pop_layer(),
+            Kind::Image => {
+                let Some(pic) = s.picture(it) else {
+                    continue;
+                };
+                let Some((pt, dest)) = it.image_placement(pic.width.into(), pic.height.into())
+                else {
+                    continue;
+                };
+                let rounded = it.rounded();
+                if rounded {
+                    scene.push_clip_layer(Fill::NonZero, t, &it.path());
+                }
+                let brush = vello::peniko::ImageBrush {
+                    image: pic.gpu().clone(),
+                    sampler: vello::peniko::ImageSampler::new()
+                        .with_extend(vello::peniko::Extend::Pad)
+                        .with_quality(vello::peniko::ImageQuality::Medium)
+                        .with_alpha(it.opacity),
+                };
+                scene.fill(Fill::NonZero, t, &brush, Some(pt), &dest);
+                if rounded {
+                    scene.pop_layer();
+                }
+            }
             Kind::InnerShadow => {
                 if let Some((shape, rect, radius, std_dev, c)) = it.inner_shadow_geometry() {
                     scene.draw_blurred_rounded_rect_in(

@@ -21,13 +21,19 @@ const (
 	kindText     = 5
 	kindShadow   = 6
 	kindInner    = 7
+	kindImage    = 8
 )
+
+var imageFitCode = map[string]float64{"cover": 0, "contain": 1, "fill": 2}
+
+var rasterSrcRe = regexp.MustCompile(`(?i)^data:image/(png|jpeg|webp|avif)[;,]`)
 
 type DisplayList struct {
 	Data       []float32
 	Paths      string
 	Texts      string
 	Gradients  string
+	Images     []string
 	Count      int
 	Painted    map[string]bool
 	DOMPainted map[string]bool
@@ -77,7 +83,7 @@ func fieldColor(doc *Document, o *jsonv.Object, key, mode string) (rgba4, bool) 
 
 func isDisplayShape(n *Node) bool {
 	switch n.Str("type") {
-	case "frame", "rect", "ellipse", "path":
+	case "frame", "rect", "ellipse", "path", "image":
 		return true
 	}
 	return false
@@ -85,7 +91,7 @@ func isDisplayShape(n *Node) bool {
 
 func unevenCorners(doc *Document, n *Node) bool {
 	t := n.Str("type")
-	if t != "frame" && t != "rect" {
+	if t != "frame" && t != "rect" && t != "image" {
 		return false
 	}
 	r, _ := n.Get("radius")
@@ -137,8 +143,11 @@ func lengthOf(doc *Document, o *jsonv.Object, key, mode string) float64 {
 }
 
 var WASMFallbackRules = []WASMRule{
-	{"non-shape", "only frame, rect, ellipse, path and text are drawn by the WASM layer; image, group, connector and shape stay on the DOM", func(_ *Document, n *Node) bool {
+	{"non-shape", "only frame, rect, ellipse, path, image and text are drawn by the WASM layer; group, connector and shape stay on the DOM", func(_ *Document, n *Node) bool {
 		return !isDisplayShape(n) && n.Str("type") != "text"
+	}},
+	{"image-source", "the WASM layer draws PNG, JPEG, WebP and AVIF images embedded as data URLs; remote URLs, GIF (it may animate) and SVG stay on the DOM", func(doc *Document, n *Node) bool {
+		return n.Str("type") == "image" && !rasterSrcRe.MatchString(ResolveAsset(doc, n.Str("src")))
 	}},
 	{"text-font", "the WASM layer has the embedded Inter weights only; other font families are drawn by the browser", func(doc *Document, n *Node) bool {
 		if n.Str("type") != "text" {
@@ -183,7 +192,7 @@ var WASMFallbackRules = []WASMRule{
 		if g == nil {
 			return false
 		}
-		if t := n.Str("type"); t != "frame" && t != "rect" && t != "ellipse" {
+		if t := n.Str("type"); t != "frame" && t != "rect" && t != "ellipse" && t != "image" {
 			return true
 		}
 		for _, s := range gradientStops(g) {
@@ -225,8 +234,8 @@ var WASMFallbackRules = []WASMRule{
 	{"backdrop-filter", "backdrop filters sample the DOM behind the node", func(_ *Document, n *Node) bool {
 		return filterEffects(n.Obj("backdropFilter"))
 	}},
-	{"inner-shadow", "the Rust renderer draws inset shadows in frames and rectangles only", func(doc *Document, n *Node) bool {
-		if t := n.Str("type"); t == "frame" || t == "rect" || !n.Has("shadow") {
+	{"inner-shadow", "the Rust renderer draws inset shadows in frames, rectangles and images only", func(doc *Document, n *Node) bool {
+		if t := n.Str("type"); t == "frame" || t == "rect" || t == "image" || !n.Has("shadow") {
 			return false
 		}
 		for _, s := range nodeShadows(doc, n) {
@@ -438,7 +447,8 @@ func BuildDisplayList(doc *Document, boxes map[string]LayoutBox, pageID string, 
 
 func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []string, opts DisplayListOptions) DisplayList {
 	var out []float64
-	var paths, texts, gradients []string
+	var paths, texts, gradients, images []string
+	imageIndex := map[string]int{}
 	painted := map[string]bool{}
 	domPainted := map[string]bool{}
 	var regions, clips []aabb
@@ -627,6 +637,62 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			0, 0, 0, 0, 0, 0, 0, 0, grow(radii[1]), grow(radii[2]), grow(radii[3]), strokePositionCode["outside"], dash[0], dash[1], dash[2], 0)
 	}
 
+	imageItem := func(n *Node, b LayoutBox, opacity float64) {
+		mode := ModeOf(doc, n)
+		src := ResolveAsset(doc, n.Str("src"))
+		index, seen := imageIndex[src]
+		if !seen {
+			index = len(images)
+			images = append(images, src)
+			imageIndex[src] = index
+		}
+		border := 0.0
+		if st := n.Obj("stroke"); st != nil && StrokePositionOf(n) == "inside" {
+			border = math.Max(0, lengthOf(doc, st, "width", mode))
+		}
+		r, _ := n.Get("radius")
+		var radii [4]float64
+		if _, isArr := r.([]any); isArr {
+			radii = ResolveCorners(doc, r, mode)
+		} else {
+			v, _ := ResolveLength(doc, r, mode)
+			radii = [4]float64{v, v, v, v}
+		}
+		for i := range radii {
+			radii[i] = math.Max(0, radii[i]-border)
+		}
+		fit := n.Str("fit")
+		if fit == "" {
+			fit = "cover"
+		}
+		out = append(out, kindImage, b.X+border, b.Y+border, math.Max(0, b.Width-2*border), math.Max(0, b.Height-2*border), radii[0], n.Num("rotation"), opacity, imageFitCode[fit])
+		out = append(out, make([]float64, 16)...)
+		out = append(out, radii[1], radii[2], radii[3], 0, 0, 0, 0, float64(index+1))
+	}
+
+	paintImage := func(n *Node, b LayoutBox, opacity float64) {
+		var outers, inners []*jsonv.Object
+		for _, x := range shadowList(n) {
+			if x.Bool("inner") {
+				inners = append(inners, x)
+			} else {
+				outers = append(outers, x)
+			}
+		}
+		if len(outers) > 1 {
+			for _, sh := range slices.Backward(outers[1:]) {
+				shadowItem(kindShadow, n, b, opacity, sh)
+			}
+		}
+		emit(kindRect, n, b, opacity, true, "fill")
+		for _, sh := range slices.Backward(inners) {
+			shadowItem(kindInner, n, b, opacity, sh)
+		}
+		imageItem(n, b, opacity)
+		emit(kindRect, n, b, opacity, true, "stroke")
+		outlineItem(n, b, opacity)
+	}
+
 	var walk func(id string, parentOpacity float64, pivots []pivot)
 	walk = func(id string, parentOpacity float64, pivots []pivot) {
 		n := GetNode(doc, id)
@@ -655,8 +721,8 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				}
 			}
 		}
-		textOff := t == "text" && (opts.NoText || opts.Hidden[id])
-		onWASM := !textOff && WASMPaintable(doc, n) && inside && !blocked
+		off := (t == "text" && opts.NoText) || opts.Hidden[id]
+		onWASM := !off && WASMPaintable(doc, n) && inside && !blocked
 		if isDisplayShape(n) {
 			if onWASM {
 				painted[id] = true
@@ -722,6 +788,10 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				emit(kindPath, n, b, o, true, "all")
 				out[len(out)-DisplayStride+5] = float64(len(paths) - 1)
 			}
+		case "image":
+			if onWASM {
+				paintImage(n, b, o)
+			}
 		case "text":
 			if onWASM {
 				if boxPainted(n) {
@@ -750,7 +820,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 	for i, v := range out {
 		data[i] = float32(v)
 	}
-	return DisplayList{data, strings.Join(paths, "\n"), strings.Join(texts, "\n"), strings.Join(gradients, "\n"), len(out) / DisplayStride, painted, domPainted}
+	return DisplayList{data, strings.Join(paths, "\n"), strings.Join(texts, "\n"), strings.Join(gradients, "\n"), images, len(out) / DisplayStride, painted, domPainted}
 }
 
 type GlyphLine struct {
@@ -826,7 +896,7 @@ var strokePositionCode = map[string]float64{"inside": 0, "center": 1, "outside":
 
 func displayExtras(doc *Document, n *Node, sw float64, mode string) []float64 {
 	out := []float64{-1, -1, -1, 0, 0, 0, 0}
-	if t := n.Str("type"); t == "frame" || t == "rect" {
+	if t := n.Str("type"); t == "frame" || t == "rect" || t == "image" {
 		if r, _ := n.Get("radius"); r != nil {
 			if _, isArr := r.([]any); isArr {
 				c := ResolveCorners(doc, r, mode)

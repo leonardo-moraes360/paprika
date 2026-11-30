@@ -26,6 +26,13 @@ message RenderRequest {
   Format format = 9;
   string texts = 10;
   string gradients = 11;
+  repeated Image images = 12;
+}
+
+message Image {
+  uint32 width = 1;
+  uint32 height = 2;
+  bytes rgba = 3;
 }
 
 message RenderResponse {

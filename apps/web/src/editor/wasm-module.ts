@@ -1,5 +1,6 @@
 import type { WasmLoader, WasmModule } from "@/components/frontends/canvas";
 import { loadInterFaces } from "@/data/fonts";
+import { decodeImage } from "@/data/images";
 
 /** What `wasm-bindgen --target web` writes (`crates/render/build.mjs` -> `src/wasm/paprika_render.js`): the binary is fetched by `default()`, then `createRenderer` is ready. */
 type Glue = WasmModule & { default: () => Promise<unknown> };
@@ -29,6 +30,7 @@ export function createWasmLoader(): WasmLoader | null {
         const ready: WasmModule = {
           createRenderer: (canvas, mode) => mod.createRenderer(canvas, mode),
           fonts: loadInterFaces,
+          decodeImage,
         };
         return ready;
       });

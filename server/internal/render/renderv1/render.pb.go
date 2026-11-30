@@ -83,6 +83,7 @@ type RenderRequest struct {
 	Format        Format                 `protobuf:"varint,9,opt,name=format,proto3,enum=render.v1.Format" json:"format,omitempty"`
 	Texts         string                 `protobuf:"bytes,10,opt,name=texts,proto3" json:"texts,omitempty"`
 	Gradients     string                 `protobuf:"bytes,11,opt,name=gradients,proto3" json:"gradients,omitempty"`
+	Images        []*Image               `protobuf:"bytes,12,rep,name=images,proto3" json:"images,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -194,6 +195,73 @@ func (x *RenderRequest) GetGradients() string {
 	return ""
 }
 
+func (x *RenderRequest) GetImages() []*Image {
+	if x != nil {
+		return x.Images
+	}
+	return nil
+}
+
+type Image struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Width         uint32                 `protobuf:"varint,1,opt,name=width,proto3" json:"width,omitempty"`
+	Height        uint32                 `protobuf:"varint,2,opt,name=height,proto3" json:"height,omitempty"`
+	Rgba          []byte                 `protobuf:"bytes,3,opt,name=rgba,proto3" json:"rgba,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Image) Reset() {
+	*x = Image{}
+	mi := &file_render_v1_render_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Image) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Image) ProtoMessage() {}
+
+func (x *Image) ProtoReflect() protoreflect.Message {
+	mi := &file_render_v1_render_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Image.ProtoReflect.Descriptor instead.
+func (*Image) Descriptor() ([]byte, []int) {
+	return file_render_v1_render_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Image) GetWidth() uint32 {
+	if x != nil {
+		return x.Width
+	}
+	return 0
+}
+
+func (x *Image) GetHeight() uint32 {
+	if x != nil {
+		return x.Height
+	}
+	return 0
+}
+
+func (x *Image) GetRgba() []byte {
+	if x != nil {
+		return x.Rgba
+	}
+	return nil
+}
+
 type RenderResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Data          []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
@@ -207,7 +275,7 @@ type RenderResponse struct {
 
 func (x *RenderResponse) Reset() {
 	*x = RenderResponse{}
-	mi := &file_render_v1_render_proto_msgTypes[1]
+	mi := &file_render_v1_render_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -219,7 +287,7 @@ func (x *RenderResponse) String() string {
 func (*RenderResponse) ProtoMessage() {}
 
 func (x *RenderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_render_v1_render_proto_msgTypes[1]
+	mi := &file_render_v1_render_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -232,7 +300,7 @@ func (x *RenderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenderResponse.ProtoReflect.Descriptor instead.
 func (*RenderResponse) Descriptor() ([]byte, []int) {
-	return file_render_v1_render_proto_rawDescGZIP(), []int{1}
+	return file_render_v1_render_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *RenderResponse) GetData() []byte {
@@ -274,7 +342,7 @@ var File_render_v1_render_proto protoreflect.FileDescriptor
 
 const file_render_v1_render_proto_rawDesc = "" +
 	"\n" +
-	"\x16render/v1/render.proto\x12\trender.v1\"\x9c\x02\n" +
+	"\x16render/v1/render.proto\x12\trender.v1\"\xc6\x02\n" +
 	"\rRenderRequest\x12\x14\n" +
 	"\x05items\x18\x01 \x03(\x02R\x05items\x12\x14\n" +
 	"\x05paths\x18\x02 \x01(\tR\x05paths\x12\x14\n" +
@@ -289,7 +357,12 @@ const file_render_v1_render_proto_rawDesc = "" +
 	"\x06format\x18\t \x01(\x0e2\x11.render.v1.FormatR\x06format\x12\x14\n" +
 	"\x05texts\x18\n" +
 	" \x01(\tR\x05texts\x12\x1c\n" +
-	"\tgradients\x18\v \x01(\tR\tgradients\"\x99\x01\n" +
+	"\tgradients\x18\v \x01(\tR\tgradients\x12(\n" +
+	"\x06images\x18\f \x03(\v2\x10.render.v1.ImageR\x06images\"I\n" +
+	"\x05Image\x12\x14\n" +
+	"\x05width\x18\x01 \x01(\rR\x05width\x12\x16\n" +
+	"\x06height\x18\x02 \x01(\rR\x06height\x12\x12\n" +
+	"\x04rgba\x18\x03 \x01(\fR\x04rgba\"\x99\x01\n" +
 	"\x0eRenderResponse\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\x12\x14\n" +
 	"\x05width\x18\x02 \x01(\rR\x05width\x12\x16\n" +
@@ -317,22 +390,24 @@ func file_render_v1_render_proto_rawDescGZIP() []byte {
 }
 
 var file_render_v1_render_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_render_v1_render_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_render_v1_render_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_render_v1_render_proto_goTypes = []any{
 	(Format)(0),            // 0: render.v1.Format
 	(*RenderRequest)(nil),  // 1: render.v1.RenderRequest
-	(*RenderResponse)(nil), // 2: render.v1.RenderResponse
+	(*Image)(nil),          // 2: render.v1.Image
+	(*RenderResponse)(nil), // 3: render.v1.RenderResponse
 }
 var file_render_v1_render_proto_depIdxs = []int32{
 	0, // 0: render.v1.RenderRequest.format:type_name -> render.v1.Format
-	0, // 1: render.v1.RenderResponse.format:type_name -> render.v1.Format
-	1, // 2: render.v1.RenderService.Render:input_type -> render.v1.RenderRequest
-	2, // 3: render.v1.RenderService.Render:output_type -> render.v1.RenderResponse
-	3, // [3:4] is the sub-list for method output_type
-	2, // [2:3] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	2, // 1: render.v1.RenderRequest.images:type_name -> render.v1.Image
+	0, // 2: render.v1.RenderResponse.format:type_name -> render.v1.Format
+	1, // 3: render.v1.RenderService.Render:input_type -> render.v1.RenderRequest
+	3, // 4: render.v1.RenderService.Render:output_type -> render.v1.RenderResponse
+	4, // [4:5] is the sub-list for method output_type
+	3, // [3:4] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_render_v1_render_proto_init() }
@@ -346,7 +421,7 @@ func file_render_v1_render_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_render_v1_render_proto_rawDesc), len(file_render_v1_render_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -1,5 +1,5 @@
 use crate::cpu::CpuRenderer;
-use crate::scene::{STRIDE, Scene};
+use crate::scene::{Picture, STRIDE, Scene};
 use crate::text::Fonts;
 use std::sync::OnceLock;
 use tonic::{Request, Response, Status};
@@ -76,7 +76,12 @@ pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
             )));
         }
     };
-    let scene = Scene::parse_tables(&req.items, &req.paths, &req.texts, &req.gradients);
+    let mut scene = Scene::parse_tables(&req.items, &req.paths, &req.texts, &req.gradients);
+    scene.images = req
+        .images
+        .iter()
+        .map(|i| Picture::from_rgba(i.width, i.height, i.rgba.clone()).map(std::sync::Arc::new))
+        .collect();
     let mut renderer = CpuRenderer::new(w as u16, h as u16);
     let view = Affine::translate((req.tx, req.ty)) * Affine::scale(req.zoom);
     let rgba = renderer.render(&scene, fonts(), view, background).to_vec();
@@ -146,6 +151,7 @@ mod tests {
             format: format as i32,
             texts: String::new(),
             gradients: String::new(),
+            images: Vec::new(),
         }
     }
 
