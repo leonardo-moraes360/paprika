@@ -12,6 +12,8 @@ pub enum Kind {
     PopClip,
     Path,
     Text,
+    Shadow,
+    InnerShadow,
 }
 
 #[derive(Clone, Debug)]
@@ -77,7 +79,12 @@ pub struct Shadow {
 impl Item {
     pub fn shadow_geometry(&self) -> Option<(Rect, f64, f64, [f32; 4])> {
         let s = self.shadow?;
-        if s.color[3] <= 0.0 || matches!(self.kind, Kind::Path | Kind::PopClip | Kind::Text) {
+        if s.color[3] <= 0.0
+            || matches!(
+                self.kind,
+                Kind::Path | Kind::PopClip | Kind::Text | Kind::InnerShadow
+            )
+        {
             return None;
         }
         let r = Rect::new(
@@ -97,6 +104,36 @@ impl Item {
             (s.blur / 2.0).max(0.01),
             s.color,
         ))
+    }
+
+    pub fn inner_shadow_geometry(&self) -> Option<(BezPath, Rect, f64, f64, [f32; 4])> {
+        let s = self.shadow?;
+        if s.color[3] <= 0.0 || self.kind != Kind::InnerShadow {
+            return None;
+        }
+        let b = self.stroke_width.max(0.0);
+        let pad = Item {
+            kind: Kind::Rect,
+            x: 0.0,
+            y: 0.0,
+            w: (self.w - 2.0 * b).max(0.0),
+            h: (self.h - 2.0 * b).max(0.0),
+            radii: self.radii.map(|r| (r - b).max(0.0)),
+            rotation: 0.0,
+            ..*self
+        };
+        let mut shape = pad.path();
+        shape.apply_affine(Affine::translate((b, b)));
+        let (x0, y0) = (b + s.dx + s.spread, b + s.dy + s.spread);
+        let (x1, y1) = (b + s.dx + pad.w - s.spread, b + s.dy + pad.h - s.spread);
+        let rect = if x1 > x0 && y1 > y0 {
+            Rect::new(x0, y0, x1, y1)
+        } else {
+            let c = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+            Rect::new(c.0, c.1, c.0, c.1)
+        };
+        let radius = (pad.used_radii().top_left - s.spread).max(0.0);
+        Some((shape, rect, radius, (s.blur / 2.0).max(0.01), s.color))
     }
 
     pub fn used_radii(&self) -> RoundedRectRadii {
@@ -201,6 +238,8 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
                 3 => Kind::PopClip,
                 4 => Kind::Path,
                 5 => Kind::Text,
+                6 => Kind::Shadow,
+                7 => Kind::InnerShadow,
                 _ => Kind::Rect,
             },
             path_index: if matches!(c[0] as u32, 4 | 5) {
@@ -402,6 +441,19 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                     );
             }
             Kind::PopClip => scene.pop_layer(),
+            Kind::InnerShadow => {
+                if let Some((shape, rect, radius, std_dev, c)) = it.inner_shadow_geometry() {
+                    scene.draw_blurred_rounded_rect_in(
+                        &shape,
+                        t,
+                        rect,
+                        Color::new(c),
+                        radius,
+                        std_dev,
+                        true,
+                    );
+                }
+            }
             Kind::PushClip => {
                 paint_gpu(scene, it, t, Color::new);
                 scene.push_clip_layer(Fill::NonZero, t, &it.path());

@@ -19,6 +19,8 @@ const (
 	kindPopClip  = 3
 	kindPath     = 4
 	kindText     = 5
+	kindShadow   = 6
+	kindInner    = 7
 )
 
 type DisplayList struct {
@@ -144,17 +146,6 @@ func lengthOf(doc *Document, o *jsonv.Object, key, mode string) float64 {
 	return f
 }
 
-func firstOuterShadow(doc *Document, n *Node) *jsonv.Object {
-	if !n.Has("shadow") {
-		return nil
-	}
-	list := nodeShadows(doc, n)
-	if len(list) == 0 {
-		return nil
-	}
-	return list[0]
-}
-
 var WASMFallbackRules = []WASMRule{
 	{"non-shape", "only frame, rect, ellipse, path and text are drawn by the WASM layer; image, group, connector and shape stay on the DOM", func(_ *Document, n *Node) bool {
 		return !isDisplayShape(n) && n.Str("type") != "text"
@@ -224,11 +215,8 @@ var WASMFallbackRules = []WASMRule{
 	{"backdrop-filter", "backdrop filters sample the DOM behind the node", func(_ *Document, n *Node) bool {
 		return filterEffects(n.Obj("backdropFilter"))
 	}},
-	{"several-shadows", "the display list carries one outer shadow", func(doc *Document, n *Node) bool {
-		return n.Has("shadow") && len(nodeShadows(doc, n)) > 1
-	}},
-	{"inner-shadow", "inset shadows are CSS only", func(doc *Document, n *Node) bool {
-		if !n.Has("shadow") {
+	{"inner-shadow", "the Rust renderer draws inset shadows in frames and rectangles only", func(doc *Document, n *Node) bool {
+		if t := n.Str("type"); t == "frame" || t == "rect" || !n.Has("shadow") {
 			return false
 		}
 		for _, s := range nodeShadows(doc, n) {
@@ -242,12 +230,15 @@ var WASMFallbackRules = []WASMRule{
 		return n.Str("type") == "path" && n.Has("shadow") && len(nodeShadows(doc, n)) > 0
 	}},
 	{"non-solid-shadow-color", "shadow color is not a classic solid color", func(doc *Document, n *Node) bool {
-		s := firstOuterShadow(doc, n)
-		if s == nil {
+		if !n.Has("shadow") {
 			return false
 		}
-		_, ok := fieldColor(doc, s, "color", ModeOf(doc, n))
-		return !ok
+		for _, s := range nodeShadows(doc, n) {
+			if _, ok := fieldColor(doc, s, "color", ModeOf(doc, n)); !ok {
+				return true
+			}
+		}
+		return false
 	}},
 	{"stroke-position", "WASM strokes a path on its centre line only; an inside or outside path stroke is clipped by SVG", func(doc *Document, n *Node) bool {
 		return n.Str("type") == "path" && n.Obj("stroke") != nil && strokeWidthOf(doc, n) > 0 && StrokePositionOf(n) != "center"
@@ -442,10 +433,22 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 	domPainted := map[string]bool{}
 	var regions, clips []aabb
 
-	emit := func(kind float64, n *Node, b LayoutBox, opacity float64, paint bool) {
+	cornerRadius := func(n *Node, mode string) float64 {
+		if t := n.Str("type"); t == "ellipse" || t == "path" {
+			return 0
+		}
+		r, _ := n.Get("radius")
+		if _, isArr := r.([]any); isArr {
+			return ResolveCorners(doc, r, mode)[0]
+		}
+		v, _ := ResolveLength(doc, r, mode)
+		return v
+	}
+
+	emit := func(kind float64, n *Node, b LayoutBox, opacity float64, paint bool, part string) {
 		mode := ModeOf(doc, n)
 		var f rgba4
-		if paint {
+		if paint && part != "stroke" {
 			f, _ = fieldColor(doc, n, "fill", mode)
 		}
 		st := n.Obj("stroke")
@@ -455,30 +458,24 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		}
 		var s rgba4
 		hasS := false
-		if paint && st != nil && sw > 0 {
+		if paint && part != "fill" && st != nil && sw > 0 {
 			s, hasS = fieldColor(doc, st, "color", mode)
 		}
 		var one *jsonv.Object
-		if paint {
-			if list := nodeShadows(doc, n); len(list) > 0 {
-				one = list[0]
+		if paint && part != "stroke" {
+			for _, x := range nodeShadows(doc, n) {
+				if !x.Bool("inner") {
+					one = x
+					break
+				}
 			}
 		}
 		var sh rgba4
 		hasSh := false
-		if one != nil && !one.Bool("inner") {
+		if one != nil {
 			sh, hasSh = fieldColor(doc, one, "color", mode)
 		}
-		radius := 0.0
-		if t := n.Str("type"); t != "ellipse" && t != "path" {
-			r, _ := n.Get("radius")
-			if _, isArr := r.([]any); isArr {
-				radius = ResolveCorners(doc, r, mode)[0]
-			} else {
-				radius, _ = ResolveLength(doc, r, mode)
-			}
-		}
-		out = append(out, kind, b.X, b.Y, b.Width, b.Height, radius, n.Num("rotation"), opacity, f[0], f[1], f[2], f[3])
+		out = append(out, kind, b.X, b.Y, b.Width, b.Height, cornerRadius(n, mode), n.Num("rotation"), opacity, f[0], f[1], f[2], f[3])
 		if hasS {
 			out = append(out, sw, s[0], s[1], s[2], s[3])
 		} else {
@@ -494,6 +491,47 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			dashW = sw
 		}
 		out = append(out, displayExtras(doc, n, dashW, mode)...)
+	}
+
+	shadowItem := func(kind float64, n *Node, b LayoutBox, opacity float64, sh *jsonv.Object) {
+		mode := ModeOf(doc, n)
+		border := 0.0
+		if st := n.Obj("stroke"); kind == kindInner && st != nil && StrokePositionOf(n) == "inside" {
+			border = math.Max(0, lengthOf(doc, st, "width", mode))
+		}
+		radius := cornerRadius(n, mode)
+		if n.Str("type") == "ellipse" {
+			radius = math.Min(b.Width, b.Height) / 2
+		}
+		c, _ := fieldColor(doc, sh, "color", mode)
+		out = append(out, kind, b.X, b.Y, b.Width, b.Height, radius, n.Num("rotation"), opacity, 0, 0, 0, 0, border, 0, 0, 0, 0,
+			lengthOf(doc, sh, "x", mode), lengthOf(doc, sh, "y", mode), lengthOf(doc, sh, "blur", mode), lengthOf(doc, sh, "spread", mode),
+			c[0], c[1], c[2], c[3], -1, -1, -1, 0, 0, 0, 0)
+	}
+
+	paintShape := func(kind float64, n *Node, b LayoutBox, opacity float64) {
+		var outers, inners []*jsonv.Object
+		if n.Has("shadow") {
+			for _, x := range nodeShadows(doc, n) {
+				if x.Bool("inner") {
+					inners = append(inners, x)
+				} else {
+					outers = append(outers, x)
+				}
+			}
+		}
+		for i := len(outers) - 1; i >= 1; i-- {
+			shadowItem(kindShadow, n, b, opacity, outers[i])
+		}
+		if len(inners) == 0 {
+			emit(kind, n, b, opacity, true, "all")
+			return
+		}
+		emit(kindRect, n, b, opacity, true, "fill")
+		for i := len(inners) - 1; i >= 0; i-- {
+			shadowItem(kindInner, n, b, opacity, inners[i])
+		}
+		emit(kind, n, b, opacity, true, "stroke")
 	}
 
 	var walk func(id string, parentOpacity float64, pivots []pivot)
@@ -545,10 +583,13 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		switch t {
 		case "frame":
 			clip := n.Bool("clip") && !ovalFrame(n)
-			if clip {
-				emit(kindPushClip, n, b, o, onWASM)
-			} else if onWASM {
-				emit(kindRect, n, b, o, true)
+			switch {
+			case clip && onWASM:
+				paintShape(kindPushClip, n, b, o)
+			case clip:
+				emit(kindPushClip, n, b, o, false, "all")
+			case onWASM:
+				paintShape(kindRect, n, b, o)
 			}
 			if n.Bool("clip") {
 				clips = append(clips, placedBox(aabb{b.X, b.Y, b.X + b.Width, b.Y + b.Height}, originX, originY, rot, pivots))
@@ -565,11 +606,11 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			}
 		case "rect":
 			if onWASM {
-				emit(kindRect, n, b, o, true)
+				paintShape(kindRect, n, b, o)
 			}
 		case "ellipse":
 			if onWASM {
-				emit(kindEllipse, n, b, o, true)
+				paintShape(kindEllipse, n, b, o)
 			}
 		case "path":
 			if onWASM {
@@ -580,13 +621,13 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 					}
 				}
 				paths = append(paths, numList(vb)+" "+n.Str("fillRule")+" "+n.Str("strokeCap")+" "+n.Str("strokeJoin")+"|"+spaceRunRe.ReplaceAllString(n.Str("d"), " "))
-				emit(kindPath, n, b, o, true)
+				emit(kindPath, n, b, o, true, "all")
 				out[len(out)-DisplayStride+5] = float64(len(paths) - 1)
 			}
 		case "text":
 			if onWASM {
 				if boxPainted(n) {
-					emit(kindRect, n, b, o, true)
+					paintShape(kindRect, n, b, o)
 				}
 				run := TextGlyphRunOf(doc, n, b.Width)
 				color, ok := fieldColor(doc, n, "color", ModeOf(doc, n))

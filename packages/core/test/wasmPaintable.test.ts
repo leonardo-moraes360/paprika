@@ -33,10 +33,10 @@ const fallbacks: Array<[string, string, Spec, Spec?]> = [
   ["filter", "blur", rect({ filter: { blur: 4 } })],
   ["filter", "grayscale", rect({ filter: { grayscale: 1 } })],
   ["backdrop-filter", "backdrop blur", rect({ backdropFilter: { blur: 8 } })],
-  ["several-shadows", "two outer shadows", rect({ shadow: [{ x: 0, y: 2, blur: 4, color: "#0008" }, { x: 0, y: 8, blur: 16, color: "#0004" }] })],
-  ["inner-shadow", "inset shadow", rect({ shadow: { x: 0, y: 2, blur: 4, color: "#0008", inner: true } })],
+  ["inner-shadow", "inset shadow on an ellipse", { type: "ellipse", width: 40, height: 40, fill: "#fff", shadow: { x: 0, y: 2, blur: 4, color: "#0008", inner: true } }],
   ["path-shadow", "shadow on a path", { type: "path", d: "M0 0 L10 10", width: 10, height: 10, fill: "#fff", shadow: { x: 0, y: 2, blur: 4, color: "#0008" } }],
   ["non-solid-shadow-color", "oklch shadow", rect({ shadow: { x: 0, y: 2, blur: 4, color: "oklch(0.3 0.1 30)" } })],
+  ["non-solid-shadow-color", "oklch second shadow", rect({ shadow: [{ x: 0, y: 2, blur: 4, color: "#0008" }, { x: 0, y: 8, blur: 16, color: "oklch(0.3 0.1 30)" }] })],
   ["stroke-position", "inside path stroke", { type: "path", d: "M0 0 L10 10", width: 10, height: 10, stroke: { ...solid, position: "inside" } }],
 ];
 
@@ -52,6 +52,9 @@ const paintable: Array<[string, Spec, Spec?]> = [
   ["zero-width stroke at any position", rect({ stroke: { color: "#000", width: 0, position: "outside" } })],
   ["centered stroke on a path", { type: "path", d: "M0 0 L10 10", width: 10, height: 10, stroke: { ...solid, position: "center" } }],
   ["one outer shadow", rect({ shadow: { x: 0, y: 2, blur: 4, color: "#0008" } })],
+  ["two outer shadows", rect({ shadow: [{ x: 0, y: 2, blur: 4, color: "#0008" }, { x: 0, y: 8, blur: 16, color: "#0004" }] })],
+  ["inset shadow on a rect", rect({ shadow: { x: 0, y: 2, blur: 4, color: "#0008", inner: true } })],
+  ["inset shadow on a frame with an inside stroke", { type: "frame", width: 40, height: 40, fill: "#fff", stroke: solid, shadow: [{ x: 4, y: 4, blur: 8, color: "#0004", inner: true }, { x: -4, y: -4, blur: 8, color: "#fff8", inner: true }] }],
   ["hex, rgb and rgba fills", rect({ fill: "rgba(10, 20, 30, 0.5)" })],
   ["child of a plain frame", rect(), { fill: "#123", radius: 8 }],
   ["child of a frame with equal corners", rect(), { fill: "#123", radius: [6, 6, 6, 6] }],

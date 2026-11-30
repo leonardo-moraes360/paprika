@@ -1,0 +1,205 @@
+{
+  "format": "paprika/1",
+  "id": "wasm-shadows",
+  "name": "WASM shadows",
+  "tokens": {},
+  "rootIds": [
+    "board"
+  ],
+  "nodes": {
+    "board": {
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "width": 640,
+      "height": 320,
+      "fill": "#e8ecf1",
+      "children": [
+        "stack",
+        "inset",
+        "neu",
+        "oval",
+        "card",
+        "well"
+      ],
+      "id": "board",
+      "name": "board",
+      "parentId": null
+    },
+    "stack": {
+      "type": "rect",
+      "x": 30,
+      "y": 30,
+      "width": 140,
+      "height": 90,
+      "fill": "#ffffff",
+      "radius": 12,
+      "shadow": [
+        {
+          "x": 0,
+          "y": 1,
+          "blur": 2,
+          "color": "#0000001f"
+        },
+        {
+          "x": 0,
+          "y": 6,
+          "blur": 12,
+          "color": "#00000026"
+        },
+        {
+          "x": 0,
+          "y": 18,
+          "blur": 36,
+          "spread": -6,
+          "color": "#2a3f6b40"
+        }
+      ],
+      "id": "stack",
+      "name": "stack",
+      "parentId": "board"
+    },
+    "inset": {
+      "type": "rect",
+      "x": 240,
+      "y": 30,
+      "width": 140,
+      "height": 90,
+      "fill": "#ffffff",
+      "radius": 16,
+      "shadow": {
+        "x": 0,
+        "y": 4,
+        "blur": 10,
+        "color": "#1d355766",
+        "inner": true
+      },
+      "id": "inset",
+      "name": "inset",
+      "parentId": "board"
+    },
+    "neu": {
+      "type": "frame",
+      "x": 450,
+      "y": 30,
+      "width": 140,
+      "height": 90,
+      "fill": "#e8ecf1",
+      "radius": 20,
+      "clip": false,
+      "stroke": {
+        "color": "#ffffff",
+        "width": 2
+      },
+      "shadow": [
+        {
+          "x": 6,
+          "y": 6,
+          "blur": 12,
+          "color": "#a3b1c6aa",
+          "inner": true
+        },
+        {
+          "x": -6,
+          "y": -6,
+          "blur": 12,
+          "color": "#ffffffcc",
+          "inner": true
+        }
+      ],
+      "id": "neu",
+      "name": "neu",
+      "parentId": "board"
+    },
+    "oval": {
+      "type": "ellipse",
+      "x": 30,
+      "y": 180,
+      "width": 110,
+      "height": 110,
+      "fill": "#f4a261",
+      "shadow": [
+        {
+          "x": 0,
+          "y": 8,
+          "blur": 16,
+          "color": "#e76f5166"
+        },
+        {
+          "x": 0,
+          "y": 2,
+          "blur": 4,
+          "spread": 2,
+          "color": "#26465340"
+        }
+      ],
+      "id": "oval",
+      "name": "oval",
+      "parentId": "board"
+    },
+    "card": {
+      "type": "rect",
+      "x": 240,
+      "y": 180,
+      "width": 140,
+      "height": 100,
+      "fill": "#2a9d8f",
+      "radius": 10,
+      "shadow": [
+        {
+          "x": 0,
+          "y": 10,
+          "blur": 20,
+          "color": "#00000040"
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "blur": 0,
+          "spread": 1,
+          "color": "#ffffff66",
+          "inner": true
+        }
+      ],
+      "id": "card",
+      "name": "card",
+      "parentId": "board"
+    },
+    "well": {
+      "type": "frame",
+      "x": 450,
+      "y": 180,
+      "width": 140,
+      "height": 100,
+      "fill": "#264653",
+      "radius": 14,
+      "clip": true,
+      "shadow": {
+        "x": 0,
+        "y": 6,
+        "blur": 14,
+        "spread": 2,
+        "color": "#000000aa",
+        "inner": true
+      },
+      "children": [
+        "chip"
+      ],
+      "id": "well",
+      "name": "well",
+      "parentId": "board"
+    },
+    "chip": {
+      "type": "rect",
+      "x": 20,
+      "y": 30,
+      "width": 60,
+      "height": 40,
+      "fill": "#e9c46a",
+      "radius": 8,
+      "id": "chip",
+      "name": "chip",
+      "parentId": "well"
+    }
+  }
+}

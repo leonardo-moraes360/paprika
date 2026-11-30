@@ -1,13 +1,13 @@
 import { variantHidden } from "./component.js";
 import { parseColor } from "./lint.js";
-import { contourPathOf, isOval, pageRoots, type Document, type Node, type SceneNode } from "./schema.js";
+import { contourPathOf, isOval, pageRoots, type Document, type Node, type SceneNode, type ShadowSpec } from "./schema.js";
 import { textGlyphRun } from "./layout.js";
 import { textFace } from "./textMetrics.js";
 import { modeOf, nodeGradient, resolvedFontFamily, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
 
 export const DISPLAY_STRIDE = 32;
 const STROKE_POSITION = { inside: 0, center: 1, outside: 2 } as const;
-const KIND = { rect: 0, ellipse: 1, pushClip: 2, popClip: 3, path: 4, text: 5 } as const;
+const KIND = { rect: 0, ellipse: 1, pushClip: 2, popClip: 3, path: 4, text: 5, shadow: 6, innerShadow: 7 } as const;
 
 export interface Box {
   x: number;
@@ -104,10 +104,9 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "outline", reason: "outline (width, style, offset) is drawn by CSS", blocks: (_doc, n) => "outline" in n && !!n.outline },
   { id: "filter", reason: "CSS filter functions (blur, saturate, grayscale, brightness, sepia, invert, hue-rotate)", blocks: (_doc, n) => "filter" in n && hasEffects(n.filter) },
   { id: "backdrop-filter", reason: "backdrop filters sample the DOM behind the node", blocks: (_doc, n) => "backdropFilter" in n && hasEffects(n.backdropFilter) },
-  { id: "several-shadows", reason: "the display list carries one outer shadow", blocks: (doc, n) => "shadow" in n && nodeShadows(doc, n).length > 1 },
-  { id: "inner-shadow", reason: "inset shadows are CSS only", blocks: (doc, n) => "shadow" in n && nodeShadows(doc, n).some((s) => s.inner) },
+  { id: "inner-shadow", reason: "the Rust renderer draws inset shadows in frames and rectangles only", blocks: (doc, n) => n.type !== "frame" && n.type !== "rect" && "shadow" in n && nodeShadows(doc, n).some((s) => s.inner) },
   { id: "path-shadow", reason: "a path shadow follows the glyph outline in CSS, not the box", blocks: (doc, n) => n.type === "path" && "shadow" in n && nodeShadows(doc, n).length > 0 },
-  { id: "non-solid-shadow-color", reason: "shadow color is not a classic solid color", blocks: (doc, n) => "shadow" in n && !!nodeShadows(doc, n)[0] && !solidColor(doc, nodeShadows(doc, n)[0]!.color, modeOf(doc, n)) },
+  { id: "non-solid-shadow-color", reason: "shadow color is not a classic solid color", blocks: (doc, n) => "shadow" in n && nodeShadows(doc, n).some((s) => !solidColor(doc, s.color, modeOf(doc, n))) },
   {
     id: "stroke-position",
     reason: "WASM strokes a path on its centre line only; an inside or outside path stroke is clipped by SVG",
@@ -280,21 +279,26 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     return [radii ? radii[1] : -1, radii ? radii[2] : -1, radii ? radii[3] : -1, n.stroke ? STROKE_POSITION[strokePositionOf(n)] : 0, ...dash, style === "dotted" ? 1 : 0];
   };
 
-  const emit = (kind: number, n: Shape, b: Box, opacity: number, paint: boolean) => {
+  const cornerRadius = (n: Shape, mode: string | undefined): number => {
+    if (n.type === "path" || n.type === "ellipse") return 0;
+    return Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode)[0]! : (resolveLength(doc, n.radius, mode) ?? 0);
+  };
+
+  const emit = (kind: number, n: Shape, b: Box, opacity: number, paint: boolean, part: "all" | "fill" | "stroke" = "all") => {
     const mode = modeOf(doc, n);
     const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
-    const f = (paint && solidColor(doc, n.fill, mode)) || [0, 0, 0, 0];
+    const f = (paint && part !== "stroke" && solidColor(doc, n.fill, mode)) || [0, 0, 0, 0];
     const sw = n.stroke ? len(n.stroke.width) : 0;
-    const s = paint && n.stroke && sw > 0 ? solidColor(doc, n.stroke.color, mode) : null;
-    const one = paint ? nodeShadows(doc, n)[0] : undefined;
-    const sh = one && !one.inner ? solidColor(doc, one.color, mode) : null;
+    const s = paint && part !== "fill" && n.stroke && sw > 0 ? solidColor(doc, n.stroke.color, mode) : null;
+    const one = paint && part !== "stroke" ? nodeShadows(doc, n).find((x) => !x.inner) : undefined;
+    const sh = one ? solidColor(doc, one.color, mode) : null;
     out.push(
       kind,
       b.x,
       b.y,
       b.w,
       b.h,
-      n.type === "ellipse" || n.type === "path" ? 0 : Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode)[0]! : len(n.radius),
+      cornerRadius(n, mode),
       n.rotation,
       opacity,
       ...f,
@@ -307,6 +311,29 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
       ...(sh ?? [0, 0, 0, 0]),
       ...extras(n, s ? sw : 0, mode),
     );
+  };
+
+  const shadowItem = (kind: number, n: Shape, b: Box, opacity: number, sh: ShadowSpec) => {
+    const mode = modeOf(doc, n);
+    const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
+    const border = kind === KIND.innerShadow && n.stroke && strokePositionOf(n) === "inside" ? Math.max(0, len(n.stroke.width)) : 0;
+    const radius = n.type === "ellipse" ? Math.min(b.w, b.h) / 2 : cornerRadius(n, mode);
+    const c = solidColor(doc, sh.color, mode) ?? [0, 0, 0, 0];
+    out.push(kind, b.x, b.y, b.w, b.h, radius, n.rotation, opacity, 0, 0, 0, 0, border, 0, 0, 0, 0, len(sh.x), len(sh.y), len(sh.blur), len(sh.spread), ...c, -1, -1, -1, 0, 0, 0, 0);
+  };
+
+  const paintShape = (kind: number, n: Shape, b: Box, opacity: number) => {
+    const list = nodeShadows(doc, n);
+    const outers = list.filter((x) => !x.inner);
+    for (const sh of outers.slice(1).reverse()) shadowItem(KIND.shadow, n, b, opacity, sh);
+    const inners = list.filter((x) => x.inner);
+    if (inners.length === 0) {
+      emit(kind, n, b, opacity, true);
+      return;
+    }
+    emit(KIND.rect, n, b, opacity, true, "fill");
+    for (const sh of [...inners].reverse()) shadowItem(KIND.innerShadow, n, b, opacity, sh);
+    emit(kind, n, b, opacity, true, "stroke");
   };
 
   const walk = (id: string, parentOpacity: number, pivots: readonly Pivot[]) => {
@@ -333,8 +360,9 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     switch (n.type) {
       case "frame": {
         const clip = n.clip && !ovalFrame(n);
-        if (clip) emit(KIND.pushClip, n, b, o, onWasm);
-        else if (onWasm) emit(KIND.rect, n, b, o, true);
+        if (clip && onWasm) paintShape(KIND.pushClip, n, b, o);
+        else if (clip) emit(KIND.pushClip, n, b, o, false);
+        else if (onWasm) paintShape(KIND.rect, n, b, o);
         if (n.clip) clips.push(placed({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }, originX, originY, rot, pivots));
         for (const c of n.children) walk(c, o, childPivots);
         if (n.clip) clips.pop();
@@ -342,10 +370,10 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
         break;
       }
       case "rect":
-        if (onWasm) emit(KIND.rect, n, b, o, true);
+        if (onWasm) paintShape(KIND.rect, n, b, o);
         break;
       case "ellipse":
-        if (onWasm) emit(KIND.ellipse, n, b, o, true);
+        if (onWasm) paintShape(KIND.ellipse, n, b, o);
         break;
       case "path":
         if (onWasm) {
@@ -357,7 +385,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
         break;
       case "text":
         if (onWasm) {
-          if (boxPainted(n)) emit(KIND.rect, n as unknown as Shape, b, o, true);
+          if (boxPainted(n)) paintShape(KIND.rect, n as unknown as Shape, b, o);
           const run = textGlyphRun(doc, n, b.w);
           const color = solidColor(doc, n.color, modeOf(doc, n));
           if (run && run.lines.length > 0 && color && color[3] > 0) {
