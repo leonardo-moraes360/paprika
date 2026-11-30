@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- `paprika-render` and the WASM canvas snap boxes to device pixels and round border and outline widths down to whole device pixels (at least one), as Chromium does, so edges no longer blur or shift by a pixel against the DOM ([ADR 0012](docs/en-US/adr/0012-server-render-without-chromium.md), "Boxes on the pixel grid").
 - `paprika-render` and the WASM canvas place text baselines on the pixel row Chromium uses (rounded ascent and descent, floored half leading, on the device grid), so text no longer sits one pixel lower than the DOM in about a third of cases ([ADR 0012](docs/en-US/adr/0012-server-render-without-chromium.md), "Text on the pixel grid").
 - `paprika-render` and the WASM canvas on the CPU draw backdrop blur (`backdropFilter.blur`) on frames, rectangles and images: what lies behind the node, blurred and mirrored at its edges as Chrome does, clipped to its corners ([ADR 0012](docs/en-US/adr/0012-server-render-without-chromium.md), step 3g; 1.000 against Chrome on a board of them). On WebGPU, frosted nodes stay on the DOM. A backdrop filter with color functions (`saturate` and the like) still falls back.
 - `paprika-render` and the WASM canvas on the CPU draw layer blur (`filter.blur`) on a node and everything inside it ([ADR 0012](docs/en-US/adr/0012-server-render-without-chromium.md), step 3f; 1.000 against Chrome on a board of them). On WebGPU, which has no filters, blurred nodes stay on the DOM. The other filter functions still fall back.

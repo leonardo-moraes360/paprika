@@ -130,3 +130,22 @@ func TestTextGlyphRunRoundsOnTheDeviceGrid(t *testing.T) {
 		}
 	}
 }
+
+func TestDisplayListSnapsBoxesAndBorders(t *testing.T) {
+	n := jsonv.NewObject("type", "rect", "id", "r", "x", 10.4, "y", 3.6, "width", 20.3, "height", 10.0, "fill", "#ff0000", "stroke", jsonv.NewObject("color", "#000", "width", 0.5))
+	r, err := ApplyOps(CreateDocument("t", "doc1"), []any{jsonv.NewObject("op", "create", "node", n)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	boxes := map[string]LayoutBox{"r": {X: 10.4, Y: 3.6, Width: 20.3, Height: 10}}
+	for _, c := range []struct {
+		scale float64
+		want  [5]float64
+	}{{1, [5]float64{10, 4, 21, 10, 1}}, {2, [5]float64{10.5, 3.5, 20, 10, 0.5}}} {
+		l := BuildDisplayList(r.Doc, boxes, "", DisplayListOptions{DeviceScale: c.scale})
+		got := [5]float64{float64(l.Data[1]), float64(l.Data[2]), float64(l.Data[3]), float64(l.Data[4]), float64(l.Data[12])}
+		if got != c.want {
+			t.Fatalf("scale %v: %v, want %v", c.scale, got, c.want)
+		}
+	}
+}

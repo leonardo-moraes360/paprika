@@ -44,7 +44,7 @@ type DisplayList struct {
 type DisplayListOptions struct {
 	NoText    bool
 	Hidden    map[string]bool
-	TextScale float64
+	DeviceScale float64
 }
 
 type WASMRule struct {
@@ -479,6 +479,27 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 	painted := map[string]bool{}
 	domPainted := map[string]bool{}
 	var regions, clips []aabb
+	scale := opts.DeviceScale
+	if scale <= 0 {
+		scale = 1
+	}
+	snapBox := func(b LayoutBox) LayoutBox {
+		x0 := math.Floor(b.X*scale + 0.5)
+		y0 := math.Floor(b.Y*scale + 0.5)
+		b.Width = (math.Floor((b.X+b.Width)*scale+0.5) - x0) / scale
+		b.Height = (math.Floor((b.Y+b.Height)*scale+0.5) - y0) / scale
+		b.X, b.Y = x0/scale, y0/scale
+		return b
+	}
+	snapWidth := func(w float64) float64 {
+		switch {
+		case w <= 0:
+			return 0
+		case w*scale < 1:
+			return 1 / scale
+		}
+		return math.Floor(w*scale+1e-6) / scale
+	}
 
 	cornerRadius := func(n *Node, mode string) float64 {
 		if t := n.Str("type"); t == "ellipse" || t == "path" {
@@ -537,6 +558,9 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		sw := 0.0
 		if st != nil {
 			sw = lengthOf(doc, st, "width", mode)
+			if n.Str("type") != "path" {
+				sw = snapWidth(sw)
+			}
 		}
 		var s rgba4
 		hasS := false
@@ -580,7 +604,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		mode := ModeOf(doc, n)
 		border := 0.0
 		if st := n.Obj("stroke"); kind == kindInner && st != nil && StrokePositionOf(n) == "inside" {
-			border = math.Max(0, lengthOf(doc, st, "width", mode))
+			border = snapWidth(lengthOf(doc, st, "width", mode))
 		}
 		radius := cornerRadius(n, mode)
 		if n.Str("type") == "ellipse" {
@@ -623,7 +647,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			return
 		}
 		mode := ModeOf(doc, n)
-		w := lengthOf(doc, ol, "width", mode)
+		w := snapWidth(lengthOf(doc, ol, "width", mode))
 		c, ok := fieldColor(doc, ol, "color", mode)
 		if w <= 0 || !ok || c[3] <= 0 {
 			return
@@ -675,7 +699,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		}
 		border := 0.0
 		if st := n.Obj("stroke"); st != nil && StrokePositionOf(n) == "inside" {
-			border = math.Max(0, lengthOf(doc, st, "width", mode))
+			border = snapWidth(lengthOf(doc, st, "width", mode))
 		}
 		r, _ := n.Get("radius")
 		var radii [4]float64
@@ -775,9 +799,10 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			item[0], item[19] = kindFilter, blur
 			out = append(out, item...)
 		}
+		pb := snapBox(b)
 		if onWASM && isDisplayShape(n) {
 			if bd := backdropBlur(doc, n); bd > 0 {
-				emit(kindBackdrop, n, b, o, false, "all")
+				emit(kindBackdrop, n, pb, o, false, "all")
 				out[len(out)-DisplayStride+19] = bd
 			}
 		}
@@ -786,11 +811,11 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			clip := n.Bool("clip") && !ovalFrame(n)
 			switch {
 			case clip && onWASM:
-				paintShape(kindPushClip, n, b, o)
+				paintShape(kindPushClip, n, pb, o)
 			case clip:
-				emit(kindPushClip, n, b, o, false, "all")
+				emit(kindPushClip, n, pb, o, false, "all")
 			case onWASM:
-				paintShape(kindRect, n, b, o)
+				paintShape(kindRect, n, pb, o)
 			}
 			if n.Bool("clip") {
 				clips = append(clips, placedBox(aabb{b.X, b.Y, b.X + b.Width, b.Y + b.Height}, originX, originY, rot, pivots))
@@ -806,17 +831,17 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				out = append(out, make([]float64, DisplayStride-1)...)
 			}
 			if onWASM {
-				outlineItem(n, b, o)
+				outlineItem(n, pb, o)
 			}
 		case "rect":
 			if onWASM {
-				paintShape(kindRect, n, b, o)
-				outlineItem(n, b, o)
+				paintShape(kindRect, n, pb, o)
+				outlineItem(n, pb, o)
 			}
 		case "ellipse":
 			if onWASM {
-				paintShape(kindEllipse, n, b, o)
-				outlineItem(n, b, o)
+				paintShape(kindEllipse, n, pb, o)
+				outlineItem(n, pb, o)
 			}
 		case "path":
 			if onWASM {
@@ -832,14 +857,14 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			}
 		case "image":
 			if onWASM {
-				paintImage(n, b, o)
+				paintImage(n, pb, o)
 			}
 		case "text":
 			if onWASM {
 				if boxPainted(n) {
-					paintShape(kindRect, n, b, o)
+					paintShape(kindRect, n, pb, o)
 				}
-				run := TextGlyphRunOf(doc, n, b.Width, opts.TextScale)
+				run := TextGlyphRunOf(doc, n, b.Width, scale)
 				color, ok := fieldColor(doc, n, "color", ModeOf(doc, n))
 				if run != nil && len(run.Lines) > 0 && ok && color[3] > 0 {
 					var line strings.Builder
@@ -851,7 +876,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 					out = append(out, kindText, b.X, b.Y, b.Width, b.Height, float64(len(texts)-1), n.Num("rotation"), o, color[0], color[1], color[2], color[3])
 					out = append(out, make([]float64, DisplayStride-12)...)
 				}
-				outlineItem(n, b, o)
+				outlineItem(n, pb, o)
 			}
 		}
 		if blur > 0 {
