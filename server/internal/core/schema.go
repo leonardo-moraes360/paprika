@@ -611,7 +611,7 @@ var DocumentSchema = z.Object(
 	z.Field{Name: "modes", Schema: z.Optional(z.Record(ModeNameSchema, z.Record(TokenNameSchema, TokenValueSchema)))},
 	z.Field{Name: "tokenMeta", Schema: z.Optional(z.Record(TokenNameSchema, TokenMetaSchema))},
 	z.Field{Name: "rootIds", Schema: z.Default(z.Array(z.String()), []any{})},
-	z.Field{Name: "nodes", Schema: z.Default(z.Record(z.String(), NodeSchema), jsonv.NewObject())},
+	z.Field{Name: "nodes", Schema: z.Default(z.ParallelRecord(z.String(), NodeSchema), jsonv.NewObject())},
 	z.Field{Name: "assets", Schema: z.Optional(z.Record(AssetNameSchema, AssetSrcSchema))},
 )
 

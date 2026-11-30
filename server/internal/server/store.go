@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -296,25 +297,10 @@ func LoadDocument(q querier, id string) (*core.Document, int64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	nodes := jsonv.NewObject()
-	rows, err = q.Query(`SELECT id, data FROM nodes WHERE doc_id = ? ORDER BY ord`, id)
+	nodes, err := loadNodes(q, id)
 	if err != nil {
 		return nil, 0, err
 	}
-	for rows.Next() {
-		var nid, data string
-		if err := rows.Scan(&nid, &data); err != nil {
-			rows.Close()
-			return nil, 0, err
-		}
-		n, err := jsonv.Parse([]byte(data))
-		if err != nil {
-			rows.Close()
-			return nil, 0, err
-		}
-		nodes.Set(nid, n)
-	}
-	rows.Close()
 	raw := jsonv.NewObject("format", format, "id", id, "name", name, "tokens", tokens)
 	if modes != nil {
 		raw.Set("modes", modes)
@@ -332,6 +318,56 @@ func LoadDocument(q querier, id string) (*core.Document, int64, error) {
 		return nil, 0, &InvalidDocumentError{ID: id, Err: err}
 	}
 	return doc, version, nil
+}
+
+const parallelNodeRows = 2048
+
+func loadNodes(q querier, id string) (*jsonv.Object, error) {
+	rows, err := q.Query(`SELECT id, data FROM nodes WHERE doc_id = ? ORDER BY ord`, id)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	var raw [][]byte
+	for rows.Next() {
+		var nid string
+		var data []byte
+		if err := rows.Scan(&nid, &data); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, nid)
+		raw = append(raw, data)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	parsed := make([]any, len(raw))
+	errs := make([]error, len(raw))
+	workers := runtime.GOMAXPROCS(0)
+	if len(raw) < parallelNodeRows {
+		workers = 1
+	}
+	chunk := (len(raw) + workers - 1) / workers
+	var wg sync.WaitGroup
+	for lo := 0; lo < len(raw); lo += chunk {
+		hi := min(lo+chunk, len(raw))
+		wg.Go(func() {
+			for i := lo; i < hi; i++ {
+				parsed[i], errs[i] = jsonv.Parse(raw[i])
+			}
+		})
+	}
+	wg.Wait()
+	nodes := jsonv.NewObject()
+	for i, nid := range ids {
+		if errs[i] != nil {
+			return nil, errs[i]
+		}
+		nodes.Set(nid, parsed[i])
+	}
+	return nodes, nil
 }
 
 type InvalidDocumentError struct {

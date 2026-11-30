@@ -279,3 +279,25 @@ func BenchmarkWorstCase(b *testing.B) {
 		}
 	})
 }
+
+func BenchmarkColdOpen(b *testing.B) {
+	wc := buildWorstCase(51000, 3500, 7, 1000)
+	path := filepath.Join(b.TempDir(), "w.db")
+	db, err := OpenDB(path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if _, err := ImportDocument(db, wc.raw, false); err != nil {
+		b.Fatal(err)
+	}
+	db.Close()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		s, err := OpenStore(path, OpenOptions{Poll: -1})
+		if err != nil {
+			b.Fatal(err)
+		}
+		s.Close()
+	}
+}
