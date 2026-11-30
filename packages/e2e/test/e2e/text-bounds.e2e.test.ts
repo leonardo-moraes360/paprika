@@ -52,13 +52,16 @@ describe.skipIf(!existsSync(webDist))(
     const domSizes = (ids: string[]) =>
       page.evaluate(async (list) => {
         await document.fonts.ready;
+        const world = document.querySelector<HTMLElement>(
+          "[data-canvas-world]",
+        )!;
+        const zoom = new DOMMatrix(getComputedStyle(world).transform).a || 1;
         const out: Record<string, { width: number; height: number }> = {};
         for (const id of list) {
           const el = document.querySelector<HTMLElement>(
             `[data-canvas-world] [data-paprika-id="${id}"]`,
           )!;
           const r = el.getBoundingClientRect();
-          const zoom = r.width / el.offsetWidth || 1;
           out[id] = { width: r.width / zoom, height: r.height / zoom };
         }
         return out;
