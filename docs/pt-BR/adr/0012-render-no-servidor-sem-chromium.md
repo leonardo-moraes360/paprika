@@ -184,7 +184,7 @@ Dois renderizadores já rodam sem Chrome, e nenhum dos dois chega a um screensho
 
 ## Gradiente de página sem o Chrome (2026-12-01)
 
-- Uma página com fundo em gradiente era desenhada em branco pelo sidecar, com um aviso. O core Go agora recebe a página na opção `Backdrop` da display list e a emite primeiro, como um retângulo sobre a área do screenshot, preenchido com o gradiente da página. O Chrome estende o gradiente do fundo do `body` sobre a mesma área, então os dois batem: 1,000 em gradientes de página linear e radial nas escalas 1 e 2.
+- Uma página com fundo em gradiente era desenhada em branco pelo sidecar, com um aviso. O core Go agora recebe a página na opção `Backdrop` da display list e a emite primeiro, como um retângulo sobre a área do screenshot, preenchido com o gradiente da página. O Chrome estende o gradiente do fundo do `body` sobre a mesma área, então os dois batem: 1,000 em gradientes de página linear, radial e cônico nas escalas 1 e 2.
 - Um gradiente de página com uma cor de parada que o core não converte para sRGB continua desenhado em branco, com o aviso.
 
 ## Consequências

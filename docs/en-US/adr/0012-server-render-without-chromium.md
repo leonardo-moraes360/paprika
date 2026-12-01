@@ -184,7 +184,7 @@ Two renderers already run without Chrome, and both stop short of a screenshot:
 
 ## Page gradient without Chrome (2026-12-01)
 
-- A page whose background is a gradient was drawn white by the sidecar, with a warning. The Go core now takes the page as a `Backdrop` display list option and emits it first as a rectangle over the screenshot area, filled with the page gradient. Chrome lays the gradient of the `body` background over the same area, so the two match: 1.000 on linear and radial page gradients at scales 1 and 2.
+- A page whose background is a gradient was drawn white by the sidecar, with a warning. The Go core now takes the page as a `Backdrop` display list option and emits it first as a rectangle over the screenshot area, filled with the page gradient. Chrome lays the gradient of the `body` background over the same area, so the two match: 1.000 on linear, radial and conic page gradients at scales 1 and 2.
 - A page gradient with a stop color the core cannot resolve to sRGB is still drawn white, with the warning.
 
 ## Consequences

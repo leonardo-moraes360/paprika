@@ -198,6 +198,7 @@ func pageGradientDoc(t *testing.T, gradient string) *core.Document {
 var pageGradients = []string{
 	`{"type":"linear","angle":135,"stops":[{"color":"#7c3aed","offset":0},{"color":"#db2777","offset":0.55},{"color":"#f59e0b","offset":1}]}`,
 	`{"type":"radial","cx":0.3,"cy":0.4,"radius":0.8,"stops":[{"color":"#e9c46a","offset":0},{"color":"#2a9d8f","offset":1}]}`,
+	`{"type":"conic","angle":30,"cx":0.4,"cy":0.6,"stops":[{"color":"#ef476f","offset":0},{"color":"#ffd166","offset":0.33},{"color":"#06d6a0","offset":0.66},{"color":"#ef476f","offset":1}]}`,
 }
 
 func TestSidecarDrawsPageGradient(t *testing.T) {
