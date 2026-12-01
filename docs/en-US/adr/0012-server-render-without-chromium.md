@@ -182,6 +182,11 @@ Two renderers already run without Chrome, and both stop short of a screenshot:
 - A backdrop filter on an ellipse or a path is still not drawn.
 - Pixels off by more than 16 levels against Chromium on `styles`: 4.38% to 3.77% at scale 1, 4.15% to 3.52% at scale 2 (the glass card is now drawn, without its `saturate`). The fixture boards stay at 0.997 or more.
 
+## Page gradient without Chrome (2026-12-01)
+
+- A page whose background is a gradient was drawn white by the sidecar, with a warning. The Go core now takes the page as a `Backdrop` display list option and emits it first as a rectangle over the screenshot area, filled with the page gradient. Chrome lays the gradient of the `body` background over the same area, so the two match: 1.000 on linear, radial and conic page gradients at scales 1 and 2.
+- A page gradient with a stop color the core cannot resolve to sRGB is still drawn white, with the warning.
+
 ## Consequences
 
 - Paprika needs no browser on the server. The image loses Chrome, `--no-sandbox`, the system fonts and the memory reserved for Chrome.

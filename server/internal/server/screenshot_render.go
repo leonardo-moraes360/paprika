@@ -31,6 +31,7 @@ type sidecarScene struct {
 	transparent       bool
 	background        []float32
 	backgroundDropped bool
+	opts              core.DisplayListOptions
 	roots             []string
 	boxes             map[string]core.LayoutBox
 	doc               *core.Document
@@ -67,7 +68,7 @@ func buildSidecarScene(doc *core.Document, rootID string) (*sidecarScene, error)
 	if err != nil {
 		return nil, err
 	}
-	s := &sidecarScene{list: core.BuildDisplayListFrom(doc, boxes, roots, core.DisplayListOptions{Standalone: true}), roots: roots, boxes: boxes, doc: doc}
+	s := &sidecarScene{opts: core.DisplayListOptions{Standalone: true}, roots: roots, boxes: boxes, doc: doc}
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, id := range roots {
 		b, ok := boxes[id]
@@ -89,6 +90,8 @@ func buildSidecarScene(doc *core.Document, rootID string) (*sidecarScene, error)
 			fill, has := page.Get("fill")
 			c, ok := core.SolidColor(doc, fill, has, page.Str("mode"))
 			switch {
+			case core.PageGradientPaintable(doc, page):
+				s.opts.Backdrop, s.opts.BackdropBox = page, core.LayoutBox{X: s.x, Y: s.y, Width: s.w, Height: s.h}
 			case page.Obj("gradient") != nil || (has && !ok):
 				s.backgroundDropped = true
 			case has:
@@ -96,6 +99,7 @@ func buildSidecarScene(doc *core.Document, rootID string) (*sidecarScene, error)
 			}
 		}
 	}
+	s.list = core.BuildDisplayListFrom(doc, boxes, roots, s.opts)
 	return s, nil
 }
 
@@ -111,7 +115,8 @@ func (c *Chrome) renderSidecar(ctx context.Context, client *render.Client, doc *
 	scale = math.Max(0.1, math.Min(scale, math.Min(maxSide/s.w, maxSide/s.h)))
 	pw, ph := max(1, int(math.Round(s.w*scale))), max(1, int(math.Round(s.h*scale)))
 	if scale != 1 {
-		s.list = core.BuildDisplayListFrom(doc, s.boxes, s.roots, core.DisplayListOptions{DeviceScale: scale, Standalone: true})
+		s.opts.DeviceScale = scale
+		s.list = core.BuildDisplayListFrom(doc, s.boxes, s.roots, s.opts)
 	}
 	res, err := client.Render(ctx, &renderv1.RenderRequest{
 		Items:      s.list.Data,
@@ -147,7 +152,7 @@ func (c *Chrome) PainterNotes(doc *core.Document, rootID, mode string) (string, 
 func (s *sidecarScene) notes() []string {
 	var notes []string
 	if s.backgroundDropped {
-		notes = append(notes, "page background is not a solid color: drawn white")
+		notes = append(notes, "page background is not a solid color or a gradient of sRGB colors: drawn white")
 	}
 	reasons := map[string][]string{}
 	var colorless []string

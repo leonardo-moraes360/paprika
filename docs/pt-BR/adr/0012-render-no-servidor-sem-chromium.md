@@ -182,6 +182,11 @@ Dois renderizadores já rodam sem Chrome, e nenhum dos dois chega a um screensho
 - Backdrop filter em elipse ou path continua sem ser desenhado.
 - Pixels com mais de 16 níveis de diferença contra o Chromium em `styles`: de 4,38% para 3,77% na escala 1, de 4,15% para 3,52% na escala 2 (o card de vidro agora é desenhado, sem o `saturate`). As pranchas de fixture continuam em 0,997 ou mais.
 
+## Gradiente de página sem o Chrome (2026-12-01)
+
+- Uma página com fundo em gradiente era desenhada em branco pelo sidecar, com um aviso. O core Go agora recebe a página na opção `Backdrop` da display list e a emite primeiro, como um retângulo sobre a área do screenshot, preenchido com o gradiente da página. O Chrome estende o gradiente do fundo do `body` sobre a mesma área, então os dois batem: 1,000 em gradientes de página linear, radial e cônico nas escalas 1 e 2.
+- Um gradiente de página com uma cor de parada que o core não converte para sRGB continua desenhado em branco, com o aviso.
+
 ## Consequências
 
 - O Paprika deixa de precisar de navegador no servidor. A imagem perde o Chrome, o `--no-sandbox`, as fontes do sistema e a memória reservada para o Chrome.
