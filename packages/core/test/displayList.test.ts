@@ -306,7 +306,7 @@ describe("displayList text", () => {
   });
 
   it("rounds ascent, descent and half-leading as Chromium does, on the device pixel grid", () => {
-    const at = (textScale: number) => Number(displayList(textDoc({ fontSize: 13 }), new Map([["t", { x: 0, y: 0, w: 100, h: 20 }]]), undefined, { textScale }).texts.split("|")[1]!.split(" ")[0]);
+    const at = (deviceScale: number) => Number(displayList(textDoc({ fontSize: 13 }), new Map([["t", { x: 0, y: 0, w: 100, h: 20 }]]), undefined, { deviceScale }).texts.split("|")[1]!.split(" ")[0]);
     expect(at(1)).toBe(14);
     expect(at(2)).toBe(14.5);
   });
@@ -530,5 +530,29 @@ describe("displayList backdrop blur", () => {
     const l = displayList(doc(), boxes, undefined, { blur: false });
     expect(l.domPainted.has("g")).toBe(true);
     expect(Array.from({ length: l.count }, (_, i) => l.data[i * DISPLAY_STRIDE])).not.toContain(10);
+  });
+});
+
+describe("displayList pixel snapping", () => {
+  const doc = () =>
+    parseDocument({
+      format: "paprika/1",
+      id: "o",
+      tokens: {},
+      rootIds: ["r", "p"],
+      nodes: {
+        r: { id: "r", type: "rect", x: 10.4, y: 3.6, width: 20.3, height: 10, fill: "#ff0000", stroke: { color: "#000", width: 0.5 } },
+        p: { id: "p", type: "path", x: 0, y: 0, width: 10, height: 10, d: "M0 0 L10 10", stroke: { color: "#000", width: 0.5 } },
+      },
+    });
+  const boxes = new Map([["r", { x: 10.4, y: 3.6, w: 20.3, h: 10 }], ["p", { x: 0, y: 0, w: 10, h: 10 }]]);
+  const fields = (deviceScale: number) => {
+    const l = displayList(doc(), boxes, undefined, { deviceScale });
+    return { box: Array.from(l.data.slice(1, 5)), border: l.data[12], path: l.data[DISPLAY_STRIDE + 12] };
+  };
+
+  it("snaps box edges to device pixels and border widths down to whole device pixels, at least one", () => {
+    expect(fields(1)).toEqual({ box: [10, 4, 21, 10], border: 1, path: 0.5 });
+    expect(fields(2)).toEqual({ box: [10.5, 3.5, 20, 10], border: 0.5, path: 0.5 });
   });
 });

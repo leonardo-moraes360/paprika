@@ -111,7 +111,7 @@ func (c *Chrome) renderSidecar(ctx context.Context, client *render.Client, doc *
 	scale = math.Max(0.1, math.Min(scale, math.Min(maxSide/s.w, maxSide/s.h)))
 	pw, ph := max(1, int(math.Round(s.w*scale))), max(1, int(math.Round(s.h*scale)))
 	if scale != 1 {
-		s.list = core.BuildDisplayListFrom(doc, s.boxes, s.roots, core.DisplayListOptions{TextScale: scale})
+		s.list = core.BuildDisplayListFrom(doc, s.boxes, s.roots, core.DisplayListOptions{DeviceScale: scale})
 	}
 	res, err := client.Render(ctx, &renderv1.RenderRequest{
 		Items:      s.list.Data,

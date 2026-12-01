@@ -287,7 +287,7 @@ export interface DisplayListOptions {
   text?: boolean;
   hidden?: ReadonlySet<string>;
   blur?: boolean;
-  textScale?: number;
+  deviceScale?: number;
 }
 
 const boxPainted = (n: Node): boolean => ("fill" in n && n.fill !== undefined) || ("stroke" in n && !!n.stroke) || ("shadow" in n && n.shadow !== undefined);
@@ -303,6 +303,13 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
   const domPainted = new Set<string>();
   const regions: AABB[] = [];
   const clips: AABB[] = [];
+  const scale = opts.deviceScale ?? 1;
+  const snapBox = (b: Box): Box => {
+    const x0 = Math.round(b.x * scale);
+    const y0 = Math.round(b.y * scale);
+    return { x: x0 / scale, y: y0 / scale, w: (Math.round((b.x + b.w) * scale) - x0) / scale, h: (Math.round((b.y + b.h) * scale) - y0) / scale };
+  };
+  const snapWidth = (w: number): number => (w <= 0 ? 0 : w * scale < 1 ? 1 / scale : Math.floor(w * scale + 1e-6) / scale);
 
   const extras = (n: Shape, sw: number, mode: string | undefined): number[] => {
     const radii = (n.type === "frame" || n.type === "rect" || n.type === "image") && Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : null;
@@ -336,7 +343,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
     const grad = paint && part !== "stroke" ? gradientIndex(n, mode) : 0;
     const f = (paint && part !== "stroke" && !grad && solidColor(doc, n.fill, mode)) || [0, 0, 0, 0];
-    const sw = n.stroke ? len(n.stroke.width) : 0;
+    const sw = !n.stroke ? 0 : n.type === "path" ? len(n.stroke.width) : snapWidth(len(n.stroke.width));
     const s = paint && part !== "fill" && n.stroke && sw > 0 ? solidColor(doc, n.stroke.color, mode) : null;
     const one = paint && part !== "stroke" ? [...nodeShadows(doc, n), ...outlineRing(n)].find((x) => !x.inner) : undefined;
     const sh = one ? solidColor(doc, one.color, mode) : null;
@@ -365,7 +372,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
   const shadowItem = (kind: number, n: Shape, b: Box, opacity: number, sh: ShadowSpec) => {
     const mode = modeOf(doc, n);
     const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
-    const border = kind === KIND.innerShadow && n.stroke && strokePositionOf(n) === "inside" ? Math.max(0, len(n.stroke.width)) : 0;
+    const border = kind === KIND.innerShadow && n.stroke && strokePositionOf(n) === "inside" ? snapWidth(len(n.stroke.width)) : 0;
     const radius = n.type === "ellipse" ? Math.min(b.w, b.h) / 2 : cornerRadius(n, mode);
     const c = solidColor(doc, sh.color, mode) ?? [0, 0, 0, 0];
     out.push(kind, b.x, b.y, b.w, b.h, radius, n.rotation, opacity, 0, 0, 0, 0, border, 0, 0, 0, 0, len(sh.x), len(sh.y), len(sh.blur), len(sh.spread), ...c, -1, -1, -1, 0, 0, 0, 0, 0);
@@ -375,7 +382,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     if (!n.outline || strokeOutline(n)) return;
     const mode = modeOf(doc, n);
     const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
-    const w = len(n.outline.width);
+    const w = snapWidth(len(n.outline.width));
     const c = solidColor(doc, n.outline.color, mode);
     if (w <= 0 || !c || c[3] <= 0) return;
     const off = n.outline.offset !== undefined ? len(n.outline.offset) : 0;
@@ -410,7 +417,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
       images.push(src);
       imageIndex.set(src, index);
     }
-    const border = n.stroke && strokePositionOf(n) === "inside" ? Math.max(0, len(n.stroke.width)) : 0;
+    const border = n.stroke && strokePositionOf(n) === "inside" ? snapWidth(len(n.stroke.width)) : 0;
     const r = Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : [len(n.radius), len(n.radius), len(n.radius), len(n.radius)];
     const inner = r.map((v) => Math.max(0, v - border));
     out.push(KIND.image, b.x + border, b.y + border, Math.max(0, b.w - 2 * border), Math.max(0, b.h - 2 * border), inner[0]!, n.rotation, opacity, FIT[n.fit], ...new Array<number>(16).fill(0), inner[1]!, inner[2]!, inner[3]!, 0, 0, 0, 0, index + 1);
@@ -449,34 +456,35 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const childPivots = rot ? [{ cx: originX, cy: originY, rad: (rot * Math.PI) / 180 }, ...pivots] : pivots;
     const blur = onWasm ? layerBlur(doc, n) : 0;
     if (blur > 0) out.push(KIND.pushFilter, ...new Array<number>(18).fill(0), blur, ...new Array<number>(DISPLAY_STRIDE - 20).fill(0));
+    const pb = snapBox(b);
     const backdrop = onWasm ? backdropBlur(doc, n) : 0;
     if (backdrop > 0 && isShape(n)) {
-      emit(KIND.backdrop, n, b, o, false);
+      emit(KIND.backdrop, n, pb, o, false);
       out[out.length - DISPLAY_STRIDE + 19] = backdrop;
     }
     switch (n.type) {
       case "frame": {
         const clip = n.clip && !ovalFrame(n);
-        if (clip && onWasm) paintShape(KIND.pushClip, n, b, o);
-        else if (clip) emit(KIND.pushClip, n, b, o, false);
-        else if (onWasm) paintShape(KIND.rect, n, b, o);
+        if (clip && onWasm) paintShape(KIND.pushClip, n, pb, o);
+        else if (clip) emit(KIND.pushClip, n, pb, o, false);
+        else if (onWasm) paintShape(KIND.rect, n, pb, o);
         if (n.clip) clips.push(placed({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }, originX, originY, rot, pivots));
         for (const c of n.children) walk(c, o, childPivots);
         if (n.clip) clips.pop();
         if (clip) out.push(KIND.popClip, ...new Array<number>(DISPLAY_STRIDE - 1).fill(0));
-        if (onWasm) outlineItem(n, b, o);
+        if (onWasm) outlineItem(n, pb, o);
         break;
       }
       case "rect":
         if (onWasm) {
-          paintShape(KIND.rect, n, b, o);
-          outlineItem(n, b, o);
+          paintShape(KIND.rect, n, pb, o);
+          outlineItem(n, pb, o);
         }
         break;
       case "ellipse":
         if (onWasm) {
-          paintShape(KIND.ellipse, n, b, o);
-          outlineItem(n, b, o);
+          paintShape(KIND.ellipse, n, pb, o);
+          outlineItem(n, pb, o);
         }
         break;
       case "path":
@@ -488,18 +496,18 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
         }
         break;
       case "image":
-        if (onWasm) paintImage(n, b, o);
+        if (onWasm) paintImage(n, pb, o);
         break;
       case "text":
         if (onWasm) {
-          if (boxPainted(n)) paintShape(KIND.rect, n as unknown as Shape, b, o);
-          const run = textGlyphRun(doc, n, b.w, opts.textScale ?? 1);
+          if (boxPainted(n)) paintShape(KIND.rect, n as unknown as Shape, pb, o);
+          const run = textGlyphRun(doc, n, b.w, scale);
           const color = solidColor(doc, n.color, modeOf(doc, n));
           if (run && run.lines.length > 0 && color && color[3] > 0) {
             texts.push(`${run.weight} ${run.fontSize}|${run.lines.map((l) => [l.baseline, ...l.glyphs].join(" ")).join("|")}`);
             out.push(KIND.text, b.x, b.y, b.w, b.h, texts.length - 1, n.rotation, o, ...color, ...new Array<number>(DISPLAY_STRIDE - 12).fill(0));
           }
-          outlineItem(n as unknown as Shape, b, o);
+          outlineItem(n as unknown as Shape, pb, o);
         }
         break;
       default:

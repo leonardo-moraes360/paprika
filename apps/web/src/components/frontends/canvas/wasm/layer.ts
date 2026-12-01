@@ -256,12 +256,12 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
       const pageId = rt.pageId() ?? undefined;
       const hidden = new Set<string>(editing ? [editing] : []);
       const blur = renderer.backend !== "webgpu";
-      const textScale = dpr();
-      list = displayList(doc, boxes, pageId, { text: fontsReady, hidden, blur, textScale });
+      const deviceScale = dpr();
+      list = displayList(doc, boxes, pageId, { text: fontsReady, hidden, blur, deviceScale });
       const waiting = waitingImages(doc, list.images);
       if (waiting.size > 0) {
         for (const id of waiting) hidden.add(id);
-        list = displayList(doc, boxes, pageId, { text: fontsReady, hidden, blur, textScale });
+        list = displayList(doc, boxes, pageId, { text: fontsReady, hidden, blur, deviceScale });
       }
       renderer.setScene(list.data, list.paths, list.texts, list.gradients, Uint32Array.from(list.images, (src) => pictures.get(src) ?? 0));
       prune(new Set(list.images));
