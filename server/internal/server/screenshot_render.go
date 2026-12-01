@@ -67,7 +67,7 @@ func buildSidecarScene(doc *core.Document, rootID string) (*sidecarScene, error)
 	if err != nil {
 		return nil, err
 	}
-	s := &sidecarScene{list: core.BuildDisplayListFrom(doc, boxes, roots, core.DisplayListOptions{}), roots: roots, boxes: boxes, doc: doc}
+	s := &sidecarScene{list: core.BuildDisplayListFrom(doc, boxes, roots, core.DisplayListOptions{Standalone: true}), roots: roots, boxes: boxes, doc: doc}
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, id := range roots {
 		b, ok := boxes[id]
@@ -111,7 +111,7 @@ func (c *Chrome) renderSidecar(ctx context.Context, client *render.Client, doc *
 	scale = math.Max(0.1, math.Min(scale, math.Min(maxSide/s.w, maxSide/s.h)))
 	pw, ph := max(1, int(math.Round(s.w*scale))), max(1, int(math.Round(s.h*scale)))
 	if scale != 1 {
-		s.list = core.BuildDisplayListFrom(doc, s.boxes, s.roots, core.DisplayListOptions{DeviceScale: scale})
+		s.list = core.BuildDisplayListFrom(doc, s.boxes, s.roots, core.DisplayListOptions{DeviceScale: scale, Standalone: true})
 	}
 	res, err := client.Render(ctx, &renderv1.RenderRequest{
 		Items:      s.list.Data,
@@ -150,6 +150,7 @@ func (s *sidecarScene) notes() []string {
 		notes = append(notes, "page background is not a solid color: drawn white")
 	}
 	reasons := map[string][]string{}
+	var colorless []string
 	var walk func(id string)
 	walk = func(id string) {
 		n := core.GetNode(s.doc, id)
@@ -162,10 +163,13 @@ func (s *sidecarScene) notes() []string {
 				reasons["image-decode"] = append(reasons["image-decode"], id)
 			}
 		}
+		if s.list.Painted[id] && core.ColorEffectsDropped(n) {
+			colorless = append(colorless, id)
+		}
 		if t != "group" && t != "page" && !s.list.Painted[id] {
 			if _, placed := s.boxes[id]; placed && drawsSomething(n) {
-				why := "overlaps a node it cannot draw"
-				if r := core.WASMFallbackRule(s.doc, n); r != nil {
+				why := "outside its clip"
+				if r := core.StandaloneRule(s.doc, n); r != nil {
 					why = r.ID
 				}
 				reasons[why] = append(reasons[why], id)
@@ -177,6 +181,9 @@ func (s *sidecarScene) notes() []string {
 	}
 	for _, id := range s.roots {
 		walk(id)
+	}
+	if len(colorless) > 0 {
+		notes = append(notes, fmt.Sprintf("color filters (saturate, grayscale, brightness, sepia, invert, hue-rotate) are drawn without their effect on %s; blur is kept. Install Chromium for the full screenshot: %s", listIDs(colorless), chromiumInstallCommand))
 	}
 	if len(reasons) == 0 {
 		return notes
@@ -190,22 +197,25 @@ func (s *sidecarScene) notes() []string {
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		ids := reasons[k]
-		shown := ids
-		if len(shown) > 3 {
-			shown = shown[:3]
-		}
-		p := k + ": " + strings.Join(shown, ", ")
-		if len(ids) > len(shown) {
-			p += fmt.Sprintf(" and %d more", len(ids)-len(shown))
-		}
-		parts = append(parts, p)
+		parts = append(parts, k+": "+listIDs(reasons[k]))
 	}
 	count := fmt.Sprintf("%d nodes are", total)
 	if total == 1 {
 		count = "1 node is"
 	}
 	return append(notes, fmt.Sprintf("drawn by %s without Chromium; %s not drawn yet (%s). Install Chromium for the full screenshot: %s", sidecarPainter, count, strings.Join(parts, "; "), chromiumInstallCommand))
+}
+
+func listIDs(ids []string) string {
+	shown := ids
+	if len(shown) > 3 {
+		shown = shown[:3]
+	}
+	p := strings.Join(shown, ", ")
+	if len(ids) > len(shown) {
+		p += fmt.Sprintf(" and %d more", len(ids)-len(shown))
+	}
+	return p
 }
 
 func drawsSomething(n *core.Node) bool {

@@ -45,6 +45,7 @@ type DisplayListOptions struct {
 	NoText      bool
 	Hidden      map[string]bool
 	DeviceScale float64
+	Standalone  bool
 }
 
 type WASMRule struct {
@@ -301,6 +302,35 @@ func WASMFallbackRule(doc *Document, n *Node) *WASMRule {
 }
 
 func WASMPaintable(doc *Document, n *Node) bool { return WASMFallbackRule(doc, n) == nil }
+
+func StandalonePaintable(doc *Document, n *Node) bool {
+	return StandaloneRule(doc, n) == nil
+}
+
+func StandaloneRule(doc *Document, n *Node) *WASMRule {
+	for i := range WASMFallbackRules {
+		r := &WASMFallbackRules[i]
+		if r.blocks(doc, n) && !ColorOnlyRule(r.ID, n) {
+			return r
+		}
+	}
+	return nil
+}
+
+func ColorOnlyRule(id string, n *Node) bool {
+	switch id {
+	case "filter":
+		return true
+	case "backdrop-filter":
+		t := n.Str("type")
+		return t != "path" && t != "ellipse"
+	}
+	return false
+}
+
+func ColorEffectsDropped(n *Node) bool {
+	return colorEffects(n.Obj("filter")) || colorEffects(n.Obj("backdropFilter"))
+}
 
 type aabb struct{ minX, minY, maxX, maxY float64 }
 
@@ -773,7 +803,11 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			}
 		}
 		off := (t == "text" && opts.NoText) || opts.Hidden[id]
-		onWASM := !off && WASMPaintable(doc, n) && inside && !blocked
+		paintable := WASMPaintable(doc, n)
+		if opts.Standalone {
+			paintable, blocked = StandalonePaintable(doc, n), false
+		}
+		onWASM := !off && paintable && inside && !blocked
 		if isDisplayShape(n) {
 			if onWASM {
 				painted[id] = true

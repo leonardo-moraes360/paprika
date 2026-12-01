@@ -175,6 +175,13 @@ Dois renderizadores já rodam sem Chrome, e nenhum dos dois chega a um screensho
 - Os dois cores agora fazem isso ao montar a display list, na grade de `deviceScale` (antes `textScale`; `DeviceScale` em Go): frames, retângulos, elipses, imagens, a pintura da caixa do texto, sombras, fundos desfocados e outlines recebem a caixa encaixada, e traços internos, traços externos e centrais (desenhados pelo CSS como outline) e outlines recebem a largura encaixada. Paths, cujos traços em SVG o Chromium não encaixa, e os glifos de texto mantêm as posições exatas.
 - Pixels com mais de 16 níveis de diferença contra o Chromium (escala 1 / escala 2): `brand` de 1,42% para 1,05% / de 1,57% para 0,98%, `demo` de 0,72% para 0,50% / de 0,39% para 0,28%, `styles` de 4,50% para 4,38% / de 4,20% para 4,15%; as pranchas em pixels inteiros não mudam. No canvas, a conferência DOM contra WASM da prancha de estilos vai de 0,49% para 0,46%. O que sobra em `styles` é principalmente o card de vidro, cujo backdrop filter tem `saturate` e por isso não é desenhado sem o Chrome, e a fase dos traços tracejados e pontilhados, que o Chromium distribui ao longo de cada lado.
 
+## Filtros de cor sem o Chrome (2026-12-01)
+
+- Como decidido para os filtros, o sidecar agora desenha um nó cujo `filter` ou `backdropFilter` tem funções de matriz de cor (saturate, grayscale, brightness, sepia, invert, hue-rotate): o desfoque fica e as funções de cor saem. `warnings` cita esses nós numa linha própria ("color filters … are drawn without their effect on …"), separada dos nós que ele não desenha.
+- O core Go ganhou a opção `Standalone` da display list para isso, usada só pelo sidecar. Um screenshot sem o Chrome não tem DOM, então um nó que não dá para desenhar é pulado sem mandar os nós por cima dele para um DOM que não existe: eles são desenhados na ordem deles. O canvas WASM mantém as regras como estão, com os filtros de cor no DOM.
+- Backdrop filter em elipse ou path continua sem ser desenhado.
+- Pixels com mais de 16 níveis de diferença contra o Chromium em `styles`: de 4,38% para 3,77% na escala 1, de 4,15% para 3,52% na escala 2 (o card de vidro agora é desenhado, sem o `saturate`). As pranchas de fixture continuam em 0,997 ou mais.
+
 ## Consequências
 
 - O Paprika deixa de precisar de navegador no servidor. A imagem perde o Chrome, o `--no-sandbox`, as fontes do sistema e a memória reservada para o Chrome.
