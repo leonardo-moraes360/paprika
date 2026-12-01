@@ -103,7 +103,7 @@ func TestSidecarScreenshotWithoutChromium(t *testing.T) {
 	if w2 != 2000 || h2 != 1120 || decodePNG(t, big).Bounds().Dx() != 2000 {
 		t.Fatalf("scale 2: %dx%d", w2, h2)
 	}
-	painter, notes := c.PainterNotes(doc, "", "")
+	painter, notes := c.PainterNotes(doc, "", "", false)
 	if painter != sidecarPainter || len(notes) != 0 {
 		t.Fatalf("painter %q notes %v", painter, notes)
 	}
@@ -115,7 +115,7 @@ func TestSidecarNotesListWhatItSkips(t *testing.T) {
 	if _, _, _, err := c.ScreenshotWASM(context.Background(), "ws", doc, "", 1); err != nil {
 		t.Fatal(err)
 	}
-	painter, notes := c.PainterNotes(doc, "", "")
+	painter, notes := c.PainterNotes(doc, "", "", false)
 	if painter != sidecarPainter || len(notes) != 2 {
 		t.Fatalf("painter %q notes %v", painter, notes)
 	}
@@ -213,7 +213,7 @@ func TestSidecarDrawsPageGradient(t *testing.T) {
 	if r>>8 < 0xa0 || g>>8 > 0x80 {
 		t.Fatalf("bottom left corner %02x%02x%02x, want the pink middle of the gradient", r>>8, g>>8, b>>8)
 	}
-	if _, notes := c.PainterNotes(doc, "pg", ""); len(notes) != 0 {
+	if _, notes := c.PainterNotes(doc, "pg", "", false); len(notes) != 0 {
 		t.Fatalf("notes %v", notes)
 	}
 }
@@ -246,5 +246,27 @@ func TestSidecarPageGradientMatchesChromium(t *testing.T) {
 				t.Fatalf("page gradient %d at scale %v: similarity %.4f < 0.99", i, scale, res.Similarity)
 			}
 		}
+	}
+}
+
+func TestSidecarIsTheDefaultWhenItDrawsEverything(t *testing.T) {
+	if path := FindChromium(); path == "" || chromiumProblem() != "" {
+		t.Skip("Chromium not found")
+	}
+	c := &Chrome{Render: render.New(sidecarBinary(t))}
+	defer c.Close()
+	text := fixtureDoc(t, "wasm-text.paprika.json")
+	if painter, notes := c.PainterNotes(text, "board", "", false); painter != sidecarPainter || len(notes) != 0 {
+		t.Fatalf("drawable board: painter %q notes %v", painter, notes)
+	}
+	if painter, _ := c.PainterNotes(text, "board", "", true); painter != "" {
+		t.Fatalf("renderer wasm keeps the real canvas, got painter %q", painter)
+	}
+	if painter, _ := c.PainterNotes(fixtureDoc(t, "wasm-layers.paprika.json"), "", "", false); painter != "" {
+		t.Fatalf("a board with text outside Inter goes to Chromium, got painter %q", painter)
+	}
+	t.Setenv("PAPRIKA_PAINTER", "chromium")
+	if painter, _ := c.PainterNotes(text, "board", "", false); painter != "" {
+		t.Fatalf("PAPRIKA_PAINTER=chromium keeps Chromium, got painter %q", painter)
 	}
 }

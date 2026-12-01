@@ -2,9 +2,8 @@
 set -euo pipefail
 
 # usage: docker-smoke.sh IMAGE
-#   SCREENSHOT=0        skip render_screenshot
-#   SCREENSHOT=sidecar  the image has no Chrome (`slim`): render_screenshot is drawn by paprika-render
-#   TEAM=0        skip team mode (default 1: both images carry /app/paprika-sync)
+#   SCREENSHOT=0  skip render_screenshot (drawn by paprika-render: the image has no Chrome, ADR 0012)
+#   TEAM=0        skip team mode (default 1: the image carries /app/paprika-sync)
 #   HARDEN=0      run without --read-only, --cap-drop=ALL and no-new-privileges (default: hardened,
 #                 which is how docs/en-US/docker.md says to run it)
 #   PORT          host port (default 4777: the server only accepts Host/Origin localhost:4777)
@@ -31,7 +30,7 @@ fail() {
 
 run_flags=(--health-interval 2s --health-start-period 1s --health-timeout 3s)
 if [[ "$harden" = "1" ]]; then
-  # /data is the volume; /tmp is where Chrome keeps its profile. Nothing else is writable.
+  # /data is the volume; /tmp holds the private socket of paprika-render. Nothing else is writable.
   run_flags+=(--read-only --tmpfs /tmp:rw,size=256m,mode=1777 --cap-drop=ALL --security-opt no-new-privileges
               --pids-limit 512 --memory 1g)
 fi
@@ -159,52 +158,13 @@ if [[ "$screenshot" != "0" ]]; then
   bytes=$(json 'Buffer.from(r.result.content.find(c=>c.type==="image").data,"base64").length' <<<"$shot")
   echo "ok   /mcp render_screenshot (PNG, $bytes bytes)"
   painter=$(json 'r.result.structuredContent.painter ?? ""' <<<"$shot")
-  if [[ "$screenshot" = "sidecar" ]]; then
-    [[ "$painter" = "paprika-render" ]] || fail "render_screenshot in an image without Chrome was not drawn by paprika-render: $(head -c 400 <<<"$shot")"
-    echo "ok   render_screenshot drawn by paprika-render (no Chrome)"
-  else
-    [[ -z "$painter" ]] || fail "render_screenshot was drawn by $painter although Chrome is in the image"
-  fi
-fi
-
-if [[ "$screenshot" = "1" ]]; then
-
-  # Chrome draws a glyph that no installed font has as a "no glyph" box, so a missing font does not
-  # leave the PNG blank. Each script is rendered twice, as text and as the same number of U+0378
-  # (unassigned: no font has it, so it is always that box); equal PNGs mean no font drew the text.
-  # An empty frame is the control that the first render shows any ink at all.
-  frame() { # name, text ("" for an empty frame): the id of a white frame with black text
-    local children=""
-    [[ -n "$2" ]] && children=",\"children\":[{\"type\":\"text\",\"name\":\"T\",\"text\":\"$2\",\"x\":16,\"y\":16,\"fontSize\":40,\"color\":\"#000000\"}]"
-    local made
-    made=$(tool 10 create_nodes "{\"nodes\":[{\"type\":\"frame\",\"name\":\"$1\",\"x\":400,\"y\":0,\"width\":400,\"height\":90,\"fill\":\"#ffffff\"$children}]}")
-    json 'r.result.structuredContent.ids?.[0] ?? r.result.structuredContent.created?.[0] ?? ""' <<<"$made"
-  }
-  png() { tool 11 render_screenshot "{\"rootId\":\"$1\"}" | json 'r.result.content.find(c=>c.type==="image")?.data ?? ""'; }
-  blank=$(png "$(frame "Script blank" "")")
-  [[ -n "$blank" ]] || fail "render_screenshot of an empty frame returned no image"
-  # label:text:the same shape in U+0378 (one per character; Devanagari and Thai do not combine without a font)
-  for script in "Latin:Hello:͸͸͸͸͸" "CJK:日本語 中文:͸͸͸ ͸͸" "Arabic:عربي:͸͸͸͸" "Devanagari:हिन्दी:͸͸͸͸͸͸" "Thai:ไทย:͸͸͸"; do
-    IFS=: read -r label text tofu <<<"$script"
-    inked=$(png "$(frame "Script $label" "$text")")
-    [[ -n "$inked" && "$inked" != "$blank" ]] || fail "render_screenshot drew nothing for $label text"
-    [[ "$inked" != "$(png "$(frame "Script $label tofu" "$tofu")")" ]] || fail "render_screenshot drew $label text as missing-glyph boxes: the image has no font for it"
-  done
-  echo "ok   render_screenshot draws Latin, CJK, Arabic, Devanagari and Thai text"
-
-  # Korean is not in the image: the server fetches it from Google Fonts (PAP-A-088). Offline, the result
-  # says so in warnings and the check is skipped instead of failed.
-  made=$(tool 12 create_nodes '{"nodes":[{"type":"frame","name":"Script Korean","x":400,"y":200,"width":400,"height":90,"fill":"#ffffff","children":[{"type":"text","name":"T","text":"한국어","fontFamily":"Noto Sans KR","x":16,"y":16,"fontSize":40,"color":"#000000"}]}]}')
-  korean=$(json 'r.result.structuredContent.ids?.[0] ?? ""' <<<"$made")
-  kshot=$(tool 13 render_screenshot "{\"rootId\":\"$korean\"}")
-  kwarn=$(json '(r.result.structuredContent.warnings||[]).join("; ")' <<<"$kshot")
-  if grep -q 'could not be fetched' <<<"$kwarn"; then
-    echo "skip render_screenshot Google Fonts: offline ($kwarn)"
-  else
-    [[ -z "$kwarn" ]] || fail "render_screenshot of Noto Sans KR warned: $kwarn"
-    [[ "$(json 'r.result.content.find(c=>c.type==="image")?.data ?? ""' <<<"$kshot")" != "$(png "$(frame "Script Korean tofu" "͸͸͸")")" ]] || fail "render_screenshot drew Korean as missing-glyph boxes after fetching Noto Sans KR"
-    echo "ok   render_screenshot fetches Noto Sans KR from Google Fonts for Korean text"
-  fi
+  [[ "$painter" = "paprika-render" ]] || fail "render_screenshot was not drawn by paprika-render: $(head -c 400 <<<"$shot")"
+  warnings=$(json '(r.result.structuredContent.warnings||[]).join("; ")' <<<"$shot")
+  [[ -z "$warnings" ]] || fail "render_screenshot of a frame with Inter text warned: $warnings"
+  echo "ok   render_screenshot drawn by paprika-render, nothing skipped"
+  exported=$(tool 6 export_image "{\"rootId\":\"$root\",\"format\":\"webp\"}")
+  [[ "$(json 'r.result.isError ? "error" : "ok"' <<<"$exported")" = ok ]] || fail "export_image webp: $(head -c 400 <<<"$exported")"
+  echo "ok   /mcp export_image (WebP)"
 fi
 
 start

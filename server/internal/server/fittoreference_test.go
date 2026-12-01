@@ -110,7 +110,10 @@ func TestFitToReferenceRectConvergesAsOneUndoStep(t *testing.T) {
 		t.Fatalf("not applied as one write: %s", jsonv.Stringify(sc, ""))
 	}
 	iou := sc.Obj("iou")
-	if iou.Obj("chromium").Num("before") > 0.7 || iou.Obj("chromium").Num("after") < 0.97 || iou.Obj("mask").Num("after") < 0.97 {
+	if iou.Obj("chromium").Num("after") != iou.Obj("rendered").Num("after") {
+		t.Fatalf("iou.chromium is the alias of iou.rendered: %v", jsonv.Stringify(iou, ""))
+	}
+	if iou.Obj("rendered").Num("before") > 0.7 || iou.Obj("rendered").Num("after") < 0.97 || iou.Obj("mask").Num("after") < 0.97 {
 		t.Fatalf("iou: %s", jsonv.Stringify(iou, ""))
 	}
 	t.Log(text)
@@ -133,7 +136,7 @@ func TestFitToReferenceRectConvergesAsOneUndoStep(t *testing.T) {
 	if shot.calls != 3 {
 		t.Fatalf("expected 3 renders (as is, without the tuned nodes, after), got %d", shot.calls)
 	}
-	for _, want := range []string{"fit_to_reference f (applied)", "chromium iou", "x 115 -> ", "width 108 -> "} {
+	for _, want := range []string{"fit_to_reference f (applied)", "rendered iou", "x 115 -> ", "width 108 -> "} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("summary lacks %q:\n%s", want, text)
 		}
@@ -153,7 +156,7 @@ func TestFitToReferenceDryRunLeavesTheDocument(t *testing.T) {
 	ref := fitScene(t, 300, 200, func(x, y float64) bool { return x >= 100 && x < 220 && y >= 60 && y < 140 })
 	before, _ := s.ReadWorkspace("")
 	sc, text := fitCall(t, m, obj("rootId", "f", "ids", []any{"r"}, "reference", ref, "dryRun", true))
-	if sc.Bool("applied") || !sc.Bool("dryRun") || sc.Obj("iou").Obj("chromium").Num("after") < 0.97 {
+	if sc.Bool("applied") || !sc.Bool("dryRun") || sc.Obj("iou").Obj("rendered").Num("after") < 0.97 {
 		t.Fatalf("dry run: %s", jsonv.Stringify(sc, ""))
 	}
 	if !strings.Contains(text, "dry run, nothing written") {
@@ -175,7 +178,7 @@ func TestFitToReferenceEllipseRotation(t *testing.T) {
 		return (u/80)*(u/80)+(v/28)*(v/28) <= 1
 	})
 	sc, _ := fitCall(t, m, obj("rootId", "f", "ids", []any{"e"}, "reference", ref, "params", []any{"rotation"}))
-	if !sc.Bool("applied") || sc.Obj("iou").Obj("chromium").Num("after") < 0.96 {
+	if !sc.Bool("applied") || sc.Obj("iou").Obj("rendered").Num("after") < 0.96 {
 		t.Fatalf("ellipse: %s", jsonv.Stringify(sc, ""))
 	}
 	if r := nodeNum(t, s, "e", "rotation"); math.Abs(r-35) > 3 {
@@ -191,7 +194,7 @@ func TestFitToReferencePathAnchorFixesNotch(t *testing.T) {
 		obj("type", "path", "id", "p", "x", 100.0, "y", 50.0, "width", 100.0, "height", 100.0, "d", "M0 0 L100 0 L55 55 L0 100 Z", "fill", "#14286e"))
 	ref := fitScene(t, 300, 200, func(x, y float64) bool { return x >= 100 && x < 200 && y >= 50 && y < 150 })
 	sc, text := fitCall(t, m, obj("rootId", "f", "ids", []any{"p"}, "reference", ref, "params", []any{"pathPoints"}))
-	if !sc.Bool("applied") || sc.Obj("iou").Obj("chromium").Num("before") > 0.9 || sc.Obj("iou").Obj("chromium").Num("after") < 0.96 {
+	if !sc.Bool("applied") || sc.Obj("iou").Obj("rendered").Num("before") > 0.9 || sc.Obj("iou").Obj("rendered").Num("after") < 0.96 {
 		t.Fatalf("path: %s\n%s", jsonv.Stringify(sc, ""), text)
 	}
 	moves := sc.Arr("nodes")[0].(*jsonv.Object).Arr("pathPoints")
@@ -222,10 +225,10 @@ func TestFitToReferenceRotatedPathKeepsItsPivot(t *testing.T) {
 		return math.Abs(u) <= 50 && math.Abs(v) <= 50
 	})
 	sc, text := fitCall(t, m, obj("rootId", "f", "ids", []any{"p"}, "reference", ref, "params", []any{"pathPoints"}))
-	if !sc.Bool("applied") || sc.Obj("iou").Obj("chromium").Num("after") < 0.95 {
+	if !sc.Bool("applied") || sc.Obj("iou").Obj("rendered").Num("after") < 0.95 {
 		t.Fatalf("rotated path: %s\n%s", jsonv.Stringify(sc.Obj("iou"), ""), text)
 	}
-	if got, want := sc.Obj("iou").Obj("chromium").Num("after"), sc.Obj("iou").Obj("mask").Num("after"); math.Abs(got-want) > 0.03 {
+	if got, want := sc.Obj("iou").Obj("rendered").Num("after"), sc.Obj("iou").Obj("mask").Num("after"); math.Abs(got-want) > 0.03 {
 		t.Fatalf("what was written (%v) is not what was fitted (%v)", got, want)
 	}
 }
