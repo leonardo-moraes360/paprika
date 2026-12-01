@@ -175,6 +175,13 @@ Two renderers already run without Chrome, and both stop short of a screenshot:
 - Both cores now do it while building the display list, on the `deviceScale` grid (renamed from `textScale`; `DeviceScale` in Go): frames, rectangles, ellipses, images, the text box paint, shadows, backdrops and outlines get the snapped box, and inside strokes, outside and center strokes (drawn by CSS as outlines) and outlines get the snapped width. Paths, whose SVG strokes Chromium does not snap, and text glyphs keep their exact positions.
 - Pixels off by more than 16 levels against Chromium (scale 1 / scale 2): `brand` 1.42% to 1.05% / 1.57% to 0.98%, `demo` 0.72% to 0.50% / 0.39% to 0.28%, `styles` 4.50% to 4.38% / 4.20% to 4.15%; the boards on whole pixels are unchanged. On the canvas, the styles board's DOM against WASM check goes from 0.49% to 0.46%. What is left on `styles` is mostly the glass card, whose backdrop filter has `saturate` and so is not drawn without Chrome, and dash phases on dashed and dotted strokes, which Chromium spreads along each side.
 
+## Color filters without Chrome (2026-12-01)
+
+- As decided for filters, the sidecar now draws a node whose `filter` or `backdropFilter` has color-matrix functions (saturate, grayscale, brightness, sepia, invert, hue-rotate): the blur is kept and the color functions are left out. `warnings` names those nodes in their own line ("color filters … are drawn without their effect on …"), apart from the nodes it does not draw.
+- The Go core has a `Standalone` display list option for this, used only by the sidecar. A screenshot without Chrome has no DOM, so a node that cannot be drawn is skipped without sending the nodes over it to a DOM that does not exist: they are drawn in their order. The WASM canvas keeps the rules unchanged, with color filters on the DOM.
+- A backdrop filter on an ellipse or a path is still not drawn.
+- Pixels off by more than 16 levels against Chromium on `styles`: 4.38% to 3.77% at scale 1, 4.15% to 3.52% at scale 2 (the glass card is now drawn, without its `saturate`). The fixture boards stay at 0.997 or more.
+
 ## Consequences
 
 - Paprika needs no browser on the server. The image loses Chrome, `--no-sandbox`, the system fonts and the memory reserved for Chrome.

@@ -149,3 +149,38 @@ func TestDisplayListSnapsBoxesAndBorders(t *testing.T) {
 		}
 	}
 }
+
+func TestDisplayListStandaloneDrawsColorFilters(t *testing.T) {
+	ops := []any{
+		jsonv.NewObject("op", "create", "node", jsonv.NewObject("type", "ellipse", "id", "e", "x", 0.0, "y", 0.0, "width", 40.0, "height", 40.0, "fill", "#ff0000", "backdropFilter", jsonv.NewObject("blur", 4.0))),
+		jsonv.NewObject("op", "create", "node", jsonv.NewObject("type", "rect", "id", "over", "x", 10.0, "y", 10.0, "width", 40.0, "height", 40.0, "fill", "#00ff00")),
+		jsonv.NewObject("op", "create", "node", jsonv.NewObject("type", "rect", "id", "tint", "x", 100.0, "y", 0.0, "width", 40.0, "height", 40.0, "fill", "#0000ff", "filter", jsonv.NewObject("saturate", 2.0, "blur", 2.0))),
+	}
+	r, err := ApplyOps(CreateDocument("t", "doc1"), ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	boxes := map[string]LayoutBox{"e": {Width: 40, Height: 40}, "over": {X: 10, Y: 10, Width: 40, Height: 40}, "tint": {X: 100, Width: 40, Height: 40}}
+	if got := sortedKeys(BuildDisplayList(r.Doc, boxes, "", DisplayListOptions{}).Painted); got != "" {
+		t.Fatalf("canvas paints %q, want nothing", got)
+	}
+	l := BuildDisplayList(r.Doc, boxes, "", DisplayListOptions{Standalone: true})
+	if got := sortedKeys(l.Painted); got != "over,tint" {
+		t.Fatalf("standalone paints %q, want over,tint", got)
+	}
+	if !ColorEffectsDropped(GetNode(r.Doc, "tint")) || ColorEffectsDropped(GetNode(r.Doc, "over")) {
+		t.Fatal("ColorEffectsDropped")
+	}
+	if rule := StandaloneRule(r.Doc, GetNode(r.Doc, "e")); rule == nil || rule.ID != "backdrop-filter" {
+		t.Fatalf("ellipse rule %v", rule)
+	}
+	blur := false
+	for i := 0; i < l.Count; i++ {
+		if l.Data[i*DisplayStride] == 9 && l.Data[i*DisplayStride+19] == 2 {
+			blur = true
+		}
+	}
+	if !blur {
+		t.Fatal("the blur of the tinted rect is lost")
+	}
+}

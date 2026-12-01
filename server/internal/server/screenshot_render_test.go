@@ -116,8 +116,14 @@ func TestSidecarNotesListWhatItSkips(t *testing.T) {
 		t.Fatal(err)
 	}
 	painter, notes := c.PainterNotes(doc, "", "")
-	if painter != sidecarPainter || len(notes) != 1 || !strings.Contains(notes[0], "text-font") || !strings.Contains(notes[0], "not drawn yet") {
+	if painter != sidecarPainter || len(notes) != 2 {
 		t.Fatalf("painter %q notes %v", painter, notes)
+	}
+	if !strings.Contains(notes[0], "color filters") || !strings.Contains(notes[0], "dash, nest") || strings.Contains(notes[0], "not drawn yet") {
+		t.Fatalf("color filter note %q", notes[0])
+	}
+	if !strings.Contains(notes[1], "text-font") || !strings.Contains(notes[1], "not drawn yet") || strings.Contains(notes[1], "nest") {
+		t.Fatalf("skipped note %q", notes[1])
 	}
 }
 
