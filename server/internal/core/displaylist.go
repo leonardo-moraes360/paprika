@@ -46,6 +46,8 @@ type DisplayListOptions struct {
 	Hidden      map[string]bool
 	DeviceScale float64
 	Standalone  bool
+	Backdrop    *Node
+	BackdropBox LayoutBox
 }
 
 type WASMRule struct {
@@ -315,6 +317,19 @@ func StandaloneRule(doc *Document, n *Node) *WASMRule {
 		}
 	}
 	return nil
+}
+
+func PageGradientPaintable(doc *Document, page *Node) bool {
+	g := nodeGradient(page)
+	if g == nil {
+		return false
+	}
+	for _, s := range gradientStops(g) {
+		if _, ok := fieldColor(doc, s, "color", ModeOf(doc, page)); !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func ColorOnlyRule(id string, n *Node) bool {
@@ -917,6 +932,9 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			out = append(out, kindPopClip)
 			out = append(out, make([]float64, DisplayStride-1)...)
 		}
+	}
+	if opts.Backdrop != nil {
+		emit(kindRect, opts.Backdrop, snapBox(opts.BackdropBox), 1, true, "fill")
 	}
 	for _, id := range roots {
 		walk(id, 1, nil)

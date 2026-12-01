@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- A screenshot drawn by `paprika-render` without Chromium now draws a page gradient background (linear, radial or conic) instead of white with a warning, matching Chrome ([ADR 0012](docs/en-US/adr/0012-server-render-without-chromium.md), "Page gradient without Chrome").
 - A screenshot drawn by `paprika-render` without Chromium now draws nodes with color filters (`saturate`, `grayscale`, `brightness`, `sepia`, `invert`, `hue-rotate`, in `filter` or `backdropFilter`) without that effect, keeping their blur, and `warnings` lists them on a line of their own. They used to be left out, and so were the nodes drawn over them ([ADR 0012](docs/en-US/adr/0012-server-render-without-chromium.md), "Color filters without Chrome").
 - `paprika-render` and the WASM canvas snap boxes to device pixels and round border and outline widths down to whole device pixels (at least one), as Chromium does, so edges no longer blur or shift by a pixel against the DOM ([ADR 0012](docs/en-US/adr/0012-server-render-without-chromium.md), "Boxes on the pixel grid").
 - `paprika-render` and the WASM canvas place text baselines on the pixel row Chromium uses (rounded ascent and descent, floored half leading, on the device grid), so text no longer sits one pixel lower than the DOM in about a third of cases ([ADR 0012](docs/en-US/adr/0012-server-render-without-chromium.md), "Text on the pixel grid").

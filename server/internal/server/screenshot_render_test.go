@@ -177,3 +177,73 @@ func TestSidecarMatchesChromium(t *testing.T) {
 		}
 	}
 }
+
+func pageGradientDoc(t *testing.T, gradient string) *core.Document {
+	t.Helper()
+	ops, err := jsonv.Parse([]byte(`[
+		{"op":"create","node":{"type":"page","id":"pg","name":"Gradient","gradient":` + gradient + `}},
+		{"op":"create","parentId":"pg","node":{"type":"rect","id":"a","x":0,"y":0,"width":300,"height":160,"radius":16,"fill":"#ffffff80"}},
+		{"op":"create","parentId":"pg","node":{"type":"rect","id":"b","x":340,"y":60,"width":180,"height":200,"fill":"#1d3557"}}
+	]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := core.ApplyOps(core.CreateDocument("t", "doc1"), ops.([]any))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.Doc
+}
+
+var pageGradients = []string{
+	`{"type":"linear","angle":135,"stops":[{"color":"#7c3aed","offset":0},{"color":"#db2777","offset":0.55},{"color":"#f59e0b","offset":1}]}`,
+	`{"type":"radial","cx":0.3,"cy":0.4,"radius":0.8,"stops":[{"color":"#e9c46a","offset":0},{"color":"#2a9d8f","offset":1}]}`,
+}
+
+func TestSidecarDrawsPageGradient(t *testing.T) {
+	c := sidecarChrome(t)
+	doc := pageGradientDoc(t, pageGradients[0])
+	data, _, _, err := c.ScreenshotMode(context.Background(), doc, "pg", 1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := decodePNG(t, data)
+	r, g, b, _ := img.At(2, img.Bounds().Dy()-2).RGBA()
+	if r>>8 < 0xa0 || g>>8 > 0x80 {
+		t.Fatalf("bottom left corner %02x%02x%02x, want the pink middle of the gradient", r>>8, g>>8, b>>8)
+	}
+	if _, notes := c.PainterNotes(doc, "pg", ""); len(notes) != 0 {
+		t.Fatalf("notes %v", notes)
+	}
+}
+
+func TestSidecarPageGradientMatchesChromium(t *testing.T) {
+	if path := FindChromium(); path == "" || chromiumProblem() != "" {
+		t.Skip("Chromium not found")
+	}
+	chrome := &Chrome{}
+	defer chrome.Close()
+	client := render.New(sidecarBinary(t))
+	defer client.Close()
+	for i, g := range pageGradients {
+		doc := pageGradientDoc(t, g)
+		for _, scale := range []float64{1, 2} {
+			want, _, _, err := chrome.ScreenshotMode(context.Background(), doc, "pg", scale, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, _, _, _, err := chrome.renderSidecar(context.Background(), client, doc, "pg", scale, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := visualdiff.Compare(decodePNG(t, want), decodePNG(t, got), &visualdiff.Options{Threshold: 0.2})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("page gradient %d at scale %v: similarity %.4f", i, scale, res.Similarity)
+			if res.Similarity < 0.99 {
+				t.Fatalf("page gradient %d at scale %v: similarity %.4f < 0.99", i, scale, res.Similarity)
+			}
+		}
+	}
+}
