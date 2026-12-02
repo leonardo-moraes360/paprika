@@ -213,6 +213,7 @@ describe("API: MCP", () => {
         "lint_design", "list_workspace_ops", "list_workspaces", "move_nodes", "open_workspace", "path_info", "edit_path", "redo", "release_nodes",
         "rename_workspace", "render_screenshot", "resize_image", "analyze_image", "compare_reference", "fit_to_reference", "trace_image", "propose_tokens", "set_assets", "set_tokens", "set_workspace_cover", "unarchive_workspace", "undo", "ungroup_nodes", "update_nodes",
         "duplicate_nodes",
+        "create_sprite", "paint_pixels", "get_pixels",
         "claim_pin", "list_pins", "reply_pin", "resolve_pin", "update_pin", "wait_for_pins",
       ].sort(),
     );
@@ -1534,6 +1535,28 @@ describe("API: MCP", () => {
       await own.stop();
     }
   }, 60_000);
+
+  it("pixel art: create_sprite, paint_pixels com rows + legend e primitivas, get_pixels em rows e PNG (PAP-A-113)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const created = (await call(client, "create_sprite", { name: "Hero", gridWidth: 6, gridHeight: 3, palette: ["#ee4a35", "#1f2937"], frames: 2, layers: ["Base", "Line"] })) as WithStruct;
+    expect(created.isError, textOf(created)).toBeFalsy();
+    const { spriteId, layerIds, palette } = created.structuredContent as { spriteId: string; layerIds: string[]; palette: { index: number; color: string }[] };
+    expect(palette.map((p) => p.color)).toEqual(["#00000000", "#ee4a35", "#1f2937"]);
+    const painted = (await call(client, "paint_pixels", { id: layerIds[0], rows: ["rrrr", "r..r"], legend: { r: "#ee4a35" }, x: 1 })) as WithStruct;
+    expect(painted.isError, textOf(painted)).toBeFalsy();
+    expect(painted.structuredContent).toMatchObject({ changed: 6, box: { x: 1, y: 0, w: 4, h: 2 } });
+    expect((await call(client, "paint_pixels", { id: spriteId, shapes: [{ type: "line", x: 0, y: 2, x2: 5, y2: 2, color: 2 }] })).isError).toBeFalsy();
+    const layer = (await call(client, "get_pixels", { id: layerIds[0] })) as WithStruct;
+    expect(layer.structuredContent).toMatchObject({ rows: [".1111.", ".1..1.", "......"], legend: { ".": "transparent", "1": { index: 1, color: "#ee4a35" } } });
+    const composite = (await call(client, "get_pixels", { id: spriteId })) as WithStruct;
+    expect(composite.structuredContent).toMatchObject({ rows: [".0000.", ".0..0.", "111111"], legend: { "0": "#ee4a35", "1": "#1f2937" } });
+    const shot = (await call(client, "get_pixels", { id: spriteId, format: "png", scale: 4 })) as ToolResult;
+    expect(shot.content.find((b) => b.type === "image")?.mimeType).toBe("image/png");
+    const missing = await call(client, "paint_pixels", { id: layerIds[0], points: [[0, 0, "#00ff00"]] });
+    expect(missing.isError).toBe(true);
+    expect(textOf(missing)).toContain("1=#ee4a35");
+    await call(client, "delete_nodes", { ids: [spriteId] });
+  });
 
   it("entradas estritas: padding de 2 valores, argumentos desconhecidos, get_nodes parcial, export_image svg", async () => {
     const c = client;

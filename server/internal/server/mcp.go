@@ -2635,6 +2635,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		return r, nil
 	})
 	m.addPinTools(add)
+	registerSpriteTools(spriteToolKit{add: add, docOf: docOf, applyHere: applyHere, stamp: stamp, placeSchema: placeSchema})
 	return m
 }
 
