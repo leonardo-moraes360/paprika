@@ -43,5 +43,10 @@
     "design-tokens",
     "react",
     "typescript"
-  ]
+  ],
+  "pnpm": {
+    "overrides": {
+      "cross-spawn@<7.1.0": "^7.1.0"
+    }
+  }
 }
