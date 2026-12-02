@@ -2,7 +2,7 @@
 
 # ADR 0015: Access control, encryption at rest and encrypted backups
 
-- **Status:** Proposed (feasibility study, 2026-12-02; nothing implemented, decisions pending)
+- **Status:** Proposed (feasibility study, 2026-12-02; nothing implemented). Order of the steps chosen by the maintainer on 2026-12-02 (gap, backups, login, encryption); the other open questions are pending.
 - **Date:** 2026-12-02
 - **Code today:** `server/internal/server/http.go` (`AllowedRequest`, `/mcp`), `server/internal/server/mcp_token.go`, `server/cmd/paprika/serve.go`, `server/internal/team/team.go` (`/api/team/*`), `crates/sync/src/keys.rs`, `compose*.yaml`
 
@@ -174,7 +174,7 @@ literal sense; application-level column encryption; a database as a backup targe
 
 ## Open questions for the maintainer
 
-1. Is the order above right, in particular backups before login and encryption?
+1. ~~Is the order above right?~~ Answered 2026-12-02: yes, gap → backups → login → encryption.
 2. Login always on (also on `localhost`), or only when the instance is exposed (`--host`, `--team`)?
 3. Encryption at rest: option A only (documentation), B (pure-Go driver swap after a spike), or C (CGO SQLCipher)?
 4. Unattended start of an encrypted instance: locked until unlocked in the UI, or allow `--key-file` / OS keyring?

@@ -2,7 +2,7 @@
 
 # ADR 0015: Controle de acesso, criptografia em repouso e backups criptografados
 
-- **Status:** Proposto (estudo de viabilidade, 2026-12-02; nada implementado, decisões pendentes)
+- **Status:** Proposto (estudo de viabilidade, 2026-12-02; nada implementado). Ordem dos passos escolhida pelo mantenedor em 2026-12-02 (brecha, backups, login, criptografia); as outras perguntas seguem pendentes.
 - **Data:** 2026-12-02
 - **Código hoje:** `server/internal/server/http.go` (`AllowedRequest`, `/mcp`), `server/internal/server/mcp_token.go`, `server/cmd/paprika/serve.go`, `server/internal/team/team.go` (`/api/team/*`), `crates/sync/src/keys.rs`, `compose*.yaml`
 
@@ -177,7 +177,7 @@ criptografia de colunas na aplicação; banco de dados como destino de backup.
 
 ## Perguntas em aberto para o mantenedor
 
-1. A ordem acima está certa, em especial backups antes de login e criptografia?
+1. ~~A ordem acima está certa?~~ Respondida em 2026-12-02: sim, brecha → backups → login → criptografia.
 2. Login sempre ligado (também em `localhost`) ou só quando a instância está exposta (`--host`, `--team`)?
 3. Criptografia em repouso: só a opção A (documentação), B (troca de driver em Go puro depois de um spike) ou C
    (SQLCipher com CGO)?
