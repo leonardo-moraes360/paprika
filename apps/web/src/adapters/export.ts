@@ -53,6 +53,15 @@ export function exportRootId(doc: Document, scope: string | null, selection: rea
   return activePageId(doc, pageId);
 }
 
+export type SpriteFrame = { index: number; tags: string[] };
+
+export function exportSpriteFrames(doc: Document, selection: readonly string[]): SpriteFrame[] {
+  const id = selectedExportId(doc, selection);
+  const node = id ? doc.nodes[id] : undefined;
+  if (node?.type !== "sprite" || node.frames.length < 2) return [];
+  return node.frames.map((_, index) => ({ index, tags: node.tags.filter((tag) => tag.from <= index && index <= tag.to).map((tag) => tag.name) }));
+}
+
 export const hasExportSelection = (doc: Document, selection: readonly string[]) => selectedExportId(doc, selection) !== null;
 
 export function exportSize(doc: Document, rootId: string | null, pageId: string | null): ExportSize {

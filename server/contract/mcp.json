@@ -8854,6 +8854,12 @@
               "wasm"
             ]
           },
+          "frame": {
+            "description": "Sprite frame to draw, counted from 0 (default 0). Every sprite in the export shows that frame; a sprite with fewer frames shows its last one.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511
+          },
           "compare": {
             "type": "string",
             "description": "PNG, JPEG, GIF or WebP (data URL, raw base64 or a path under PAPRIKA_IMPORT_DIRS) drawn to the right of the screenshot, scaled to the same height"
@@ -9034,6 +9040,12 @@
             "maximum": 4,
             "default": 1
           },
+          "frame": {
+            "description": "Sprite frame to draw, counted from 0 (default 0). Every sprite in the export shows that frame; a sprite with fewer frames shows its last one.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511
+          },
           "workspaceId": {
             "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
             "type": "string",
@@ -9116,6 +9128,12 @@
             "default": false,
             "description": "html/react/tailwind/tailwind-html/css-modules/angular/svelte: tokens as var(--name), with one stylesheet rule per theme mode (react and tailwind export tokensCss; css-modules and angular put the sheet at the top of the CSS; svelte wraps :root and [data-paprika-mode] in :global)",
             "type": "boolean"
+          },
+          "frame": {
+            "description": "Sprite frame to draw, counted from 0 (default 0). Every sprite in the export shows that frame; a sprite with fewer frames shows its last one.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511
           },
           "workspaceId": {
             "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",

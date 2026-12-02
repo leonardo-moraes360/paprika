@@ -687,7 +687,12 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 		if scale == 0 {
 			scale = 1
 		}
-		png, _, _, err := opts.Shot.ScreenshotMode(c.Request.Context(), store.Doc(), c.Query("root"), scale, c.Query("mode"))
+		frame, ok := spriteFrameQuery(c.Query("frame"))
+		if !ok {
+			send(c.Writer, 400, errBody("frame must be a whole number from 0 to "+strconv.Itoa(core.SpriteMaxFrames-1)), "")
+			return
+		}
+		png, _, _, err := opts.Shot.ScreenshotMode(c.Request.Context(), core.SpriteFrameDoc(store.Doc(), frame), c.Query("root"), scale, c.Query("mode"))
 		if err != nil {
 			logf("erro HTTP: " + err.Error())
 			send(c.Writer, 500, errBody(err.Error()), "")
@@ -726,7 +731,12 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			send(c.Writer, 500, errBody(err.Error()), "")
 			return
 		}
-		out, err := exportImage(c.Request.Context(), opts.Shot, head.Doc, c.Query("root"), format, scale)
+		frame, ok := spriteFrameQuery(c.Query("frame"))
+		if !ok {
+			send(c.Writer, 400, errBody("frame must be a whole number from 0 to "+strconv.Itoa(core.SpriteMaxFrames-1)), "")
+			return
+		}
+		out, err := exportImage(c.Request.Context(), opts.Shot, core.SpriteFrameDoc(head.Doc, frame), c.Query("root"), format, scale)
 		if err != nil {
 			logf("erro HTTP: " + err.Error())
 			send(c.Writer, 500, errBody(err.Error()), "")
@@ -1431,4 +1441,12 @@ func ServeStdio(ctx context.Context, m *MCP, in io.Reader, out io.Writer) error 
 		}
 	}
 	return sc.Err()
+}
+
+func spriteFrameQuery(raw string) (int, bool) {
+	if raw == "" {
+		return 0, true
+	}
+	f, err := strconv.Atoi(raw)
+	return f, err == nil && f >= 0 && f < core.SpriteMaxFrames
 }

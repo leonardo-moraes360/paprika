@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ExportDialog, type ExportCodeFile, type ExportRequest } from "@/components/frontends/export-dialog";
-import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportScales, exportSize, exportSvgText, hasExportSelection, serverImageFormats } from "@/adapters/export";
+import { spriteFrameDoc } from "@paprika/core";
+import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportScales, exportSize, exportSpriteFrames, exportSvgText, hasExportSelection, serverImageFormats } from "@/adapters/export";
 import { ApiError } from "@/data/api";
 import { useLiveClient } from "@/data/live";
 import { fetchImage } from "@/data/queries/export";
@@ -28,6 +29,15 @@ function ExportContainer() {
   );
   // The dialog has one size and does not say when the scope changes: with two scopes the size is left out.
   const size = useMemo(() => (doc && !selected ? exportSize(doc, exportRootId(doc, "page", selection, pageId), pageId) : undefined), [doc, selected, selection, pageId]);
+  const frames = useMemo(() => {
+    if (!doc) return [];
+    const list = exportSpriteFrames(doc, selection);
+    return list.map(({ index, tags }) => {
+      const n = index + 1;
+      const count = list.length;
+      return { value: String(index), label: tags.length > 0 ? t("app.collab.export.frameOptionTags", { n, count, tags: tags.join(", ") }) : t("app.collab.export.frameOption", { n, count }) };
+    });
+  }, [doc, selection, t]);
   const fileName = doc ? exportFileName(doc, exportRootId(doc, selected ? "selection" : "page", selection, pageId)) : "paprika";
   const onOpenChange = useCallback((next: boolean) => !next && closeDialog("export"), [closeDialog]);
   const onRequestExport = useCallback(
@@ -40,9 +50,9 @@ function ExportContainer() {
         return exportCode(current, root, request.format, request.tokens);
       }
       const root = exportRootId(current, request.scope, selection, pageId);
-      if (!serverImageFormats.has(request.format)) return exportSvgText(current, root);
+      if (!serverImageFormats.has(request.format)) return exportSvgText(spriteFrameDoc(current, request.frame), root);
       try {
-        return await fetchImage(current.id, root, request.format, request.scale);
+        return await fetchImage(current.id, root, request.format, request.scale, undefined, request.frame);
       } catch (error) {
         // The server's sentence is English and has no code: the app says it in its language and keeps that sentence as the detail. The connection errors already have app texts.
         const label = exportImageFormats.find((f) => f.value === request.format)?.label ?? request.format.toUpperCase();
@@ -62,6 +72,7 @@ function ExportContainer() {
       codeFormats={exportCodeFormats}
       scales={exportScales}
       scopes={scopes}
+      frames={frames}
       size={size}
     />
   );

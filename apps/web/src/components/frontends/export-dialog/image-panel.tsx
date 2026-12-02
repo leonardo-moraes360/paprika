@@ -14,6 +14,7 @@ export type ImageState = {
   keepRatio: boolean;
   transparent: boolean;
   scope: string | null;
+  frame: string | null;
 };
 
 export type ImagePanelProps = {
@@ -21,18 +22,24 @@ export type ImagePanelProps = {
   formats: readonly ExportImageFormat[];
   scales: readonly number[];
   scopes: readonly ExportOption[];
+  frames?: readonly ExportOption[];
   size?: ExportSize;
   fileName: string;
   onChange: (patch: Partial<ImageState>) => void;
   onExport: () => unknown;
 };
 
+export function frameFileName(base: string, frames: readonly ExportOption[], frame: string | null): string {
+  if (frames.length === 0) return base;
+  return `${base}-f${Number(frame ?? frames[0]?.value ?? 0) + 1}`;
+}
+
 export function currentSize(state: ImageState, size: ExportSize | undefined): ExportSize | null {
   if (!size) return null;
   return state.custom ?? scaledSize(size, state.scale);
 }
 
-export function ImagePanel({ state, formats, scales, scopes, size, fileName, onChange, onExport }: ImagePanelProps) {
+export function ImagePanel({ state, formats, scales, scopes, frames = [], size, fileName, onChange, onExport }: ImagePanelProps) {
   const { t } = useTranslation();
   const format = formats.find((option) => option.value === state.format);
   const vector = format?.vector === true;
@@ -62,6 +69,14 @@ export function ImagePanel({ state, formats, scales, scopes, size, fileName, onC
           options={[...scopes]}
           value={state.scope ?? scopes[0]?.value}
           onValueChange={(next) => next && onChange({ scope: next })}
+        />
+      ) : null}
+      {frames.length > 0 ? (
+        <Select
+          label={t("frontends.exportDialog.image.frame")}
+          options={[...frames]}
+          value={state.frame ?? frames[0]?.value}
+          onValueChange={(next) => next && onChange({ frame: next })}
         />
       ) : null}
       {shown && size ? (
@@ -105,7 +120,7 @@ export function ImagePanel({ state, formats, scales, scopes, size, fileName, onC
         scales={scales.map((scale) => ({ value: String(scale), label: `${scale}x` }))}
         scale={state.custom ? "" : String(state.scale)}
         onScaleChange={(next) => onChange({ scale: Number(next), custom: null })}
-        fileName={imageFileName(fileName, state.format, state.scale, !vector && !state.custom)}
+        fileName={imageFileName(frameFileName(fileName, frames, state.frame), state.format, state.scale, !vector && !state.custom)}
         dimensions={shown ? `${shown.width} × ${shown.height}` : undefined}
         onExport={onExport}
         labels={{

@@ -6,9 +6,10 @@ import { ApiError, isGatewayStatus, noServer } from "../api";
  * WebP, AVIF and PDF are asked of `/api/image`, which reads the workspace by its id, so any workspace can be exported
  * whichever one is open.
  */
-export async function fetchImage(workspaceId: string, rootId: string | null, format: string, scale: number, signal?: AbortSignal): Promise<Blob> {
+export async function fetchImage(workspaceId: string, rootId: string | null, format: string, scale: number, signal?: AbortSignal, frame = 0): Promise<Blob> {
   const query = new URLSearchParams({ workspaceId, format, scale: String(scale) });
   if (rootId) query.set("root", rootId);
+  if (frame > 0) query.set("frame", String(frame));
   const path = "/api/image";
   let response: Response;
   try {

@@ -370,3 +370,21 @@ export function spritePNG(doc: Document, spriteId: string, frame = 0): Uint8Arra
 export function spriteDataURL(doc: Document, spriteId: string, frame = 0): string {
   return `data:image/png;base64,${base64Encode(spritePNG(doc, spriteId, frame))}`;
 }
+
+export function spriteFrameDoc(doc: Document, frame: number): Document {
+  if (frame <= 0) return doc;
+  let nodes: Document["nodes"] | undefined;
+  for (const n of Object.values(doc.nodes)) {
+    if (n.type !== "sprite") continue;
+    const f = Math.min(frame, n.frames.length - 1);
+    if (f <= 0) continue;
+    nodes ??= { ...doc.nodes };
+    for (const lid of n.children) {
+      const layer = doc.nodes[lid];
+      if (layer?.type !== "sprite_layer") continue;
+      const cel = celFor(layer, f);
+      nodes[lid] = { ...layer, cels: cel ? { "0": cel } : {} };
+    }
+  }
+  return nodes ? { ...doc, nodes } : doc;
+}

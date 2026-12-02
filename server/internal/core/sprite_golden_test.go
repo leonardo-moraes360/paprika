@@ -113,3 +113,16 @@ func TestGoldenSpriteOpsUndoRedo(t *testing.T) {
 		t.Fatalf("only %d sprite op cases", seen)
 	}
 }
+
+func TestGoldenSpriteFrameDoc(t *testing.T) {
+	g := loadGolden(t)
+	docs := baseDocs(t, g)
+	for _, v := range g.Arr("spriteFrames") {
+		c := v.(*jsonv.Object)
+		html, _, err := RenderHTML(SpriteFrameDoc(docs["sprites"], int(c.Num("frame"))), RenderOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		eq(t, "frame "+jsonv.FormatNumber(c.Num("frame")), html, c.Str("html"))
+	}
+}

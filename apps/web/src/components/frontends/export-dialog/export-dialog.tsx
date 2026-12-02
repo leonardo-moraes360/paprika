@@ -8,7 +8,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { copyText } from "@/lib/copy-text";
 import { errorMessageOr } from "@/lib/use-async-action";
 import { asBlob, asText, downloadBlob, imageFileName, imageMime } from "./download";
-import { currentSize, ImagePanel, type ImageState } from "./image-panel";
+import { currentSize, frameFileName, ImagePanel, type ImageState } from "./image-panel";
 import type { ExportCodeFile, ExportCodeFormat, ExportDialogProps, ExportImageFormat, ExportMode } from "./types";
 
 const defaultModes: readonly ExportMode[] = ["image", "code"];
@@ -42,6 +42,7 @@ export function ExportDialog({
   defaultImageFormat,
   scales = defaultScales,
   scopes = [],
+  frames,
   size,
   codeFormats = defaultCodeFormats,
   defaultCodeFormat,
@@ -56,6 +57,7 @@ export function ExportDialog({
     keepRatio: true,
     transparent: false,
     scope: null,
+    frame: null,
   }));
   const [codeFormat, setCodeFormat] = useState(() => defaultCodeFormat ?? codeFormats[0]?.value ?? "react");
   const [tokens, setTokens] = useState(true);
@@ -128,10 +130,11 @@ export function ExportDialog({
         width: shown?.width ?? null,
         height: shown?.height ?? null,
         transparent: format?.transparent === true && image.transparent,
+        frame: Number(image.frame ?? frames?.[0]?.value ?? 0),
       });
       if (!openRef.current) return;
       if (Array.isArray(out)) throw new Error(t("frontends.exportDialog.unknownError"));
-      downloadBlob(asBlob(out as Blob | string, imageMime(image.format)), imageFileName(fileName, image.format, image.scale, !vector && !image.custom));
+      downloadBlob(asBlob(out as Blob | string, imageMime(image.format)), imageFileName(frameFileName(fileName, frames ?? [], image.frame), image.format, image.scale, !vector && !image.custom));
       setFailure(null);
     } catch (reason) {
       if (openRef.current) setFailure({ kind: "export", reason: errorMessageOr(reason, t("frontends.exportDialog.unknownError")) });
@@ -162,6 +165,7 @@ export function ExportDialog({
       formats={imageFormats}
       scales={scales}
       scopes={scopes}
+      frames={frames}
       size={size}
       fileName={fileName}
       onChange={(patch) => setImage((current) => ({ ...current, ...patch }))}

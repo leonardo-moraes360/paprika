@@ -13,7 +13,7 @@ const {
   parseColor, contrastRatio, Op, Document, groupOps, ungroupOps, addPageOps, duplicateOps, combinePathsOps, alignOps, distributeOps, wrapOps, revealOps, importSVG, importHTML, exportSVG,
   diagramOps, shapeOutline, tailwindClassesFor, layout, displayList, measureText, FONT_AVG, normalizePath, pathOrigin,
   pathToSubpaths, subpathsToPath, moveAnchor, moveHandle, pathEditProps, anchorByFlatIndex, roundPathCorners, shapePath, repeatOps, outlineStrokeOps,
-  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster,
+  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc,
 } = core;
 
 const json = (v) => JSON.stringify(v, null, 2);
@@ -1785,7 +1785,9 @@ for (const [docName, doc] of Object.entries(docs)) {
 spriteRasters.push({ doc: "sprites", id: "hero-base", frame: 0, error: err(() => spriteRaster(docs.sprites, "hero-base", 0)).error });
 spriteRasters.push({ doc: "sprites", id: "hero", frame: 1.5, error: err(() => spriteRaster(docs.sprites, "hero", 1.5)).error });
 
-const out = { spriteCodec, spriteRasters, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
+const spriteFrames = [0, 1, 2, 3, 9].map((frame) => ({ frame, html: renderHTML(spriteFrameDoc(docs.sprites, frame)).html }));
+
+const out = { spriteCodec, spriteRasters, spriteFrames, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
 const dest = join(here, "../internal/core/testdata/golden.json");
 mkdirSync(dirname(dest), { recursive: true });
 writeFileSync(dest, JSON.stringify(out, null, 1) + "\n");

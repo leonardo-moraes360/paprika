@@ -69,7 +69,7 @@ describe("ExportDialog image", () => {
     expect(screen.getByText("1040 × 680")).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Transparent background" }));
     await user.click(screen.getByRole("button", { name: "Export" }));
-    expect(onRequestExport).toHaveBeenCalledWith({ kind: "image", format: "png", scale: 2, scope: "selection", width: 1040, height: 680, transparent: true });
+    expect(onRequestExport).toHaveBeenCalledWith({ kind: "image", format: "png", scale: 2, scope: "selection", width: 1040, height: 680, transparent: true, frame: 0 });
     await waitFor(() => expect(clicked).toEqual([{ href: "blob:fake", download: "Home@2x.png" }]));
     expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
   });
@@ -88,8 +88,32 @@ describe("ExportDialog image", () => {
     expect(screen.getByText("Vector formats keep their shapes at any size.")).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "2x" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Export" }));
-    expect(onRequestExport).toHaveBeenCalledWith({ kind: "image", format: "svg", scale: 1, scope: "page", width: null, height: null, transparent: false });
+    expect(onRequestExport).toHaveBeenCalledWith({ kind: "image", format: "svg", scale: 1, scope: "page", width: null, height: null, transparent: false, frame: 0 });
     await waitFor(() => expect(clicked[0]?.download).toBe("Home.svg"));
+  });
+
+  it("asks for the chosen sprite frame and names the file after it", async () => {
+    const user = userEvent.setup();
+    const { clicked } = stubDownload();
+    const { onRequestExport } = setup({
+      frames: [
+        { value: "0", label: "1 of 3" },
+        { value: "1", label: "2 of 3 · walk" },
+        { value: "2", label: "3 of 3 · walk" },
+      ],
+    });
+    expect(screen.getByText("Home-f1.png")).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: "Frame" }));
+    await user.click(screen.getByRole("option", { name: "3 of 3 · walk" }));
+    expect(screen.getByText("Home-f3.png")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    expect(onRequestExport).toHaveBeenCalledWith(expect.objectContaining({ kind: "image", frame: 2 }));
+    await waitFor(() => expect(clicked[0]?.download).toBe("Home-f3.png"));
+  });
+
+  it("has no Frame field without sprite frames", () => {
+    setup();
+    expect(screen.queryByRole("combobox", { name: "Frame" })).not.toBeInTheDocument();
   });
 
   it("switches the scale to free when the width is edited and keeps the proportion", async () => {
