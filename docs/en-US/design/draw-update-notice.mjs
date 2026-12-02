@@ -55,9 +55,17 @@ function sidebar(c, name, { update } = {}) {
     col(`${name} · rodapé`, { w: "fill", gap: 6, pad: 10 }, [
       inst(c, "item-nav", `${name} · Importar arquivos`, { rotulo: "Importar arquivos" }),
       ...(update
-        ? [inst(c, "item-nav", `${name} · Nova versão`, { rotulo: "Nova versão", comContagem: true, contagem: update }, {
-            overrides: { [dark(c) ? "swsg5fh62u" : "zmmpeefbod"]: { d: DOWNLOAD } },
-          })]
+        ? [{
+            // A instância não aceita override de `d`: esconde o ícone padrão e põe o de download por cima.
+            type: "frame", name: `${name} · Nova versão`, width: 234, height: 32,
+            children: [
+              inst(c, "item-nav", `${name} · Nova versão · item`, { rotulo: "Nova versão", comContagem: true, contagem: update }, {
+                x: 0, y: 0, width: 234,
+                overrides: { [dark(c) ? "swsg5fh62u" : "zmmpeefbod"]: { visible: false } },
+              }),
+              { type: "path", name: `${name} · Nova versão · ícone de download`, x: 10, y: 8, width: 16, height: 16, viewBox: [0, 0, 24, 24], d: DOWNLOAD, stroke: { color: c.muted, width: 2 }, strokeCap: "round", strokeJoin: "round" },
+            ],
+          }]
         : []),
       inst(c, "perfil", `${name} · Perfil`, { nome: "Leonardo", detalhe: "Local" }),
       row(`${name} · linha final`, { w: "fill", gap: 8 }, [
