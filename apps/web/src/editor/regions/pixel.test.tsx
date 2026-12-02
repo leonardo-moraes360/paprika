@@ -5,9 +5,9 @@ import {
   type Document,
   type Op,
 } from "@paprika/core";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LiveProvider } from "@/data/live";
 import {
   createLiveRig,
@@ -25,6 +25,7 @@ import {
   PixelBarRegion,
   PixelGuard,
   PixelPaletteRegion,
+  PixelTimelineRegion,
   PixelUnlinkRegion,
 } from "./pixel";
 
@@ -98,6 +99,7 @@ async function mount() {
         <PixelGuard />
         <PixelBarRegion />
         <PixelPaletteRegion />
+        <PixelTimelineRegion />
         <PixelUnlinkRegion />
       </>
     );
@@ -286,6 +288,61 @@ describe("pixel edit mode in the editor", () => {
     expect(answers).toEqual([true, false]);
     expect(m.state().pixelUnlink).toBeNull();
     expect(m.state().pixel).not.toBeNull();
+    m.unmount();
+  });
+
+  it("the timeline plays the frames with their durations, Enter pauses, and it edits durations and layer flags", async () => {
+    const m = await mount();
+    act(() => m.actions().select(["s"]));
+    m.key("Enter");
+    const timeline = screen.getByTestId("pixel-timeline");
+    expect(
+      screen.getByRole("button", { name: "base, frame 1" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "top, frame 1, empty" }),
+    ).toHaveAttribute("tabindex", "0");
+    vi.useFakeTimers();
+    m.key("Enter");
+    expect(m.state().pixelPlaying).toBe(true);
+    act(() => void vi.advanceTimersByTime(100));
+    expect(m.state().pixel?.frame).toBe(1);
+    act(() => void vi.advanceTimersByTime(200));
+    expect(m.state().pixel?.frame).toBe(0);
+    act(() => m.actions().setPixelLoop(false));
+    act(() => void vi.advanceTimersByTime(300));
+    expect(m.state().pixel?.frame).toBe(2);
+    expect(m.state().pixelPlaying).toBe(false);
+    act(() => m.actions().setPixelPlaying(true));
+    m.key("Enter");
+    expect(m.state().pixelPlaying).toBe(false);
+    vi.useRealTimers();
+    const socket = m.rig.sockets.last;
+    fireEvent.click(
+      within(timeline).getByRole("button", { name: "Lock base" }),
+    );
+    const field = within(timeline).getByRole("textbox", {
+      name: "Duration of frame 3",
+    });
+    fireEvent.change(field, { target: { value: "250" } });
+    fireEvent.blur(field);
+    const sent = socket.sentOf("ops").map((o) => [o.ops, o.label]);
+    expect(sent).toContainEqual([
+      [{ op: "update", id: "l0", props: { locked: true } }],
+      "lock",
+    ]);
+    expect(sent).toContainEqual([
+      [
+        {
+          op: "update",
+          id: "s",
+          props: {
+            frames: [{ duration: 100 }, { duration: 100 }, { duration: 250 }],
+          },
+        },
+      ],
+      "change frame duration",
+    ]);
     m.unmount();
   });
 });

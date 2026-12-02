@@ -78,6 +78,7 @@ export const shortcutTable = [
   ["Enter, double click", "edit the pixels of the selected sprite"],
   ["B E G I L U", "pixel tools: pencil, eraser, bucket, eyedropper, line, rectangle (pixel edit mode)"],
   ["X", "swap the primary and secondary colors (pixel edit mode)"],
+  ["Enter", "play or pause the animation (pixel edit mode)"],
   [", .", "previous, next frame (pixel edit mode)"],
   ["Escape", "leave the pixel edit mode"],
 ] as const;
@@ -146,6 +147,11 @@ export function useEditorShortcuts() {
       const ids = editor.state.selection;
       if (editor.state.pixel === null && ids.length === 1 && pixels.enter(ids[0]!)) {
         event.preventDefault();
+        return;
+      }
+      if (editor.state.pixel !== null) {
+        event.preventDefault();
+        actions.setPixelPlaying(!editor.state.pixelPlaying);
         return;
       }
       if (editor.state.pixel === null && selection.selectChildren()) event.preventDefault();

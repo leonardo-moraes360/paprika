@@ -1,0 +1,375 @@
+import {
+  Eye,
+  EyeOff,
+  Layers,
+  Lock,
+  LockOpen,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+} from "lucide-react";
+import { useRef, type CSSProperties, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { Checkbox } from "@/components/ui/checkbox";
+import { IconToggle } from "@/components/ui/icon-toggle";
+import { NumberField } from "@/components/ui/number-field";
+import { Toolbar, ToolbarSeparator } from "@/components/ui/toolbar-group";
+import { ToolbarButton } from "@/components/ui/toolbar-button";
+import { cn } from "@/lib/utils";
+import {
+  PIXEL_MAX_DURATION,
+  type PixelTimelineLayer,
+  type PixelTimelineProps,
+  type PixelTimelineTag,
+} from "./types";
+
+const ARROWS: Record<string, string> = {
+  forward: "→",
+  reverse: "←",
+  pingpong: "↔",
+  pingpong_reverse: "↔",
+};
+
+export function PixelTimeline({
+  layers,
+  durations,
+  tags,
+  frame,
+  layerId,
+  playing,
+  loop,
+  onion,
+  onSelect,
+  onFrameChange,
+  onPlayingChange,
+  onLoopChange,
+  onOnionChange,
+  onDurationCommit,
+  onVisibleChange,
+  onLockedChange,
+  className,
+}: PixelTimelineProps) {
+  const { t } = useTranslation();
+  const grid = useRef<HTMLDivElement>(null);
+  const count = durations.length;
+  const columns: CSSProperties = {
+    gridTemplateColumns: `minmax(9rem, 11rem) repeat(${count}, 1.75rem)`,
+  };
+  const row = Math.max(
+    0,
+    layers.findIndex((l) => l.id === layerId),
+  );
+  const move = (event: KeyboardEvent, l: number, f: number) => {
+    if (event.key === "Enter" && count > 1) {
+      event.preventDefault();
+      event.stopPropagation();
+      onPlayingChange(!playing);
+      return;
+    }
+    const deltas: Record<string, [number, number]> = {
+      ArrowLeft: [0, -1],
+      ArrowRight: [0, 1],
+      ArrowUp: [-1, 0],
+      ArrowDown: [1, 0],
+      Home: [0, -f],
+      End: [0, count - 1 - f],
+    };
+    const d = deltas[event.key];
+    if (!d) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const nl = Math.min(layers.length - 1, Math.max(0, l + d[0]));
+    const nf = Math.min(count - 1, Math.max(0, f + d[1]));
+    onSelect(layers[nl]!.id, nf);
+    grid.current
+      ?.querySelector<HTMLElement>(`[data-cel="${nl}:${nf}"]`)
+      ?.focus();
+  };
+  const celLabel = (layer: PixelTimelineLayer, f: number) => {
+    const kind = layer.cels[f];
+    const base = { layer: layer.name, frame: f + 1 };
+    if (kind === "link")
+      return t("frontends.pixelEditor.timeline.celLinked", {
+        ...base,
+        link: (layer.links[f] ?? 0) + 1,
+      });
+    return t(
+      kind === "cel"
+        ? "frontends.pixelEditor.timeline.cel"
+        : "frontends.pixelEditor.timeline.celEmpty",
+      base,
+    );
+  };
+  const tagLabel = (tag: PixelTimelineTag) =>
+    t("frontends.pixelEditor.timeline.tag", {
+      name: tag.name,
+      from: tag.from + 1,
+      to: tag.to + 1,
+      direction: t(
+        `frontends.pixelEditor.timeline.directions.${tag.direction}`,
+      ),
+    });
+  return (
+    <section
+      aria-label={t("frontends.pixelEditor.timeline.title")}
+      data-testid="pixel-timeline"
+      className={cn(
+        "flex max-h-full min-h-0 w-max max-w-full min-w-[min(38rem,100%)] flex-col gap-2 rounded-lg border border-line bg-panel p-3 shadow-popover",
+        className,
+      )}
+    >
+      <Toolbar
+        aria-label={t("frontends.pixelEditor.timeline.playback")}
+        className="flex-wrap gap-1.5 self-start border-0 p-0 shadow-none"
+      >
+        <ToolbarButton
+          aria-label={t("frontends.pixelEditor.timeline.previous")}
+          aria-keyshortcuts=","
+          onClick={() => onFrameChange((frame - 1 + count) % count)}
+        >
+          <SkipBack aria-hidden="true" />
+        </ToolbarButton>
+        <ToolbarButton
+          aria-label={t(
+            playing
+              ? "frontends.pixelEditor.timeline.pause"
+              : "frontends.pixelEditor.timeline.play",
+          )}
+          aria-keyshortcuts="Enter"
+          disabled={count < 2}
+          onClick={() => onPlayingChange(!playing)}
+        >
+          {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+        </ToolbarButton>
+        <ToolbarButton
+          aria-label={t("frontends.pixelEditor.timeline.next")}
+          aria-keyshortcuts="."
+          onClick={() => onFrameChange((frame + 1) % count)}
+        >
+          <SkipForward aria-hidden="true" />
+        </ToolbarButton>
+        <IconToggle
+          aria-label={t("frontends.pixelEditor.timeline.onion")}
+          size="md"
+          pressed={onion}
+          onPressedChange={(on) => onOnionChange(on)}
+        >
+          <Layers aria-hidden="true" />
+        </IconToggle>
+        <ToolbarSeparator />
+        <output
+          aria-live="polite"
+          className="text-sm font-semibold whitespace-nowrap text-fg tabular-nums"
+        >
+          {t("frontends.pixelEditor.timeline.frame", {
+            frame: frame + 1,
+            count,
+          })}
+        </output>
+        <NumberField
+          key={`${frame}:${durations[frame] ?? 100}`}
+          aria-label={t("frontends.pixelEditor.timeline.duration", {
+            frame: frame + 1,
+          })}
+          prefix="D"
+          suffix="ms"
+          incrementLabel={t("frontends.pixelEditor.timeline.durationIncrement")}
+          decrementLabel={t("frontends.pixelEditor.timeline.durationDecrement")}
+          min={0}
+          max={PIXEL_MAX_DURATION}
+          step={10}
+          defaultValue={durations[frame] ?? 100}
+          onValueCommit={(value) => {
+            if (value === null || !Number.isFinite(value)) return;
+            const next = Math.min(
+              PIXEL_MAX_DURATION,
+              Math.max(1, Math.round(value)),
+            );
+            if (next !== durations[frame]) onDurationCommit(frame, next);
+          }}
+          fieldClassName="w-32 shrink-0"
+          className="h-8"
+        />
+        <Checkbox
+          label={t("frontends.pixelEditor.timeline.loop")}
+          checked={loop}
+          onCheckedChange={(on) => onLoopChange(on === true)}
+          labelClassName="whitespace-nowrap text-sm"
+        />
+      </Toolbar>
+      <div className="min-h-0 overflow-auto border-t border-line pt-2">
+        <div
+          ref={grid}
+          role="grid"
+          aria-label={t("frontends.pixelEditor.timeline.grid")}
+          aria-rowcount={layers.length + 1}
+          aria-colcount={count + 1}
+          className="grid w-max items-center"
+          style={columns}
+        >
+          {tags.length > 0 ? (
+            <div role="presentation" className="contents">
+              <span aria-hidden="true" />
+              <div
+                role="presentation"
+                className="relative h-5"
+                style={{ gridColumn: `2 / span ${count}` }}
+              >
+                {tags.map((tag) => (
+                  <span
+                    key={`${tag.name}:${tag.from}`}
+                    title={tagLabel(tag)}
+                    aria-label={tagLabel(tag)}
+                    role="note"
+                    data-pixel-tag={tag.name}
+                    className="absolute top-0 flex h-5 items-center truncate rounded-xs border border-select bg-select-soft px-1.5 text-xs font-semibold text-select-soft-ink"
+                    style={{
+                      insetInlineStart: `calc(${Math.min(tag.from, tag.to)} * 1.75rem)`,
+                      width: `calc(${Math.abs(tag.to - tag.from) + 1} * 1.75rem)`,
+                    }}
+                  >
+                    {tag.name} {ARROWS[tag.direction]}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          <div role="row" aria-rowindex={1} className="contents">
+            <span
+              role="columnheader"
+              className="flex flex-col pe-2 text-xs text-muted"
+            >
+              <span>{t("frontends.pixelEditor.timeline.frameHeader")}</span>
+              <span>{t("frontends.pixelEditor.timeline.durationHeader")}</span>
+            </span>
+            {durations.map((ms, f) => (
+              <button
+                key={f}
+                type="button"
+                role="columnheader"
+                aria-label={t("frontends.pixelEditor.timeline.frameButton", {
+                  frame: f + 1,
+                  duration: ms,
+                })}
+                aria-current={f === frame ? "true" : undefined}
+                tabIndex={-1}
+                onClick={() => onFrameChange(f)}
+                className={cn(
+                  "flex cursor-pointer flex-col items-center rounded-xs py-0.5 text-xs tabular-nums",
+                  f === frame
+                    ? "font-bold text-select-soft-ink"
+                    : "font-medium text-fg",
+                )}
+              >
+                <span>{f + 1}</span>
+                <span className="text-[10px] font-normal text-muted">{ms}</span>
+              </button>
+            ))}
+          </div>
+          {layers.map((layer, l) => (
+            <div
+              key={layer.id}
+              role="row"
+              aria-rowindex={l + 2}
+              aria-selected={layer.id === layerId}
+              className="contents"
+            >
+              <div
+                role="rowheader"
+                className={cn(
+                  "flex h-7 min-w-0 items-center gap-1 rounded-xs pe-2 ps-1 text-sm",
+                  layer.id === layerId
+                    ? "bg-select-soft font-semibold text-select-soft-ink"
+                    : layer.visible
+                      ? "text-fg"
+                      : "text-muted",
+                )}
+              >
+                <span className="min-w-0 flex-1 truncate">{layer.name}</span>
+                <IconToggle
+                  aria-label={t("frontends.pixelEditor.timeline.hide", {
+                    layer: layer.name,
+                  })}
+                  size="xs"
+                  pressed={!layer.visible}
+                  onPressedChange={(hidden) =>
+                    onVisibleChange(layer.id, !hidden)
+                  }
+                >
+                  {layer.visible ? (
+                    <Eye aria-hidden="true" />
+                  ) : (
+                    <EyeOff aria-hidden="true" />
+                  )}
+                </IconToggle>
+                <IconToggle
+                  aria-label={t("frontends.pixelEditor.timeline.lock", {
+                    layer: layer.name,
+                  })}
+                  size="xs"
+                  pressed={layer.locked}
+                  onPressedChange={(locked) => onLockedChange(layer.id, locked)}
+                  className="data-pressed:text-red-ink"
+                >
+                  {layer.locked ? (
+                    <Lock aria-hidden="true" />
+                  ) : (
+                    <LockOpen aria-hidden="true" />
+                  )}
+                </IconToggle>
+              </div>
+              {layer.cels.map((kind, f) => {
+                const current = f === frame;
+                const mine = layer.id === layerId && current;
+                return (
+                  <div
+                    key={f}
+                    role="gridcell"
+                    aria-colindex={f + 2}
+                    aria-selected={mine}
+                    className={cn(
+                      "h-7 border-e border-b border-line",
+                      current && "bg-select-soft",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      data-cel={`${l}:${f}`}
+                      aria-label={celLabel(layer, f)}
+                      tabIndex={l === row && current ? 0 : -1}
+                      onClick={() => onSelect(layer.id, f)}
+                      onKeyDown={(event) => move(event, l, f)}
+                      className={cn(
+                        "relative flex size-full cursor-pointer items-center justify-center outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-select",
+                        mine && "outline-2 outline-solid outline-select-brand",
+                      )}
+                    >
+                      {kind === "link" ? (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className="absolute start-0 top-1/2 h-0.5 w-3 -translate-y-1/2 bg-muted"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="size-2 rounded-full border-2 border-fg"
+                          />
+                        </>
+                      ) : kind === "cel" ? (
+                        <span
+                          aria-hidden="true"
+                          className="size-2 rounded-full bg-fg"
+                        />
+                      ) : null}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

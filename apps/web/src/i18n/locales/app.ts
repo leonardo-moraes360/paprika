@@ -36,7 +36,7 @@ export const appEn = {
     },
     pixel: {
       lockedTitle: "{{name}} is locked",
-      lockedHint: "Unlock the layer to paint on it.",
+      lockedHint: "Unlock the layer in the timeline to paint on it.",
     },
     collab: {
       working: "working",
@@ -108,6 +108,7 @@ export const appEn = {
     labels: {
       paletteColor: "change palette color",
       paletteAdd: "add palette color",
+      frameDuration: "change frame duration",
       createPage: "create page",
       renamePage: "rename page",
       deletePage: "delete page",
@@ -313,7 +314,7 @@ export const appPtBR: typeof appEn = {
     },
     pixel: {
       lockedTitle: "{{name}} está travada",
-      lockedHint: "Destrave a camada para pintar nela.",
+      lockedHint: "Destrave a camada na linha do tempo para pintar nela.",
     },
     collab: {
       working: "trabalhando",
@@ -385,6 +386,7 @@ export const appPtBR: typeof appEn = {
     labels: {
       paletteColor: "mudar cor da paleta",
       paletteAdd: "adicionar cor à paleta",
+      frameDuration: "mudar duração do frame",
       createPage: "criar página",
       renamePage: "renomear página",
       deletePage: "apagar página",
