@@ -12,7 +12,7 @@ const b64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456
 
 var b64Index = func() map[byte]int {
 	m := map[byte]int{}
-	for i := 0; i < len(b64Alphabet); i++ {
+	for i := range len(b64Alphabet) {
 		m[b64Alphabet[i]] = i
 	}
 	return m
@@ -58,7 +58,7 @@ func Base64Decode(s string) ([]byte, bool) {
 	o := 0
 	for i := 0; i < len(s); i += 4 {
 		var v [4]int
-		for k := 0; k < 4; k++ {
+		for k := range 4 {
 			ch := s[i+k]
 			if ch == '=' && i+4 == len(s) && k >= 4-pad {
 				continue
@@ -88,7 +88,7 @@ func SpriteBytesPerPixel(sprite *Node) int {
 }
 
 func samePixel(px []byte, a, b, bpp int) bool {
-	for k := 0; k < bpp; k++ {
+	for k := range bpp {
 		if px[a*bpp+k] != px[b*bpp+k] {
 			return false
 		}
