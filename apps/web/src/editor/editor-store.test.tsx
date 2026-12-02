@@ -33,6 +33,8 @@ describe("editor store", () => {
       pixel: null,
       pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false },
       pixelUnlink: null,
+      pixelPlaying: false,
+      pixelLoop: true,
     });
   });
 

@@ -1,4 +1,3 @@
-import { SkipBack, SkipForward } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,12 +14,9 @@ export function PixelBar({
   height,
   mode,
   colors,
-  frame,
-  frames,
   brush,
   grid,
   onion,
-  onFrameChange,
   onBrushChange,
   onGridChange,
   onOnionChange,
@@ -75,30 +71,6 @@ export function PixelBar({
         onCheckedChange={(on) => onOnionChange(on === true)}
         labelClassName="whitespace-nowrap text-sm"
       />
-      <ToolbarSeparator />
-      <ToolbarButton
-        aria-label={t("frontends.pixelEditor.bar.previous")}
-        disabled={frame <= 0}
-        onClick={() => onFrameChange(frame - 1)}
-      >
-        <SkipBack aria-hidden="true" />
-      </ToolbarButton>
-      <output
-        aria-live="polite"
-        className="text-sm font-semibold whitespace-nowrap text-fg tabular-nums"
-      >
-        {t("frontends.pixelEditor.bar.frame", {
-          frame: frame + 1,
-          count: frames,
-        })}
-      </output>
-      <ToolbarButton
-        aria-label={t("frontends.pixelEditor.bar.next")}
-        disabled={frame >= frames - 1}
-        onClick={() => onFrameChange(frame + 1)}
-      >
-        <SkipForward aria-hidden="true" />
-      </ToolbarButton>
       <ToolbarSeparator />
       <Button variant="secondary" size="sm" onClick={onDone}>
         {t("frontends.pixelEditor.bar.done")}

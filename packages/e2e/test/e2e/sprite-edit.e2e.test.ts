@@ -217,5 +217,47 @@ describe.skipIf(!existsSync(webDist))(
       await page.keyboard.press("Escape");
       expect(session.pageErrors).toEqual([]);
     });
+
+    it("the timeline shows layers × frames, unlocks the layer, picks a cel and plays with Enter", async () => {
+      const hero = page.locator('[data-canvas-world] [data-paprika-id="hero"]');
+      await hero.click();
+      await hero.dblclick();
+      const timeline = page.getByTestId("pixel-timeline");
+      await expect.poll(() => timeline.isVisible(), POLL).toBe(true);
+      await expect
+        .poll(
+          () =>
+            timeline
+              .getByRole("button", { name: "Base, frame 2" })
+              .isVisible(),
+          POLL,
+        )
+        .toBe(true);
+      await timeline.getByRole("button", { name: "Travar Base" }).click();
+      const layer = async () =>
+        ((await session.external.doc()) as Document).nodes["hero-l"] as {
+          locked?: boolean;
+        };
+      await expect.poll(async () => (await layer()).locked, POLL).toBe(false);
+      await timeline.getByRole("button", { name: "Base, frame 1" }).click();
+      const output = timeline.locator("output");
+      await expect.poll(() => output.textContent(), POLL).toBe("Frame 1 de 2");
+      await page.waitForTimeout(300);
+      await page.screenshot({
+        path: join(process.env.PAPRIKA_SHOTS ?? "/tmp", "sprite-timeline.png"),
+      });
+      await page.keyboard.press("Enter");
+      await expect.poll(() => output.textContent(), POLL).toBe("Frame 2 de 2");
+      await expect.poll(() => output.textContent(), POLL).toBe("Frame 1 de 2");
+      await page.keyboard.press("Enter");
+      await expect
+        .poll(
+          () => timeline.getByRole("button", { name: "Tocar" }).count(),
+          POLL,
+        )
+        .toBe(1);
+      await page.keyboard.press("Escape");
+      expect(session.pageErrors).toEqual([]);
+    });
   },
 );

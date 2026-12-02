@@ -11,12 +11,9 @@ export type PixelBarProps = {
   height: number;
   mode: "indexed" | "rgba";
   colors: number;
-  frame: number;
-  frames: number;
   brush: number;
   grid: boolean;
   onion: boolean;
-  onFrameChange: (frame: number) => void;
   onBrushChange: (brush: number) => void;
   onGridChange: (on: boolean) => void;
   onOnionChange: (on: boolean) => void;
@@ -34,6 +31,46 @@ export type PixelPaletteProps = {
   onColorCommit?: (index: number, color: string) => void;
   onAdd?: () => void;
 };
+
+export type PixelCel = "cel" | "link" | null;
+
+export type PixelTimelineLayer = {
+  id: string;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+  cels: readonly PixelCel[];
+  links: readonly (number | null)[];
+};
+
+export type PixelTimelineTag = {
+  name: string;
+  from: number;
+  to: number;
+  direction: "forward" | "reverse" | "pingpong" | "pingpong_reverse";
+};
+
+export type PixelTimelineProps = {
+  layers: readonly PixelTimelineLayer[];
+  durations: readonly number[];
+  tags: readonly PixelTimelineTag[];
+  frame: number;
+  layerId: string;
+  playing: boolean;
+  loop: boolean;
+  onion: boolean;
+  onSelect: (layerId: string, frame: number) => void;
+  onFrameChange: (frame: number) => void;
+  onPlayingChange: (playing: boolean) => void;
+  onLoopChange: (loop: boolean) => void;
+  onOnionChange: (onion: boolean) => void;
+  onDurationCommit: (frame: number, duration: number) => void;
+  onVisibleChange: (layerId: string, visible: boolean) => void;
+  onLockedChange: (layerId: string, locked: boolean) => void;
+  className?: string;
+};
+
+export const PIXEL_MAX_DURATION = 65_535;
 
 export type PixelUnlinkDialogProps = {
   frame: number;
