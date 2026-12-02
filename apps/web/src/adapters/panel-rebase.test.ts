@@ -1,6 +1,6 @@
 import type { Document, Node, Op } from "@paprika/core";
 import { describe, expect, it } from "vitest";
-import { rebasePanelOps, rememberWrites, sameValue, type OwnWrites } from "./panel-rebase";
+import { rebasePanelOps, rememberWrites, sameValue, toPatchKeys, type OwnWrites } from "./panel-rebase";
 
 const frame = (props: Record<string, unknown> = {}) =>
   ({ id: "f", type: "frame", parentId: "p", x: 0, y: 0, width: 100, height: 100, name: "F", children: [], clip: false, ...props }) as unknown as Node;
@@ -110,5 +110,31 @@ describe("rebasePanelOps", () => {
     const group = { op: "group", ids: ["f"] } as unknown as Op;
     const other = { op: "update", id: "gone", props: { x: 1 } } as Op;
     expect(rebasePanelOps([group, other], shown, live).ops).toEqual([group, other]);
+  });
+});
+
+describe("toPatchKeys (PAP-A-117)", () => {
+  const live = { layout: { mode: "row", justify: "center", align: "start", padding: 0 }, stroke: { color: "#000000", width: 1 }, x: 0 };
+
+  it("sends only the keys of an object field that differ from the live node", () => {
+    const op = update({ layout: { mode: "row", justify: "center", align: "end", padding: 0 }, x: 4 });
+    expect(toPatchKeys(op, live)).toEqual(update({ "layout.align": "end", x: 4 }));
+  });
+
+  it("sends a removed key as null and keeps a field that is not an object live as a whole value", () => {
+    expect(toPatchKeys(update({ stroke: { color: "#000000" } }), live)).toEqual(update({ "stroke.width": null }));
+    expect(toPatchKeys(update({ outline: { color: "#ff0000", width: 2 } }), live)).toEqual(update({ outline: { color: "#ff0000", width: 2 } }));
+  });
+
+  it("leaves an update with nothing changed empty and other ops as they are", () => {
+    expect(toPatchKeys(update({ layout: live.layout }), live)).toEqual(update({}));
+    const move = { op: "move", id: "f", parentId: "p", index: 0 } as Op;
+    expect(toPatchKeys(move, live)).toBe(move);
+  });
+
+  it("remembers a patch key as the panel's own write inside the field", () => {
+    const own: OwnWrites = new Map();
+    rememberWrites(own, [update({ "layout.align": "end" }), update({ "layout.gap": 8 })]);
+    expect(own.get("f")).toEqual({ layout: { align: "end", gap: 8 } });
   });
 });

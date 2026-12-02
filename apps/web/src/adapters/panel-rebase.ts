@@ -74,6 +74,24 @@ function merge(base: unknown, mine: unknown, theirs: unknown, own: Maybe, path: 
  * Rebases the ops a properties control built from the document it was shown (`shown`) onto the live document. Only
  * `update` ops are touched; a node that is missing from either document passes through as it is (the server answers).
  */
+export function toPatchKeys(op: Op, current: Record<string, unknown> | undefined): Op {
+  if (op.op !== "update" || !current) return op;
+  const props: Record<string, unknown> = {};
+  let changed = false;
+  for (const [key, value] of Object.entries(op.props as Record<string, unknown>)) {
+    const now = current[key];
+    if (!isRecord(value) || !isRecord(now) || key.includes(".")) {
+      props[key] = value;
+      continue;
+    }
+    changed = true;
+    for (const sub of new Set([...Object.keys(now), ...Object.keys(value)])) {
+      if (!sameValue(value[sub], now[sub])) props[`${key}.${sub}`] = value[sub] === undefined ? null : value[sub];
+    }
+  }
+  return changed ? ({ ...op, props } as Op) : op;
+}
+
 export function rebasePanelOps(ops: readonly Op[], shown: Document | null, live: Document | null, own?: OwnWrites): PanelRebase {
   const out: Op[] = [];
   const forced: Op[] = [];
@@ -114,7 +132,16 @@ export function rememberWrites(own: OwnWrites, ops: readonly Op[]) {
   for (const op of ops) {
     if (op.op !== "update") continue;
     const entry = own.get(op.id) ?? {};
-    Object.assign(entry, op.props);
+    for (const [key, value] of Object.entries(op.props as Record<string, unknown>)) {
+      const dot = key.indexOf(".");
+      if (dot < 0) {
+        entry[key] = value;
+        continue;
+      }
+      const field = key.slice(0, dot);
+      const prev = entry[field];
+      entry[field] = { ...(isRecord(prev) ? prev : {}), [key.slice(dot + 1)]: value };
+    }
     own.set(op.id, entry);
   }
 }
