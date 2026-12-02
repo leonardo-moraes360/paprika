@@ -420,7 +420,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const border = n.stroke && strokePositionOf(n) === "inside" ? snapWidth(len(n.stroke.width)) : 0;
     const r = Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : [len(n.radius), len(n.radius), len(n.radius), len(n.radius)];
     const inner = r.map((v) => Math.max(0, v - border));
-    out.push(KIND.image, b.x + border, b.y + border, Math.max(0, b.w - 2 * border), Math.max(0, b.h - 2 * border), inner[0]!, n.rotation, opacity, FIT[n.fit], ...new Array<number>(16).fill(0), inner[1]!, inner[2]!, inner[3]!, 0, 0, 0, 0, index + 1);
+    out.push(KIND.image, b.x + border, b.y + border, Math.max(0, b.w - 2 * border), Math.max(0, b.h - 2 * border), inner[0]!, n.rotation, opacity, FIT[n.fit], n.rendering === "pixelated" ? 1 : 0, ...new Array<number>(15).fill(0), inner[1]!, inner[2]!, inner[3]!, 0, 0, 0, 0, index + 1);
   };
 
   const paintImage = (n: Extract<Node, { type: "image" }>, b: Box, opacity: number) => {

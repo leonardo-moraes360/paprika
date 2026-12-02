@@ -2266,6 +2266,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "src", Schema: z.String().Min(1).Max(5_000_000)},
 		z.Field{Name: "width", Schema: z.Optional(z.Number().Min(1).Max(100000))},
 		z.Field{Name: "fit", Schema: z.Optional(z.Enum("cover", "contain", "fill"))},
+		z.Field{Name: "rendering", Schema: z.Optional(z.Enum("smooth", "pixelated"))},
 		z.Field{Name: "crop", Schema: z.Optional(z.Object(
 			z.Field{Name: "x", Schema: z.Number().Min(0)},
 			z.Field{Name: "y", Schema: z.Number().Min(0)},
@@ -2289,6 +2290,9 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		node := jsonv.NewObject("type", "image", "name", name, "src", img.dataURL(), "x", a.Num("x"), "y", a.Num("y"), "width", w, "height", h)
 		if a.Has("fit") {
 			node.Set("fit", a.Str("fit"))
+		}
+		if a.Has("rendering") {
+			node.Set("rendering", a.Str("rendering"))
 		}
 		parent, _ := a.Get("parentId")
 		here, err := docOf(a)

@@ -610,6 +610,7 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "fit", Schema: z.Default(z.Enum("cover", "contain", "fill"), "cover")},
 		z.Field{Name: "alt", Schema: z.Default(z.String().Max(1000), "")},
 		z.Field{Name: "decorative", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "rendering", Schema: z.Optional(z.Enum("smooth", "pixelated"))},
 	).Extend(z.Field{Name: "radius", Schema: cornerRadiusSchema()}),
 	"path": nodeSchema("path",
 		z.Field{Name: "d", Schema: pathDataSchema()},

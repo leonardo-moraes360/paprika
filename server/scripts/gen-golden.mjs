@@ -215,6 +215,7 @@ const corners = () =>
           { type: "rect", id: "mix", x: 16, y: 16, width: 120, height: 80, fill: "#c8401f", radius: ["$radius.md", 4, 0, 8] },
           { type: "rect", id: "same", x: 160, y: 16, width: 80, height: 80, fill: "#111111", radius: [8, 8, 8, 8] },
           { type: "image", id: "img", x: 16, y: 120, width: 64, height: 48, src: "data:image/png;base64,aaaa", radius: [0, 12, 12, 0], alt: "a" },
+          { type: "image", id: "pix", x: 90, y: 120, width: 48, height: 48, src: "data:image/png;base64,bbbb", rendering: "pixelated", alt: "p" },
           { type: "frame", id: "btn", component: true, x: 160, y: 120, width: 80, height: 32, fill: "#333333", radius: [10, 0, 4, 8] },
         ],
       },

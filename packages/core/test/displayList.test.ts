@@ -443,6 +443,13 @@ describe("displayList images", () => {
     expect(l.painted.has("n")).toBe(true);
   });
 
+  it("marks a pixelated image so the renderer samples the nearest pixel", () => {
+    const flag = (node: Record<string, unknown>) => one(node).items.find((it) => it[0] === 8)![9];
+    expect(flag({})).toBe(0);
+    expect(flag({ rendering: "smooth" })).toBe(0);
+    expect(flag({ rendering: "pixelated" })).toBe(1);
+  });
+
   it("resolves an asset and shares one table entry between images with the same source", () => {
     const d = parseDocument({
       format: "paprika/1",

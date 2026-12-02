@@ -169,6 +169,7 @@ pub struct Item {
     pub dotted: bool,
     pub gradient: Option<usize>,
     pub fit: u8,
+    pub pixelated: bool,
     pub blur: f64,
 }
 
@@ -438,6 +439,7 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
             dotted: c[31] > 0.0,
             gradient: (c[32] >= 1.0 && c[0] as u32 != 8).then(|| c[32] as usize - 1),
             fit: if c[0] as u32 == 8 { c[8] as u8 } else { 0 },
+            pixelated: c[0] as u32 == 8 && c[9] > 0.0,
             blur: if matches!(c[0] as u32, 9 | 10) {
                 c[19] as f64
             } else {
@@ -676,7 +678,11 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                     image: pic.gpu().clone(),
                     sampler: vello::peniko::ImageSampler::new()
                         .with_extend(vello::peniko::Extend::Pad)
-                        .with_quality(vello::peniko::ImageQuality::Medium)
+                        .with_quality(if it.pixelated {
+                            vello::peniko::ImageQuality::Low
+                        } else {
+                            vello::peniko::ImageQuality::Medium
+                        })
                         .with_alpha(it.opacity),
                 };
                 scene.fill(Fill::NonZero, t, &brush, Some(pt), &dest);

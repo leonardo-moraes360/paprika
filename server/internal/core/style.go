@@ -630,6 +630,9 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 		css.Set("margin", 0.0)
 	case "image":
 		css.Set("objectFit", node.Str("fit"))
+		if node.Str("rendering") == "pixelated" {
+			css.Set("imageRendering", "pixelated")
+		}
 		if visible {
 			css.Set("display", "block")
 		} else {

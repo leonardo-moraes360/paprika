@@ -557,6 +557,7 @@ function frameCSS(css: CSS, doc: Document, node: Node, mode: string | undefined,
     }
     case "image":
       css.objectFit = node.fit;
+      if (node.rendering === "pixelated") css.imageRendering = "pixelated";
       css.display = vis ? "block" : "none";
       break;
     default:

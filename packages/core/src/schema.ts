@@ -430,6 +430,7 @@ export const ImageNode = z.object({
   fit: z.enum(["cover", "contain", "fill"]).default("cover"),
   alt: z.string().max(1000).default(""),
   decorative: z.boolean().optional(),
+  rendering: z.enum(["smooth", "pixelated"]).optional(),
 });
 
 export const PathNode = z.object({

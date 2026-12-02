@@ -68,3 +68,22 @@ export async function saveBoardShots(call, ticket, roots, fileOf) {
     console.log(file, textOf(shot).slice(0, 120));
   }
 }
+
+/** Apaga a página `name` (se existir), cria de novo e põe cada árvore de `boards` uma abaixo da outra. */
+export async function redrawBoardPage(call, name, boards) {
+  const outline = textOf(await call("get_document_outline", {}));
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const m of outline.matchAll(new RegExp(`^page#([a-z0-9-]+) "${escaped}"`, "gm"))) await call("delete_nodes", { ids: [m[1]] });
+  const pageId = (await call("create_page", { name })).structuredContent?.page;
+  if (!pageId) throw new Error(`create_page sem id para "${name}"`);
+  const roots = [];
+  let y = 0;
+  for (const { tree, label, ...rest } of boards) {
+    const r = await call("create_nodes", { parentId: pageId, nodes: [{ ...tree, x: 0, y }], place: "none", label });
+    const first = r.structuredContent?.created?.[0];
+    const id = typeof first === "string" ? first : first?.id;
+    roots.push({ id, ...rest });
+    y += (await call("get_bounds", { ids: [id] })).structuredContent.boxes[id].height + 120;
+  }
+  return { pageId, roots };
+}

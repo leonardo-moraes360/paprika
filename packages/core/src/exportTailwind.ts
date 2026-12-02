@@ -250,6 +250,8 @@ export function tailwindClassesFor(key: string, value: string | number): string[
       return v === "anywhere" ? ["[overflow-wrap:anywhere]"] : v === "break-word" ? ["break-words"] : undefined;
     case "objectFit":
       return OBJECT_FIT.get(v) ? [OBJECT_FIT.get(v)!] : undefined;
+    case "imageRendering":
+      return v === "pixelated" ? ["[image-rendering:pixelated]"] : undefined;
     default:
       return undefined;
   }
