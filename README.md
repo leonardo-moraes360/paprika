@@ -126,6 +126,10 @@ Ideas, bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](C
 
 Paprika is an original project. Paper (paper.design) was only a conceptual reference ("an HTML/CSS canvas connected to agents"); no code, assets or behavior were copied or reverse-engineered.
 
+## Support Paprika
+
+Paprika is free and always will be. If it helps you, you can support its development through [GitHub Sponsors](https://github.com/sponsors/leonardo-moraes360) or the **Sponsor** button at the top of this repository.
+
 ## License
 
 [MIT](LICENSE)
