@@ -48,7 +48,7 @@ const textField = (c, name, text, value) => col(name, { w: "fill", gap: 6 }, [
 const choice = (c, name, text, value) => col(name, { w: "fill", gap: 6 }, [label(c, `${name} · rótulo`, text), inst(c, "select", `${name} · campo`, { valor: value })]);
 
 function section(c, name, scaling) {
-  return col(name, { w: 280, gap: 12, pad: 16, fill: c.tile, radius: 12, stroke: { color: c.line, width: 1 } }, [
+  return col(name, { w: 314, gap: 12, pad: 16, fill: c.tile, radius: 12, stroke: { color: c.line, width: 1 } }, [
     T(`${name} · título`, "Imagem", { fontSize: 13, fontWeight: 700, color: c.ink }),
     textField(c, `${name} · URL`, "URL da imagem", "(imagem embutida)"),
     textField(c, `${name} · Alt`, "Texto alternativo", "Cogumelo"),
@@ -79,11 +79,11 @@ function scenarios(c) {
       title: "2 · Opções",
       text: "Duas opções, do padrão para o caso especial. Trocar é um passo de desfazer, como os outros campos.",
       node: (() => {
-        const list = col("Lista (aberta)", { w: 248, gap: 2, pad: 4, fill: c.tile, radius: 8, stroke: { color: c.line, width: 1 }, shadow: { x: 0, y: 8, blur: 24, color: c.shadow } }, [
+        const list = col("Lista (aberta)", { w: 282, gap: 2, pad: 4, fill: c.tile, radius: 8, stroke: { color: c.line, width: 1 }, shadow: { x: 0, y: 8, blur: 24, color: c.shadow } }, [
           inst(c, "item", "Opção · Suave", { rotulo: "Suave", marcado: true }),
           inst(c, "item", "Opção · Pixelado", { rotulo: "Pixelado", marcado: false }),
         ]);
-        return { type: "frame", name: "Seção e lista", width: 280, height: 420, children: [section(c, "Seção Imagem · Suave", "Suave"), { ...list, x: 16, y: 330 }] };
+        return { type: "frame", name: "Seção e lista", width: 314, height: 420, children: [section(c, "Seção Imagem · Suave", "Suave"), { ...list, x: 16, y: 330 }] };
       })(),
     },
     {
@@ -104,7 +104,7 @@ function board(c) {
       T("Cabeçalho · título", "Ampliação suave ou pixelada", { fontSize: 28, fontWeight: 700, color: c.ink }),
       note(c, "Cabeçalho · texto", "Um campo novo na seção Imagem do inspector, com o Menu dropdown e o Item de lista do guia (p.07). Nenhuma peça nova."),
     ]),
-    row("Cenários", { gap: 40, align: "start" }, scenarios(c).map((s, i) => col(`Cenário ${i + 1}`, { w: 300, gap: 12 }, [
+    row("Cenários", { gap: 40, align: "start" }, scenarios(c).map((s, i) => col(`Cenário ${i + 1}`, { w: 320, gap: 12 }, [
       T(`Cenário ${i + 1} · título`, s.title, { fontSize: 14, fontWeight: 700, color: c.ink, width: "fill" }),
       note(c, `Cenário ${i + 1} · texto`, s.text),
       s.node,

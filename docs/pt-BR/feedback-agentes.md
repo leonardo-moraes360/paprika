@@ -1332,3 +1332,15 @@ Tarefa: trocar a imagem de destaque do README pelo app atual, mostrando a capa d
 | 297 | Adivinhar nomes de argumentos a partir de outras ferramentas | `update_nodes` quer `{id, props}` (não os campos no topo) e `render_screenshot` quer `rootId` (não `nodeId`); os dois erros diziam isso com clareza, o que deixou a correção rápida | Está bom assim; registrado só porque a dica "did you mean" poupou uma ida e volta | — |
 
 - Funcionou: `set_workspace_cover` com `rootId` deu ao cartão do overview o frame de capa numa chamada só.
+
+## 2026-12-02 · Prancha do campo de ampliação da imagem (Paprika local por Remote Control)
+
+Tarefa: desenhar o campo "Ampliação" (suave ou pixelado) da seção Imagem do inspector no workspace "Interface · marca (nov/2026)", página "PAP-A-109 · Imagem nítida", escuro e claro, com `docs/en-US/design/draw-image-rendering.mjs` e os componentes de menu dropdown e item de lista do guia.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 298 | Deixar uma instância de dropdown da largura da coluna do inspector | `create_nodes` com `instanceOf` e `width: "fill"` manteve a largura do componente principal sem erro nem aviso; só o `lint_design` (`layout-overflow`) mostrou | Recusar o campo no create como o `update_nodes` faz, ou aceitar `fill`/`hug` numa instância como redimensionamento | P2 |
+| 299 | Redimensionar essa instância depois | `update_nodes {width: "fill"}` foi recusado ("come from the component … edit the component, change scale or detach it"): claro, mas create e update tratam o mesmo campo de jeitos diferentes | Igual ao #298: uma regra só para as duas escritas | P2 |
+| 300 | Dimensionar a coluna para os filhos caberem | `layout-overflow` informa a caixa do pai (246 × 58,8), mas não a largura do filho (280), então a conta da borda custou uma rodada a mais | Incluir a largura do filho que estoura e quanto ele estoura | P3 |
+
+- Funcionou: o script redesenhou a própria página no lugar (apaga e recria) sem mexer no workspace ativo.
