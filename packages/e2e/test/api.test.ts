@@ -2920,23 +2920,27 @@ describe("API: HTTP + WebSocket", () => {
           (model as unknown as Record<string, unknown>)[key] = Object.fromEntries(merged);
         }
         for (const [id, kp] of Object.entries(msg.nodes?.patch ?? {})) {
-          const node = { ...(model!.nodes[id] as unknown as Record<string, unknown>) };
-          const at = (path: string): [Record<string, unknown>, string] => {
+          const node = new Map(Object.entries(model!.nodes[id] as unknown as Record<string, unknown>));
+          const subs = new Map<string, Map<string, unknown>>();
+          const at = (path: string): [Map<string, unknown>, string] => {
             const dot = path.indexOf(".");
             if (dot < 0) return [node, path];
             const field = path.slice(0, dot);
-            node[field] = { ...(node[field] as Record<string, unknown>) };
-            return [node[field] as Record<string, unknown>, path.slice(dot + 1)];
+            if (!subs.has(field)) subs.set(field, new Map(Object.entries((node.get(field) ?? {}) as Record<string, unknown>)));
+            return [subs.get(field)!, path.slice(dot + 1)];
           };
           for (const [path, v] of Object.entries(kp.set ?? {})) {
             const [o, k] = at(path);
-            o[k] = v;
+            o.set(k, v);
           }
           for (const path of kp.del ?? []) {
             const [o, k] = at(path);
-            delete o[k];
+            o.delete(k);
           }
-          (model!.nodes as unknown as Record<string, unknown>)[id] = node;
+          for (const [field, sub] of subs) node.set(field, Object.fromEntries(sub));
+          const all = new Map(Object.entries(model!.nodes as unknown as Record<string, unknown>));
+          all.set(id, Object.fromEntries(node));
+          (model as unknown as Record<string, unknown>).nodes = Object.fromEntries(all);
         }
         version = msg.version;
       } else return;

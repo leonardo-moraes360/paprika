@@ -31,13 +31,13 @@ function patchMap(owned: Set<object>, parent: Bag, key: string, patch: MapPatch<
 
 function patchedNode(node: Bag, patch: NodeKeyPatch): Bag {
   const out: Bag = { ...node };
+  const put = (target: Bag, key: string, value: unknown) => Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
   const field = (name: string): Bag => {
-    const current = out[name];
+    const current = Object.hasOwn(out, name) ? out[name] : undefined;
     const copy: Bag = current && typeof current === "object" && !Array.isArray(current) ? { ...(current as Bag) } : {};
-    out[name] = copy;
+    put(out, name, copy);
     return copy;
   };
-  const put = (target: Bag, key: string, value: unknown) => Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
   for (const [path, value] of Object.entries(patch.set ?? {})) {
     const dot = path.indexOf(".");
     if (dot < 0) put(out, path, value);
