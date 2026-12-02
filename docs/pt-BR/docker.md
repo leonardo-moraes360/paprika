@@ -107,6 +107,51 @@ Ela roda como uid/gid 65532, como as imagens de antes, então um volume existent
 
 Os rótulos (`org.opencontainers.image.source`, `.licenses`, `.version`, `.revision`, `.created`) vêm de build args: `docker build --build-arg VERSION=1.2.3 --build-arg REVISION=$(git rev-parse HEAD) .` (o Compose lê `PAPRIKA_VERSION` e `PAPRIKA_REVISION`). O `VERSION` também define a versão do binário (`paprika --version`, `serverInfo.version` do MCP); sem ele os dois dizem `dev`. Como cortar uma versão: [lançamentos](lancamento.md).
 
+## Imagens publicadas
+
+Cada versão é publicada pelo [`release-image.yml`](../../.github/workflows/release-image.yml) no GitHub Container Registry e no Docker Hub (linux/amd64):
+
+| Registry | Imagem |
+| --- | --- |
+| GHCR | `ghcr.io/leonardo-moraes360/paprika` |
+| Docker Hub | a variável do repositório `DOCKERHUB_IMAGE` (`<namespace>/paprika`) |
+
+Tags: a versão (`0.1.0`) sempre; `<major>.<minor>` (`0.1`), `<major>` (a partir da 1.0) e `latest` só quando a versão é estável e a mais nova, então um patch numa linha antiga ou um pre-release nunca as move. Rode uma imagem publicada em vez de montar uma:
+
+```bash
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:0.1.0
+```
+
+O que o workflow faz, em ordem: monta a imagem a partir da tag com `VERSION`, `REVISION` e `CREATED` (a hora do commit da tag); confere que `paprika --version` imprime a versão; roda o smoke test do CI ([CI](#ci)); envia o mesmo build com **SBOM** (SPDX) e **proveniência** (`mode=max`) do BuildKit anexados; confere que toda tag aponta para o digest enviado; **assina** o digest em cada registry com o cosign, sem chave (Sigstore: o certificado cita este workflow e a tag, nenhuma chave fica guardada); **atesta** o SBOM com a mesma assinatura; verifica os dois; e guarda `sbom.spdx.json`, `digests.txt` e `SHA256SUMS` como artefato do workflow. O digest (`sha256:…`) é o checksum da imagem: baixe e rode pelo digest para ter exatamente o que foi assinado.
+
+Verifique uma imagem publicada antes de rodar:
+
+```bash
+IMAGE=ghcr.io/leonardo-moraes360/paprika@sha256:<digest>   # ou :<versão>
+ID='^https://github.com/leonardo-moraes360/paprika/.github/workflows/release-image.yml@refs/(tags/v.+|heads/main)$'
+cosign verify "$IMAGE" \
+  --certificate-identity-regexp "$ID" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify-attestation "$IMAGE" --type spdxjson \
+  --certificate-identity-regexp "$ID" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  | jq -r '.payload' | base64 -d | jq '.predicate.packages | length'   # quantos pacotes o SBOM lista
+docker buildx imagetools inspect "$IMAGE" --format '{{ json .SBOM }}'   # o SBOM que o BuildKit anexou
+docker buildx imagetools inspect "$IMAGE" --format '{{ json .Provenance }}'
+```
+
+Ele roda quando uma tag `v*` é enviada (o corte em [lançamentos](lancamento.md)), e à mão pela aba Actions (**Release image → Run workflow**) para uma tag que já existe, com **dry run** ligado por padrão (monta e roda o smoke test, não envia nada). Nada mais publica imagem.
+
+Configuração única nas configurações do repositório:
+
+- **Secrets and variables → Actions → Variables:** `DOCKERHUB_IMAGE` = `<namespace>/paprika`. Sem ela o workflow publica só no GHCR e avisa num warning.
+- **Secrets:** `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN` (um personal access token do Docker Hub com *Read & Write* nesse repositório; não a senha).
+- O GHCR não precisa de nada: o `GITHUB_TOKEN` do job envia. Depois do primeiro envio, deixe o pacote **Public** nas configurações do pacote (o GHCR cria privado), para baixar sem login.
+
+O `cosign-release` do workflow não é uma action, então o Dependabot não o atualiza: suba à mão junto com o instalador.
+
+arm64 ainda não é publicado: os estágios Rust e o download do `wasm-bindgen` estão fixos em x86_64.
+
 ## Como a imagem é montada
 
 `# syntax=docker/dockerfile:1`, BuildKit. Os estágios são independentes, então os builds de Rust, Go e Node rodam em paralelo; cada um separa "dependências" de "nosso código", de modo que editar um arquivo-fonte refaz só o último passo:

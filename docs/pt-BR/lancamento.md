@@ -45,7 +45,7 @@ git tag -a v$VERSION -m "Paprika $VERSION"
 git push origin v$VERSION
 ```
 
-Depois crie a release no GitHub a partir dessa tag, com a seção da versão do `CHANGELOG.md` como notas. Guarde as imagens do passo 6; publicá-las num registry ainda não está configurado.
+Depois crie a release no GitHub a partir dessa tag, com a seção da versão do `CHANGELOG.md` como notas. Enviar a tag dispara o [`release-image.yml`](../../.github/workflows/release-image.yml), que monta a imagem a partir da tag, roda o smoke test e publica no GHCR e no Docker Hub, assinada e com SBOM ([imagens publicadas](docker.md#imagens-publicadas)). Confira que o run ficou verde e que as tags listadas no resumo dele existem antes de anunciar a versão. Uma tag cortada antes de o workflow existir (v0.1.0) é publicada à mão: **Actions → Release image → Run workflow** com a tag e o **dry run** desligado.
 
 ## Depois do corte
 
