@@ -1910,7 +1910,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			if a.Str("renderer") == "wasm" {
 				mode = ""
 			}
-			painter, notes = pn.PainterNotes(d, a.Str("rootId"), mode)
+			painter, notes = pn.PainterNotes(d, a.Str("rootId"), mode, a.Str("renderer") == "wasm")
 			for _, n := range notes {
 				fontWarnings = append(fontWarnings, n)
 			}

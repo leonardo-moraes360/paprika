@@ -1,8 +1,8 @@
 # docker compose up --build  ->  canvas http://localhost:4777 · MCP http://localhost:4777/mcp
 # See docs/en-US/docker.md. The host port must stay 4777 (the server checks Host/Origin against it).
 #
-# Hardened: nothing in the container is writable except the /data volume and a tmpfs /tmp (Chrome's
-# profile), it has no Linux capabilities and cannot gain any, and it runs as uid 65532.
+# Hardened: nothing in the container is writable except the /data volume and a tmpfs /tmp (the private
+# socket of the render sidecar), it has no Linux capabilities and cannot gain any, and it runs as uid 65532.
 services:
   paprika:
     build:
@@ -28,7 +28,7 @@ services:
     security_opt:
       - no-new-privileges:true
     # The server holds the active workspace and the two most recently read ones in memory (a large workspace takes tens of MB with
-    # its undo history), and Chrome (render_screenshot) needs a few hundred MB more. The server gives the Go heap 60% of this limit
+    # its undo history), and the render sidecar (render_screenshot, raster exports) needs some room for its pixmaps. The server gives the Go heap 60% of this limit
     # as a soft limit and logs a warning when it passes 80% of it (see docs/en-US/docker.md).
     mem_limit: 2g
     pids_limit: 512

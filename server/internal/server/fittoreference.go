@@ -33,6 +33,7 @@ type fitIoUPair struct {
 
 type fitIoU struct {
 	Mask     fitIoUPair `json:"mask"`
+	Rendered fitIoUPair `json:"rendered"`
 	Chromium fitIoUPair `json:"chromium"`
 }
 
@@ -520,20 +521,20 @@ func (m *MCP) fitToReference(ctx context.Context, a *jsonv.Object, head Workspac
 	}
 	chromBefore, chromAfter = round3(chromBefore), round3(chromAfter)
 	if math.Abs(maskBefore-chromBefore) > fitDivergence || (len(ops) > 0 && math.Abs(maskAfter-chromAfter) > fitDivergence) {
-		warnings = append(warnings, fmt.Sprintf("the rasterizer and Chromium disagree by more than %.2f (mask %.3f vs Chromium %.3f before, %.3f vs %.3f after): text, shadows, gradients, clipping or overlapping paint are not modeled; trust the Chromium numbers", fitDivergence, maskBefore, chromBefore, maskAfter, chromAfter))
+		warnings = append(warnings, fmt.Sprintf("the rasterizer and the rendered frame disagree by more than %.2f (mask %.3f vs rendered %.3f before, %.3f vs %.3f after): text, shadows, gradients, clipping or overlapping paint are not modeled; trust the rendered numbers", fitDivergence, maskBefore, chromBefore, maskAfter, chromAfter))
 	}
 
 	out := &fitOutput{
 		WorkspaceID: head.ID, WorkspaceName: head.Name, RootID: rootID, DryRun: a.Bool("dryRun"),
-		IoU:    fitIoU{Mask: fitIoUPair{maskBefore, maskAfter}, Chromium: fitIoUPair{chromBefore, chromAfter}},
+		IoU:    fitIoU{Mask: fitIoUPair{maskBefore, maskAfter}, Rendered: fitIoUPair{chromBefore, chromAfter}},
 		Target: target, Iterations: res.Rounds, FitMs: fitMs, Canvas: res.Canvas, Nodes: outNodes,
 	}
 	switch {
 	case len(ops) == 0:
-		out.IoU.Chromium.After = chromBefore
+		out.IoU.Rendered.After = chromBefore
 		warnings = append(warnings, "no number moved: the nodes are already at their best for these params")
 	case chromAfter < chromBefore-fitRegression:
-		warnings = append(warnings, fmt.Sprintf("not applied: Chromium scores the tuned numbers worse (%.3f, was %.3f) than the rasterizer predicted; nothing was written", chromAfter, chromBefore))
+		warnings = append(warnings, fmt.Sprintf("not applied: the rendered frame scores the tuned numbers worse (%.3f, was %.3f) than the rasterizer predicted; nothing was written", chromAfter, chromBefore))
 	case !out.DryRun:
 		lbl := "fit to reference"
 		if a.Has("label") {
@@ -546,7 +547,8 @@ func (m *MCP) fitToReference(ctx context.Context, a *jsonv.Object, head Workspac
 		out.Version = &wrote.Version
 		out.Applied = true
 	}
-	out.Pass = out.IoU.Chromium.After >= target
+	out.IoU.Chromium = out.IoU.Rendered
+	out.Pass = out.IoU.Rendered.After >= target
 	out.Warnings = warnings
 	if out.Warnings == nil {
 		out.Warnings = []string{}
@@ -661,8 +663,8 @@ func fitSummary(o *fitOutput) string {
 	case !o.Applied:
 		state = "not applied"
 	}
-	fmt.Fprintf(&b, "fit_to_reference %s (%s): chromium iou %.3f -> %.3f (target %.2f) %s | mask iou %.3f -> %.3f | %d rounds, %d ms\n",
-		o.RootID, state, o.IoU.Chromium.Before, o.IoU.Chromium.After, o.Target, verdict, o.IoU.Mask.Before, o.IoU.Mask.After, o.Iterations, o.ElapsedMs)
+	fmt.Fprintf(&b, "fit_to_reference %s (%s): rendered iou %.3f -> %.3f (target %.2f) %s | mask iou %.3f -> %.3f | %d rounds, %d ms\n",
+		o.RootID, state, o.IoU.Rendered.Before, o.IoU.Rendered.After, o.Target, verdict, o.IoU.Mask.Before, o.IoU.Mask.After, o.Iterations, o.ElapsedMs)
 	for _, n := range o.Nodes {
 		fmt.Fprintf(&b, "  %s", n.ID)
 		if n.Name != "" {

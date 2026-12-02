@@ -32,7 +32,7 @@ Os seus designs ficam num volume do Docker, então sobrevivem a reinícios e atu
 
 - Mantenha a porta **4777**. O servidor só aceita essa porta, como proteção contra outros sites falando com ele.
 - O Paprika não tem login e só escuta na sua própria máquina. Não o exponha numa rede em que você não confia.
-- Screenshots e export em SVG usam um Chrome headless, que a imagem já traz.
+- Screenshots e export de imagem são desenhados pelo renderizador do próprio Paprika, que a imagem já traz; não precisa de navegador.
 
 ## Próximos passos
 

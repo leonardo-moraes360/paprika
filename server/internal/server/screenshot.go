@@ -205,7 +205,7 @@ func chromiumStartup(shot Screenshotter) string {
 	}
 	msg := chromiumProblem()
 	if msg != "" && c.Render != nil {
-		return "Chromium not found: render_screenshot is drawn by " + sidecarPainter + ", which does not draw images, gradients, effects or text outside Inter yet. Install Chromium for the full screenshot with '" + chromiumInstallCommand + "' or set PAPRIKA_CHROMIUM"
+		return "Chromium not found: render_screenshot is drawn by " + sidecarPainter + ", which draws color filters without their effect and does not draw text outside Inter yet. Install Chromium for the full screenshot with '" + chromiumInstallCommand + "' or set PAPRIKA_CHROMIUM"
 	}
 	return msg
 }
@@ -251,7 +251,7 @@ func (c *Chrome) ScreenshotMode(ctx context.Context, doc *core.Document, rootID 
 }
 
 func (c *Chrome) ScreenshotScaled(ctx context.Context, doc *core.Document, rootID string, scale float64, mode string) ([]byte, int, int, float64, error) {
-	if client := c.sidecar(); client != nil {
+	if client := c.sidecarFor(doc, rootID, mode); client != nil {
 		return c.renderSidecar(ctx, client, doc, rootID, scale, mode)
 	}
 	doc = docForMode(doc, rootID, mode)

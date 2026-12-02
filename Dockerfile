@@ -1,24 +1,20 @@
 # syntax=docker/dockerfile:1
 #
 # Paprika in one image: the Go server (MCP + HTTP/WS + SQLite), the web app (apps/web), the
-# Rust/WASM renderer (crates/render) and its native render sidecar (paprika-render, ADR 0012), the
-# team sync sidecar (crates/sync) and, in `runtime`, a
-# headless Chrome for `render_screenshot`. See docs/en-US/docker.md.
+# Rust/WASM renderer (crates/render) and its native render sidecar (paprika-render, ADR 0012), which
+# draws `render_screenshot` and the raster exports, and the team sync sidecar (crates/sync). No
+# browser. See docs/en-US/docker.md.
 #
 #   docker build -t paprika .
 #   docker run --rm -p 127.0.0.1:4777:4777 -v paprika-data:/data paprika
 #
-# Targets:
-#   runtime (default)  Chrome headless shell + paprika-sync, on a root file system that holds only
-#                      the files they load (no shell, no package manager): screenshots and team mode.
-#   slim               distroless/static: no Chrome; render_screenshot is drawn by paprika-render (ADR 0012),
-#                      which skips what it cannot draw yet. Everything else, team mode
-#                      included (/app/paprika-sync).
+# One image on distroless/static (no shell, no package manager, no libc). The `slim` target is
+# the same image, kept as a name for builds that still pass --target slim.
 #
 # Every base image is pinned by digest (the tag stays in front of it so Dependabot can bump both);
 # downloads are pinned by checksum. Versions that move together (docs/en-US/docker.md): Node 26 +
 # pnpm from package.json `packageManager`, Go minor from go.mod, wasm-bindgen from
-# crates/render/Cargo.toml (checked below), Chrome from Playwright in packages/e2e.
+# crates/render/Cargo.toml (checked below).
 # To swap a base image (a mirror, an internal registry), pass the full pinned reference:
 #   docker buildx build --build-context ubuntu:26.04@sha256:<digest>=docker-image://<other> .
 
@@ -37,14 +33,6 @@ FROM scratch AS pnpm-tgz
 ARG PNPM_VERSION=10.0.0
 ADD --checksum=sha256:43abf6e720fb7bc53c591b0862605c7d323d0a9d2dd33bcac07b062e13cf4948 \
     https://registry.npmjs.org/pnpm/-/pnpm-${PNPM_VERSION}.tgz /pnpm.tgz
-
-FROM scratch AS chrome-zip
-# Chrome for Testing's headless shell, the same build Playwright 1.65.1 (packages/e2e) runs the
-# screenshot tests with. Bump CHROME_VERSION and its checksum together with Playwright.
-ARG CHROME_VERSION=159.0.8154.6
-ADD --checksum=sha256:77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458 \
-    https://storage.googleapis.com/chrome-for-testing-public/${CHROME_VERSION}/linux64/chrome-headless-shell-linux64.zip \
-    /chrome.zip
 
 # ------------------------------------------------------------------ WASM renderer (crates/render)
 FROM rust:1.100-slim-trixie@sha256:3b199fd6db7d709274df56565b8f4003f9e30d7bfcff9d53148c86053b7855e2 AS wasm
@@ -151,7 +139,7 @@ RUN pnpm --filter @paprika/core build \
 
 # ------------------------------------------------------------------ server (Go)
 # modernc.org/sqlite is pure Go; `nodynamic` keeps gen2brain webp/avif on WASM so purego does not
-# pull libc (the final images of `slim` have none). GOTOOLCHAIN=local: never download a toolchain.
+# pull libc (the image has none). GOTOOLCHAIN=local: never download a toolchain.
 FROM golang:1.27-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee AS go-base
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS="-mod=readonly -trimpath -buildvcs=false -tags=nodynamic"
 WORKDIR /src/server
@@ -260,13 +248,13 @@ go mod init healthcheck
 go build -ldflags="-s -w" -o /out/healthcheck .
 EOF
 
-# ------------------------------------------------------------------ slim: no Chrome
+# ------------------------------------------------------------------ the image
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS slim
 ARG VERSION=dev
 ARG REVISION=unknown
 ARG CREATED=unknown
-LABEL org.opencontainers.image.title="Paprika (slim)" \
-      org.opencontainers.image.description="Paprika design canvas and MCP server with the team sync sidecar, without Chrome (render_screenshot drawn by paprika-render)." \
+LABEL org.opencontainers.image.title="Paprika" \
+      org.opencontainers.image.description="Paprika design canvas and MCP server with its render sidecar (paprika-render) and the team sync sidecar." \
       org.opencontainers.image.source="https://github.com/leonardo-moraes360/paprika" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}" \
@@ -289,109 +277,5 @@ ENTRYPOINT ["/app/paprika"]
 # 0.0.0.0 inside the container only; publish it on the host's loopback (-p 127.0.0.1:4777:4777).
 CMD ["serve", "--host", "0.0.0.0", "--port", "4777"]
 
-# ------------------------------------------------------------------ root file system of `runtime`
-# Built on Ubuntu so Chrome's shared libraries come from one consistent glibc, then reduced to the
-# files the headless shell actually loads (the closure `ldd` reports plus NSS's dlopen'd modules,
-# fontconfig's configuration and the fonts). `runtime` starts from scratch and copies only this.
-FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS rootfs
-SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
-# hadolint ignore=DL3008
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    rm -f /etc/apt/apt.conf.d/docker-clean \
- && apt-get update \
- && apt-get install -y --no-install-recommends \
-      ca-certificates fontconfig-config fonts-droid-fallback fonts-liberation fonts-noto-color-emoji \
-      fonts-noto-core tini unzip \
-      libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libdbus-1-3 libgbm1 \
-      libglib2.0-0t64 libnspr4 libnss3 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 \
-      libxfixes3 libxkbcommon0 libxrandr2
-# Chrome without what a headless screenshot never reads: the 200+ UI locales (en-US stays) and the
-# package metadata. Nothing here is executed by the build.
-RUN --mount=type=bind,from=chrome-zip,source=/chrome.zip,target=/tmp/chrome.zip \
-    unzip -q /tmp/chrome.zip -d /opt \
- && mv /opt/chrome-headless-shell-linux64 /opt/chrome \
- && find /opt/chrome/locales -type f ! -name 'en-US.pak' -delete \
- && rm -f /opt/chrome/ABOUT /opt/chrome/deb.deps /opt/chrome/rpm.deps
-COPY --link --from=go-deplist /src/server/internal/export/fonts/Inter-Regular.ttf /src/server/internal/export/fonts/Inter-SemiBold.ttf /src/server/internal/export/fonts/Inter-Bold.ttf /rootfs/usr/share/fonts/truetype/inter/
-RUN <<'EOF'
-set -eu
-R=/rootfs
-# copy FILE (and the symlink chain that leads to it) under $R, keeping the directory layout
-put() {
-  p=$1
-  while :; do
-    d=$(realpath -s "$(dirname "$p")"); d=$(realpath "$d")
-    mkdir -p "$R$d"
-    cp -a "$d/$(basename "$p")" "$R$d/"
-    [ -L "$d/$(basename "$p")" ] || break
-    t=$(readlink "$d/$(basename "$p")")
-    case "$t" in /*) p=$t ;; *) p="$d/$t" ;; esac
-  done
-}
-# the shared libraries Chrome and the other binaries load, and the modules NSS opens on demand
-{
-  for b in /opt/chrome/chrome-headless-shell /opt/chrome/*.so /opt/chrome/libvulkan.so.1 /usr/bin/tini; do ldd "$b" 2>/dev/null || true; done
-  for f in $(dpkg -L libnss3 | grep '\.so'); do echo "$f"; ldd "$f" 2>/dev/null || true; done
-} | awk '{for(i=1;i<=NF;i++) if ($i ~ /^\//) print $i}' | sort -u > /tmp/libs.txt
-while read -r f; do if [ -e "$f" ]; then put "$f"; fi; done < /tmp/libs.txt
-put /usr/bin/tini
-# dynamic linker path and cache
-mkdir -p "$R/usr/lib64" && cp -a /usr/lib64/ld-linux-x86-64.so.2 "$R/usr/lib64/"
-ln -s usr/lib "$R/lib" && ln -s usr/lib64 "$R/lib64"
-mkdir -p "$R/etc/ld.so.conf.d" && printf '/usr/lib/x86_64-linux-gnu\n' > "$R/etc/ld.so.conf"
-ldconfig -r "$R"
-# fontconfig, fonts, trusted roots. Scripts Chrome can draw: Latin, Greek, Cyrillic, Hebrew (Liberation),
-# emoji, CJK (Droid Sans Fallback, 4 MB) and Arabic, Devanagari, Thai (Noto Sans, Regular and Bold).
-# Not the rest of fonts-noto-core (42 MB), which is installed only to take these six files from it.
-cp -a --parents /etc/fonts /usr/share/fontconfig /usr/share/fonts/truetype/liberation /usr/share/fonts/truetype/droid \
-  /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf \
-  /usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf /usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf \
-  /usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf /usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf \
-  /usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf /usr/share/fonts/truetype/noto/NotoSansThai-Bold.ttf "$R/"
-mkdir -p "$R/etc/ssl/certs" && cp /etc/ssl/certs/ca-certificates.crt "$R/etc/ssl/certs/"
-# the files of the image's own account database and name service switch
-printf 'root:x:0:0:root:/root:/sbin/nologin\npaprika:x:65532:65532:paprika:/tmp:/sbin/nologin\n' > "$R/etc/passwd"
-printf 'root:x:0:\npaprika:x:65532:\n' > "$R/etc/group"
-printf 'hosts: files dns\n' > "$R/etc/nsswitch.conf"
-# package metadata, in the layout distroless uses, so image scanners can see what is inside
-cp /usr/lib/os-release "$R/usr/lib/os-release" && ln -s ../usr/lib/os-release "$R/etc/os-release" && cp /etc/lsb-release "$R/etc/lsb-release"
-mkdir -p "$R/var/lib/dpkg/status.d"
-find "$R" -type f -o -type l | sed "s|^$R||" | while read -r f; do dpkg -S "$f" 2>/dev/null || true; done \
-  | cut -d: -f1 | tr ',' '\n' | sed 's/^ //' | { cat; echo ca-certificates; } | sort -u \
-  | while read -r pkg; do dpkg-query -s "$pkg" > "$R/var/lib/dpkg/status.d/$pkg"; done
-EOF
-
-# ------------------------------------------------------------------ runtime (default): the same plus Chrome
-FROM scratch AS runtime
-ARG VERSION=dev
-ARG REVISION=unknown
-ARG CREATED=unknown
-LABEL org.opencontainers.image.title="Paprika" \
-      org.opencontainers.image.description="Paprika design canvas and MCP server with a headless Chrome for render_screenshot and the team sync sidecar." \
-      org.opencontainers.image.source="https://github.com/leonardo-moraes360/paprika" \
-      org.opencontainers.image.licenses="MIT" \
-      org.opencontainers.image.version="${VERSION}" \
-      org.opencontainers.image.revision="${REVISION}" \
-      org.opencontainers.image.created="${CREATED}"
-COPY --link --from=rootfs /rootfs/ /
-COPY --link --from=rootfs /opt/chrome/ /opt/chrome/
-COPY --link --chmod=0555 --from=sync /out/paprika-sync /app/paprika-sync
-COPY --link --chmod=0555 --from=render /out/paprika-render /app/paprika-render
-COPY --link --chmod=0555 --from=healthcheck /out/healthcheck /app/healthcheck
-COPY --link --from=web /src/apps/web/dist/client/ /app/web/
-COPY --link --chmod=0555 --from=server /out/paprika /app/paprika
-COPY --link --from=server --chown=65532:65532 --chmod=0700 /out/data /data
-# /tmp belongs to the only account of the image, so it needs no world-writable bit.
-COPY --link --from=server --chown=65532:65532 --chmod=0700 /out/data /tmp
-# HOME=/tmp: Chrome's profile and fontconfig's cache go to /tmp (a tmpfs with --read-only).
-ENV PAPRIKA_DB=/data/paprika.db PAPRIKA_WEB_ROOT=/app/web PAPRIKA_CHROMIUM=/opt/chrome/chrome-headless-shell HOME=/tmp
-USER 65532:65532
-WORKDIR /data
-VOLUME ["/data"]
-EXPOSE 4777
-STOPSIGNAL SIGTERM
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/app/healthcheck"]
-# tini reaps Chrome's orphaned child processes; paprika would otherwise be PID 1.
-ENTRYPOINT ["/usr/bin/tini", "--", "/app/paprika"]
-CMD ["serve", "--host", "0.0.0.0", "--port", "4777"]
+# ------------------------------------------------------------------ runtime (default): the image above
+FROM slim AS runtime

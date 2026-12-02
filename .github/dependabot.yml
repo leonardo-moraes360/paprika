@@ -45,7 +45,7 @@ updates:
 
   # Base images of the Dockerfile, pinned as tag@sha256:digest (rust:1.100-slim-trixie@sha256:...):
   # Dependabot moves the tag and the digest together. The checksum-pinned downloads in it
-  # (wasm-bindgen, Chrome headless shell) are bumped by hand: see docs/en-US/docker.md.
+  # (wasm-bindgen, pnpm) are bumped by hand: see docs/en-US/docker.md.
   - package-ecosystem: docker
     directory: /
     schedule:

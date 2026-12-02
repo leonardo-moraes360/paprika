@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"os"
 	"sort"
 	"strings"
 
@@ -15,11 +16,28 @@ import (
 const sidecarPainter = "paprika-render"
 
 type painterNoter interface {
-	PainterNotes(doc *core.Document, rootID, mode string) (painter string, notes []string)
+	PainterNotes(doc *core.Document, rootID, mode string, wasm bool) (painter string, notes []string)
 }
 
 func (c *Chrome) sidecar() *render.Client {
 	if c.Render == nil || chromiumProblem() == "" {
+		return nil
+	}
+	return c.Render
+}
+
+func (c *Chrome) sidecarFor(doc *core.Document, rootID, mode string) *render.Client {
+	if c.Render == nil {
+		return nil
+	}
+	if chromiumProblem() != "" {
+		return c.Render
+	}
+	if os.Getenv("PAPRIKA_PAINTER") == "chromium" {
+		return nil
+	}
+	s, err := buildSidecarScene(docForMode(doc, rootID, mode), rootID)
+	if err != nil || len(s.notes()) > 0 {
 		return nil
 	}
 	return c.Render
@@ -138,8 +156,8 @@ func (c *Chrome) renderSidecar(ctx context.Context, client *render.Client, doc *
 	return res.Data, pw, ph, scale, nil
 }
 
-func (c *Chrome) PainterNotes(doc *core.Document, rootID, mode string) (string, []string) {
-	if c.sidecar() == nil {
+func (c *Chrome) PainterNotes(doc *core.Document, rootID, mode string, wasm bool) (string, []string) {
+	if (wasm && c.sidecar() == nil) || c.sidecarFor(doc, rootID, mode) == nil {
 		return "", nil
 	}
 	s, err := buildSidecarScene(docForMode(doc, rootID, mode), rootID)

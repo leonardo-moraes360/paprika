@@ -32,7 +32,7 @@ Your designs are kept in a Docker volume, so they survive restarts and upgrades.
 
 - Keep the port at **4777**. The server only accepts that port, as a protection against other websites talking to it.
 - Paprika has no login and listens only on your own machine. Don't expose it to a network you don't trust.
-- Screenshots and SVG export use a headless Chrome, which the image already includes.
+- Screenshots and image exports are drawn by Paprika's own renderer, which the image already includes; no browser is needed.
 
 ## Next steps
 

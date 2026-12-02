@@ -1942,8 +1942,8 @@ describe("API: MCP", () => {
     expect(dry.isError, textOf(dry)).toBeFalsy();
     assertOutput("fit_to_reference", dry.structuredContent);
     expect(dry.structuredContent).toMatchObject({ applied: false, dryRun: true });
-    expect(dry.structuredContent.iou.chromium.before).toBeLessThan(0.7);
-    expect(dry.structuredContent.iou.chromium.after).toBeGreaterThan(0.95);
+    expect(dry.structuredContent.iou.rendered.before).toBeLessThan(0.7);
+    expect(dry.structuredContent.iou.rendered.after).toBeGreaterThan(0.95);
     expect((await nodeOf("fit-bar")).x).toBe(112);
     expect((await nodeOf("fit-disc")).width).toBe(52);
 
@@ -1953,9 +1953,9 @@ describe("API: MCP", () => {
     assertOutput("fit_to_reference", sc);
     expect(textOf(r)).toMatch(/^fit_to_reference fitf \(applied\)/);
     expect(sc.applied).toBe(true);
-    expect(sc.iou.chromium.after).toBeGreaterThan(0.95);
+    expect(sc.iou.rendered.after).toBeGreaterThan(0.95);
     expect(sc.iou.mask.after).toBeGreaterThan(0.95);
-    expect(sc.pass).toBe(sc.iou.chromium.after >= sc.target);
+    expect(sc.pass).toBe(sc.iou.rendered.after >= sc.target);
     expect(sc.nodes.map((n: any) => n.id).sort()).toEqual(["fit-bar", "fit-disc"]);
     const bar = await nodeOf("fit-bar");
     expect(Math.abs(bar.x - 100)).toBeLessThan(2);

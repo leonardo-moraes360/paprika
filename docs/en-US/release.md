@@ -20,23 +20,17 @@ Run the whole list on the commit you are going to tag. A step that fails stops t
 3. **The full local check.** `pnpm check` on that commit, on a clean checkout (`pnpm install --frozen-lockfile`).
 4. **GPU parity on a real GPU.** Build the WASM renderer and the app first (`pnpm --filter ./apps/web build:wasm`, then `pnpm build`; the run fails without them), then `pnpm test:gpu` on a machine with a hardware WebGPU adapter and a headed browser (CI has neither). No scene may end `gpu-divergent`. How to run it and read the report: [GPU parity run](research/gpu-parity-2026-11-28/README.md).
 5. **Performance.** `pnpm test:perf`: no budget with `enforce: true` may fail ([performance](performance.md)).
-6. **The images.** Build both targets with the version and check what they report:
+6. **The image.** Build the image with the version and check what it reports:
 
    ```bash
    VERSION=0.1.0   # the version you are cutting
-   docker build --target runtime \
+   docker build \
      --build-arg VERSION=$VERSION \
      --build-arg REVISION=$(git rev-parse HEAD) \
      --build-arg CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
      -t paprika:$VERSION .
-   docker build --target slim \
-     --build-arg VERSION=$VERSION \
-     --build-arg REVISION=$(git rev-parse HEAD) \
-     --build-arg CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
-     -t paprika:$VERSION-slim .
    docker run --rm --no-healthcheck paprika:$VERSION --version        # prints the version, not "dev"
    .github/scripts/docker-smoke.sh paprika:$VERSION                   # the same smoke test as CI
-   SCREENSHOT=sidecar .github/scripts/docker-smoke.sh paprika:$VERSION-slim
    ```
 
 7. **The maintainer's ok.** Ask for it with the list above and its results. Without an explicit yes for this version, stop here.

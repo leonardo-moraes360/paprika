@@ -117,7 +117,7 @@ The full list of tools and shortcuts is in [Using the canvas](docs/en-US/canvas.
 ## Good to know
 
 - Paprika listens only on your own machine (`localhost`) and has **no login**. Don't expose it to a network you don't trust.
-- Taking screenshots and exporting SVG use a headless Chrome, which the Docker image already includes.
+- Screenshots and image exports are drawn by Paprika's own renderer, which the Docker image already includes; no browser is needed.
 - Found a security problem? Please report it privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
 
 ## Contributing
