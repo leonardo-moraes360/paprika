@@ -18,6 +18,7 @@ import {
   type CSS,
 } from "./style.js";
 import { textPieces } from "./textRuns.js";
+import { spriteDataURL } from "./sprite.js";
 
 const kebab = (k: string) => k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
 export const svgAttrs = (o: Record<string, string | number | undefined>) =>
@@ -279,6 +280,8 @@ function renderNode(doc: Document, node: Node, asRoot: boolean, vars: boolean, e
       const hidden = node.decorative ? ` alt="" aria-hidden="true" data-paprika-decorative="true"` : ` alt="${escapeHtml(alt)}"`;
       return `<img ${attrs} src="${escapeHtml(resolveAsset(doc, node.src))}"${hidden}>`;
     }
+    case "sprite":
+      return `<img ${attrs} src="${spriteDataURL(doc, node.id)}" alt="${escapeHtml(node.name ?? "")}">`;
     case "path": {
       const a = pathAttrs(doc, node, { vars });
       return `<svg ${attrs} xmlns="http://www.w3.org/2000/svg"${svgAttrs(a.svg)}>${a.svgInner}<path${svgAttrs(a.path)}/></svg>`;
@@ -423,6 +426,8 @@ export function jsxNode(doc: Document, node: Node, asRoot: boolean, indent: stri
       const hidden = node.decorative ? ` alt="" aria-hidden data-paprika-decorative="true"` : ` alt=${jsxAttrValue(alt)}`;
       return `${indent}<img${name}${style} src=${jsxAttrValue(resolveAsset(doc, node.src))}${hidden} />`;
     }
+    case "sprite":
+      return `${indent}<img${name}${style} src=${jsxAttrValue(spriteDataURL(doc, node.id))} alt=${jsxAttrValue(node.name ?? "")} />`;
     case "path": {
       const a = pathAttrs(doc, node, { vars });
       const jsx = (o: Record<string, string | number | undefined>) =>

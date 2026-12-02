@@ -30,6 +30,7 @@ import { layout } from "./layout.js";
 import { formatSvgNumber as f, roundedRectD } from "./pathOutline.js";
 import { piecesInRange } from "./textRuns.js";
 import { svgBackdrop, svgBoxShadows, svgLayerFilter } from "./svgEffects.js";
+import { spriteDataURL } from "./sprite.js";
 
 function len(doc: Document, n: Node, v: number | string | undefined): number {
   return resolveLength(doc, v, modeOf(doc, n)) ?? 0;
@@ -344,6 +345,7 @@ export function exportSVG(
       case "rect":
       case "text":
       case "image":
+      case "sprite":
         boxBody();
         break;
       case "ellipse":
@@ -408,13 +410,15 @@ export function exportSVG(
       const ls = n.letterSpacing ? ` letter-spacing="${f(len(doc, n, n.letterSpacing))}"` : "";
       body += `<text xml:space="preserve" font-family="${escapeHtml(resolvedFontFamily(doc, n.fontFamily, mode))}" font-size="${f(size)}" font-weight="${resolvedFontWeight(doc, n.fontWeight, mode)}" fill="${color}"${ls}${anchor}>${tspans}</text>`;
     }
-    if (n.type === "image") {
-      const fit = n.fit === "cover" ? "xMidYMid slice" : n.fit === "contain" ? "xMidYMid meet" : "none";
-      const pix = n.rendering === "pixelated" ? ` style="image-rendering:pixelated"` : "";
+    if (n.type === "image" || n.type === "sprite") {
+      const sprite = n.type === "sprite";
+      const fit = sprite ? "none" : n.fit === "cover" ? "xMidYMid slice" : n.fit === "contain" ? "xMidYMid meet" : "none";
+      const pix = sprite || n.rendering === "pixelated" ? ` style="image-rendering:pixelated"` : "";
+      const href = sprite ? spriteDataURL(doc, n.id) : escapeHtml(resolveAsset(doc, n.src));
       if (boxRadius && boxRadius.some((c) => c > 0)) {
         defs += clipDef(`clip-${id}`);
-        body += `<image href="${escapeHtml(resolveAsset(doc, n.src))}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}"${pix} clip-path="url(#clip-${id})"/>`;
-      } else body += `<image href="${escapeHtml(resolveAsset(doc, n.src))}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}"${pix}/>`;
+        body += `<image href="${href}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}"${pix} clip-path="url(#clip-${id})"/>`;
+      } else body += `<image href="${href}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}"${pix}/>`;
     }
     if (n.type === "frame") {
       const inner = kids();
