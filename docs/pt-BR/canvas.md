@@ -55,7 +55,7 @@ Um nó continua no DOM quando qualquer uma destas regras vale (`WASM_FALLBACK_RU
 
 | Regra | Por quê |
 | --- | --- |
-| Não é frame, retângulo, elipse, path nem texto | Imagens, grupos, conectores e nós `shape` são DOM |
+| Não é frame, retângulo, elipse, path, imagem, sprite nem texto | Grupos, conectores e nós `shape` são DOM |
 | Texto em família que não é a Inter (ou o padrão, `sans-serif`, `system-ui`), com runs de rich text, com link ou com cor que não é sólida clássica | O renderizador tem os três pesos da Inter embutidos, um estilo por nó e nenhum sublinhado |
 | Raios de canto desiguais, ou dentro de um frame com eles | O renderizador aceita um raio só |
 | Dentro de um ancestral rotacionado | O display list gira uma caixa só em torno do próprio centro |

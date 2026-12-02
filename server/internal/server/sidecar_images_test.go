@@ -16,7 +16,7 @@ func TestSidecarImagesDecodeEveryEmbeddedFormat(t *testing.T) {
 	if len(s.list.Images) != 5 {
 		t.Fatalf("want 5 distinct pictures, got %d", len(s.list.Images))
 	}
-	for i, img := range sidecarImages(s.list.Images) {
+	for i, img := range sidecarImages(s.doc, s.list.Images) {
 		if img.Width == 0 || img.Height == 0 || len(img.Rgba) != int(img.Width*img.Height*4) {
 			t.Fatalf("picture %d (%s) not decoded: %dx%d, %d bytes", i, s.list.Images[i][:24], img.Width, img.Height, len(img.Rgba))
 		}
@@ -34,7 +34,7 @@ func TestSidecarImagesLeaveABrokenPictureEmptyAndSaySo(t *testing.T) {
 		t.Fatal(err)
 	}
 	empty := 0
-	for _, img := range sidecarImages(s.list.Images) {
+	for _, img := range sidecarImages(s.doc, s.list.Images) {
 		if len(img.Rgba) == 0 {
 			empty++
 		}

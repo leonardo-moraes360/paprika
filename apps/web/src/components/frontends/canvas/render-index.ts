@@ -103,6 +103,8 @@ export function diffDocs(prev: Document | null, next: Document): DocDiff {
     dirty.add(id);
     const node = after[id];
     const old = before[id];
+    const layer = node ?? old;
+    if (layer?.type === "sprite_layer" && layer.parentId) dirty.add(layer.parentId);
     if (!node) continue;
     if (!old) {
       // A node that appears can change the bleed a clipping ancestor leaves for outlines.

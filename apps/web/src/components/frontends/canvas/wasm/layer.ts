@@ -1,4 +1,4 @@
-import { displayList, resolveAsset, type Box, type Document } from "@paprika/core";
+import { displayList, resolveAsset, sameInputs, spriteImageSrc, spriteRaster, spriteRasterInputs, type Box, type Document } from "@paprika/core";
 import { patchedDocument } from "../preview-node";
 import { NO_PAINTED } from "../region";
 import type { CanvasRuntime } from "../runtime";
@@ -73,6 +73,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
   const pictures = new Map<string, number>();
   const decoding = new Set<string>();
   const undecodable = new Set<string>();
+  const spriteInputs = new Map<string, readonly unknown[]>();
   let nextPicture = 1;
   let status: CanvasRendererStatus = { backend: loader() ? "idle" : "unavailable", detail: "" };
   let frame = 0;
@@ -141,11 +142,34 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     pictures.clear();
     decoding.clear();
     undecodable.clear();
+    spriteInputs.clear();
+  };
+
+  const syncSprite = (doc: Document, src: string) => {
+    const r = renderer;
+    const at = src.lastIndexOf("@");
+    const id = src.slice("sprite:".length, at);
+    if (!r) return;
+    const inputs = spriteRasterInputs(doc, id);
+    const prev = spriteInputs.get(src);
+    if (prev && pictures.has(src) && sameInputs(prev, inputs)) return;
+    let raster: ReturnType<typeof spriteRaster>;
+    try {
+      raster = spriteRaster(doc, id, Number(src.slice(at + 1)));
+    } catch {
+      return;
+    }
+    const old = pictures.get(src);
+    if (old) r.removeImage(old);
+    const picture = nextPicture++;
+    r.addImage(picture, raster.width, raster.height, raster.data);
+    pictures.set(src, picture);
+    spriteInputs.set(src, inputs);
   };
 
   const want = (src: string) => {
     const r = renderer;
-    if (!r || !decode || pictures.has(src) || decoding.has(src) || undecodable.has(src)) return;
+    if (!r || !decode || src.startsWith("sprite:") || pictures.has(src) || decoding.has(src) || undecodable.has(src)) return;
     decoding.add(src);
     decode(src).then(
       (img) => {
@@ -174,11 +198,13 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
       if (shown.has(src)) continue;
       renderer?.removeImage(id);
       pictures.delete(src);
+      spriteInputs.delete(src);
       spare -= 1;
     }
   };
 
   const waitingImages = (doc: Document, srcs: readonly string[]): Set<string> => {
+    for (const src of srcs) if (src.startsWith("sprite:")) syncSprite(doc, src);
     const waiting = new Set(srcs.filter((src) => !pictures.has(src)));
     const ids = new Set<string>();
     if (waiting.size === 0) return ids;
@@ -186,6 +212,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     for (const id in doc.nodes) {
       const n = doc.nodes[id]!;
       if (n.type === "image" && waiting.has(resolveAsset(doc, n.src))) ids.add(id);
+      else if (n.type === "sprite" && waiting.has(spriteImageSrc(id, 0))) ids.add(id);
     }
     return ids;
   };

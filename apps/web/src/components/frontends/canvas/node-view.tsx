@@ -6,13 +6,16 @@ import {
   resolveAsset,
   SHAPE_SVG_CSS,
   SHAPE_TEXT_CSS,
+  sameInputs,
   shapeAttrs,
+  spriteRaster,
+  spriteRasterInputs,
   textPieces,
   textRunCSS,
   type Document,
   type Node,
 } from "@paprika/core";
-import { createContext, memo, useCallback, useContext, useLayoutEffect, useSyncExternalStore, type CSSProperties } from "react";
+import { createContext, memo, useCallback, useContext, useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { hasContentPatch, routedConnector, withPatch } from "./preview-node";
 import { createNodeSlices, EDITING, HOVERED, PAINTED, SELECTED, useCanvasStore } from "./region";
 import type { RenderStore } from "./render-index";
@@ -50,6 +53,33 @@ function TextRuns({ doc, node }: { doc: Document; node: TextNode }) {
   );
 }
 
+type SpriteNode = Extract<Node, { type: "sprite" }>;
+
+const SPRITE_CANVAS_CSS: CSSProperties = { display: "block", width: "100%", height: "100%", imageRendering: "pixelated" };
+
+function SpriteCanvas({ doc, node, hidden }: { doc: Document; node: SpriteNode; hidden: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const drawn = useRef<readonly unknown[]>([]);
+  const inputs = spriteRasterInputs(doc, node.id);
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    if (!canvas || sameInputs(drawn.current, inputs)) return;
+    drawn.current = inputs;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    let raster: ReturnType<typeof spriteRaster>;
+    try {
+      raster = spriteRaster(doc, node.id, 0);
+    } catch {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    canvas.width = raster.width;
+    canvas.height = raster.height;
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(raster.data), raster.width, raster.height), 0, 0);
+  });
+  return <canvas ref={ref} data-sprite-canvas="" aria-hidden style={hidden ? { ...SPRITE_CANVAS_CSS, opacity: 0 } : SPRITE_CANVAS_CSS} />;
+}
 
 /** The border `nodeStyle` writes: `<width> <style> <colour>` (the colour may hold spaces). */
 const BORDER = /^(\S+) (solid|dashed|dotted|double) (.+)$/;
@@ -135,6 +165,12 @@ export const NodeView = memo(function NodeViewOf({ id }: { id: string }) {
       return <div {...props}>{node.runs?.length ? <TextRuns doc={doc} node={node} /> : node.text}</div>;
     case "image":
       return <img {...props} src={resolveAsset(doc, node.src)} alt={node.decorative ? "" : node.alt} aria-hidden={node.decorative || undefined} draggable={false} />;
+    case "sprite":
+      return (
+        <div {...props}>
+          <SpriteCanvas doc={doc} node={node} hidden={painted} />
+        </div>
+      );
     case "path": {
       if (painted) return <div {...props} />;
       const a = pathAttrs(doc, node);

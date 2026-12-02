@@ -1,4 +1,4 @@
-import { applyOps, DISPLAY_STRIDE, type Document, type Op } from "@paprika/core";
+import { applyOps, DISPLAY_STRIDE, encodeCel, type Document, type Op } from "@paprika/core";
 import { act, fireEvent, render } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -266,6 +266,51 @@ describe("images", () => {
     expect(imageRecords()).toEqual([]);
     expect(domPaints(node(world, "photo"))).toBe(true);
     expect(node(world, "photo").style.opacity).not.toBe("0");
+  });
+});
+
+describe("sprites", () => {
+  const cel = (px: number[]) => ({ x: 0, y: 0, w: 2, h: 2, data: encodeCel(Uint8Array.from(px), 1) });
+  const withSprite = () =>
+    applyOps(everyKindDocument(), [
+      {
+        op: "create",
+        parentId: "page",
+        node: {
+          type: "sprite",
+          id: "hero",
+          x: 600,
+          y: 600,
+          width: 40,
+          height: 40,
+          gridWidth: 2,
+          gridHeight: 2,
+          palette: [{ color: "#00000000" }, { color: "#ff0000" }, { color: "#0000ff" }],
+          children: [{ type: "sprite_layer", id: "hero-l", cels: { "0": cel([1, 2, 2, 1]) } }],
+        },
+      },
+    ] as unknown as Op[]).doc;
+  const spriteRecords = () => records(fakeWasm.last!.scenes.at(-1)!.data).filter((r) => r[0] === 8);
+
+  it("the layer draws a sprite from its composed frame with hard pixel edges, and composes it again only when a layer changes", async () => {
+    const doc = withSprite();
+    const { world, feed } = mount({ doc });
+    await elapse();
+    const [item] = spriteRecords();
+    expect(item?.[9]).toBe(1);
+    const first = Array.from(fakeWasm.last!.scenes.at(-1)!.images);
+    expect(first).toHaveLength(1);
+    expect(fakeWasm.last!.images.get(first[0]!)).toEqual([2, 2]);
+    expect(node(world, "hero").querySelector<HTMLElement>("[data-sprite-canvas]")!.style.opacity).toBe("0");
+    await act(async () => feed.update({ doc: { ...doc, nodes: { ...doc.nodes, hero: { ...doc.nodes.hero!, name: "Herói" } } } as Document }));
+    await elapse();
+    expect(Array.from(fakeWasm.last!.scenes.at(-1)!.images)).toEqual(first);
+    await act(async () => feed.update({ doc: applyOps(doc, [{ op: "paint", id: "hero-l", frame: 0, runs: [{ x: 0, y: 0, values: [2] }] }] as unknown as Op[]).doc }));
+    await elapse();
+    const next = Array.from(fakeWasm.last!.scenes.at(-1)!.images);
+    expect(next).toHaveLength(1);
+    expect(next[0]).not.toBe(first[0]);
+    expect(fakeWasm.last!.images.has(first[0]!)).toBe(false);
   });
 });
 

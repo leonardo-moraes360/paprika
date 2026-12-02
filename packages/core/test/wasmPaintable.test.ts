@@ -46,6 +46,7 @@ const fallbacks: Array<[string, string, Spec, Spec?]> = [
 ];
 
 const paintable: Array<[string, Spec, Spec?]> = [
+  ["a sprite (its composed frame, pixelated)", { type: "sprite", width: 32, height: 32, gridWidth: 2, gridHeight: 2 }],
   ["plain rect", rect()],
   ["plain Inter text", { type: "text", text: "hi", fontFamily: "Inter", fontWeight: 600 }],
   ["text in the default family", { type: "text", text: "hi" }],
