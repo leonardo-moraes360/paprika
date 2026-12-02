@@ -2,7 +2,7 @@
 
 # ADR 0015: Controle de acesso, criptografia em repouso e backups criptografados
 
-- **Status:** Proposto (estudo de viabilidade, 2026-12-02; nada implementado). As decisões do mantenedor de 2026-12-02 estão registradas abaixo; uma pergunta segue em aberto.
+- **Status:** Aceito (decisões do mantenedor, 2026-12-02; ainda não implementado, ver o plano revisado)
 - **Data:** 2026-12-02
 - **Código hoje:** `server/internal/server/http.go` (`AllowedRequest`, `/mcp`), `server/internal/server/mcp_token.go`, `server/cmd/paprika/serve.go`, `server/internal/team/team.go` (`/api/team/*`), `crates/sync/src/keys.rs`, `compose*.yaml`
 
@@ -260,9 +260,10 @@ Cada passo num PR separado; passos de interface desenhados antes no Paprika.
 Não adotados: derivar a chave de identidade da senha; "2FA para recuperar a senha" no sentido literal; criptografia de
 colunas na aplicação; SQLCipher com CGO; banco de dados como destino de backup.
 
-## Perguntas em aberto para o mantenedor
+## Destinos de backup
 
-1. Destinos de backup da primeira versão: pasta + compatível com S3 bastam?
+Pasta e armazenamento compatível com S3 (AWS S3, Cloudflare R2, Backblaze B2, MinIO) bastam na primeira versão
+(escolha do mantenedor, 2026-12-02). Outros destinos depois.
 
 ## Consequências
 

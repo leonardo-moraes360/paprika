@@ -2,7 +2,7 @@
 
 # ADR 0015: Access control, encryption at rest and encrypted backups
 
-- **Status:** Proposed (feasibility study, 2026-12-02; nothing implemented). The maintainer's decisions of 2026-12-02 are recorded below; one question remains open.
+- **Status:** Accepted (maintainer's decisions, 2026-12-02; not implemented yet, see the revised plan)
 - **Date:** 2026-12-02
 - **Code today:** `server/internal/server/http.go` (`AllowedRequest`, `/mcp`), `server/internal/server/mcp_token.go`, `server/cmd/paprika/serve.go`, `server/internal/team/team.go` (`/api/team/*`), `crates/sync/src/keys.rs`, `compose*.yaml`
 
@@ -253,9 +253,10 @@ Each step a separate PR; UI steps drawn first in Paprika.
 Not adopted: deriving the identity key from the password; "2FA to recover the password" in the literal sense;
 application-level column encryption; CGO SQLCipher; a database as a backup target.
 
-## Open questions for the maintainer
+## Backup targets
 
-1. Backup targets for the first version: folder + S3-compatible enough?
+Folder and S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO) are enough for the first version
+(maintainer's choice, 2026-12-02). Other targets later.
 
 ## Consequences
 
