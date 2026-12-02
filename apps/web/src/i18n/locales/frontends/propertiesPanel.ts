@@ -247,6 +247,8 @@ export const propertiesPanelEn = {
     inline: "(embedded image)",
     alt: "Alternative text",
     decorative: "Decorative",
+    scaling: "Scaling",
+    scalings: { smooth: "Smooth", pixelated: "Pixelated" },
   },
   vector: {
     title: "Vector",
@@ -772,6 +774,8 @@ export const propertiesPanelPtBR = {
     inline: "(imagem embutida)",
     alt: "Texto alternativo",
     decorative: "Decorativa",
+    scaling: "Ampliação",
+    scalings: { smooth: "Suave", pixelated: "Pixelado" },
   },
   vector: {
     title: "Vetor",

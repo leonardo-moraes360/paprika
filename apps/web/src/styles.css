@@ -122,6 +122,9 @@
     font-size: 0.875rem;
     line-height: 1.375rem;
   }
+  [data-canvas-world] img {
+    max-width: none;
+  }
 }
 
 /*

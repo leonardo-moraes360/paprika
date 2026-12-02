@@ -33,6 +33,15 @@ export function ImageSection({ node, set }: ImageSectionProps) {
         ]}
         onValueChange={(value) => set({ decorative: value === "true" ? true : null }, label)}
       />
+      <ChoiceField
+        label={t("frontends.propertiesPanel.image.scaling")}
+        value={node.rendering ?? "smooth"}
+        options={[
+          { value: "smooth", label: t("frontends.propertiesPanel.image.scalings.smooth") },
+          { value: "pixelated", label: t("frontends.propertiesPanel.image.scalings.pixelated") },
+        ]}
+        onValueChange={(value) => set({ rendering: value === "pixelated" ? "pixelated" : null }, label)}
+      />
     </PanelSection>
   );
 }
