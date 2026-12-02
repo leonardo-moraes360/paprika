@@ -146,7 +146,7 @@ func RLEDecode(data []byte, bpp, pixels int) ([]byte, string) {
 			copy(out[o:], data[i:i+need])
 			o += need
 		} else {
-			for c := 0; c < count; c++ {
+			for range count {
 				copy(out[o:], data[i:i+bpp])
 				o += bpp
 			}
@@ -224,7 +224,7 @@ func isComponentHost(n *Node) bool {
 
 func componentHost(doc *Document, n *Node) string {
 	id, _ := n.Get("parentId")
-	for depth := 0; depth < 1000; depth++ {
+	for range 1000 {
 		pid, ok := id.(string)
 		if !ok || pid == "" {
 			return ""
@@ -415,12 +415,12 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 		}
 		op := spriteByte(layer.Num("opacity") * 255)
 		cx0, cy0, cw, ch := int(cel.Num("x")), int(cel.Num("y")), int(cel.Num("w")), int(cel.Num("h"))
-		for cy := 0; cy < ch; cy++ {
+		for cy := range ch {
 			y := cy0 + cy
 			if y >= H {
 				break
 			}
-			for cx := 0; cx < cw; cx++ {
+			for cx := range cw {
 				x := cx0 + cx
 				if x >= W {
 					break
@@ -442,7 +442,7 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 				d := (y*W + x) * 4
 				t := div255(int(out[d+3]) * (255 - a))
 				oa := a + t
-				for k := 0; k < 3; k++ {
+				for k := range 3 {
 					out[d+k] = byte((src[k]*a + int(out[d+k])*t + oa>>1) / oa)
 				}
 				out[d+3] = byte(oa)
