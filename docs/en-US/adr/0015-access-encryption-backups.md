@@ -153,8 +153,8 @@ Backups do not depend on login or on encryption at rest, and they reduce the ris
 - `serve` refuses a non-loopback `--host` (and `--team`) without a credential, unless an explicit
   `--insecure-no-auth` is given. In Docker, the container binds `0.0.0.0` but is published on `127.0.0.1`, so the
   rule needs to know about it (an env var set in the image, or accepting it when the token is present).
-- Effort: 1 to 2 days, mostly tests (the browser needs the credential too: a cookie set from a one-time link
-  printed in the log, like Jupyter does, until item 1 exists).
+- Effort: 1 to 2 days, mostly tests (the browser needs the credential too: a cookie set on the first access to the
+  local address, the same claim as the onboarding below, until item 1 exists).
 
 ## Maintainer decisions (2026-12-02)
 
@@ -217,9 +217,18 @@ Backups do not depend on login or on encryption at rest, and they reduce the ris
   into the encrypted one (`VACUUM INTO` through the encrypting VFS), the Iroh key moved into the keystore and the
   sidecar state re-encrypted, `PAPRIKA_MCP_TOKEN` imported. The plain copy is kept until the user confirms the new
   one opens, then deleted (the docs warn that deleting a file on an SSD does not guarantee it is gone).
-- **Who may run the setup:** a request from loopback, or anyone with a one-time **setup link** printed in the server
-  log. Docker needs the link, because requests published on the host's `127.0.0.1` reach the container from the
-  bridge network, not from its loopback.
+- **Who may run the setup (maintainer's choice, 2026-12-02): the first access to the local address.** Non-technical
+  users do not read logs, so nothing is printed there. While the instance has no profile, the first browser that opens
+  `http://localhost:4777` gets a **one-time onboarding link** (a random setup token in an `HttpOnly` cookie) and the
+  setup is bound to that browser: a second visitor sees "setup already in progress". The link expires (proposed: 30
+  minutes without finishing); after that the instance refuses any new setup until the server is restarted (take the
+  container down and up again), which issues a new first-access window.
+- Why this is acceptable: the default Compose publishes only on the host's `127.0.0.1`, so the first visitor is
+  someone on that machine. The risk is an instance exposed to the network (`--host`, a port published beyond
+  loopback) before it is set up: someone else on the network could claim it first. Mitigations: the server logs
+  and shows on the onboarding screen that a setup was claimed and from which address, `serve` refuses an exposed
+  bind before the first setup (rule from step 1), and a claimed but unfinished setup leaves the data untouched
+  (migration starts only at the last step).
 
 ## Revised plan
 

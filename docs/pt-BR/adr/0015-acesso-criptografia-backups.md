@@ -156,8 +156,8 @@ perdida).
 - O `serve` recusa `--host` fora do loopback (e `--team`) sem credencial, a menos que se passe um
   `--insecure-no-auth` explícito. No Docker o container faz bind em `0.0.0.0` mas é publicado em `127.0.0.1`, então a
   regra precisa saber disso (uma variável de ambiente definida na imagem, ou aceitar quando o token existir).
-- Esforço: 1 a 2 dias, quase tudo de teste (o navegador também precisa da credencial: um cookie definido por um link
-  de uso único impresso no log, como faz o Jupyter, até o item 1 existir).
+- Esforço: 1 a 2 dias, quase tudo de teste (o navegador também precisa da credencial: um cookie definido no primeiro
+  acesso ao endereço local, a mesma reivindicação do onboarding abaixo, até o item 1 existir).
 
 ## Decisões do mantenedor (2026-12-02)
 
@@ -222,9 +222,18 @@ perdida).
   o keystore e o estado do sidecar cifrado de novo, e o `PAPRIKA_MCP_TOKEN` importado. A cópia em texto claro fica
   até o usuário confirmar que a nova abre, e então é apagada (a documentação avisa que apagar um arquivo num SSD não
   garante que ele sumiu).
-- **Quem pode fazer a configuração:** uma requisição vinda do loopback, ou quem tiver o **link de configuração** de uso
-  único impresso no log do servidor. No Docker é preciso o link, porque as requisições publicadas no `127.0.0.1` do
-  host chegam ao container pela rede bridge, não pelo loopback dele.
+- **Quem pode fazer a configuração (escolha do mantenedor, 2026-12-02): o primeiro acesso ao endereço local.** Usuário
+  não técnico não lê log, então nada é impresso lá. Enquanto a instância não tem perfil, o primeiro navegador que abre
+  `http://localhost:4777` recebe um **link de onboarding de uso único** (um token de configuração aleatório num cookie
+  `HttpOnly`), e a configuração fica presa a esse navegador: um segundo visitante vê "configuração em andamento". O
+  link expira (proposta: 30 minutos sem terminar); depois disso a instância recusa qualquer configuração nova até o
+  servidor ser reiniciado (derrubar o container e subir de novo), o que abre uma nova janela de primeiro acesso.
+- Por que é aceitável: o Compose padrão publica só no `127.0.0.1` do host, então o primeiro visitante é alguém naquela
+  máquina. O risco é uma instância exposta na rede (`--host`, porta publicada além do loopback) antes de ser
+  configurada: outra pessoa na rede poderia reivindicá-la primeiro. Mitigações: o servidor registra e mostra na tela de
+  onboarding que a configuração foi reivindicada e de qual endereço, o `serve` recusa bind exposto antes da primeira
+  configuração (regra do passo 1), e uma configuração reivindicada e não terminada não mexe nos dados (a migração só
+  começa no último passo).
 
 ## Plano revisado
 
