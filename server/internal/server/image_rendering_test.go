@@ -11,8 +11,6 @@ import (
 
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	"github.com/leonardo-moraes360/paprika/server/internal/render"
-	"github.com/leonardo-moraes360/paprika/server/internal/visualdiff"
 )
 
 func twoColumnPNG(t *testing.T) string {
@@ -91,29 +89,11 @@ func TestSidecarKeepsPixelEdgesOfAPixelatedImage(t *testing.T) {
 }
 
 func TestSidecarPixelatedImageMatchesChromium(t *testing.T) {
-	if path := FindChromium(); path == "" || chromiumProblem() != "" {
-		t.Skip("Chromium not found")
-	}
-	chrome := &Chrome{}
-	defer chrome.Close()
-	client := render.New(sidecarBinary(t))
-	defer client.Close()
+	p := newSidecarParity(t)
 	doc := spriteDoc(t, "pixelated")
 	for _, scale := range []float64{1, 2} {
-		want, _, _, err := chrome.ScreenshotMode(context.Background(), doc, "f", scale, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, _, _, _, err := chrome.renderSidecar(context.Background(), client, doc, "f", scale, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		res, err := visualdiff.Compare(decodePNG(t, want), decodePNG(t, got), &visualdiff.Options{Threshold: 0.2})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if res.Similarity < 0.997 {
-			t.Fatalf("scale %v: similarity %.4f", scale, res.Similarity)
+		if sim := p.similarity(t, doc, "f", scale); sim < 0.997 {
+			t.Fatalf("scale %v: similarity %.4f", scale, sim)
 		}
 	}
 }

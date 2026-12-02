@@ -218,32 +218,50 @@ func TestSidecarDrawsPageGradient(t *testing.T) {
 	}
 }
 
-func TestSidecarPageGradientMatchesChromium(t *testing.T) {
+type sidecarParity struct {
+	chrome *Chrome
+	client *render.Client
+}
+
+func newSidecarParity(t *testing.T) *sidecarParity {
+	t.Helper()
 	if path := FindChromium(); path == "" || chromiumProblem() != "" {
 		t.Skip("Chromium not found")
 	}
-	chrome := &Chrome{}
-	defer chrome.Close()
-	client := render.New(sidecarBinary(t))
-	defer client.Close()
+	p := &sidecarParity{chrome: &Chrome{}, client: render.New(sidecarBinary(t))}
+	t.Cleanup(func() {
+		p.client.Close()
+		p.chrome.Close()
+	})
+	return p
+}
+
+func (p *sidecarParity) similarity(t *testing.T, doc *core.Document, rootID string, scale float64) float64 {
+	t.Helper()
+	want, _, _, err := p.chrome.ScreenshotMode(context.Background(), doc, rootID, scale, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _, _, _, err := p.chrome.renderSidecar(context.Background(), p.client, doc, rootID, scale, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := visualdiff.Compare(decodePNG(t, want), decodePNG(t, got), &visualdiff.Options{Threshold: 0.2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Similarity
+}
+
+func TestSidecarPageGradientMatchesChromium(t *testing.T) {
+	p := newSidecarParity(t)
 	for i, g := range pageGradients {
 		doc := pageGradientDoc(t, g)
 		for _, scale := range []float64{1, 2} {
-			want, _, _, err := chrome.ScreenshotMode(context.Background(), doc, "pg", scale, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, _, _, _, err := chrome.renderSidecar(context.Background(), client, doc, "pg", scale, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			res, err := visualdiff.Compare(decodePNG(t, want), decodePNG(t, got), &visualdiff.Options{Threshold: 0.2})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Logf("page gradient %d at scale %v: similarity %.4f", i, scale, res.Similarity)
-			if res.Similarity < 0.99 {
-				t.Fatalf("page gradient %d at scale %v: similarity %.4f < 0.99", i, scale, res.Similarity)
+			sim := p.similarity(t, doc, "pg", scale)
+			t.Logf("page gradient %d at scale %v: similarity %.4f", i, scale, sim)
+			if sim < 0.99 {
+				t.Fatalf("page gradient %d at scale %v: similarity %.4f < 0.99", i, scale, sim)
 			}
 		}
 	}
