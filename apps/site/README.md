@@ -21,8 +21,9 @@ pnpm --filter @paprika/site site:preview
 
 The page is designed in Paprika itself: four root frames (desktop and mobile, English and Brazilian Portuguese). `src/lib/landing.ts` renders them with `nodeStyle` from `@paprika/core`, the same engine as the canvas, screenshots and export, with these web-only changes:
 
-- root frames stretch to the viewport width (the desktop frame shows above 760 px, the mobile frame below);
-- a node named `link:<href>` becomes an `<a href>`, `anchor:<id>` sets its `id`, and `copy:<id>` becomes a button that copies a text.
+- the desktop and mobile frames of a language become one page: the two trees are walked side by side, a node present in both is written once with the desktop style in a class and the mobile differences in a `max-width: 760px` media query, and a subtree that differs is written for each width and hidden at the other (so the copy appears once, with a single `h1`); root frames stretch to the viewport width;
+- a node named `link:<href>` becomes an `<a href>`, `anchor:<id>` sets its `id`, and `copy:<id>` becomes a button that copies a text;
+- an image whose `src` is a document asset (`$name`) is served as a file under `media/` (`src/pages/media/[file].ts`) and loads lazily; an image named `poster:<asset>` shows that asset instead to people who prefer reduced motion (used for the animated demos).
 
 To change the page, edit it on the canvas or rerun the drawing script, then rebuild:
 
@@ -36,7 +37,15 @@ PAPRIKA_MCP=http://127.0.0.1:4790/mcp pnpm --filter @paprika/site site:draw
 server/bin/paprika export --db /tmp/landing.db -o apps/site/design/landing.paprika.json
 ```
 
-`PAPRIKA_WORKSPACE` and `PAPRIKA_PAGE` draw into another workspace and page without switching the active one. Don't use `set_assets` in these scripts: images are inlined as data URIs.
+`PAPRIKA_WORKSPACE` and `PAPRIKA_PAGE` draw into another workspace and page without switching the active one. The drawing script also writes the share images (`public/og/en.png` and `public/og/pt-BR.png`, 1200 × 630, from the `og-<lang>` frames).
+
+The hero capture and the four demo loops (animated WebP, each with a still) are recorded from the real app by `scripts/record-landing-media.mjs`: it starts a throwaway server, draws the mock designs over MCP as an agent would and drives the canvas in Playwright. Rerun it when the app's look changes, then draw with `PAPRIKA_MEDIA_DIR` so the new files replace the document's assets (without it, the assets already in the document stay):
+
+```bash
+pnpm build                                   # Go binary and the web app
+PAPRIKA_MEDIA_DIR=/tmp/landing-media node apps/site/scripts/record-landing-media.mjs
+PAPRIKA_MEDIA_DIR=/tmp/landing-media PAPRIKA_MCP=http://127.0.0.1:4790/mcp pnpm --filter @paprika/site site:draw
+```
 
 ## Docs
 

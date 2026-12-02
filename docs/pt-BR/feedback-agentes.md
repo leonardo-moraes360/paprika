@@ -1344,3 +1344,19 @@ Tarefa: desenhar o campo "Ampliação" (suave ou pixelado) da seção Imagem do 
 | 300 | Dimensionar a coluna para os filhos caberem | `layout-overflow` informa a caixa do pai (246 × 58,8), mas não a largura do filho (280), então a conta da borda custou uma rodada a mais | Incluir a largura do filho que estoura e quanto ele estoura | P3 |
 
 - Funcionou: o script redesenhou a própria página no lugar (apaga e recria) sem mexer no workspace ativo.
+
+## 2026-12-02 · Melhorias da landing a partir de pinos (Paprika local por Remote Control)
+
+Tarefa: ler os cinco pinos "Apontar para a IA" que o mantenedor deixou na landing no workspace "Site · LP e docs (nov/2026)", desenhar a proposta numa cópia do frame desktop (captura real do app no herói, ícones na navegação, uma seção de demos, cards de "O que o seu agente consegue fazer" mais ricos, todas as checagens) e depois levar tudo para `apps/site/scripts/draw-landing.mjs`, gravando a mídia no app real com `apps/site/scripts/record-landing-media.mjs`.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 301 | Saber para onde aponta um pino de área | `list_pins` devolve só `region` para um pino desenhado sobre uma área, então ligar o pino aos nós exigiu um `render_screenshot` com `grid` e ler coordenadas no olho | Incluir `nodes` em cada pino: os frames de cima que a região cruza, com nome | P2 |
+| 302 | Recortar uma seção de um frame alto em escala legível | Num frame de 1280 × 5727 o render é limitado a 4096 px antes do recorte: `region` com `scale: 1.5` voltou com 902 px de largura, e uma região abaixo de y = 2730 falhou com "region is outside the frame (0,0 to 1280×2730)", o tamanho limitado e não o do frame | Recortar antes do limite (renderizar só a região) | P2 |
+| 303 | Renderizar uma seção da página sozinha | `render_screenshot` com `rootId` de uma seção de largura `fill` saiu com 1347, 1524 e 1927 px (uma largura por seção), e o grid dela se rearranjou. Contorno: pôr a seção em 1280, renderizar e voltar | Dimensionar a raiz pelo layout do pai, como faz o `get_bounds` | P2 |
+| 304 | Um selo semitransparente sobre uma imagem | `fill: "rgba(16, 19, 31, 0.8)"` num frame hug com `layoutPositioning: "absolute"` não pintou no `render_screenshot`; um token no mesmo nó pintou | Conferir o renderer com fills rgba em frames hug posicionados | P3 |
+| 305 | Dar nome ao cursor do agente | O rótulo do cursor é o User-Agent do HTTP até a primeira `/`. Escritas com `workspaceId` explícito num workspace que não era o ativo não mostraram cursor na aba aberta nele; o cursor só apareceu depois do `open_workspace`. O `landing-proposal/1` de um script deixou um cursor parado até o servidor reiniciar | Documentar as duas coisas (`User-Agent: nome/versão`, presença só no workspace ativo) ou usar o nome do `clientInfo` do `initialize` | P3 |
+| 306 | Mostrar o agente trabalhando numa escrita que não muda nada | Pôr num texto o valor que ele já tinha não gravou passo nem mostrou cursor | Tudo bem assim, mas dizer no `update_nodes` que uma escrita sem efeito é ignorada | P3 |
+
+- Funcionou: `claim_pin` / `resolve_pin` moveram a interface do pino como uma pessoa vê, o que fez da demo do pino um script só.
+- Funcionou: o "Desfazer este passo" do painel de histórico num passo do agente manteve o passo mais novo, como descreve `docs/pt-BR/canvas.md`; virou uma das demos da landing.

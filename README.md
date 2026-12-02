@@ -28,7 +28,7 @@ Everything runs on your own computer. There is no account to create, no usage li
 ## Why you might like it
 
 - **Your agent can design, not only write code.** Ask for a login screen, a flowchart or a set of icons and see it appear.
-- **You stay in control.** You see what the agent is touching as it happens, and you share one undo history, so nothing is lost.
+- **You stay in control.** You see what the agent is touching as it happens, and you share one history: Ctrl+Z undoes your own last change, and the history panel undoes any step, yours or the agent's.
 - **The agent checks its own work.** It can take screenshots and run checks for color contrast, text that doesn't fit and missing design tokens before it tells you it's done.
 - **From design to code.** A design can be exported as HTML, a React component or SVG.
 - **It stays yours.** Designs live in a local database and can be exported to a plain file you can keep in git.

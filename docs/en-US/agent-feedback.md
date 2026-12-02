@@ -1341,3 +1341,19 @@ Task: draw the "Ampliação" field (smooth or pixelated) of the image inspector 
 | 300 | Size the column so its children fit | `layout-overflow` gives the parent's box (246 × 58.8) but not the child's width (280), so the border arithmetic took an extra round | Add the overflowing child's width and how much it overflows | P3 |
 
 - Fine: the script redrew its page in place (delete and recreate) without touching the active workspace.
+
+## 2026-12-02 · Landing page improvements from pins (local Paprika over Remote Control)
+
+Task: read the five "Point for the AI" pins the maintainer left on the landing page in workspace "Site · LP e docs (nov/2026)", draw the proposal on a copy of the desktop frame (real app capture in the hero, nav icons, a demos section, richer "What your agent can make" cards, every design check), then carry it into `apps/site/scripts/draw-landing.mjs` and record the media from the real app with `apps/site/scripts/record-landing-media.mjs`.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 301 | Know what an area pin points at | `list_pins` returns only `region` for a pin drawn over an area, so mapping it to nodes took a `render_screenshot` with `grid` and reading coordinates by eye | Add `nodes` to each pin: the topmost frames the region intersects, with their names | P2 |
+| 302 | Crop a section of a tall frame at a readable scale | On a 1280 × 5727 frame the render is capped at 4096 px before the crop: `region` with `scale: 1.5` came back 902 px wide, and a region below y = 2730 failed with "region is outside the frame (0,0 to 1280×2730)", the capped size and not the frame's | Crop before the cap (render only the region) | P2 |
+| 303 | Render one section of a page alone | `render_screenshot` with `rootId` of a section whose width is `fill` came out 1347, 1524 and 1927 px wide (a different width per section), so its grid reflowed. Workaround: set the section to 1280, render, set it back | Size the root from its parent's layout, as `get_bounds` does | P2 |
+| 304 | A semi-transparent badge over an image | `fill: "rgba(16, 19, 31, 0.8)"` on a hug frame with `layoutPositioning: "absolute"` did not paint in `render_screenshot`; a token fill on the same node did | Check the renderer for rgba fills on absolutely placed hug frames | P3 |
+| 305 | Name the agent's cursor | The cursor label is the HTTP User-Agent up to the first `/`. Writes with an explicit `workspaceId` to a workspace that was not the active one showed no cursor on the tab open on it; it appeared only after `open_workspace`. A script's `landing-proposal/1` left a stale cursor until the server restarted | Document both (`User-Agent: name/version`, presence only on the active workspace), or take the name from `clientInfo` in `initialize` | P3 |
+| 306 | Show the agent at work on a write that changes nothing | Setting a text to the value it already has wrote no step and showed no cursor | Fine as is, but say in `update_nodes` that a no-op write is skipped | P3 |
+
+- Fine: `claim_pin` / `resolve_pin` drove the pin UI exactly as a person sees it, which made the recorded pin demo a one-script affair.
+- Fine: the history panel's "Undo this step" on an agent step kept the newer step, as `docs/en-US/canvas.md` describes; it is now one of the landing demos.
