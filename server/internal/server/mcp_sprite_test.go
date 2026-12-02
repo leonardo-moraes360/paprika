@@ -1,0 +1,178 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"image/png"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+)
+
+func callTool(t *testing.T, m *MCP, name string, args *jsonv.Object) (*jsonv.Object, string) {
+	t.Helper()
+	r := m.CallTool(context.Background(), name, args, true)
+	var b strings.Builder
+	for _, c := range r.Arr("content") {
+		b.WriteString(c.(*jsonv.Object).Str("text"))
+	}
+	if r.Bool("isError") {
+		return nil, b.String()
+	}
+	return r, b.String()
+}
+
+func newSprite(t *testing.T, m *MCP, extra ...any) *jsonv.Object {
+	t.Helper()
+	args := obj(append([]any{"gridWidth", 8.0, "gridHeight", 4.0, "palette", []any{"#ff0000", obj("color", "#0000ff", "name", "blue")}, "frames", 2.0, "layers", []any{"Base", "Top"}}, extra...)...)
+	r, text := callTool(t, m, "create_sprite", args)
+	if r == nil {
+		t.Fatal(text)
+	}
+	return r.Obj("structuredContent")
+}
+
+func pixelRows(t *testing.T, m *MCP, id string, extra ...any) []string {
+	t.Helper()
+	r, text := callTool(t, m, "get_pixels", obj(append([]any{"id", id}, extra...)...))
+	if r == nil {
+		t.Fatal(text)
+	}
+	return r.Obj("structuredContent").Strings("rows")
+}
+
+func TestCreateSprite(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m, "name", "Hero", "tags", []any{obj("name", "walk", "from", 0.0, "to", 1.0, "direction", "pingpong")})
+	sprite := s.Doc().Obj("nodes").Obj(sc.Str("spriteId"))
+	if sprite.Str("name") != "Hero" || sprite.Num("width") != 128 || sprite.Num("height") != 64 || sc.Num("pixelScale") != 16 {
+		t.Fatalf("sprite %v scale %v", sprite, sc.Num("pixelScale"))
+	}
+	pal := sc.Arr("palette")
+	if len(pal) != 3 || pal[0].(*jsonv.Object).Str("color") != "#00000000" || pal[2].(*jsonv.Object).Str("color") != "#0000ff" {
+		t.Fatalf("palette %v", pal)
+	}
+	if layers := sc.Strings("layerIds"); len(layers) != 2 || s.Doc().Obj("nodes").Obj(layers[1]).Str("name") != "Top" {
+		t.Fatalf("layers %v", layers)
+	}
+	if len(sprite.Arr("frames")) != 2 || sprite.Arr("tags")[0].(*jsonv.Object).Str("direction") != "pingpong" {
+		t.Fatalf("frames/tags %v", sprite)
+	}
+	r, _ := callTool(t, m, "create_sprite", obj("gridWidth", 2.0, "gridHeight", 2.0, "colorMode", "rgba", "palette", []any{"#00000000", "#123456"}, "pixelScale", 3.0))
+	rgba := s.Doc().Obj("nodes").Obj(r.Obj("structuredContent").Str("spriteId"))
+	if v, _ := rgba.Get("transparentIndex"); v != nil || len(rgba.Arr("palette")) != 2 || rgba.Num("width") != 6 {
+		t.Fatalf("rgba sprite %v", rgba)
+	}
+}
+
+func TestPaintPixelsRowsPointsAndShapes(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m)
+	base := sc.Strings("layerIds")[0]
+	r, text := callTool(t, m, "paint_pixels", obj("id", base, "rows", []any{"r.b", " r "}, "legend", obj("r", "#ff0000", "b", 2.0), "x", 1.0))
+	if r == nil {
+		t.Fatal(text)
+	}
+	if got := r.Obj("structuredContent"); got.Num("changed") != 3 || got.Obj("box").Num("x") != 1 {
+		t.Fatalf("paint %v", got)
+	}
+	if rows := pixelRows(t, m, base); !slices.Equal(rows, []string{".1.2....", "..1.....", "........", "........"}) {
+		t.Fatalf("rows %v", rows)
+	}
+	if _, text := callTool(t, m, "paint_pixels", obj("id", base, "rows", []any{"r"}, "legend", obj("r", "#ff0000"), "x", 1.0)); text != "nothing changed: every pixel already had that value" {
+		t.Fatalf("no-op: %q", text)
+	}
+	if r, text := callTool(t, m, "paint_pixels", obj("id", sc.Str("spriteId"), "frame", 1.0,
+		"shapes", []any{obj("type", "rect", "x", 0.0, "y", 0.0, "w", 8.0, "h", 4.0, "color", 1.0), obj("type", "fill", "x", 3.0, "y", 1.0, "color", "#0000ff"), obj("type", "line", "x", 0.0, "y", 3.0, "x2", 7.0, "y2", 0.0, "color", "."), obj("type", "clear", "x", 7.0, "y", 3.0, "w", 1.0, "h", 1.0)},
+		"points", []any{[]any{0.0, 0.0, 2.0}})); r == nil {
+		t.Fatal(text)
+	}
+	top := sc.Strings("layerIds")[1]
+	if rows := pixelRows(t, m, top, "frame", 1.0); !slices.Equal(rows, []string{"211111..", "1222..21", "12..2221", "..11111."}) {
+		t.Fatalf("shapes %v", rows)
+	}
+	if r, text := callTool(t, m, "paint_pixels", obj("id", base, "frame", 1.0, "shapes", []any{obj("type", "ellipse", "x", 0.0, "y", 0.0, "w", 8.0, "h", 4.0, "color", 1.0, "filled", true)})); r == nil {
+		t.Fatal(text)
+	}
+	if rows := pixelRows(t, m, base, "frame", 1.0); !slices.Equal(rows, []string{".111111.", "11111111", "11111111", ".111111."}) {
+		t.Fatalf("ellipse %v", rows)
+	}
+}
+
+func TestGetPixelsCompositeAndPNG(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m)
+	ids := sc.Strings("layerIds")
+	callTool(t, m, "paint_pixels", obj("id", ids[0], "points", []any{[]any{0.0, 0.0, 1.0}, []any{1.0, 0.0, 1.0}}))
+	callTool(t, m, "paint_pixels", obj("id", ids[1], "points", []any{[]any{1.0, 0.0, 2.0}}))
+	r, text := callTool(t, m, "get_pixels", obj("id", sc.Str("spriteId"), "region", obj("x", 0.0, "y", 0.0, "w", 3.0, "h", 1.0)))
+	if r == nil {
+		t.Fatal(text)
+	}
+	got := r.Obj("structuredContent")
+	if !slices.Equal(got.Strings("rows"), []string{"01."}) || got.Obj("legend").Str("0") != "#ff0000" || got.Obj("legend").Str("1") != "#0000ff" {
+		t.Fatalf("composite %v", got)
+	}
+	if !strings.Contains(text, "legend: 0=#ff0000, 1=#0000ff, .=transparent") {
+		t.Fatalf("text %q", text)
+	}
+	r, _ = callTool(t, m, "get_pixels", obj("id", sc.Str("spriteId"), "format", "png", "scale", 4.0))
+	data, _ := base64.StdEncoding.DecodeString(r.Arr("content")[0].(*jsonv.Object).Str("data"))
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil || img.Bounds().Dx() != 32 || img.Bounds().Dy() != 16 {
+		t.Fatalf("png %v %v", err, img)
+	}
+	if rr, _, b, a := img.At(5, 1).RGBA(); rr != 0 || b != 0xffff || a != 0xffff {
+		t.Fatal("pixel 1,0 scaled must be blue")
+	}
+}
+
+func TestSpritePixelToolErrors(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m)
+	base := sc.Strings("layerIds")[0]
+	big, _ := callTool(t, m, "create_sprite", obj("gridWidth", 200.0, "gridHeight", 2.0))
+	createRect(t, s, "box")
+	for _, c := range []struct {
+		tool string
+		args *jsonv.Object
+		want string
+	}{
+		{"paint_pixels", obj("id", base, "points", []any{[]any{0.0, 0.0, "#00ff00"}}), `color "#00ff00" is not in the palette`},
+		{"paint_pixels", obj("id", base, "points", []any{[]any{0.0, 0.0, "#00ff00"}}), "0=#00000000, 1=#ff0000, 2=#0000ff"},
+		{"paint_pixels", obj("id", base, "points", []any{[]any{0.0, 0.0, 7.0}}), "palette index 7 does not exist"},
+		{"paint_pixels", obj("id", base, "rows", []any{"rq"}, "legend", obj("r", 1.0)), `rows[0] column 1: symbol "q" is not in the legend`},
+		{"paint_pixels", obj("id", base, "rows", []any{"rrr"}, "legend", obj("r", 1.0), "x", 6.0), "outside the 8×4 grid"},
+		{"paint_pixels", obj("id", base, "points", []any{[]any{9.0, 0.0, 1.0}}), "outside the 8×4 grid"},
+		{"paint_pixels", obj("id", base, "frame", 5.0, "points", []any{[]any{0.0, 0.0, 1.0}}), "frame 5 does not exist"},
+		{"paint_pixels", obj("id", base), "nothing to paint"},
+		{"paint_pixels", obj("id", base, "shapes", []any{obj("type", "line", "x", 0.0, "y", 0.0, "color", 1.0)}), "needs x, y, x2, y2"},
+		{"paint_pixels", obj("id", "box", "points", []any{[]any{0.0, 0.0, 1.0}}), "pass a sprite or a sprite_layer id"},
+		{"get_pixels", obj("id", big.Obj("structuredContent").Str("spriteId")), "rows cover up to 128×128"},
+		{"get_pixels", obj("id", base, "region", obj("x", 6.0, "y", 0.0, "w", 4.0, "h", 1.0)), "reaches past the 8×4 grid"},
+	} {
+		if r, text := callTool(t, m, c.tool, c.args); r != nil || !strings.Contains(text, c.want) {
+			t.Errorf("%s %v: %q, want %q", c.tool, c.args, text, c.want)
+		}
+	}
+	callTool(t, m, "paint_pixels", obj("id", base, "points", []any{[]any{0.0, 0.0, 1.0}}))
+	if _, _, err := s.ApplyIn("", []any{obj("op", "paint", "id", base, "frame", 1.0, "cel", obj("link", 0.0))}, "user", "link", ""); err != nil {
+		t.Fatal(err)
+	}
+	if r, text := callTool(t, m, "paint_pixels", obj("id", base, "frame", 1.0, "points", []any{[]any{1.0, 0.0, 2.0}})); r != nil || !strings.Contains(text, "pass unlink: true") {
+		t.Fatalf("linked: %q", text)
+	}
+	if r, text := callTool(t, m, "paint_pixels", obj("id", base, "frame", 1.0, "unlink", true, "points", []any{[]any{1.0, 0.0, 2.0}})); r == nil {
+		t.Fatal(text)
+	}
+	if rows := pixelRows(t, m, base, "frame", 1.0, "region", obj("x", 0.0, "y", 0.0, "w", 2.0, "h", 1.0)); !slices.Equal(rows, []string{"12"}) {
+		t.Fatalf("unlinked %v", rows)
+	}
+}

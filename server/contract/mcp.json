@@ -14208,6 +14208,805 @@
       "execution": {
         "taskSupport": "forbidden"
       }
+    },
+    {
+      "name": "create_sprite",
+      "title": "Create sprite",
+      "description": "Creates a sprite (editable pixel art, ADR 0013) with its layers in one call and returns spriteId, layerIds (bottom to top) and the final palette with indexes. gridWidth × gridHeight is the pixel grid (up to 1024). colorMode \"indexed\" (default) stores palette indexes: the palette (\"#rrggbb\", \"#rrggbbaa\" or \"$token\", or {color, name}) gets a transparent entry at index 0 unless its first color is already fully transparent (\"#xxxxxx00\"), so the colors you list start at index 1 and \".\" paints transparent. \"rgba\" stores colors directly (the palette is then only swatches). frames (default 1) all get duration ms (default 100); tags name frame ranges {name, from, to, direction}. The node is gridWidth × gridHeight times pixelScale on the canvas (default: the smallest whole scale that makes the longer side at least 128 px, up to 32). Paint with paint_pixels, read back with get_pixels. Placement follows create_nodes (parentId, x, y, place).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "gridWidth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024
+          },
+          "gridHeight": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024
+          },
+          "colorMode": {
+            "type": "string",
+            "enum": [
+              "indexed",
+              "rgba"
+            ],
+            "default": "indexed"
+          },
+          "palette": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 100
+                    }
+                  },
+                  "required": [
+                    "color"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512,
+            "default": 1
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
+            "default": 100,
+            "description": "Duration of every frame, in ms"
+          },
+          "layers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "description": "Layer names, bottom to top (default [\"Layer 1\"])"
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "from": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 511
+                },
+                "to": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 511
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "forward",
+                    "reverse",
+                    "pingpong",
+                    "pingpong_reverse"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "pixelScale": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Canvas px per grid pixel"
+          },
+          "parentId": {
+            "description": "Parent of the nodes (default: top level; in a document with pages, pass the page id)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "place": {
+            "description": "Where new roots go. \"free\" (default for a top-level node with no x/y: right of the page content, same top, gap 80, wrap past 2400px) | \"below\" | \"right\" | {near, side: left|right|above|below} | \"none\" (exact x/y).",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "free",
+                  "below",
+                  "right",
+                  "none"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "near": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "right",
+                      "above",
+                      "below"
+                    ]
+                  }
+                },
+                "required": [
+                  "near",
+                  "side"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Undo batch: consecutive writes from this agent with the same batch become one undo step (and one history entry, labeled with the batch)",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "gridWidth",
+          "gridHeight"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "spriteId": {
+            "type": "string"
+          },
+          "layerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gridWidth": {
+            "type": "integer"
+          },
+          "gridHeight": {
+            "type": "integer"
+          },
+          "pixelScale": {
+            "type": "integer"
+          },
+          "palette": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "color": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "index",
+                "color"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "created": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "parentId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "type",
+                "parentId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "roots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "width": {
+                  "type": [
+                    "number",
+                    "string"
+                  ]
+                },
+                "height": {
+                  "type": [
+                    "number",
+                    "string"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "type",
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "openPins": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "open pins the human left in this workspace (only when there are some): call list_pins, then claim_pin and resolve_pin"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "changes": {
+            "description": "Per-domain change tokens of the document after this call: content hashes that stay the same while that part of the document does not change. Compare them with the ones from your last call to skip re-reading a domain that did not move",
+            "type": "object",
+            "properties": {
+              "tokens": {
+                "description": "Hash of the tokens, modes and token metadata",
+                "type": "string"
+              },
+              "nodes": {
+                "description": "Hash of every node",
+                "type": "string"
+              },
+              "pages": {
+                "description": "Hash of the page list: order, names and page fields other than children",
+                "type": "string"
+              },
+              "assets": {
+                "description": "Hash of the document assets",
+                "type": "string"
+              }
+            },
+            "required": [
+              "tokens",
+              "nodes",
+              "pages",
+              "assets"
+            ],
+            "additionalProperties": false
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spriteId",
+          "layerIds",
+          "palette"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "paint_pixels",
+      "title": "Paint pixels",
+      "description": "Writes pixels into one layer of a sprite at one frame, as one undo step (a single paint op holding the changed box). id is a sprite_layer, or a sprite (then its top layer). Apply order: shapes, then rows, then points. rows is the main format: strings of one symbol per pixel starting at x, y (default 0,0), each symbol looked up in legend (one character → palette index, palette color or \".\"); \".\" without a legend entry paints transparent and a space leaves the pixel as it is. points: [[x, y, color]]. shapes: {type: line (x, y, x2, y2) | rect (x, y, w, h, filled?) | ellipse (x, y, w, h, filled?) | fill (flood fill from x, y over the 4-connected pixels of that value) | clear (x, y, w, h, or the whole layer), color}. A color is a palette index, a \"#rrggbb\" that is in the palette (indexed) or any \"#rrggbb\"/\"#rrggbbaa\" (rgba), or \".\"; a color missing from the palette is refused and the error lists the palette. A linked cel (same pixels as another frame) is refused unless unlink: true. Returns changed (pixels that changed) and the changed box; painting values the pixels already have writes nothing. Read the result back with get_pixels.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511,
+            "default": 0
+          },
+          "shapes": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "line",
+                    "rect",
+                    "ellipse",
+                    "fill",
+                    "clear"
+                  ]
+                },
+                "x": {
+                  "type": "integer",
+                  "minimum": -1024,
+                  "maximum": 2048
+                },
+                "y": {
+                  "type": "integer",
+                  "minimum": -1024,
+                  "maximum": 2048
+                },
+                "x2": {
+                  "type": "integer",
+                  "minimum": -1024,
+                  "maximum": 2048
+                },
+                "y2": {
+                  "type": "integer",
+                  "minimum": -1024,
+                  "maximum": 2048
+                },
+                "w": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1024
+                },
+                "h": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1024
+                },
+                "color": {
+                  "description": "A palette index (indexed sprites), a \"#rrggbb\"/\"#rrggbbaa\" color (in an indexed sprite it must match a palette entry), or \".\" for transparent",
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  ]
+                },
+                "filled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1024,
+            "items": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          },
+          "legend": {
+            "type": "object",
+            "description": "One character → color",
+            "propertyNames": {
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "additionalProperties": {
+              "description": "A palette index (indexed sprites), a \"#rrggbb\"/\"#rrggbbaa\" color (in an indexed sprite it must match a palette entry), or \".\" for transparent",
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              ]
+            }
+          },
+          "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023,
+            "default": 0,
+            "description": "Column of the first symbol of rows"
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023,
+            "default": 0,
+            "description": "Row of the first string of rows"
+          },
+          "points": {
+            "type": "array",
+            "maxItems": 65536,
+            "items": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1023
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1023
+                },
+                {
+                  "description": "A palette index (indexed sprites), a \"#rrggbb\"/\"#rrggbbaa\" color (in an indexed sprite it must match a palette entry), or \".\" for transparent",
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "unlink": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Undo batch: consecutive writes from this agent with the same batch become one undo step (and one history entry, labeled with the batch)",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "layerId": {
+            "type": "string"
+          },
+          "spriteId": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "integer"
+          },
+          "box": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer"
+              },
+              "y": {
+                "type": "integer"
+              },
+              "w": {
+                "type": "integer"
+              },
+              "h": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "w",
+              "h"
+            ],
+            "additionalProperties": false
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "changes": {
+            "description": "Per-domain change tokens of the document after this call: content hashes that stay the same while that part of the document does not change. Compare them with the ones from your last call to skip re-reading a domain that did not move",
+            "type": "object",
+            "properties": {
+              "tokens": {
+                "description": "Hash of the tokens, modes and token metadata",
+                "type": "string"
+              },
+              "nodes": {
+                "description": "Hash of every node",
+                "type": "string"
+              },
+              "pages": {
+                "description": "Hash of the page list: order, names and page fields other than children",
+                "type": "string"
+              },
+              "assets": {
+                "description": "Hash of the document assets",
+                "type": "string"
+              }
+            },
+            "required": [
+              "tokens",
+              "nodes",
+              "pages",
+              "assets"
+            ],
+            "additionalProperties": false
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "layerId",
+          "frame",
+          "changed"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_pixels",
+      "title": "Get pixels",
+      "description": "Reads the pixels of a sprite frame. id is a sprite_layer (that layer alone) or a sprite (the composite of its visible layers, as drawn). format \"rows\" (default) returns one string per row plus a legend: on an indexed layer the symbols are fixed per palette index (0–9 then a–z then A–Z for indexes 0–61, \".\" transparent), so they can go straight back into paint_pixels; on the composite or an rgba layer each distinct color gets the next symbol and the legend maps it to \"#rrggbb\"/\"#rrggbbaa\". rows cover at most 128×128 pixels: pass region {x, y, w, h} or use format \"png\", which returns the region as a PNG image scaled by scale (1–32, nearest neighbour).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511,
+            "default": 0
+          },
+          "region": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1023
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1023
+              },
+              "w": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024
+              },
+              "h": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "w",
+              "h"
+            ],
+            "additionalProperties": false
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "rows",
+              "png"
+            ],
+            "default": "rows"
+          },
+          "scale": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32,
+            "default": 1
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "w": {
+            "type": "integer"
+          },
+          "h": {
+            "type": "integer"
+          },
+          "scale": {
+            "type": "integer"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "legend": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "frame",
+          "x",
+          "y",
+          "w",
+          "h"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
     }
   ]
 }
