@@ -1,5 +1,5 @@
 import { Download, Image } from "lucide-react";
-import { useId, type ComponentProps } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { SegmentedControl, SegmentedControlItem } from "./segmented-control";
@@ -27,30 +27,38 @@ export type ExportImageProps = Omit<ComponentProps<"div">, "children"> & {
   dimensions?: string;
   onExport: () => unknown;
   labels: ExportImageLabels;
+  formatField?: ReactNode;
+  beforeScale?: ReactNode;
+  afterScale?: ReactNode;
 };
 
 const fieldLabel = "text-xs leading-[1.4] font-semibold text-muted";
 
-export function ExportImage({ formats, format, onFormatChange, vector = false, scales, scale, onScaleChange, fileName, dimensions, onExport, labels, className, ...props }: ExportImageProps) {
+export function ExportImage({ formats, format, onFormatChange, vector = false, scales, scale, onScaleChange, fileName, dimensions, onExport, labels, formatField, beforeScale, afterScale, className, ...props }: ExportImageProps) {
   const id = useId();
   return (
     <div className={cn("flex w-70 flex-col gap-2", className)} {...props}>
-      <span id={`${id}-format`} className={fieldLabel}>{labels.format}</span>
-      <SegmentedControl
-        aria-labelledby={`${id}-format`}
-        value={format}
-        onValueChange={(next) => next && onFormatChange(next)}
-        stretch
-        size="sm"
-        className="gap-0.5 bg-field-bg p-0.5"
-        indicatorClassName="bg-panel"
-      >
-        {formats.map((option) => (
-          <SegmentedControlItem key={option.value} value={option.value} className="px-0 text-fg font-semibold data-checked:font-semibold">
-            {option.label}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
+      {formatField ?? (
+        <>
+          <span id={`${id}-format`} className={fieldLabel}>{labels.format}</span>
+          <SegmentedControl
+            aria-labelledby={`${id}-format`}
+            value={format}
+            onValueChange={(next) => next && onFormatChange(next)}
+            stretch
+            size="sm"
+            className="gap-0.5 bg-field-bg p-0.5"
+            indicatorClassName="bg-panel"
+          >
+            {formats.map((option) => (
+              <SegmentedControlItem key={option.value} value={option.value} className="px-0 text-fg font-semibold data-checked:font-semibold">
+                {option.label}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        </>
+      )}
+      {beforeScale}
       {vector ? (
         <p className="text-sm leading-[1.4] text-muted">{labels.vectorNote}</p>
       ) : (
@@ -77,6 +85,7 @@ export function ExportImage({ formats, format, onFormatChange, vector = false, s
           </SegmentedControl>
         </>
       )}
+      {afterScale}
       <span className={fieldLabel}>{labels.file}</span>
       <div className="flex h-9 items-center gap-2 rounded-md border border-field bg-field-bg px-3">
         <Image aria-hidden="true" className="size-4 shrink-0 text-muted" />

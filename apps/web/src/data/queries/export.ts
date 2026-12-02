@@ -10,7 +10,32 @@ export async function fetchImage(workspaceId: string, rootId: string | null, for
   const query = new URLSearchParams({ workspaceId, format, scale: String(scale) });
   if (rootId) query.set("root", rootId);
   if (frame > 0) query.set("frame", String(frame));
-  const path = "/api/image";
+  return fetchFile("/api/image", query, (type) => type.startsWith("image/") || type.startsWith("application/pdf"), signal);
+}
+
+export type SpriteExportQuery = {
+  id: string;
+  name: string;
+  format: string;
+  part: "image" | "json";
+  tag: string | null;
+  layout: string;
+  padding: number;
+  scale: number;
+  json: string;
+  once: boolean;
+};
+
+const spriteMimes = ["image/", "application/json", "application/zip"];
+
+export async function fetchSprite(workspaceId: string, q: SpriteExportQuery, signal?: AbortSignal): Promise<Blob> {
+  const query = new URLSearchParams({ workspaceId, id: q.id, name: q.name, format: q.format, part: q.part, layout: q.layout, padding: String(q.padding), scale: String(q.scale), json: q.json });
+  if (q.tag !== null) query.set("tag", q.tag);
+  if (q.once) query.set("once", "true");
+  return fetchFile("/api/sprite", query, (type) => spriteMimes.some((m) => type.startsWith(m)), signal);
+}
+
+async function fetchFile(path: string, query: URLSearchParams, accepts: (type: string) => boolean, signal?: AbortSignal): Promise<Blob> {
   let response: Response;
   try {
     response = await fetch(`${path}?${query.toString()}`, { signal });
@@ -19,7 +44,7 @@ export async function fetchImage(workspaceId: string, rootId: string | null, for
     throw new ApiError("network", noServer(), 0, path);
   }
   const type = response.headers.get("content-type") ?? "";
-  if (!response.ok || !(type.startsWith("image/") || type.startsWith("application/pdf"))) {
+  if (!response.ok || !accepts(type)) {
     if (isGatewayStatus(response.status)) throw new ApiError("network", noServer(), response.status, path);
     let message = response.statusText || `HTTP ${response.status}`;
     if (type.includes("json")) {

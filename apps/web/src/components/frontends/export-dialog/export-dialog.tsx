@@ -9,6 +9,7 @@ import { copyText } from "@/lib/copy-text";
 import { errorMessageOr } from "@/lib/use-async-action";
 import { asBlob, asText, downloadBlob, imageFileName, imageMime } from "./download";
 import { currentSize, frameFileName, ImagePanel, type ImageState } from "./image-panel";
+import { initialSpriteState, spriteFileNames, spriteFormatOf } from "./sprite";
 import type { ExportCodeFile, ExportCodeFormat, ExportDialogProps, ExportImageFormat, ExportMode } from "./types";
 
 const defaultModes: readonly ExportMode[] = ["image", "code"];
@@ -43,6 +44,7 @@ export function ExportDialog({
   scales = defaultScales,
   scopes = [],
   frames,
+  sprite,
   size,
   codeFormats = defaultCodeFormats,
   defaultCodeFormat,
@@ -58,6 +60,7 @@ export function ExportDialog({
     transparent: false,
     scope: null,
     frame: null,
+    sprite: initialSpriteState,
   }));
   const [codeFormat, setCodeFormat] = useState(() => defaultCodeFormat ?? codeFormats[0]?.value ?? "react");
   const [tokens, setTokens] = useState(true);
@@ -116,7 +119,28 @@ export function ExportDialog({
     setFailure(null);
   };
 
+  const exportSprite = async (format: Parameters<typeof spriteFileNames>[1]) => {
+    const names = spriteFileNames(fileName, format);
+    const { tag, layout, padding, scale, json, loop } = image.sprite;
+    try {
+      const parts = format === "sheet" ? (["image", "json"] as const) : (["image"] as const);
+      const blobs = await Promise.all(
+        parts.map((part) => onRequestExport({ kind: "sprite", format, part, name: fileName, tag, layout, padding, scale, json, once: !loop })),
+      );
+      if (!openRef.current) return;
+      blobs.forEach((out, i) => {
+        if (Array.isArray(out)) throw new Error(t("frontends.exportDialog.unknownError"));
+        downloadBlob(asBlob(out as Blob | string, "application/octet-stream"), names[i]!);
+      });
+      setFailure(null);
+    } catch (reason) {
+      if (openRef.current) setFailure({ kind: "export", reason: errorMessageOr(reason, t("frontends.exportDialog.unknownError")) });
+    }
+  };
+
   const exportImage = async () => {
+    const spriteFormat = spriteFormatOf(image.format);
+    if (sprite && spriteFormat) return exportSprite(spriteFormat);
     const format = imageFormats.find((option) => option.value === image.format);
     const vector = format?.vector === true;
     const shown = vector ? null : currentSize(image, size);
@@ -166,6 +190,7 @@ export function ExportDialog({
       scales={scales}
       scopes={scopes}
       frames={frames}
+      sprite={sprite}
       size={size}
       fileName={fileName}
       onChange={(patch) => setImage((current) => ({ ...current, ...patch }))}
