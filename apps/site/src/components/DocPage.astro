@@ -17,7 +17,7 @@ const doc = isHome ? null : renderDoc(entry.src[lang], page, lang);
 const pathTargets = [GROUPS[0].items[1], GROUPS[0].items[2], GROUPS[4].items[0]];
 const colors = ["var(--yellow)", "var(--red)", "var(--green)"];
 ---
-<Docs lang={lang} entry={entry} title={doc?.title || entry.title[lang]} headings={doc?.headings} src={isHome ? undefined : entry.src[lang]}>
+<Docs lang={lang} entry={entry} title={doc?.title || entry.title[lang]} description={doc?.description} headings={doc?.headings} src={isHome ? undefined : entry.src[lang]}>
   {isHome ? (
     <>
       <h1>{ui.homeTitle}</h1>

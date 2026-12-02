@@ -57,7 +57,7 @@ The first build takes a few minutes. When it finishes:
 
 Your designs are kept in a Docker volume, so they survive restarts. `docker compose down` stops Paprika; `docker compose up -d` starts it again.
 
-The full documentation is also at [paprika.js.org/docs](https://paprika.js.org/docs/).
+The full documentation is also at [paprikaspice.org/docs](https://paprikaspice.org/docs/).
 
 Prefer not to use Docker? See [running from source](docs/en-US/development.md#run-from-source).
 

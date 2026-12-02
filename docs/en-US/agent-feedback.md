@@ -1342,18 +1342,32 @@ Task: draw the "Ampliação" field (smooth or pixelated) of the image inspector 
 
 - Fine: the script redrew its page in place (delete and recreate) without touching the active workspace.
 
+## 2026-12-02 · One scrollbar style board (cloud server, then local Paprika over Remote Control)
+
+Task: draw "Barras de rolagem · um estilo só" (the list in a ScrollArea, a native overflow region, the new-pin textarea and an open menu, dark and light) with `docs/en-US/design/draw-scrollbars.mjs`, first on a cloud `paprika serve` loaded from an export, then in workspace "Interface · marca (nov/2026)" on the user's machine.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 301 | Screenshot from a cloud server with a Chrome installed | `render_screenshot` failed with "Chromium build 1243 is installed, but Playwright expects build 1255" although `/usr/bin/google-chrome` was there; only `PAPRIKA_CHROMIUM` fixed it | When the Playwright build does not match, fall back to a system Chrome on the PATH before giving up, and name the one it tried | P3 |
+| 302 | Draw a list that overflows on purpose to show scrolling | `lint_design` reported `layout-overflow` ten times for children of a frame with `clip: true` | Do not count overflow inside a clipping frame, or say in the warning that `lintIgnore` fits a scroll container | P3 |
+| 303 | Filter `find_nodes` by page | `pageId` was refused ("valid arguments: exact, limit, name, text, type, within, workspaceId"); the page filter is `within`, while the other tools speak of pages | Accept `pageId` as an alias of `within`, or name it in the error | P3 |
+| 304 | Read the document of a workspace that is not active over HTTP | `GET /api/workspaces/<id>/document` is a 404; only MCP with `workspaceId` reads it | Add the read-only route, or point to the MCP tool in the 404 body | P3 |
+| 305 | Hand-check the decorative card borders | `non-text-contrast` flagged every card border (1.26–1.43:1) on every board, though they are the theme's `--color-line` | Let a token or a frame mark its stroke as decorative once, instead of `lintIgnore` per node | P3 |
+
+- Fine: the guide's `p7d-item`/`p7l-item` instances took `propValues` (label and check) on create, and the redraw left the active workspace alone.
+
 ## 2026-12-02 · Landing page improvements from pins (local Paprika over Remote Control)
 
 Task: read the five "Point for the AI" pins the maintainer left on the landing page in workspace "Site · LP e docs (nov/2026)", draw the proposal on a copy of the desktop frame (real app capture in the hero, nav icons, a demos section, richer "What your agent can make" cards, every design check), then carry it into `apps/site/scripts/draw-landing.mjs` and record the media from the real app with `apps/site/scripts/record-landing-media.mjs`.
 
 | # | Needed | What happened | Proposal | Pri. |
 |---|--------|---------------|----------|------|
-| 301 | Know what an area pin points at | `list_pins` returns only `region` for a pin drawn over an area, so mapping it to nodes took a `render_screenshot` with `grid` and reading coordinates by eye | Add `nodes` to each pin: the topmost frames the region intersects, with their names | P2 |
-| 302 | Crop a section of a tall frame at a readable scale | On a 1280 × 5727 frame the render is capped at 4096 px before the crop: `region` with `scale: 1.5` came back 902 px wide, and a region below y = 2730 failed with "region is outside the frame (0,0 to 1280×2730)", the capped size and not the frame's | Crop before the cap (render only the region) | P2 |
-| 303 | Render one section of a page alone | `render_screenshot` with `rootId` of a section whose width is `fill` came out 1347, 1524 and 1927 px wide (a different width per section), so its grid reflowed. Workaround: set the section to 1280, render, set it back | Size the root from its parent's layout, as `get_bounds` does | P2 |
-| 304 | A semi-transparent badge over an image | `fill: "rgba(16, 19, 31, 0.8)"` on a hug frame with `layoutPositioning: "absolute"` did not paint in `render_screenshot`; a token fill on the same node did | Check the renderer for rgba fills on absolutely placed hug frames | P3 |
-| 305 | Name the agent's cursor | The cursor label is the HTTP User-Agent up to the first `/`. Writes with an explicit `workspaceId` to a workspace that was not the active one showed no cursor on the tab open on it; it appeared only after `open_workspace`. A script's `landing-proposal/1` left a stale cursor until the server restarted | Document both (`User-Agent: name/version`, presence only on the active workspace), or take the name from `clientInfo` in `initialize` | P3 |
-| 306 | Show the agent at work on a write that changes nothing | Setting a text to the value it already has wrote no step and showed no cursor | Fine as is, but say in `update_nodes` that a no-op write is skipped | P3 |
+| 306 | Know what an area pin points at | `list_pins` returns only `region` for a pin drawn over an area, so mapping it to nodes took a `render_screenshot` with `grid` and reading coordinates by eye | Add `nodes` to each pin: the topmost frames the region intersects, with their names | P2 |
+| 307 | Crop a section of a tall frame at a readable scale | On a 1280 × 5727 frame the render is capped at 4096 px before the crop: `region` with `scale: 1.5` came back 902 px wide, and a region below y = 2730 failed with "region is outside the frame (0,0 to 1280×2730)", the capped size and not the frame's | Crop before the cap (render only the region) | P2 |
+| 308 | Render one section of a page alone | `render_screenshot` with `rootId` of a section whose width is `fill` came out 1347, 1524 and 1927 px wide (a different width per section), so its grid reflowed. Workaround: set the section to 1280, render, set it back | Size the root from its parent's layout, as `get_bounds` does | P2 |
+| 309 | A semi-transparent badge over an image | `fill: "rgba(16, 19, 31, 0.8)"` on a hug frame with `layoutPositioning: "absolute"` did not paint in `render_screenshot`; a token fill on the same node did | Check the renderer for rgba fills on absolutely placed hug frames | P3 |
+| 310 | Name the agent's cursor | The cursor label is the HTTP User-Agent up to the first `/`. Writes with an explicit `workspaceId` to a workspace that was not the active one showed no cursor on the tab open on it; it appeared only after `open_workspace`. A script's `landing-proposal/1` left a stale cursor until the server restarted | Document both (`User-Agent: name/version`, presence only on the active workspace), or take the name from `clientInfo` in `initialize` | P3 |
+| 311 | Show the agent at work on a write that changes nothing | Setting a text to the value it already has wrote no step and showed no cursor | Fine as is, but say in `update_nodes` that a no-op write is skipped | P3 |
 
 - Fine: `claim_pin` / `resolve_pin` drove the pin UI exactly as a person sees it, which made the recorded pin demo a one-script affair.
 - Fine: the history panel's "Undo this step" on an agent step kept the newer step, as `docs/en-US/canvas.md` describes; it is now one of the landing demos.

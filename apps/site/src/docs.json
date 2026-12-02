@@ -146,7 +146,8 @@
         "out": [
           "agent-feedback.html",
           "feedback-agentes.html"
-        ]
+        ],
+        "index": false
       }
     ]
   },
@@ -260,7 +261,8 @@
         "out": [
           "agent-bus.html",
           "barramento-agentes.html"
-        ]
+        ],
+        "index": false
       },
       {
         "title": [
@@ -274,7 +276,8 @@
         "out": [
           "backlog.html",
           "backlog.html"
-        ]
+        ],
+        "index": false
       },
       {
         "title": [
@@ -464,7 +467,8 @@
         "out": [
           "research/paper-mcp-0.5.19.html",
           "research/paper-mcp-0.5.19.html"
-        ]
+        ],
+        "index": false
       }
     ]
   }

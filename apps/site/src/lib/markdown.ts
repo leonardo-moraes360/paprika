@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
-import { Marked, type Tokens } from "marked";
+import { Marked, type Token, type Tokens } from "marked";
 import { createHighlighter } from "shiki";
 import { ENTRIES } from "../docs.config";
 import { REPO, href, rel } from "./paths";
@@ -40,36 +40,139 @@ const slug = (s: string) =>
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-function rewriteHref(link: string, src: string, page: string): string {
-  if (!link || /^(?:[a-z]+:|#|\/\/)/i.test(link)) return link;
+type Target = { page: string; anchor: string } | { url: string } | { asset: string } | null;
+
+function resolveHref(link: string, src: string): Target {
+  if (!link || /^(?:[a-z]+:|#|\/\/)/i.test(link)) return null;
   const [path, hash = ""] = link.split("#");
   const target = posix.normalize(posix.join(posix.dirname(src), path));
   const anchor = hash ? `#${hash}` : "";
   const out = pageOf.get(target);
-  if (out) return href(page, out) + anchor;
-  if (target.startsWith("..")) return link;
+  if (out) return { page: out, anchor };
+  if (target.startsWith("..")) return null;
   const abs = join(ROOT, target);
   const isDir = existsSync(abs) && statSync(abs).isDirectory();
-  return `${REPO}/${isDir ? "tree" : "blob"}/main/${target}${anchor}`;
+  return { url: `${REPO}/${isDir ? "tree" : "blob"}/main/${target}${anchor}` };
+}
+
+function resolveImage(link: string, src: string): Target {
+  if (!link || /^(?:[a-z]+:|\/\/)/i.test(link)) return null;
+  const target = posix.normalize(posix.join(posix.dirname(src), link));
+  if (!existsSync(join(ROOT, target))) return { url: `${REPO}/raw/main/${target}` };
+  assets.add(target);
+  return { asset: `assets/${target}` };
+}
+
+function rewriteHref(link: string, src: string, page: string): string {
+  const t = resolveHref(link, src);
+  if (!t) return link;
+  return "page" in t ? href(page, t.page) + t.anchor : "url" in t ? t.url : link;
 }
 
 function rewriteImage(link: string, src: string, page: string): string {
-  if (!link || /^(?:[a-z]+:|\/\/)/i.test(link)) return link;
-  const target = posix.normalize(posix.join(posix.dirname(src), link));
-  if (!existsSync(join(ROOT, target))) return `${REPO}/raw/main/${target}`;
-  assets.add(target);
-  return rel(page, `assets/${target}`);
+  const t = resolveImage(link, src);
+  if (!t) return link;
+  return "asset" in t ? rel(page, t.asset) : "url" in t ? t.url : link;
+}
+
+export const markdownPage = (page: string) => page.replace(/\.html$/, ".md");
+
+function absolute(t: Target, link: string, site: string): string {
+  if (!t) return link;
+  if ("page" in t) return `${site}/${markdownPage(t.page)}${t.anchor}`;
+  if ("asset" in t) return `${site}/${t.asset}`;
+  return t.url;
+}
+
+function readSource(src: string): string {
+  return readFileSync(join(ROOT, src), "utf8")
+    .replace(/^.*(?:English|Português)\s*\|.*\n+/m, "")
+    .replace(/^\[.*Português\]\(.*\)\s*\n+/m, "")
+    .replace(/^(?:Português|English|Inglês):\s*\[[^\]]*\]\([^)]*\)\.?\s*\n+/gm, "");
+}
+
+const HTML_ATTR = /\b(src|href)="([^"]+)"/g;
+
+const plain = new Marked({ gfm: true });
+
+export function docMarkdown(src: string, site: string): string {
+  const md = readSource(src);
+  const links = new Map<string, string>();
+  plain.walkTokens(plain.lexer(md), (t) => {
+    if (t.type === "link" || t.type === "image") {
+      const link = (t as Tokens.Link).href;
+      links.set(`${t.type === "image" ? "!" : ""}${link}`, absolute(t.type === "image" ? resolveImage(link, src) : resolveHref(link, src), link, site));
+    }
+  });
+  const parts = md.split(/(^```[\s\S]*?^```)/m);
+  return (
+    parts
+      .map((part, i) => {
+        if (i % 2) return part;
+        let out = part;
+        for (const [key, to] of links) {
+          const from = key.startsWith("!") ? key.slice(1) : key;
+          if (from === to) continue;
+          for (const end of [")", " "]) out = out.split(`](${from}${end}`).join(`](${to}${end}`);
+        }
+        return out.replace(HTML_ATTR, (_, attr: string, v: string) => `${attr}="${absolute(attr === "src" ? resolveImage(v, src) : resolveHref(v, src), v, site)}"`);
+      })
+      .join("")
+      .trim() + "\n"
+  );
+}
+
+const decode = (s: string) =>
+  s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+export function trimTrailing(s: string, chars: string): string {
+  let end = s.length;
+  while (end > 0 && chars.includes(s[end - 1])) end--;
+  return s.slice(0, end);
+}
+
+const dropSuffix = (s: string, suffix: string) => (s.endsWith(suffix) ? s.slice(0, -suffix.length).trimEnd() : s);
+
+export function summarize(text: string, max = 155): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const sentence = cut.lastIndexOf(". ");
+  if (sentence > max * 0.5) return cut.slice(0, sentence + 1);
+  return trimTrailing(cut.slice(0, cut.lastIndexOf(" ")), ",;:. ") + "…";
+}
+
+function plainText(tokens: Token[] = []): string {
+  return tokens
+    .map((t) => {
+      if (t.type === "html") return "";
+      if ("tokens" in t && t.tokens) return plainText(t.tokens);
+      return "text" in t ? String(t.text) : "";
+    })
+    .join("");
+}
+
+function describe(md: string): string {
+  for (const t of plain.lexer(md)) {
+    if (t.type !== "paragraph") continue;
+    const raw = decode(plainText((t as Tokens.Paragraph).tokens)).trim();
+    const text = dropSuffix(dropSuffix(raw, "Back to the README."), "Voltar ao README.");
+    if (text.length >= 40) return summarize(text);
+  }
+  return "";
 }
 
 export interface RenderedDoc {
   html: string;
   title: string;
+  description: string;
   headings: Heading[];
 }
 
+export const docDescription = (src: string) => describe(readSource(src));
+
 export function renderDoc(src: string, page: string, lang: "en" | "pt-BR"): RenderedDoc {
-  const md = readFileSync(join(ROOT, src), "utf8").replace(/^.*(?:English|Português)\s*\|.*\n+/m, "").replace(/^\[.*Português\]\(.*\)\s*\n+/m, "")
-    .replace(/^(?:Português|English|Inglês):\s*\[[^\]]*\]\([^)]*\)\.?\s*\n+/gm, "");
+  const md = readSource(src);
   const headings: Heading[] = [];
   const used = new Map<string, number>();
   let title = "";
@@ -115,5 +218,5 @@ export function renderDoc(src: string, page: string, lang: "en" | "pt-BR"): Rend
     },
   });
   const html = (marked.parse(md, { async: false }) as string).replace(/<table>/g, '<div class="table"><table>').replace(/<\/table>/g, "</table></div>");
-  return { html, title, headings };
+  return { html, title, description: describe(md), headings };
 }

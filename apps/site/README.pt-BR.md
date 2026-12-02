@@ -1,6 +1,6 @@
 [🇺🇸 English](README.md) | 🇧🇷 Português
 
-# Site (paprika.js.org)
+# Site (paprikaspice.org)
 
 A landing page e a documentação, um projeto [Astro](https://astro.build) com saída estática ([ADR 0006](../../docs/pt-BR/adr/0006-site-astro.md)), publicado no GitHub Pages pelo [`.github/workflows/pages.yml`](../../.github/workflows/pages.yml) depois que as mudanças chegam na `main`. PRs que mexem em `apps/site`, `scripts/brand` ou `packages/core` geram o site na CI (**Site build**).
 
@@ -55,6 +55,12 @@ A busca é o [Pagefind](https://pagefind.app): o `site:build` indexa o `dist/` d
 
 O layout das docs foi desenhado antes no Paprika pelo `scripts/draw-docs.mjs`; os frames estão em [`docs/en-US/assets/boards/site`](../../docs/en-US/assets/boards/site).
 
+## Buscadores e IA
+
+Cada página tem título, descrição, link canônico, par `hreflang` (mais `x-default`), tags Open Graph e Twitter e JSON-LD (`WebSite`, `Organization` e `SoftwareApplication` na landing page, `TechArticle` e `BreadcrumbList` nas páginas de docs), tudo vindo de `src/components/Head.astro` e `src/lib/seo.ts`. A descrição de uma página de docs é o primeiro parágrafo do Markdown dela. Páginas marcadas com `"index": false` em `src/docs.json` recebem `noindex` e ficam fora do sitemap.
+
+Para agentes e crawlers de IA o build também gera `llms.txt` e `llms-full.txt` (inglês), `pt-BR/llms.txt` e `pt-BR/llms-full.txt`, e uma cópia em Markdown de cada página de docs ao lado do HTML (`docs/install.html` → `docs/install.md`), com links absolutos. O `robots.txt` libera todos os crawlers, inclusive os de IA, e deixa `/pagefind/` de fora. Inter e JetBrains Mono são servidas de `/fonts/` (vindas do `@fontsource`), então nenhuma requisição vai para o Google Fonts.
+
 ## Domínio próprio
 
-O site fica em `paprika.js.org` (subdomínio do [js.org](https://js.org)). Como o deploy é feito por workflow, o domínio é configurado em Settings → Pages do repositório (um arquivo `CNAME` é ignorado em deploys por workflow). Defina `PAPRIKA_SITE_URL` para gerar links canônicos com outro endereço; os links entre páginas são relativos, então o site funciona também num sub-caminho.
+O site fica em `paprikaspice.org`. Como o deploy é feito por workflow, o domínio é configurado em Settings → Pages do repositório (um arquivo `CNAME` é ignorado em deploys por workflow). Defina `PAPRIKA_SITE_URL` para gerar links canônicos com outro endereço; os links entre páginas são relativos, então o site funciona também num sub-caminho.

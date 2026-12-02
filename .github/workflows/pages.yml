@@ -1,4 +1,4 @@
-# Publishes the landing page and docs (apps/site) to GitHub Pages: https://paprika.js.org
+# Publishes the landing page and docs (apps/site) to GitHub Pages: https://paprikaspice.org
 # This is a deployment, not CI: it runs after changes reach main (and on demand). PR checks stay
 # in ci.yml. See apps/site/README.md.
 name: Pages

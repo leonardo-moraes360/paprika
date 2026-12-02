@@ -1345,18 +1345,32 @@ Tarefa: desenhar o campo "Ampliação" (suave ou pixelado) da seção Imagem do 
 
 - Funcionou: o script redesenhou a própria página no lugar (apaga e recria) sem mexer no workspace ativo.
 
+## 2026-12-02 · Prancha de um estilo só de barra de rolagem (servidor na nuvem e depois Paprika local por Remote Control)
+
+Tarefa: desenhar "Barras de rolagem · um estilo só" (a lista numa ScrollArea, uma região com overflow nativo, a caixa de texto do novo apontamento e um menu aberto, escuro e claro) com `docs/en-US/design/draw-scrollbars.mjs`, primeiro num `paprika serve` na nuvem carregado de um export e depois no workspace "Interface · marca (nov/2026)" da máquina do usuário.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 301 | Screenshot num servidor na nuvem com Chrome instalado | `render_screenshot` falhou com "Chromium build 1243 is installed, but Playwright expects build 1255", embora `/usr/bin/google-chrome` existisse; só o `PAPRIKA_CHROMIUM` resolveu | Quando o build do Playwright não bate, tentar um Chrome do sistema no PATH antes de desistir, e dizer qual tentou | P3 |
+| 302 | Desenhar uma lista que transborda de propósito para mostrar a rolagem | `lint_design` acusou `layout-overflow` dez vezes em filhos de um frame com `clip: true` | Não contar transbordo dentro de frame que recorta, ou dizer no aviso que `lintIgnore` serve para contêiner de rolagem | P3 |
+| 303 | Filtrar `find_nodes` por página | `pageId` foi recusado ("valid arguments: exact, limit, name, text, type, within, workspaceId"); o filtro de página é `within`, enquanto as outras ferramentas falam em página | Aceitar `pageId` como sinônimo de `within`, ou citá-lo no erro | P3 |
+| 304 | Ler por HTTP o documento de um workspace que não está ativo | `GET /api/workspaces/<id>/document` dá 404; só o MCP com `workspaceId` lê | Criar a rota só de leitura, ou apontar a ferramenta MCP no corpo do 404 | P3 |
+| 305 | Conferir à mão as bordas decorativas dos cartões | `non-text-contrast` acusou toda borda de cartão (1,26–1,43:1) em toda prancha, embora sejam o `--color-line` do tema | Deixar um token ou frame marcar o traço como decorativo uma vez, em vez de `lintIgnore` por nó | P3 |
+
+- Funcionou: as instâncias `p7d-item`/`p7l-item` do guia aceitaram `propValues` (rótulo e check) no create, e o redesenho não mexeu no workspace ativo.
+
 ## 2026-12-02 · Melhorias da landing a partir de pinos (Paprika local por Remote Control)
 
 Tarefa: ler os cinco pinos "Apontar para a IA" que o mantenedor deixou na landing no workspace "Site · LP e docs (nov/2026)", desenhar a proposta numa cópia do frame desktop (captura real do app no herói, ícones na navegação, uma seção de demos, cards de "O que o seu agente consegue fazer" mais ricos, todas as checagens) e depois levar tudo para `apps/site/scripts/draw-landing.mjs`, gravando a mídia no app real com `apps/site/scripts/record-landing-media.mjs`.
 
 | # | Precisava | O que aconteceu | Proposta | Pri. |
 |---|-----------|-----------------|----------|------|
-| 301 | Saber para onde aponta um pino de área | `list_pins` devolve só `region` para um pino desenhado sobre uma área, então ligar o pino aos nós exigiu um `render_screenshot` com `grid` e ler coordenadas no olho | Incluir `nodes` em cada pino: os frames de cima que a região cruza, com nome | P2 |
-| 302 | Recortar uma seção de um frame alto em escala legível | Num frame de 1280 × 5727 o render é limitado a 4096 px antes do recorte: `region` com `scale: 1.5` voltou com 902 px de largura, e uma região abaixo de y = 2730 falhou com "region is outside the frame (0,0 to 1280×2730)", o tamanho limitado e não o do frame | Recortar antes do limite (renderizar só a região) | P2 |
-| 303 | Renderizar uma seção da página sozinha | `render_screenshot` com `rootId` de uma seção de largura `fill` saiu com 1347, 1524 e 1927 px (uma largura por seção), e o grid dela se rearranjou. Contorno: pôr a seção em 1280, renderizar e voltar | Dimensionar a raiz pelo layout do pai, como faz o `get_bounds` | P2 |
-| 304 | Um selo semitransparente sobre uma imagem | `fill: "rgba(16, 19, 31, 0.8)"` num frame hug com `layoutPositioning: "absolute"` não pintou no `render_screenshot`; um token no mesmo nó pintou | Conferir o renderer com fills rgba em frames hug posicionados | P3 |
-| 305 | Dar nome ao cursor do agente | O rótulo do cursor é o User-Agent do HTTP até a primeira `/`. Escritas com `workspaceId` explícito num workspace que não era o ativo não mostraram cursor na aba aberta nele; o cursor só apareceu depois do `open_workspace`. O `landing-proposal/1` de um script deixou um cursor parado até o servidor reiniciar | Documentar as duas coisas (`User-Agent: nome/versão`, presença só no workspace ativo) ou usar o nome do `clientInfo` do `initialize` | P3 |
-| 306 | Mostrar o agente trabalhando numa escrita que não muda nada | Pôr num texto o valor que ele já tinha não gravou passo nem mostrou cursor | Tudo bem assim, mas dizer no `update_nodes` que uma escrita sem efeito é ignorada | P3 |
+| 306 | Saber para onde aponta um pino de área | `list_pins` devolve só `region` para um pino desenhado sobre uma área, então ligar o pino aos nós exigiu um `render_screenshot` com `grid` e ler coordenadas no olho | Incluir `nodes` em cada pino: os frames de cima que a região cruza, com nome | P2 |
+| 307 | Recortar uma seção de um frame alto em escala legível | Num frame de 1280 × 5727 o render é limitado a 4096 px antes do recorte: `region` com `scale: 1.5` voltou com 902 px de largura, e uma região abaixo de y = 2730 falhou com "region is outside the frame (0,0 to 1280×2730)", o tamanho limitado e não o do frame | Recortar antes do limite (renderizar só a região) | P2 |
+| 308 | Renderizar uma seção da página sozinha | `render_screenshot` com `rootId` de uma seção de largura `fill` saiu com 1347, 1524 e 1927 px (uma largura por seção), e o grid dela se rearranjou. Contorno: pôr a seção em 1280, renderizar e voltar | Dimensionar a raiz pelo layout do pai, como faz o `get_bounds` | P2 |
+| 309 | Um selo semitransparente sobre uma imagem | `fill: "rgba(16, 19, 31, 0.8)"` num frame hug com `layoutPositioning: "absolute"` não pintou no `render_screenshot`; um token no mesmo nó pintou | Conferir o renderer com fills rgba em frames hug posicionados | P3 |
+| 310 | Dar nome ao cursor do agente | O rótulo do cursor é o User-Agent do HTTP até a primeira `/`. Escritas com `workspaceId` explícito num workspace que não era o ativo não mostraram cursor na aba aberta nele; o cursor só apareceu depois do `open_workspace`. O `landing-proposal/1` de um script deixou um cursor parado até o servidor reiniciar | Documentar as duas coisas (`User-Agent: nome/versão`, presença só no workspace ativo) ou usar o nome do `clientInfo` do `initialize` | P3 |
+| 311 | Mostrar o agente trabalhando numa escrita que não muda nada | Pôr num texto o valor que ele já tinha não gravou passo nem mostrou cursor | Tudo bem assim, mas dizer no `update_nodes` que uma escrita sem efeito é ignorada | P3 |
 
 - Funcionou: `claim_pin` / `resolve_pin` moveram a interface do pino como uma pessoa vê, o que fez da demo do pino um script só.
 - Funcionou: o "Desfazer este passo" do painel de histórico num passo do agente manteve o passo mais novo, como descreve `docs/pt-BR/canvas.md`; virou uma das demos da landing.
