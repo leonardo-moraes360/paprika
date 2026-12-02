@@ -1,4 +1,4 @@
-import type { Document, Node } from "./schema.js";
+import { paintRootId, type Document, type Node } from "./schema.js";
 import { cssToString, tokenStylesheet } from "./style.js";
 import {
   bodySizeCSS,
@@ -12,7 +12,7 @@ import {
 } from "./render.js";
 
 function exportRoot(doc: Document, rootId: string): Node {
-  const node = doc.nodes[rootId];
+  const node = doc.nodes[paintRootId(doc, rootId)];
   if (!node) throw new Error(`node "${rootId}" does not exist`);
   if (node.type === "page") throw new Error(`"${rootId}" is a page; export one of its frames (export_code with the frame id)`);
   return node;

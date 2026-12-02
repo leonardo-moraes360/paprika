@@ -225,7 +225,7 @@ func stateOf(doc *core.Document) json.RawMessage {
 				arr[i] = k
 			}
 			n.Set("children", arr)
-		} else if core.IsContainer(n.Str("type")) {
+		} else if core.HasTreeChildren(n.Str("type")) {
 			n.Set("children", []any{})
 		}
 		nodes.Set(id, n)

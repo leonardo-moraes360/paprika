@@ -165,7 +165,7 @@ export function originOf(doc: Document, parentId: string | null): Pt {
   let y = 0;
   for (let id = parentId, depth = 0; id && depth < 1000; depth++) {
     const n: Node | undefined = doc.nodes[id];
-    if (!n || n.type === "page") break;
+    if (!n || n.type === "page" || n.type === "sprite_layer") break;
     x += n.x;
     y += n.y;
     id = n.parentId;
@@ -173,7 +173,7 @@ export function originOf(doc: Document, parentId: string | null): Pt {
   return { x, y };
 }
 
-function canvasBox(doc: Document, n: Exclude<Node, { type: "page" }>): Box {
+function canvasBox(doc: Document, n: Exclude<Node, { type: "page" | "sprite_layer" }>): Box {
   const o = originOf(doc, n.parentId);
   return {
     x: o.x + n.x,
@@ -196,7 +196,7 @@ function resolveEnd(doc: Document, c: ConnectorNode, key: "from" | "to", origin:
     const n = doc.nodes[e.nodeId];
     if (!n) throw new ConnectorError(`connector "${c.id}": ${key}.nodeId "${e.nodeId}" does not exist`);
     if (n.id === c.id) throw new ConnectorError(`connector "${c.id}": ${key}.nodeId cannot be the connector itself`);
-    if (n.type === "page" || n.type === "connector")
+    if (n.type === "page" || n.type === "sprite_layer" || n.type === "connector")
       throw new ConnectorError(`connector "${c.id}": ${key}.nodeId "${e.nodeId}" is a ${n.type}; attach to a shape or another node on the canvas`);
     const box = canvasBox(doc, n);
     const outline = isOval(n)
@@ -901,7 +901,7 @@ export function diagramOps(doc: Document, input: DiagramInput): DiagramPlan {
     let top = Infinity;
     for (const id of siblings) {
       const s = doc.nodes[id];
-      if (!s || s.type === "page") continue;
+      if (!s || s.type === "page" || s.type === "sprite_layer") continue;
       right = Math.max(right, s.x + (typeof s.width === "number" ? s.width : 0));
       top = Math.min(top, s.y);
     }

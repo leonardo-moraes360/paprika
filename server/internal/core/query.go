@@ -31,6 +31,9 @@ func DescribeNode(n *Node) string {
 	if name := n.Str("name"); name != "" {
 		parts = append(parts, jsonv.Quote(name))
 	}
+	if typ == "sprite_layer" {
+		return strings.Join(parts, " ")
+	}
 	if typ == "page" {
 		if fill, ok := n.Get("fill"); ok {
 			parts = append(parts, "fill="+jsString(fill))

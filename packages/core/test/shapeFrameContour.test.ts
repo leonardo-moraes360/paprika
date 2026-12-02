@@ -126,7 +126,7 @@ describe("create with children on a shape", () => {
 
   it("still refuses children on other node types", () => {
     expect(() => applyRaw(createDocument("T", "d"), [{ op: "create", node: { type: "text", text: "x", children: [] } }])).toThrow(
-      /only frame, group and page take children, and a rect, ellipse or path/,
+      /only frame, group, page and sprite take children, and a rect, ellipse or path/,
     );
   });
 });

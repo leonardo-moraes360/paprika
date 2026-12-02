@@ -296,7 +296,7 @@ func nodeSchema(typ string, extra ...z.Field) *z.ObjectSchema {
 	return z.Object(append(fields, extra...)...)
 }
 
-var NodeTypes = []string{"frame", "rect", "ellipse", "text", "image", "path", "group", "page", "shape", "connector"}
+var NodeTypes = []string{"frame", "rect", "ellipse", "text", "image", "path", "group", "page", "shape", "connector", "sprite", "sprite_layer"}
 
 func baseField(name string) z.Field {
 	for _, f := range baseFields() {
@@ -495,6 +495,34 @@ var ConnectorSideSchema = z.Enum("auto", "top", "right", "bottom", "left")
 
 func IsContainer(typ string) bool { return typ == "frame" || typ == "group" || typ == "page" }
 
+func HasTreeChildren(typ string) bool { return IsContainer(typ) || typ == "sprite" }
+
+func IsScene(n *Node) bool {
+	t := n.Str("type")
+	return t != "page" && t != "sprite_layer"
+}
+
+func PaintRootID(doc *Document, id string) string {
+	if n := GetNode(doc, id); n != nil && n.Str("type") == "sprite_layer" {
+		if p, ok := n.Get("parentId"); ok {
+			if s, ok := p.(string); ok && s != "" {
+				return s
+			}
+		}
+	}
+	return id
+}
+
+func TreeChildren(n *Node) []string {
+	if n == nil {
+		return nil
+	}
+	if HasTreeChildren(n.Str("type")) {
+		return n.Strings("children")
+	}
+	return nil
+}
+
 func pathDataSchema() z.Schema {
 	return z.String().Min(1).Max(200_000).Refine(func(v string) string {
 		if msg := PathErrorMessage(v); msg != "" {
@@ -619,10 +647,12 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "strokeJoin", Schema: z.Default(z.Enum("miter", "round", "bevel"), "round")},
 		z.Field{Name: "viewBox", Schema: z.Optional(z.Tuple(z.Number(), z.Number(), z.Number().Positive(), z.Number().Positive()))},
 	),
-	"group":     groupSchema(),
-	"page":      pageSchema(),
-	"shape":     shapeSchema(),
-	"connector": connectorSchema(),
+	"group":        groupSchema(),
+	"page":         pageSchema(),
+	"shape":        shapeSchema(),
+	"connector":    connectorSchema(),
+	"sprite":       spriteSchema(),
+	"sprite_layer": spriteLayerSchema(),
 }
 
 var NodeSchema = func() *z.DiscUnion {

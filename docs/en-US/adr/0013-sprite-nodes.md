@@ -75,7 +75,7 @@ sprite_layer                  a child of a sprite only
 
 ## Consequences
 
-- Seven node fields and two ops in both cores. `isContainer` grows to accept `sprite` with `sprite_layer` children only; a layer cannot leave its sprite.
+- Seven node fields and two ops in both cores. A `sprite` takes `sprite_layer` children only, and a layer cannot leave its sprite. As built (PAP-A-111), `isContainer` stays as it was: renderers and layout treat a sprite as a leaf, and the structural walks (delete, duplicate, nesting, team sync) go through `treeChildren`. Until component overrides learn about cels, a sprite cannot sit inside a component or an instance.
 - No change to `paprika-render` or its protocol: a sprite is one more image picture.
 - `.ase` import (PAP-A-115) maps layers, linked cels, palette, frames and tags one to one, including `pingpong_reverse`; tilemaps, blend modes, groups and user data go to `warnings`.
 - A perf scenario lands with the first core PR (rule 7): a 256 × 256 sprite, 8 layers × 24 frames: open, scrub the frames, one 200-pixel stroke.

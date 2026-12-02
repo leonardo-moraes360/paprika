@@ -539,9 +539,88 @@ export const PageNode = z.object({
   children: z.array(z.string()).default([]),
 });
 
-export const Node = z.discriminatedUnion("type", [FrameNode, RectNode, EllipseNode, TextNode, ImageNode, PathNode, GroupNode, PageNode, ShapeNode, ConnectorNode]);
+export const SPRITE_MAX_GRID = 1024;
+export const SPRITE_MAX_FRAMES = 512;
+export const SPRITE_MAX_LAYERS = 64;
+export const SPRITE_MAX_PALETTE = 256;
+export const SPRITE_MAX_LAYER_DATA = 4_000_000;
 
-export const NodeType = z.enum(["frame", "rect", "ellipse", "text", "image", "path", "group", "page", "shape", "connector"]);
+const spriteInt = (min: number, max: number) => z.number().int().min(min).max(max);
+
+export const SpritePaletteEntry = z.object({
+  color: z
+    .string()
+    .regex(/^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|\$[\w.-]+)$/, 'a palette color is "#rrggbb", "#rrggbbaa" or "$token"'),
+  name: z.string().max(100).optional(),
+});
+
+export const SpriteFrame = z.object({ duration: spriteInt(1, 65_535).default(100) });
+
+export const SpriteTag = z.object({
+  name: z.string().min(1).max(100),
+  from: spriteInt(0, SPRITE_MAX_FRAMES - 1),
+  to: spriteInt(0, SPRITE_MAX_FRAMES - 1),
+  direction: z.enum(["forward", "reverse", "pingpong", "pingpong_reverse"]).default("forward"),
+  repeat: spriteInt(0, 65_535).optional(),
+});
+
+const CEL_SHAPE_MSG = "a cel is {x, y, w, h, data} or {link: frame}";
+
+export const SpriteCel = z
+  .object({
+    x: spriteInt(0, SPRITE_MAX_GRID - 1).optional(),
+    y: spriteInt(0, SPRITE_MAX_GRID - 1).optional(),
+    w: spriteInt(1, SPRITE_MAX_GRID).optional(),
+    h: spriteInt(1, SPRITE_MAX_GRID).optional(),
+    data: z.string().max(SPRITE_MAX_LAYER_DATA).optional(),
+    link: spriteInt(0, SPRITE_MAX_FRAMES - 1).optional(),
+  })
+  .check((ctx) => {
+    const c = ctx.value as Record<string, unknown>;
+    const pixels = ["x", "y", "w", "h", "data"].filter((k) => c[k] !== undefined).length;
+    const ok = c.link !== undefined ? pixels === 0 : pixels === 5;
+    if (!ok) ctx.issues.push({ code: "custom", message: CEL_SHAPE_MSG, input: ctx.value });
+  });
+
+export const SpriteFrameKey = z.string().regex(/^(0|[1-9][0-9]{0,2})$/, "a cel key is a frame index (0, 1, 2...)");
+
+export const SpriteNode = z
+  .object({
+    ...Base,
+    radius: cornerRadius,
+    type: z.literal("sprite"),
+    children: z.array(z.string()).max(SPRITE_MAX_LAYERS).default([]),
+    gridWidth: spriteInt(1, SPRITE_MAX_GRID).default(16),
+    gridHeight: spriteInt(1, SPRITE_MAX_GRID).default(16),
+    colorMode: z.enum(["indexed", "rgba"]).default("indexed"),
+    palette: z.array(SpritePaletteEntry).max(SPRITE_MAX_PALETTE).default([]),
+    transparentIndex: spriteInt(0, SPRITE_MAX_PALETTE - 1).nullable().default(0),
+    frames: z.array(SpriteFrame).min(1).max(SPRITE_MAX_FRAMES).default([{ duration: 100 }]),
+    tags: z.array(SpriteTag).max(256).default([]),
+  })
+  .superRefine((node, ctx) => {
+    node.tags.forEach((t, k) => {
+      if (t.from > t.to) ctx.addIssue({ code: "custom", message: `tag "${t.name}" starts after it ends (from ${t.from}, to ${t.to})`, path: ["tags", k] });
+      else if (t.to >= node.frames.length)
+        ctx.addIssue({ code: "custom", message: `tag "${t.name}" ends at frame ${t.to}; the sprite has ${node.frames.length} frame(s)`, path: ["tags", k] });
+    });
+  });
+
+export const SpriteLayerNode = z.object({
+  id: Base.id,
+  name: Base.name,
+  parentId: Base.parentId,
+  type: z.literal("sprite_layer"),
+  opacity: Base.opacity,
+  visible: Base.visible,
+  locked: Base.locked,
+  reference: z.boolean().optional(),
+  cels: z.record(SpriteFrameKey, SpriteCel).default({}),
+});
+
+export const Node = z.discriminatedUnion("type", [FrameNode, RectNode, EllipseNode, TextNode, ImageNode, PathNode, GroupNode, PageNode, ShapeNode, ConnectorNode, SpriteNode, SpriteLayerNode]);
+
+export const NodeType = z.enum(["frame", "rect", "ellipse", "text", "image", "path", "group", "page", "shape", "connector", "sprite", "sprite_layer"]);
 
 export const TokenValue = z.union([z.string().max(500), z.number()]);
 export const TokenName = z
@@ -591,10 +670,13 @@ export type GroupNode = z.infer<typeof GroupNode>;
 export type PageNode = z.infer<typeof PageNode>;
 export type ShapeNode = z.infer<typeof ShapeNode>;
 export type ConnectorNode = z.infer<typeof ConnectorNode>;
+export type SpriteNode = z.infer<typeof SpriteNode>;
+export type SpriteLayerNode = z.infer<typeof SpriteLayerNode>;
+export type SpriteCel = z.infer<typeof SpriteCel>;
 export type ConnectorEnd = z.infer<typeof ConnectorEnd>;
 export type ShapeKind = z.infer<typeof ShapeKind>;
 export type ContainerNode = FrameNode | GroupNode | PageNode;
-export type SceneNode = Exclude<Node, PageNode>;
+export type SceneNode = Exclude<Node, PageNode | SpriteLayerNode>;
 export type Node = z.infer<typeof Node>;
 export type NodeType = z.infer<typeof NodeType>;
 export type Document = z.infer<typeof Document>;
@@ -615,6 +697,8 @@ export const NODE_SCHEMAS = {
   page: PageNode,
   shape: ShapeNode,
   connector: ConnectorNode,
+  sprite: SpriteNode,
+  sprite_layer: SpriteLayerNode,
 } as const;
 
 export function isContainer(n: Node | undefined): n is ContainerNode {
@@ -630,7 +714,16 @@ export function isOval(n: Node | undefined): boolean {
 }
 
 export function isScene(n: Node | undefined): n is SceneNode {
-  return !!n && n.type !== "page";
+  return !!n && n.type !== "page" && n.type !== "sprite_layer";
+}
+
+export function paintRootId(doc: Document, id: string): string {
+  const n = Object.hasOwn(doc.nodes, id) ? doc.nodes[id] : undefined;
+  return n?.type === "sprite_layer" && n.parentId ? n.parentId : id;
+}
+
+export function treeChildren(n: Node | undefined): string[] {
+  return isContainer(n) || n?.type === "sprite" ? n.children : [];
 }
 
 export function ignoresLayout(n: Node): boolean {

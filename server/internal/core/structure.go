@@ -210,11 +210,8 @@ func dupChildNodes(doc *Document, n *Node) []*Node {
 			return nil
 		}
 	}
-	if !IsContainer(n.Str("type")) {
-		return nil
-	}
 	var out []*Node
-	for _, c := range n.Strings("children") {
+	for _, c := range TreeChildren(n) {
 		if ch := GetNode(doc, c); ch != nil && ch.Str("type") != "page" {
 			out = append(out, ch)
 		}
@@ -368,7 +365,7 @@ func DuplicateOps(doc *Document, ids []string, args *jsonv.Object) (*DuplicatePl
 		if isRoot {
 			factor, shift = 1, offset
 		}
-		if !isConnector {
+		if !isConnector && src.Str("type") != "sprite_layer" {
 			sx, _ := numOf(src, "x")
 			sy, _ := numOf(src, "y")
 			input.Set("x", Round4(sx*factor+shift))
@@ -435,7 +432,17 @@ func DuplicateOps(doc *Document, ids []string, args *jsonv.Object) (*DuplicatePl
 			pid, _ = src.Get("parentId")
 		}
 		op := jsonv.NewObject("op", "create", "parentId", pid, "node", node)
-		if placed {
+		if src.Str("type") == "sprite_layer" {
+			pidStr, _ := src.Get("parentId")
+			ps, _ := pidStr.(string)
+			at := -1
+			for k, c := range TreeChildren(GetNode(doc, ps)) {
+				if c == id {
+					at = k
+				}
+			}
+			op.Set("index", float64(at+1))
+		} else if placed {
 			if sp, _ := place.(string); (sp == "right" || sp == "below") && src.Str("type") != "connector" {
 				op.Set("place", jsonv.NewObject("near", id, "side", sp))
 			} else {

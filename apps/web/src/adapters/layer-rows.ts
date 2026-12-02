@@ -63,6 +63,7 @@ export function layerKind(node: Node): LayerKind {
   if (node.type === "frame" && node.component) return "component";
   if (isInstance(node)) return "instance";
   if (node.type === "page") return "frame";
+  if (node.type === "sprite" || node.type === "sprite_layer") return "image";
   return node.type;
 }
 
@@ -219,7 +220,7 @@ export function deriveLayerRows(
   const walk = (ids: readonly string[], level: number, inInstance: boolean) => {
     for (const id of ids) {
       const node = doc.nodes[id];
-      if (!node || node.type === "page") continue;
+      if (!node || node.type === "page" || node.type === "sprite_layer") continue;
       const entry = makeEntry(doc, node, level, selection.has(id), touched.get(id), inInstance, cache.entries.get(id));
       next.set(id, entry);
       indexOf.set(id, list.length);
@@ -278,7 +279,7 @@ export function moveOps(doc: Document, move: LayerMove): Op[] {
   let anchor = move.targetId;
   for (const id of move.ids) {
     const node = doc.nodes[id];
-    if (!node || node.type === "page" || node.locked || node.sourceId !== undefined || node.type === "connector") continue;
+    if (!node || node.type === "page" || node.type === "sprite_layer" || node.locked || node.sourceId !== undefined || node.type === "connector") continue;
     if (underOrSelf(targetParent ?? "", id) || id === move.targetId) continue;
     const from = listOf(node.parentId);
     const fromIndex = from.indexOf(id);

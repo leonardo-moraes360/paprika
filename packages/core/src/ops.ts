@@ -28,7 +28,9 @@ import {
   isScene,
   knownKeys,
   listShadows,
+  treeChildren,
 } from "./schema.js";
+import { spriteError, spriteHasPixels } from "./sprite.js";
 import { newId } from "./id.js";
 import { defaultUntitledName } from "./names.js";
 import { normalizePath as shiftPathToOrigin, parsePath, pathBounds, serializePath } from "./path.js";
@@ -290,6 +292,7 @@ function container(doc: DocumentT, parentId: string | null, i: number): string[]
   if (parentId === null) return doc.rootIds;
   const parent = nodeAt(doc, parentId);
   if (!parent) throw new OpError(`parent "${parentId}" does not exist`, i);
+  if (parent.type === "sprite") return parent.children;
   if (!isContainer(parent)) throw new OpError(`parent "${parentId}" is ${parent.type}; only frame, group and page have children`, i);
   return parent.children;
 }
@@ -306,7 +309,7 @@ function subtree(doc: DocumentT, id: string): NodeT[] {
     const n = doc.nodes[nid];
     if (!n) return;
     out.push(n);
-    if (isContainer(n)) n.children.forEach(walk);
+    treeChildren(n).forEach(walk);
   };
   walk(id);
   return out;
@@ -314,8 +317,13 @@ function subtree(doc: DocumentT, id: string): NodeT[] {
 
 const PAGE_AT_ROOT = "a page can only be at the canvas level (parentId null)";
 
-function checkPlacement(type: string, parentId: string | null, i: number) {
+const LAYER_IN_SPRITE = "a sprite_layer can only be a child of a sprite";
+
+function checkPlacement(doc: DocumentT, type: string, parentId: string | null, i: number) {
   if (type === "page" && parentId !== null) throw new OpError(PAGE_AT_ROOT, i);
+  const parent = nodeAt(doc, parentId);
+  if (type === "sprite_layer" && parent?.type !== "sprite") throw new OpError(LAYER_IN_SPRITE, i);
+  if (parent?.type === "sprite" && type !== "sprite_layer") throw new OpError(`a sprite only takes sprite_layer children (got ${type})`, i);
 }
 
 function isDescendant(doc: DocumentT, maybeChild: string, ancestor: string): boolean {
@@ -405,7 +413,7 @@ function updateOverride(doc: DocumentT, inst: FrameNode, node: NodeT, srcId: str
   return { op: "update", id: node.id, props: prev };
 }
 
-const CONTAINER_TYPES = new Set(["frame", "group", "page"]);
+const CONTAINER_TYPES = new Set(["frame", "group", "page", "sprite"]);
 const GROUP_SIZE = "a group's width/height follow its children; move or resize the children";
 const CONNECTOR_DERIVED = new Set(["x", "y", "width", "height", "d"]);
 const CONNECTOR_GEOMETRY = "a connector's x, y, width, height and d follow its ends; change from/to (nodeId, side, or x/y of a free end)";
@@ -434,7 +442,7 @@ function createNode(
   if (id === "__proto__") throw new OpError(`id "__proto__" is reserved`, i);
   if (nodeAt(doc, id)) throw new OpError(`id "${id}" already exists`, i);
   if (children && !CONTAINER_TYPES.has(input.type) && !isFlatShape(input.type))
-    throw new OpError(`only frame, group and page take children, and a rect, ellipse or path with children becomes a frame with that contour (got ${input.type})`, i);
+    throw new OpError(`only frame, group, page and sprite take children, and a rect, ellipse or path with children becomes a frame with that contour (got ${input.type})`, i);
   const allowed = knownKeys(input.type);
   const unknown = Object.keys(rest).filter((k) => !allowed.has(k));
   if (unknown.length) throw new OpError(`unknown fields for ${input.type}: ${unknown.join(", ")}`, i);
@@ -447,7 +455,7 @@ function createNode(
   if (typeof rest.instanceOf === "string" && children?.length)
     throw new OpError(`an instance's children come from the component; create the instance without children`, i);
   const list = container(doc, parentId, i);
-  checkPlacement(input.type, parentId, i);
+  checkPlacement(doc, input.type, parentId, i);
   const props: Record<string, unknown> = { ...rest };
   if (input.type === "path" && doNormalize && typeof props.d === "string") {
     try {
@@ -627,6 +635,8 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
         return [...[updateOverride(doc, target.inst, node, target.key, props, i)], ...reorder];
       }
       if ("sourceId" in props && instanceOwner(doc, node.parentId)) throw new OpError(SOURCE_ID, i);
+      if (node.type === "sprite" && "colorMode" in props && props.colorMode !== node.colorMode && spriteHasPixels(doc, node))
+        throw new OpError(`sprite "${node.id}" has pixels; colorMode can change only while its layers are empty`, i);
       if (!isInstance(node)) return [updatePlain(doc, node, renormalizeUpdate(node, props, i), i), ...reorder];
       const derived = Object.keys(props).filter((k) => isRootDerived(k) && k !== "fill");
       if (derived.length)
@@ -665,7 +675,7 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       }
       const list = container(doc, op.parentId, i);
       const root = op.nodes.find((n) => n.id === op.rootId);
-      if (root) checkPlacement(root.type, op.parentId, i);
+      if (root) checkPlacement(doc, root.type, op.parentId, i);
       for (const n of op.nodes) doc.nodes[n.id] = structuredClone(n);
       insertAt(list, op.rootId, op.index);
       return [{ op: "delete", id: op.rootId }];
@@ -683,7 +693,8 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       const from = container(doc, node.parentId, i);
       const fromIndex = from.indexOf(op.id);
       const to = container(doc, op.parentId, i);
-      checkPlacement(node.type, op.parentId, i);
+      checkPlacement(doc, node.type, op.parentId, i);
+      if (node.type === "sprite_layer" && op.parentId !== node.parentId) throw new OpError(`a sprite_layer cannot leave its sprite "${node.parentId}"`, i);
       from.splice(fromIndex, 1);
       insertAt(to, op.id, zStepToIndex(op.index, fromIndex));
       const oldParent = node.parentId;
@@ -1192,10 +1203,13 @@ export function applyOps(doc: DocumentT, ops: readonly Op[]): ApplyResult {
   const inverse: Op[] = [];
   const created: string[] = [];
   const deleted = new Set<string>();
+  const touched: string[] = [];
   ops.forEach((raw, i) => {
     const parsed = Op.safeParse(raw);
     if (!parsed.success) throw new OpError(`invalid operation: ${formatZod(parsed.error)}`, i);
     const op = parsed.data;
+    if (op.op === "update" || op.op === "move") touched.push(op.id);
+    if (op.op === "restore") touched.push(...op.nodes.map((n) => n.id));
     if (op.op === "delete") {
       if (!draft.nodes[op.id] && doc.nodes[op.id]?.type === "connector" && !deleted.has(op.id)) return void deleted.add(op.id);
       deleted.add(op.id);
@@ -1220,6 +1234,8 @@ export function applyOps(doc: DocumentT, ops: readonly Op[]): ApplyResult {
     if (webErr) throw new OpError(webErr, last);
     const nestErr = nestingError(doc, draft);
     if (nestErr) throw new OpError(nestErr, last);
+    const spriteErr = spriteError(draft, [...touched, ...created]);
+    if (spriteErr) throw new OpError(spriteErr, last);
     try {
       routeConnectors(draft);
     } catch (e) {
@@ -1245,7 +1261,9 @@ export function parseDocument(input: unknown): DocumentT {
       if (n.parentId !== parentId) throw new Error(`inconsistent document: parentId of "${id}" differs`);
       seen.add(id);
       if (n.type === "page" && parentId !== null) throw new Error(`inconsistent document: page "${id}" outside the top level`);
-      if (isContainer(n)) check(n.children, id);
+      if (n.type === "sprite_layer" && doc.nodes[parentId ?? ""]?.type !== "sprite") throw new Error(`inconsistent document: ${LAYER_IN_SPRITE} ("${id}")`);
+      if (n.type === "sprite") for (const c of n.children) if (doc.nodes[c] && doc.nodes[c]!.type !== "sprite_layer") throw new Error(`inconsistent document: sprite "${id}" only takes sprite_layer children (got ${doc.nodes[c]!.type} "${c}")`);
+      check(treeChildren(n), id);
     }
   };
   check(doc.rootIds, null);
@@ -1268,7 +1286,7 @@ function nesting(doc: DocumentT): { max: number; first: string | null } {
     if (!n) return;
     if (level > max) max = level;
     if (level > MAX_NESTING && first === null) first = id;
-    if (isContainer(n)) for (const c of n.children) visit(c, level + 1);
+    for (const c of treeChildren(n)) visit(c, level + 1);
   };
   for (const id of doc.rootIds) visit(id, 1);
   return { max, first };

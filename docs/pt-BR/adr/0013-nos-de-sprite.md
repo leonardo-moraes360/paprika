@@ -75,7 +75,7 @@ sprite_layer                  filho de um sprite apenas
 
 ## Consequências
 
-- Sete campos de nó e duas ops nos dois cores. O `isContainer` passa a aceitar `sprite` só com filhos `sprite_layer`; uma camada não sai do seu sprite.
+- Sete campos de nó e duas ops nos dois cores. Um `sprite` só aceita filhos `sprite_layer`, e uma camada não sai do seu sprite. Na implementação (PAP-A-111), o `isContainer` ficou como estava: renderizadores e layout tratam o sprite como folha, e os percursos estruturais (excluir, duplicar, aninhamento, sincronização de time) passam pelo `treeChildren`. Enquanto os overrides de componente não souberem lidar com cels, um sprite não pode ficar dentro de um componente ou de uma instância.
 - Nenhuma mudança no `paprika-render` nem no protocolo dele: um sprite é só mais uma imagem.
 - A importação de `.ase` (PAP-A-115) mapeia camadas, cels vinculados, paleta, frames e tags um para um, inclusive `pingpong_reverse`; tilemaps, modos de blend, grupos e user data vão para `warnings`.
 - Um cenário de desempenho entra com o primeiro PR do core (regra 7): um sprite de 256 × 256, 8 camadas × 24 frames: abrir, percorrer os frames, um traço de 200 pixels.

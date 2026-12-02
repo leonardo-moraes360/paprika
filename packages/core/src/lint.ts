@@ -84,7 +84,7 @@ function paintedBehind(doc: Document, node: Node, boxes: Record<string, Box>): R
   const layers: RGBA[] = [];
   let opaque = false;
   const push = (n: Node, alpha: number): boolean => {
-    if (n.type === "group" || n.type === "connector" || !n.fill) return true;
+    if (n.type === "group" || n.type === "connector" || n.type === "sprite_layer" || !n.fill) return true;
     const c = parseColor(String(resolveValue(doc, n.fill, modeOf(doc, n))));
     if (!c) return false;
     const layer = { ...c, a: c.a * alpha };
@@ -130,7 +130,7 @@ function tokenRefs(node: Node): string[] {
   const check = (v: unknown) => {
     if (typeof v === "string" && v.startsWith("$")) refs.push(v.slice(1));
   };
-  if (node.type === "group") return refs;
+  if (node.type === "group" || node.type === "sprite_layer") return refs;
   if (node.type === "connector") {
     check(node.stroke.color);
     check(node.stroke.width);
@@ -264,16 +264,16 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
     if (node.type === "image" && !node.decorative && !node.alt.trim())
       issues.push({ rule: "missing-alt", severity: "warning", nodeId: id, message: "image without alternative text (alt)" });
 
-    if (node.type !== "group" && node.type !== "connector" && hasColorTokens && node.fill && !node.fill.startsWith("$") && node.fill !== "transparent")
+    if (node.type !== "group" && node.type !== "connector" && node.type !== "sprite_layer" && hasColorTokens && node.fill && !node.fill.startsWith("$") && node.fill !== "transparent")
       issues.push({ rule: "raw-color", severity: "info", nodeId: id, message: `literal fill "${node.fill}"; prefer a token` });
-    if (node.type !== "group" && node.type !== "connector" && hasColorTokens && "gradient" in node && node.gradient) {
+    if (node.type !== "group" && node.type !== "connector" && node.type !== "sprite_layer" && hasColorTokens && "gradient" in node && node.gradient) {
       for (const stop of node.gradient.stops) {
         if (!stop.color.startsWith("$"))
           issues.push({ rule: "raw-color", severity: "info", nodeId: id, message: `literal gradient stop "${stop.color}"; prefer a token` });
       }
     }
 
-    if (node.type === "page") continue;
+    if (node.type === "page" || node.type === "sprite_layer") continue;
     if (node.type === "group" && node.children.length === 0)
       issues.push({ rule: "empty-group", severity: "info", nodeId: id, message: "empty group; delete it or move nodes into it" });
 

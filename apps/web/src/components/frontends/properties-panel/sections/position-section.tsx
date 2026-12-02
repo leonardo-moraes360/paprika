@@ -15,7 +15,7 @@ import { GridCellFields, gridParentOf } from "./grid-fields";
 
 export type PositionSectionProps = {
   doc: Document;
-  node: Exclude<Node, { type: "page" | "connector" }>;
+  node: Exclude<Node, { type: "page" | "connector" | "sprite_layer" }>;
   set: SetProps;
   resizable?: boolean;
   extra?: ReactNode;

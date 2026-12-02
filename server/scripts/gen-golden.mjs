@@ -13,6 +13,7 @@ const {
   parseColor, contrastRatio, Op, Document, groupOps, ungroupOps, addPageOps, duplicateOps, combinePathsOps, alignOps, distributeOps, wrapOps, revealOps, importSVG, importHTML, exportSVG,
   diagramOps, shapeOutline, tailwindClassesFor, layout, displayList, measureText, FONT_AVG, normalizePath, pathOrigin,
   pathToSubpaths, subpathsToPath, moveAnchor, moveHandle, pathEditProps, anchorByFlatIndex, roundPathCorners, shapePath, repeatOps, outlineStrokeOps,
+  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster,
 } = core;
 
 const json = (v) => JSON.stringify(v, null, 2);
@@ -432,6 +433,39 @@ const gridded = () => {
   ]).doc;
 };
 
+const spriteCel = (x, y, w, h, px, bpp = 1) => ({ x, y, w, h, data: encodeCel(Uint8Array.from(px), bpp) });
+const sprites = () =>
+  applyOps(base(), [
+    { op: "set_tokens", tokens: { brand: "#0000ff", skin: "rgba(250, 200, 150, 0.5)" } },
+    { op: "set_tokens", mode: "night", tokens: { brand: "#112233" } },
+    {
+      op: "create",
+      node: {
+        type: "sprite", id: "hero", name: "Hero", x: 10, y: 20, width: 64, height: 32, gridWidth: 4, gridHeight: 2, fill: "#eeeeee", radius: 4,
+        palette: [{ color: "#00000000" }, { color: "#ff0000", name: "red" }, { color: "#00ff0080" }, { color: "$brand" }, { color: "$skin" }, { color: "$missing" }],
+        frames: [{ duration: 100 }, { duration: 50 }, { duration: 80 }],
+        tags: [{ name: "walk", from: 0, to: 1, direction: "pingpong_reverse", repeat: 2 }, { name: "idle", from: 2, to: 2 }],
+        children: [
+          { type: "sprite_layer", id: "hero-base", name: "base", cels: { "0": spriteCel(0, 0, 4, 2, [0, 1, 1, 1, 2, 0, 0, 3]), "1": { link: 0 }, "2": spriteCel(1, 1, 3, 1, [4, 5, 9]) } },
+          { type: "sprite_layer", id: "hero-ink", opacity: 0.5, cels: { "0": spriteCel(0, 0, 2, 1, [3, 1]), "2": spriteCel(3, 0, 2, 2, [1, 1, 3, 3]) } },
+          { type: "sprite_layer", id: "hero-ref", reference: true, cels: { "0": spriteCel(0, 0, 4, 2, [1, 1, 1, 1, 1, 1, 1, 1]) } },
+          { type: "sprite_layer", id: "hero-off", visible: false, cels: { "1": spriteCel(0, 0, 1, 1, [3]) } },
+        ],
+      },
+    },
+    {
+      op: "create",
+      node: {
+        type: "frame", id: "night", x: 200, width: 100, height: 60, mode: "night",
+        children: [{ type: "sprite", id: "moon", colorMode: "rgba", gridWidth: 2, gridHeight: 2, width: 20, height: 20, transparentIndex: null,
+          children: [
+            { type: "sprite_layer", id: "moon-a", cels: { "0": spriteCel(0, 0, 2, 1, [10, 20, 30, 255, 200, 100, 50, 128], 4) } },
+            { type: "sprite_layer", id: "moon-b", opacity: 0.3, cels: { "0": spriteCel(1, 0, 1, 2, [0, 0, 255, 200, 9, 9, 9, 0], 4) } },
+          ] }],
+      },
+    },
+  ]).doc;
+
 const rich = () =>
   applyOps(base(), [
     { op: "set_tokens", tokens: { brand: "#c43d27", "text.lg": 28 } },
@@ -475,6 +509,7 @@ const docs = {
   oval: oval(),
   contourPath: contourPath(),
   gridded: parseDocument(gridded()),
+  sprites: parseDocument(sprites()),
 };
 
 const chain = (n, p) => {
@@ -483,7 +518,48 @@ const chain = (n, p) => {
   return node;
 };
 const R = (extra) => ({ op: "create", node: { type: "rect", id: "r", ...extra } });
+const SL = (cels, extra = {}) => ({ op: "create", parentId: "hero", node: { type: "sprite_layer", id: "x", cels, ...extra } });
 const opCases = [
+  ["sprites", [SL({ "0": spriteCel(0, 0, 1, 1, [1]) }, { name: "new" })]],
+  ["sprites", [SL({ "5": spriteCel(0, 0, 1, 1, [1]) })]],
+  ["sprites", [SL({ "0": spriteCel(0, 0, 2, 1, [1]) })]],
+  ["sprites", [SL({ "0": { x: 0, y: 0, w: 2, h: 1, data: "AQ" } })]],
+  ["sprites", [SL({ "0": { x: 0, y: 0, w: 2, h: 1, data: "AwE=" } })]],
+  ["sprites", [SL({ "0": { x: 0, y: 0, w: 1, h: 1, data: "gQEB" } })]],
+  ["sprites", [SL({ "0": { link: 1 } })]],
+  ["sprites", [SL({ "0": { x: 0, link: 1 } })]],
+  ["sprites", [SL({ "0": { x: 1020, y: 0, w: 5, h: 1, data: encodeCel(Uint8Array.from([1, 1, 1, 1, 1]), 1) } })]],
+  ["sprites", [SL({ "01": { link: 1 } })]],
+  ["sprites", [SL({ "0": { x: -1, y: 0, w: 1, h: 1, data: "AAE=" } })]],
+  ["sprites", [{ op: "create", parentId: "hero", node: { type: "rect", id: "x" } }]],
+  ["sprites", [{ op: "create", node: { type: "sprite_layer", id: "x" } }]],
+  ["sprites", [{ op: "create", parentId: "night", node: { type: "sprite_layer", id: "x" } }]],
+  ["sprites", [{ op: "move", id: "hero-ink", parentId: null }]],
+  ["sprites", [{ op: "move", id: "hero-ink", parentId: "moon" }]],
+  ["sprites", [{ op: "move", id: "hero-ink", parentId: "hero", index: 0 }]],
+  ["sprites", [{ op: "update", id: "hero-ink", props: { index: "front" } }]],
+  ["sprites", [{ op: "move", id: "hero", parentId: "night" }]],
+  ["sprites", [{ op: "update", id: "hero", props: { colorMode: "rgba" } }]],
+  ["sprites", [{ op: "update", id: "hero", props: { colorMode: "indexed", gridWidth: 8 } }]],
+  ["sprites", [{ op: "update", id: "hero", props: { frames: [{ duration: 1 }] } }]],
+  ["sprites", [{ op: "update", id: "hero", props: { tags: [{ name: "a", from: 2, to: 1 }] } }]],
+  ["sprites", [{ op: "update", id: "hero", props: { tags: [{ name: "a", from: 0, to: 3 }] } }]],
+  ["sprites", [{ op: "update", id: "hero", props: { tags: [{ name: "a", from: 0, to: 1, direction: "sideways" }] } }]],
+  ["sprites", [{ op: "update", id: "hero", props: { palette: [{ color: "red" }] } }]],
+  ["sprites", [{ op: "update", id: "hero", props: { gridWidth: 0, transparentIndex: 256 } }]],
+  ["sprites", [{ op: "update", id: "hero", props: { frames: [] } }]],
+  ["sprites", [{ op: "update", id: "hero", props: { "palette.0": { color: "#123456" } } }]],
+  ["sprites", [{ op: "update", id: "hero-base", props: { cels: { "0": { link: 0 } } } }]],
+  ["sprites", [{ op: "update", id: "hero-base", props: { x: 1 } }]],
+  ["sprites", [{ op: "update", id: "moon", props: { colorMode: "indexed" } }]],
+  ["sprites", [{ op: "delete", id: "hero" }]],
+  ["sprites", [{ op: "delete", id: "hero-ink" }]],
+  ["sprites", [{ op: "delete", id: "night" }]],
+  ["sprites", [{ op: "create", node: { type: "frame", id: "c", component: true } }, { op: "move", id: "hero", parentId: "c" }]],
+  ["sprites", [{ op: "update", id: "night", props: { component: true } }]],
+  ["sprites", [{ op: "create", node: { type: "sprite", id: "many", children: Array.from({ length: 65 }, (_, i) => ({ type: "sprite_layer", id: `m${i}` })) } }]],
+  ["sprites", [{ op: "create", node: { type: "sprite", id: "s2", children: [{ type: "rect", id: "r2" }] } }]],
+  ["sprites", [{ op: "create", node: { type: "rect", id: "r3", children: [{ type: "sprite_layer", id: "l3" }] } }]],
   ["themed", [{ op: "set_tokens", mode: "dark", tokens: { bg: null, fg: null, only: null, size: null } }]],
   ["themed", [{ op: "set_tokens", mode: "new", tokens: { fg: "#123", gone: null } }]],
   ["themed", [{ op: "set_tokens", mode: "bad mode", tokens: { fg: "#123" } }]],
@@ -1053,6 +1129,9 @@ const structureCases = [
   ["empty", "page", { id: "pn" }],
   ["paged", "page", { id: "pn" }],
   ["card", "duplicate", { ids: ["card"] }],
+  ["sprites", "duplicate", { ids: ["hero"], offset: 10 }],
+  ["sprites", "duplicate", { ids: ["hero-ink"] }],
+  ["sprites", "duplicate", { ids: ["night"], offset: 5 }],
   ["card", "duplicate", { ids: ["card"], place: "right" }],
   ["card", "duplicate", { ids: ["card"], place: "below" }],
   ["paged", "duplicate", { ids: ["f2"], place: "right" }],
@@ -1628,7 +1707,34 @@ const strokeCases = strokeInputs.map((c) => {
   return { name: c.name, id: c.id ?? "p", keep: !!c.keep, node: c.node, result: r };
 });
 
-const out = { strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
+const rleInputs = [[[], 1], [[7], 1], [new Array(130).fill(7), 1], [Array.from({ length: 129 }, (_, i) => i), 1], [[1, 2, 2, 3, 3, 3, 4], 1], [[1, 2, 3, 4, 1, 2, 3, 4, 9, 9, 9, 9], 4], [[...new Array(200).fill(5), 6, 7, ...new Array(3).fill(8)], 1]];
+const rleDecodeInputs = [[[130, 1], 1, 5], [[130, 1], 1, 3], [[3, 1], 1, 4], [[0, 1, 2, 3, 4], 4, 1], [[255, 0], 1, 129], [[], 1, 0]];
+const b64Inputs = ["", "AA==", "AAA=", "AAAA", "//79AQ==", "ab$=", "abc", "====", "A===", "AB=A", "AQ\nI=", "QUJD"];
+const spriteCodec = {
+  rle: rleInputs.map(([px, bpp]) => ({ px, bpp, packed: [...rleEncode(Uint8Array.from(px), bpp)], cel: encodeCel(Uint8Array.from(px), bpp) })),
+  decode: rleDecodeInputs.map(([data, bpp, n]) => {
+    const r = rleDecode(Uint8Array.from(data), bpp, n);
+    return { data, bpp, n, result: typeof r === "string" ? r : [...r] };
+  }),
+  b64: b64Inputs.map((s) => {
+    const r = base64Decode(s);
+    return { s, result: r ? [...r] : null, again: r ? base64Encode(r) : null };
+  }),
+};
+const spriteRasters = [];
+for (const [docName, doc] of Object.entries(docs)) {
+  for (const n of Object.values(doc.nodes)) {
+    if (n.type !== "sprite") continue;
+    for (let f = 0; f <= n.frames.length; f++) {
+      const r = err(() => spriteRaster(doc, n.id, f));
+      spriteRasters.push({ doc: docName, id: n.id, frame: f, result: r.ok ? { width: r.value.width, height: r.value.height, data: [...r.value.data] } : undefined, error: r.ok ? undefined : r.error });
+    }
+  }
+}
+spriteRasters.push({ doc: "sprites", id: "hero-base", frame: 0, error: err(() => spriteRaster(docs.sprites, "hero-base", 0)).error });
+spriteRasters.push({ doc: "sprites", id: "hero", frame: 1.5, error: err(() => spriteRaster(docs.sprites, "hero", 1.5)).error });
+
+const out = { spriteCodec, spriteRasters, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
 const dest = join(here, "../internal/core/testdata/golden.json");
 mkdirSync(dirname(dest), { recursive: true });
 writeFileSync(dest, JSON.stringify(out, null, 1) + "\n");

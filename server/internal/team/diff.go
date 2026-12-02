@@ -75,7 +75,7 @@ func viewOf(doc *core.Document) *view {
 			v.parent[id] = parent
 			v.children[parent] = append(v.children[parent], id)
 			v.order = append(v.order, id)
-			if core.IsContainer(n.Str("type")) && !core.IsInstance(n) {
+			if core.HasTreeChildren(n.Str("type")) && !core.IsInstance(n) {
 				walk(n.Strings("children"), id)
 			}
 		}
@@ -249,7 +249,7 @@ func RemoteOps(doc, state *core.Document) []any {
 	sim := map[string][]string{"": append([]string(nil), doc.Strings("rootIds")...)}
 	for _, id := range core.Nodes(doc).Keys() {
 		n := core.GetNode(doc, id)
-		if core.IsContainer(n.Str("type")) {
+		if core.HasTreeChildren(n.Str("type")) {
 			sim[id] = append([]string(nil), n.Strings("children")...)
 		}
 	}

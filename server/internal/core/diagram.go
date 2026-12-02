@@ -180,7 +180,7 @@ func originOf(doc *Document, parentID any) Pt {
 	id, _ := parentID.(string)
 	for depth := 0; id != "" && depth < 1000; depth++ {
 		n := GetNode(doc, id)
-		if n == nil || n.Str("type") == "page" {
+		if n == nil || n.Str("type") == "page" || n.Str("type") == "sprite_layer" {
 			break
 		}
 		x += n.Num("x")
@@ -214,7 +214,7 @@ func resolveEnd(doc *Document, c *Node, key string, origin Pt) (dend, error) {
 		if nodeID == cid {
 			return dend{}, fmt.Errorf(`connector "%s": %s.nodeId cannot be the connector itself`, cid, key)
 		}
-		if t := n.Str("type"); t == "page" || t == "connector" {
+		if t := n.Str("type"); t == "page" || t == "sprite_layer" || t == "connector" {
 			return dend{}, fmt.Errorf(`connector "%s": %s.nodeId "%s" is a %s; attach to a shape or another node on the canvas`, cid, key, nodeID, t)
 		}
 		b := canvasBox(doc, n)
@@ -1179,7 +1179,7 @@ func DiagramOps(doc *Document, input *jsonv.Object) (*DiagramPlan, error) {
 		right, top := math.Inf(-1), math.Inf(1)
 		for _, id := range siblings {
 			s := GetNode(doc, id)
-			if s == nil || s.Str("type") == "page" {
+			if s == nil || s.Str("type") == "page" || s.Str("type") == "sprite_layer" {
 				continue
 			}
 			right = math.Max(right, s.Num("x")+numOr0(s, "width"))

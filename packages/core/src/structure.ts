@@ -5,7 +5,7 @@ import { newId } from "./id.js";
 import { defaultPageName } from "./names.js";
 import { copyOwner, scaleGeometry } from "./component.js";
 import { layout } from "./layout.js";
-import { firstPage, isContainer, isScene, type Document, type Node as NodeT, type SceneNode } from "./schema.js";
+import { firstPage, isContainer, isScene, treeChildren, type Document, type Node as NodeT, type SceneNode } from "./schema.js";
 
 function siblingsOf(doc: Document, parentId: string | null): string[] {
   if (parentId === null) return doc.rootIds;
@@ -425,8 +425,7 @@ function underNode(doc: Document, id: string, ancestor: string): boolean {
 
 function childNodes(doc: Document, n: NodeT): NodeT[] {
   if (typeof (n as Record<string, unknown>).instanceOf === "string") return [];
-  if (!isContainer(n)) return [];
-  return (n.children ?? []).map((c) => doc.nodes[c]).filter((c): c is NodeT => !!c && c.type !== "page");
+  return treeChildren(n).map((c) => doc.nodes[c]).filter((c): c is NodeT => !!c && c.type !== "page");
 }
 
 export function duplicateOps(doc: Document, ids: readonly string[], opts: DuplicateOptions = {}): DuplicatePlan {
@@ -480,7 +479,7 @@ export function duplicateOps(doc: Document, ids: readonly string[], opts: Duplic
       delete input.height;
     }
     if (!isInstance) scaleGeometry(input, scale, false);
-    if (!isConnector) {
+    if (!isConnector && src.type !== "sprite_layer") {
       const factor = isRoot ? 1 : scale;
       input.x = round4((num(rec.x) ?? 0) * factor + (isRoot ? offset : 0));
       input.y = round4((num(rec.y) ?? 0) * factor + (isRoot ? offset : 0));
@@ -511,7 +510,10 @@ export function duplicateOps(doc: Document, ids: readonly string[], opts: Duplic
     const node = build(src, true);
     if (opts.props) Object.assign(node, opts.props);
     const op: Op = { op: "create", parentId: opts.parentId !== undefined ? opts.parentId : src.parentId, node };
-    if (placed && opts.place) {
+    if (src.type === "sprite_layer") {
+      const list = treeChildren(doc.nodes[src.parentId ?? ""]);
+      op.index = list.indexOf(id) + 1;
+    } else if (placed && opts.place) {
       const beside = (opts.place === "right" || opts.place === "below") && src.type !== "connector";
       op.place = beside ? { near: id, side: opts.place as "right" | "below" } : opts.place;
     } else if (placeBeside && src.type !== "connector") op.place = { near: id, side: "right" };

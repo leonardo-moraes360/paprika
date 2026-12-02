@@ -64,7 +64,7 @@ export function isResizable(doc: Document, node: Node | undefined): node is Scen
 export const isTransformable = (doc: Document, node: Node | undefined): node is SceneNode => isResizable(doc, node) && !node.locked;
 
 /** The turn of a node, `0` for the kinds that have none. */
-export const rotationOf = (node: Node | undefined): number => (node && node.type !== "group" && node.type !== "connector" && node.type !== "page" ? node.rotation : 0);
+export const rotationOf = (node: Node | undefined): number => (node && node.type !== "group" && node.type !== "connector" && node.type !== "page" && node.type !== "sprite_layer" ? node.rotation : 0);
 
 type Modifiers = { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean };
 /** Shift, Cmd or Ctrl: a marquee adds to the selection instead of replacing it. */

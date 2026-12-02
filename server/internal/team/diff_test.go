@@ -103,6 +103,10 @@ func TestRemoteOpsReachTheState(t *testing.T) {
 			{"op":"set_tokens","mode":"dark","tokens":{"accent":null}},
 			{"op":"rename_document","name":"Checkout"}]`,
 		"group and ungroup": `[{"op":"group","ids":["s1","s2"],"id":"g1"}]`,
+		"a new sprite with layers": `[
+			{"op":"create","node":{"type":"sprite","id":"sp","gridWidth":2,"gridHeight":1,"children":[
+				{"type":"sprite_layer","id":"sp0","cels":{"0":{"x":0,"y":0,"w":1,"h":1,"data":"AAE="}}},
+				{"type":"sprite_layer","id":"sp1","opacity":0.5}]}}]`,
 	}
 	for name, edit := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -120,6 +124,21 @@ func TestRemoteOpsReachTheState(t *testing.T) {
 				t.Fatalf("not idempotent: %s", jsonv.Stringify(RemoteOps(got, want), ""))
 			}
 		})
+	}
+}
+
+func TestRemoteOpsRepaintAndReorderSpriteLayers(t *testing.T) {
+	start := apply(t, core.CreateDocument("D", "d"), `[
+		{"op":"create","node":{"type":"sprite","id":"sp","gridWidth":2,"gridHeight":1,"children":[
+			{"type":"sprite_layer","id":"sp0","cels":{"0":{"x":0,"y":0,"w":1,"h":1,"data":"AAE="}}},
+			{"type":"sprite_layer","id":"sp1"}]}}]`)
+	want := apply(t, start, `[
+		{"op":"update","id":"sp1","props":{"cels":{"0":{"x":1,"y":0,"w":1,"h":1,"data":"AAI="}}}},
+		{"op":"move","id":"sp1","parentId":"sp","index":0},
+		{"op":"create","parentId":"sp","node":{"type":"sprite_layer","id":"sp2"}}]`)
+	got := applyOps(t, start, RemoteOps(start, want))
+	if synced(got) != synced(want) {
+		t.Fatalf("got  %s\nwant %s", synced(got), synced(want))
 	}
 }
 
