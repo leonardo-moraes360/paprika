@@ -4,7 +4,7 @@
 
 Paprika's CI runs **only on pull requests** (`opened`, `synchronize`, `reopened`, `ready_for_review`). Nothing runs on push or after a merge: the PR run is the gate. A new push to the same PR cancels the run still in progress.
 
-The one workflow that runs on push is [`pages.yml`](../../.github/workflows/pages.yml): it is a deployment, not a check. When a change to the site or the docs reaches `main`, it builds `apps/site` and publishes it to GitHub Pages ([apps/site/README.md](../../apps/site/README.md)). [`docker-cache.yml`](../../.github/workflows/docker-cache.yml) also runs on push, only when something the Docker image packages changes: it is not a check either, it only writes the Docker layer cache that the PR job reads (see [Caches](#caches)).
+The one workflow that runs on push is [`pages.yml`](../../.github/workflows/pages.yml): it is a deployment, not a check. When a change to the site or the docs reaches `main`, it builds `apps/site` and publishes it to GitHub Pages ([apps/site/README.md](../../apps/site/README.md)). [`docker-cache.yml`](../../.github/workflows/docker-cache.yml) also runs on push, only when something the Docker image packages changes: it is not a check either, it only writes the Docker layer cache that the PR job reads (see [Caches](#caches)). [`release-image.yml`](../../.github/workflows/release-image.yml) runs only on a pushed `v*` tag or by hand: it publishes a release's image, signed and with its SBOM ([docker.md](docker.md#published-images)).
 
 Everything lives in one workflow, [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), plus [`.github/dependabot.yml`](../../.github/dependabot.yml).
 

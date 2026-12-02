@@ -19,6 +19,16 @@ docker compose up -d --build
 
 O primeiro build leva alguns minutos. Quando terminar, abra **http://localhost:4777** no navegador. Você vai ver os seus workspaces; dê dois cliques num deles para abrir o canvas.
 
+### Sem montar
+
+Cada versão também é publicada como imagem pronta (assinada, com SBOM), então dá para pular o build e o Git:
+
+```bash
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:latest
+```
+
+Como conferir a assinatura, e o nome no Docker Hub: [imagens publicadas](docker.md#imagens-publicadas).
+
 ## Parar e subir de novo
 
 ```bash

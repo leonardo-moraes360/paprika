@@ -45,7 +45,7 @@ git tag -a v$VERSION -m "Paprika $VERSION"
 git push origin v$VERSION
 ```
 
-Then create the GitHub release from that tag, with the version's section of `CHANGELOG.md` as its notes. Keep the images built in step 6; publishing them to a registry is not set up yet.
+Then create the GitHub release from that tag, with the version's section of `CHANGELOG.md` as its notes. Pushing the tag starts [`release-image.yml`](../../.github/workflows/release-image.yml), which builds the image from the tag, smoke-tests it and publishes it to GHCR and Docker Hub, signed and with its SBOM ([published images](docker.md#published-images)). Check that the run is green and that the tags it lists in its summary are there before announcing the release. A tag that was cut before the workflow existed (v0.1.0) is published by hand: **Actions → Release image → Run workflow** with the tag and **dry run** off.
 
 ## After the cut
 
