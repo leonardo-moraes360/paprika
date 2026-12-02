@@ -32,10 +32,10 @@ var goMigrations = []*goose.Migration{
 }
 
 func legacyColumns(ctx context.Context, tx *sql.Tx) error {
-	for _, c := range []struct{ table, column, def string }{
-		{"history", "meta", "TEXT NOT NULL DEFAULT ''"},
-		{"documents", "archived", "INTEGER NOT NULL DEFAULT 0"},
-		{"documents", "folder_id", "TEXT NOT NULL DEFAULT ''"},
+	for _, c := range []struct{ table, column, alter string }{
+		{"history", "meta", `ALTER TABLE history ADD COLUMN meta TEXT NOT NULL DEFAULT ''`},
+		{"documents", "archived", `ALTER TABLE documents ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`},
+		{"documents", "folder_id", `ALTER TABLE documents ADD COLUMN folder_id TEXT NOT NULL DEFAULT ''`},
 	} {
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, c.table, c.column).Scan(&n); err != nil {
@@ -44,7 +44,7 @@ func legacyColumns(ctx context.Context, tx *sql.Tx) error {
 		if n > 0 {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, c.table, c.column, c.def)); err != nil {
+		if _, err := tx.ExecContext(ctx, c.alter); err != nil {
 			return err
 		}
 	}
