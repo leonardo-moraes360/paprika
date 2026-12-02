@@ -46,6 +46,12 @@ Search is [Pagefind](https://pagefind.app): `site:build` indexes `dist/` after `
 
 The docs layout was drawn first in Paprika by `scripts/draw-docs.mjs`; the frames are in [`docs/en-US/assets/boards/site`](../../docs/en-US/assets/boards/site).
 
+## Search engines and AI
+
+Every page gets its own title, description, canonical link, `hreflang` pair (plus `x-default`), Open Graph and Twitter tags and JSON-LD (`WebSite`, `Organization` and `SoftwareApplication` on the landing page, `TechArticle` and `BreadcrumbList` on docs pages), all from `src/components/Head.astro` and `src/lib/seo.ts`. A docs page's description is the first paragraph of its Markdown. Pages marked `"index": false` in `src/docs.json` get `noindex` and stay out of the sitemap.
+
+For AI agents and crawlers the build also writes `llms.txt` and `llms-full.txt` (English) and `pt-BR/llms.txt` and `pt-BR/llms-full.txt`, and a Markdown copy of each docs page next to its HTML (`docs/install.html` → `docs/install.md`), with links made absolute. `robots.txt` allows every crawler, AI crawlers included, and keeps `/pagefind/` out. Inter and JetBrains Mono are served from `/fonts/` (from `@fontsource`), so no request goes to Google Fonts.
+
 ## Custom domain
 
 The site is served at `paprika.js.org` ([js.org](https://js.org) subdomain). Because it is deployed by a workflow, the domain is set in the repository's Settings → Pages (a `CNAME` file is ignored for workflow deployments). Set `PAPRIKA_SITE_URL` to build canonical links for another address; page links are relative, so the site also works under a sub-path.
