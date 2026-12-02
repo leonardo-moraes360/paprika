@@ -91,30 +91,47 @@ function readSource(src: string): string {
     .replace(/^(?:Português|English|Inglês):\s*\[[^\]]*\]\([^)]*\)\.?\s*\n+/gm, "");
 }
 
-const MD_LINK = /(!?)\[((?:[^\[\]]|\[[^\]]*\])*)\]\(<?([^)\s>]+)>?((?:\s+"[^"]*")?)\)/g;
 const HTML_ATTR = /\b(src|href)="([^"]+)"/g;
 
+const plain = new Marked({ gfm: true });
+
 export function docMarkdown(src: string, site: string): string {
-  const parts = readSource(src).split(/(^```[\s\S]*?^```)/m);
-  return parts
-    .map((part, i) =>
-      i % 2
-        ? part
-        : part
-            .replace(MD_LINK, (_, bang: string, text: string, link: string, title: string) =>
-              `${bang}[${text}](${absolute(bang ? resolveImage(link, src) : resolveHref(link, src), link, site)}${title})`,
-            )
-            .replace(HTML_ATTR, (_, attr: string, v: string) =>
-              `${attr}="${absolute(attr === "src" ? resolveImage(v, src) : resolveHref(v, src), v, site)}"`,
-            ),
-    )
-    .join("")
-    .trim() + "\n";
+  const md = readSource(src);
+  const links = new Map<string, string>();
+  plain.walkTokens(plain.lexer(md), (t) => {
+    if (t.type === "link" || t.type === "image") {
+      const link = (t as Tokens.Link).href;
+      links.set(`${t.type === "image" ? "!" : ""}${link}`, absolute(t.type === "image" ? resolveImage(link, src) : resolveHref(link, src), link, site));
+    }
+  });
+  const parts = md.split(/(^```[\s\S]*?^```)/m);
+  return (
+    parts
+      .map((part, i) => {
+        if (i % 2) return part;
+        let out = part;
+        for (const [key, to] of links) {
+          const from = key.startsWith("!") ? key.slice(1) : key;
+          if (from === to) continue;
+          for (const end of [")", " "]) out = out.split(`](${from}${end}`).join(`](${to}${end}`);
+        }
+        return out.replace(HTML_ATTR, (_, attr: string, v: string) => `${attr}="${absolute(attr === "src" ? resolveImage(v, src) : resolveHref(v, src), v, site)}"`);
+      })
+      .join("")
+      .trim() + "\n"
+  );
 }
 
-const plain = new Marked({ gfm: true });
 const decode = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+export function trimTrailing(s: string, chars: string): string {
+  let end = s.length;
+  while (end > 0 && chars.includes(s[end - 1])) end--;
+  return s.slice(0, end);
+}
+
+const dropSuffix = (s: string, suffix: string) => (s.endsWith(suffix) ? s.slice(0, -suffix.length).trimEnd() : s);
 
 export function summarize(text: string, max = 155): string {
   const t = text.replace(/\s+/g, " ").trim();
@@ -122,15 +139,15 @@ export function summarize(text: string, max = 155): string {
   const cut = t.slice(0, max - 1);
   const sentence = cut.lastIndexOf(". ");
   if (sentence > max * 0.5) return cut.slice(0, sentence + 1);
-  return cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:.\s]+$/, "") + "…";
+  return trimTrailing(cut.slice(0, cut.lastIndexOf(" ")), ",;:. ") + "…";
 }
 
 function describe(md: string): string {
   for (const t of plain.lexer(md)) {
     if (t.type !== "paragraph") continue;
-    const text = decode((plain.parseInline((t as Tokens.Paragraph).text) as string).replace(/<[^>]+>/g, ""))
-      .replace(/\s*(?:Back to the README|Voltar ao README)\.?\s*$/i, "")
+    const raw = decode((plain.parseInline((t as Tokens.Paragraph).text) as string).replace(/<[^<>]*>/g, ""))
       .trim();
+    const text = dropSuffix(dropSuffix(raw, "Back to the README."), "Voltar ao README.");
     if (text.length >= 40) return summarize(text);
   }
   return "";

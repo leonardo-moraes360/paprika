@@ -1,3 +1,4 @@
+import { trimTrailing } from "./markdown";
 import { REPO, pretty } from "./paths";
 
 export const SITE_NAME = "Paprika";
@@ -79,5 +80,5 @@ export function seoTitle(title: string, suffix: string, max = 60): string {
   if (short.length <= max) return short;
   const room = max - ` · ${SITE_NAME}`.length - 1;
   const cut = title.slice(0, room);
-  return `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:.\s-]+$/, "")}… · ${SITE_NAME}`;
+  return `${trimTrailing(cut.slice(0, cut.lastIndexOf(" ")), ",;:. -")}… · ${SITE_NAME}`;
 }
