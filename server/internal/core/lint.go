@@ -474,7 +474,7 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 			}
 		}
 
-		if typ == "page" {
+		if typ == "page" || typ == "sprite_layer" {
 			continue
 		}
 		if typ == "group" && len(node.Arr("children")) == 0 {

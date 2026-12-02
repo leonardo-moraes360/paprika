@@ -91,6 +91,7 @@ type Measure struct {
 func MeasureFromLayout(doc *Document, rootID string) (Measure, error) {
 	opts := LayoutOptions{}
 	if rootID != "" {
+		rootID = PaintRootID(doc, rootID)
 		opts.RootID = rootID
 	}
 	laid, err := Layout(doc, opts)
@@ -210,6 +211,7 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 	f := r2
 	var node *Node
 	if rootID != "" {
+		rootID = PaintRootID(doc, rootID)
 		node = GetNode(doc, rootID)
 		if node == nil {
 			return SVGResult{}, nil, fmt.Errorf(`node "%s" does not exist`, rootID)
@@ -453,7 +455,7 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 
 	emitNode = func(n *Node, parent box, root bool, mode int) (string, error) {
 		typ := n.Str("type")
-		if typ == "page" {
+		if typ == "page" || typ == "sprite_layer" {
 			return "", nil
 		}
 		var pn *Node

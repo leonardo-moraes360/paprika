@@ -27,7 +27,7 @@ export function instanceOwner(doc: Document, id: string | null): (FrameNode & { 
 }
 
 export function copyOwner(doc: Document, n: NodeT): (FrameNode & { instanceOf: string }) | undefined {
-  if (n.type === "page" || n.sourceId === undefined) return undefined;
+  if (n.type === "page" || n.type === "sprite_layer" || n.sourceId === undefined) return undefined;
   return instanceOwner(doc, n.parentId);
 }
 
@@ -158,7 +158,7 @@ function nodeSlot(n: NodeT): string | undefined {
 }
 
 function nodeSource(n: NodeT | undefined): string | undefined {
-  if (!n || n.type === "page") return undefined;
+  if (!n || n.type === "page" || n.type === "sprite_layer") return undefined;
   return n.sourceId;
 }
 

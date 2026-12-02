@@ -20,7 +20,7 @@ import { VectorSection } from "../sections/vector-section";
 import { WebSection } from "../sections/web-section";
 import type { NodePanelBase } from "./shared";
 
-type Plain = Exclude<Node, { type: "page" | "group" | "connector" }>;
+type Plain = Exclude<Node, { type: "page" | "group" | "connector" | "sprite_layer" }>;
 
 export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFontPicker, shortcuts }: NodePanelBase<Plain>) {
   const { t } = useTranslation();

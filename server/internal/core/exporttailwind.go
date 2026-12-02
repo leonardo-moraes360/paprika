@@ -359,7 +359,7 @@ func RenderTailwindHTML(doc *Document, opts RenderOptions) (string, Bounds, erro
 }
 
 func exportRoot(doc *Document, rootID string) (*Node, error) {
-	node := GetNode(doc, rootID)
+	node := GetNode(doc, PaintRootID(doc, rootID))
 	if node == nil {
 		return nil, fmt.Errorf(`node "%s" does not exist`, rootID)
 	}

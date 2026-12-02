@@ -1,5 +1,5 @@
 import { variantHidden } from "./component.js";
-import { contourPathOf, firstPage, pageRoots, resolveAsset, isContainer, isOval, type Document, type Node, type ShadowSpec, type TextNode } from "./schema.js";
+import { contourPathOf, firstPage, pageRoots, paintRootId, resolveAsset, isContainer, isOval, type Document, type Node, type ShadowSpec, type TextNode } from "./schema.js";
 import { canvasBounds, escapeHtml, svgAttrs } from "./render.js";
 import {
   connectorAttrs,
@@ -113,6 +113,7 @@ export const MEASURE_SCRIPT = `(() => {
 })()`;
 
 export function measureFromLayout(doc: Document, rootId?: string): Measure {
+  if (rootId) rootId = paintRootId(doc, rootId);
   const laid = layout(doc, rootId ? { rootId } : {});
   const node = rootId ? doc.nodes[rootId] : undefined;
   if (rootId && !node) throw new Error(`node "${rootId}" does not exist`);
@@ -158,7 +159,7 @@ export function exportSVG(
   const warn = (w: string) => {
     if (!warnings.includes(w)) warnings.push(w);
   };
-  const node = opts.rootId ? doc.nodes[opts.rootId] : undefined;
+  const node = opts.rootId ? doc.nodes[paintRootId(doc, opts.rootId)] : undefined;
   if (opts.rootId && !node) throw new Error(`node "${opts.rootId}" does not exist`);
   const page = node ? (node.type === "page" ? node : undefined) : firstPage(doc);
   const single = node && node.type !== "page" ? node : undefined;
@@ -249,7 +250,7 @@ export function exportSVG(
   };
 
   const emitNode = (n: Node, parent: Box, root: boolean, bodyOnly: boolean): string => {
-    if (n.type === "page") return "";
+    if (n.type === "page" || n.type === "sprite_layer") return "";
     const pn = n.parentId ? doc.nodes[n.parentId] : undefined;
     const inFlow = !root && pn?.type === "frame" && !!pn.layout && pn.layout.mode !== "none";
     const b = boxOf(n, parent, inFlow, root);

@@ -168,7 +168,7 @@ export function adoptPlan(doc: Document, shape: Flat, adopt: readonly string[], 
     const n = doc.nodes[id];
     if (!n) throw new Error(`node "${id}" does not exist`);
     if (id === shape.id) throw new Error(`"${id}" cannot adopt itself`);
-    if (n.type === "page") throw new Error(`"${id}" is a page`);
+    if (n.type === "page" || n.type === "sprite_layer") throw new Error(`"${id}" is a ${n.type}`);
     if (n.type === "connector") throw new Error(`"${id}" is a connector; its position follows its ends`);
     if (n.parentId !== shape.parentId) throw new Error(`"${id}" is not a sibling of "${shape.id}" (same parent required)`);
     const owner = copyOwner(doc, n);

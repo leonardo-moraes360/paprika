@@ -451,7 +451,7 @@ func NodeStyle(doc *Document, node *Node, asRoot bool) *CSS {
 
 func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 	vis := node.Bool("visible") && !variantHidden(doc, node)
-	if node.Str("type") == "page" {
+	if t := node.Str("type"); t == "page" || t == "sprite_layer" {
 		return jsonv.NewObject()
 	}
 	themeMode := ModeOf(doc, node)

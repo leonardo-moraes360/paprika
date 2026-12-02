@@ -321,7 +321,7 @@ type pforce struct {
 }
 
 func preferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH bool, fo pforce) wh {
-	if n.Str("type") == "page" {
+	if t := n.Str("type"); t == "page" || t == "sprite_layer" {
 		return wh{}
 	}
 	fw, hasFW := sizeNum(n, "width")
@@ -346,7 +346,7 @@ func preferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH 
 		return wh{w, h}
 	case "group", "connector":
 		return wh{numOr0(n, "width"), numOr0(n, "height")}
-	case "shape", "rect", "ellipse", "image", "path":
+	case "shape", "rect", "ellipse", "image", "path", "sprite":
 		w, h := 0.0, 0.0
 		if hasFW {
 			w = fw
@@ -863,6 +863,9 @@ func sizeNumOk(n *Node, key string) bool {
 func placeTree(doc *Document, id string, absX, absY float64, out *[]place, parentW, parentH float64, hasParent bool) {
 	n := GetNode(doc, id)
 	if n == nil {
+		return
+	}
+	if n.Str("type") == "sprite_layer" {
 		return
 	}
 	if n.Str("type") == "page" {

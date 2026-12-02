@@ -86,7 +86,7 @@ export function contentSummary(doc: Document, source: FrameNode | readonly strin
   }
   for (const id of ids) {
     const child = doc.nodes[id];
-    if (!child || child.type === "page") continue;
+    if (!child || child.type === "page" || child.type === "sprite_layer") continue;
     const kind = kindOf(child);
     kinds[kind] += 1;
     only = { kind, label: child.type === "text" ? child.text : child.name, x: round4(child.x - origin.x), y: round4(child.y - origin.y) };

@@ -8,6 +8,7 @@ function sizeStr(n: SceneNode): string {
 export function describeNode(n: Node): string {
   const parts = [`${n.type}#${n.id}`];
   if (n.name) parts.push(JSON.stringify(n.name));
+  if (n.type === "sprite_layer") return parts.join(" ");
   if (n.type === "page") {
     if (n.fill) parts.push(`fill=${n.fill}`);
     if (n.mode) parts.push(`mode=${n.mode}`);

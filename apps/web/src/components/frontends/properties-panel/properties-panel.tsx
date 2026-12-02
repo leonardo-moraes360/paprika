@@ -75,7 +75,7 @@ function PropertiesPanelView({
     body = <p className="px-3.5 py-3.5 text-sm text-muted">{t("frontends.propertiesPanel.nothingSelected")}</p>;
   } else if (selected.length > 1) {
     body = <MultiPanel doc={doc} ids={selected} shortcuts={shortcuts} onApply={onApply} onSelect={onSelect} onError={onError} />;
-  } else if (!node) {
+  } else if (!node || node.type === "sprite_layer") {
     body = <DocumentPanel doc={doc} lint={lint} activity={activity} activityMarker={activityMarker} onApply={onApply} onSelect={onSelect} onSelectActivity={onSelectActivity} />;
   } else if (node.type === "page") {
     body = <PagePanel {...base} doc={doc} node={node} set={setFor(node)} />;

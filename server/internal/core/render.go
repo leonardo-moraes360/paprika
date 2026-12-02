@@ -33,7 +33,7 @@ func RootBounds(doc *Document, id string) (Bounds, error) {
 	if n == nil {
 		return Bounds{}, fmt.Errorf(`node "%s" does not exist`, id)
 	}
-	if n.Str("type") == "page" {
+	if t := n.Str("type"); t == "page" || t == "sprite_layer" {
 		return CanvasBounds(doc, id), nil
 	}
 	w, h := 1.0, 1.0
@@ -356,6 +356,7 @@ func buildExportParts(doc *Document, opts RenderOptions, emit styleEmitter) (exp
 	var bounds Bounds
 	var node, page *Node
 	if opts.RootID != "" {
+		opts.RootID = PaintRootID(doc, opts.RootID)
 		node = GetNode(doc, opts.RootID)
 		if node == nil {
 			return exportParts{}, fmt.Errorf(`node "%s" does not exist`, opts.RootID)
@@ -746,7 +747,7 @@ func componentName(s string) string {
 }
 
 func ExportReact(doc *Document, rootID string, cssVariables bool) (string, error) {
-	node := GetNode(doc, rootID)
+	node := GetNode(doc, PaintRootID(doc, rootID))
 	if node == nil {
 		return "", fmt.Errorf(`node "%s" does not exist`, rootID)
 	}

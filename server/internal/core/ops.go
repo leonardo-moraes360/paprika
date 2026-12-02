@@ -420,7 +420,7 @@ func container(doc *Document, parentID any, i int) (listRef, error) {
 	if parent == nil {
 		return listRef{}, opErr(i, `parent "%s" does not exist`, pid)
 	}
-	if t := parent.Str("type"); !IsContainer(t) {
+	if t := parent.Str("type"); !IsContainer(t) && t != "sprite" {
 		return listRef{}, opErr(i, `parent "%s" is %s; only frame, group and page have children`, pid, t)
 	}
 	return listRef{own(doc, pid), "children"}, nil
@@ -435,10 +435,8 @@ func subtree(doc *Document, id string) []*Node {
 			return
 		}
 		out = append(out, n)
-		if IsContainer(n.Str("type")) {
-			for _, c := range n.Strings("children") {
-				walk(c)
-			}
+		for _, c := range TreeChildren(n) {
+			walk(c)
 		}
 	}
 	walk(id)
@@ -450,9 +448,24 @@ const (
 	groupSize  = "a group's width/height follow its children; move or resize the children"
 )
 
-func checkPlacement(typ string, parentID any, i int) error {
-	if _, inParent := parentID.(string); typ == "page" && inParent {
+const layerInSprite = "a sprite_layer can only be a child of a sprite"
+
+func checkPlacement(doc *Document, typ string, parentID any, i int) error {
+	pid, inParent := parentID.(string)
+	if typ == "page" && inParent {
 		return opErr(i, pageAtRoot)
+	}
+	parentType := ""
+	if inParent && pid != "__proto__" {
+		if p := GetNode(doc, pid); p != nil {
+			parentType = p.Str("type")
+		}
+	}
+	if typ == "sprite_layer" && parentType != "sprite" {
+		return opErr(i, layerInSprite)
+	}
+	if parentType == "sprite" && typ != "sprite_layer" {
+		return opErr(i, "a sprite only takes sprite_layer children (got %s)", typ)
 	}
 	return nil
 }
@@ -533,8 +546,8 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 	if GetNode(doc, idStr) != nil {
 		return opErr(i, `id "%s" already exists`, idStr)
 	}
-	if hasChildren && !IsContainer(typ) && !IsFlatShape(typ) {
-		return opErr(i, "only frame, group and page take children, and a rect, ellipse or path with children becomes a frame with that contour (got %s)", typ)
+	if hasChildren && !IsContainer(typ) && typ != "sprite" && !IsFlatShape(typ) {
+		return opErr(i, "only frame, group, page and sprite take children, and a rect, ellipse or path with children becomes a frame with that contour (got %s)", typ)
 	}
 	doNormalize := typ == "path" && !rest.Has("width") && !rest.Has("height") && !rest.Has("viewBox")
 	if rest.Has("normalize") {
@@ -588,7 +601,7 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 	if err != nil {
 		return err
 	}
-	if err := checkPlacement(typ, parentID, i); err != nil {
+	if err := checkPlacement(doc, typ, parentID, i); err != nil {
 		return err
 	}
 	props := rest.Spread()
@@ -688,7 +701,7 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 	}
 	props.Set("id", idStr)
 	props.Set("parentId", parentID)
-	if IsContainer(typ) {
+	if IsContainer(typ) || typ == "sprite" {
 		props.Set("children", []any{})
 	} else {
 		props.Delete("children")
@@ -995,6 +1008,11 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 		if props.Has("sourceId") && InstanceOwner(doc, mustGet(node, "parentId")) != nil {
 			return nil, opErr(i, sourceIDRule)
 		}
+		if node.Str("type") == "sprite" && props.Has("colorMode") {
+			if v, _ := props.Get("colorMode"); v != node.Str("colorMode") && SpriteHasPixels(doc, node) {
+				return nil, opErr(i, `sprite "%s" has pixels; colorMode can change only while its layers are empty`, id)
+			}
+		}
 		if !IsInstance(node) {
 			np, err := renormalizeUpdate(node, props, i)
 			if err != nil {
@@ -1111,7 +1129,7 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 		}
 		for _, n := range nodes {
 			if no := n.(*jsonv.Object); no.Str("id") == op.Str("rootId") {
-				if err := checkPlacement(no.Str("type"), parentID, i); err != nil {
+				if err := checkPlacement(doc, no.Str("type"), parentID, i); err != nil {
 					return nil, err
 				}
 				break
@@ -1150,8 +1168,11 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 		if err != nil {
 			return nil, err
 		}
-		if err := checkPlacement(node.Str("type"), target, i); err != nil {
+		if err := checkPlacement(doc, node.Str("type"), target, i); err != nil {
 			return nil, err
+		}
+		if node.Str("type") == "sprite_layer" && target != oldParent {
+			return nil, opErr(i, `a sprite_layer cannot leave its sprite "%v"`, oldParent)
 		}
 		from.removeAt(fromIndex)
 		to.insertAt(id, moveIndex(op, fromIndex))
@@ -1284,12 +1305,23 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 	derived := false
 	created := []string{}
 	deleted := map[string]bool{}
+	var touched []string
 	for i, raw := range ops {
 		parsed, err := z.Parse(OpSchema, raw)
 		if err != nil {
 			return nil, opErr(i, "invalid operation: %s", formatZod(err))
 		}
 		op := parsed.(*jsonv.Object)
+		switch op.Str("op") {
+		case "update", "move":
+			touched = append(touched, op.Str("id"))
+		case "restore":
+			for _, n := range op.Arr("nodes") {
+				if no, ok := n.(*jsonv.Object); ok {
+					touched = append(touched, no.Str("id"))
+				}
+			}
+		}
 		if op.Str("op") == "delete" {
 			id := op.Str("id")
 			if GetNode(draft, id) == nil && !deleted[id] {
@@ -1327,6 +1359,9 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 			if err != nil {
 				return nil, err
 			}
+			if msg := SpriteError(draft, append(touched, created...)); msg != "" {
+				return nil, opErr(len(ops)-1, "%s", msg)
+			}
 			inverse = append(inv, inverse...)
 			derived = true
 			if d.plain {
@@ -1350,6 +1385,9 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 				return nil, opErr(len(ops)-1, "%s", msg)
 			}
 			if msg := NestingError(doc, draft); msg != "" {
+				return nil, opErr(len(ops)-1, "%s", msg)
+			}
+			if msg := SpriteError(draft, append(touched, created...)); msg != "" {
 				return nil, opErr(len(ops)-1, "%s", msg)
 			}
 			if err := RouteConnectors(draft); err != nil {
@@ -1402,10 +1440,20 @@ func ParseDocument(input any) (*Document, error) {
 				return fmt.Errorf(`inconsistent document: page "%s" outside the top level`, id)
 			}
 			seen[id] = true
-			if IsContainer(n.Str("type")) {
-				if err := check(n.Strings("children"), id); err != nil {
-					return err
+			if n.Str("type") == "sprite_layer" {
+				if p, _ := parentID.(string); p == "" || GetNode(doc, p) == nil || GetNode(doc, p).Str("type") != "sprite" {
+					return fmt.Errorf(`inconsistent document: %s ("%s")`, layerInSprite, id)
 				}
+			}
+			if n.Str("type") == "sprite" {
+				for _, c := range n.Strings("children") {
+					if cn := GetNode(doc, c); cn != nil && cn.Str("type") != "sprite_layer" {
+						return fmt.Errorf(`inconsistent document: sprite "%s" only takes sprite_layer children (got %s "%s")`, id, cn.Str("type"), c)
+					}
+				}
+			}
+			if err := check(TreeChildren(n), id); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -1455,10 +1503,8 @@ func nesting(doc *Document) (int, string) {
 		if level > MaxNesting && first == "" {
 			first = id
 		}
-		if IsContainer(n.Str("type")) {
-			for _, c := range n.Strings("children") {
-				visit(c, level+1)
-			}
+		for _, c := range TreeChildren(n) {
+			visit(c, level+1)
 		}
 	}
 	for _, id := range doc.Strings("rootIds") {

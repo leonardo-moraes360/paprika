@@ -240,7 +240,7 @@ function growOf(c: SceneNode, row: boolean): number {
 }
 
 function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number } | WH, force?: { w?: number; h?: number }): WH {
-  if (n.type === "page") return { w: 0, h: 0 };
+  if (n.type === "page" || n.type === "sprite_layer") return { w: 0, h: 0 };
   const maxW = hint && "maxW" in hint ? hint.maxW : hint && "w" in hint ? hint.w : undefined;
   const maxH = hint && "maxH" in hint ? hint.maxH : hint && "h" in hint ? hint.h : undefined;
   const sizedHint = { maxW, maxH };
@@ -253,7 +253,7 @@ function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number
   }
   if (n.type === "group") return { w: fw ?? n.width, h: fh ?? n.height };
   if (n.type === "connector") return { w: fw ?? n.width, h: fh ?? n.height };
-  if (n.type === "shape" || n.type === "rect" || n.type === "ellipse" || n.type === "image" || n.type === "path") {
+  if (n.type === "shape" || n.type === "rect" || n.type === "ellipse" || n.type === "image" || n.type === "path" || n.type === "sprite") {
     return { w: fw ?? 0, h: fh ?? 0 };
   }
   if (hasGrid(n)) {
@@ -863,7 +863,7 @@ function placeGridFrame(doc: Document, n: GridFrame, absX: number, absY: number,
 
 function placeTree(doc: Document, id: string, absX: number, absY: number, out: Place[], parentInner?: WH): void {
   const n = doc.nodes[id];
-  if (!n || n.type === "page") {
+  if (!n || n.type === "page" || n.type === "sprite_layer") {
     if (n?.type === "page") {
       for (const c of n.children) placeTree(doc, c, 0, 0, out);
     }

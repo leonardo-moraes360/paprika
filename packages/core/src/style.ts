@@ -174,7 +174,7 @@ function xmlEscape(s: string): string {
 }
 
 export function nodeGradient(node: Node): Gradient | undefined {
-  if (node.type === "group" || node.type === "connector") return undefined;
+  if (node.type === "group" || node.type === "connector" || node.type === "sprite_layer") return undefined;
   return node.gradient;
 }
 
@@ -363,7 +363,7 @@ const GRID_JUSTIFY = { start: "start", center: "center", end: "end", between: "s
 const ALIGN = { start: "flex-start", center: "center", end: "flex-end", stretch: "stretch" } as const;
 
 export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; vars?: boolean } = {}): CSS {
-  if (node.type === "page") return {};
+  if (node.type === "page" || node.type === "sprite_layer") return {};
   const mode = modeOf(doc, node);
   const vis = node.visible && !variantHidden(doc, node);
   const paint = (v: string | number) => paintValue(doc, v, mode, opts.vars);
@@ -444,7 +444,7 @@ export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; v
   return frameCSS(css, doc, node, mode, vis, opts, paint);
 }
 
-function paintBox(css: CSS, doc: Document, node: Exclude<Node, { type: "group" | "connector" | "path" | "shape" | "page" }>, mode: string | undefined, vars: boolean | undefined, paint: (v: string | number) => string | number) {
+function paintBox(css: CSS, doc: Document, node: Exclude<Node, { type: "group" | "connector" | "path" | "shape" | "page" | "sprite_layer" }>, mode: string | undefined, vars: boolean | undefined, paint: (v: string | number) => string | number) {
   const gradient = nodeGradient(node);
   if (gradient) css.background = gradientCSS(doc, gradient, mode, vars);
   else if (node.fill) css.background = String(paint(node.fill));
@@ -997,6 +997,7 @@ export function lengthTokenError(doc: Document): string | undefined {
       }
       return;
     }
+    if (n.type === "sprite_layer") return;
     if (n.type === "page") {
       const fill = colorTokenProblem(doc, n.id, "fill", n.fill);
       if (fill) return fill;

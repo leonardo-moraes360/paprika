@@ -122,7 +122,7 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
       const el = index.element(id) ?? (vp ? elementOf(vp, id) : null);
       if (!vp || !el) return null;
       const node = index.doc().nodes[id];
-      const turnable = node && node.type !== "group" && node.type !== "connector" && node.type !== "page" ? node : null;
+      const turnable = node && node.type !== "group" && node.type !== "connector" && node.type !== "page" && node.type !== "sprite_layer" ? node : null;
       // A gesture that turns the node publishes the angle in the preview before the document has it: the outline and the handles follow it.
       const rotation = store.state.preview[id]?.rotation ?? turnable?.rotation ?? 0;
       return measureElement(el, vp.getBoundingClientRect(), view.get(), rotation);

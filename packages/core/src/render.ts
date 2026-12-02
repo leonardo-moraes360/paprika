@@ -1,5 +1,5 @@
 import { variantHidden } from "./component.js";
-import { firstPage, frameFluid, isRootFrame, pageRoots, resolveAsset, type Document, type Node } from "./schema.js";
+import { firstPage, frameFluid, paintRootId, isRootFrame, pageRoots, resolveAsset, type Document, type Node } from "./schema.js";
 import {
   SHAPE_SVG_CSS,
   SHAPE_TEXT_CSS,
@@ -40,7 +40,7 @@ export interface Bounds {
 export function rootBounds(doc: Document, id: string): Bounds {
   const n = doc.nodes[id];
   if (!n) throw new Error(`node "${id}" does not exist`);
-  if (n.type === "page") return canvasBounds(doc, id);
+  if (n.type === "page" || n.type === "sprite_layer") return canvasBounds(doc, id);
   const w = typeof n.width === "number" ? n.width : 1;
   const h = typeof n.height === "number" ? n.height : 1;
   return { x: n.x, y: n.y, width: Math.max(1, w), height: Math.max(1, h) };
@@ -245,7 +245,7 @@ function renderNode(doc: Document, node: Node, asRoot: boolean, vars: boolean, e
   const css: CSS = nodeStyle(doc, node, { asRoot, vars });
   const { overlay, plain, kids: kk } = layerLinks(doc, node, css, lk);
   const kz = kk.z;
-  if (offset && !asRoot && node.type !== "page") {
+  if (offset && !asRoot && node.type !== "page" && node.type !== "sprite_layer") {
     css.left = `${node.x - offset.x}px`;
     css.top = `${node.y - offset.y}px`;
   }
@@ -328,12 +328,12 @@ export function exportParts(doc: Document, opts: RenderOptions, emit: StyleEmitt
   const vars = !!opts.cssVariables;
   let body: string;
   let bounds: Bounds;
-  const node = opts.rootId ? doc.nodes[opts.rootId] : undefined;
+  const node = opts.rootId ? doc.nodes[paintRootId(doc, opts.rootId)] : undefined;
   if (opts.rootId && !node) throw new Error(`node "${opts.rootId}" does not exist`);
   const page = node ? (node.type === "page" ? node : undefined) : firstPage(doc);
   let fluidNodes: Node[];
   let auto = { w: false, h: false };
-  if (node && node.type !== "page") {
+  if (node && node.type !== "page" && node.type !== "sprite_layer") {
     if (node.type !== "connector") auto = { w: typeof node.width !== "number", h: typeof node.height !== "number" };
     bounds = rootBounds(doc, node.id);
     body = renderNode(doc, node, true, vars, emit);
@@ -461,7 +461,7 @@ export function componentName(s: string): string {
 }
 
 export function exportReact(doc: Document, rootId: string, opts: { cssVariables?: boolean } = {}): string {
-  const node = doc.nodes[rootId];
+  const node = doc.nodes[paintRootId(doc, rootId)];
   if (!node) throw new Error(`node "${rootId}" does not exist`);
   if (node.type === "page") throw new Error(`"${rootId}" is a page; export one of its frames (export_code with the frame id)`);
   const name = componentName(node.name || node.id);
