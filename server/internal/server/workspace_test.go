@@ -639,8 +639,8 @@ func TestArchivedColumnMigration(t *testing.T) {
 	if err != nil || len(ws) != 1 || ws[0].ID != "old" || ws[0].Archived || ws[0].Name != "Old" {
 		t.Fatalf("migrated = %+v, %v", ws, err)
 	}
-	var version string
-	if err := s.DB().QueryRow(`SELECT value FROM meta WHERE key = 'schema_version'`).Scan(&version); err != nil || version != "3" {
-		t.Fatalf("schema_version = %q, %v", version, err)
+	var version int64
+	if err := s.DB().QueryRow(`SELECT MAX(version_id) FROM goose_db_version WHERE is_applied = 1`).Scan(&version); err != nil || version != 2 {
+		t.Fatalf("goose version = %d, %v", version, err)
 	}
 }

@@ -129,7 +129,7 @@ func TestAssetsFollowWorkspacePaths(t *testing.T) {
 func TestAssetsTableMigration(t *testing.T) {
 	s, path := openTemp(t)
 	createRect(t, s, "a")
-	if _, err := s.DB().Exec(`DROP TABLE assets`); err != nil {
+	if _, err := s.DB().Exec(`DROP TABLE assets; DROP TABLE goose_db_version`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
