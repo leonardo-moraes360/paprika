@@ -153,6 +153,14 @@ export const appEn = {
       connector: "Arrow (snaps to shapes)",
       pin: "Point for the AI (click an element or drag an area)",
     },
+    pixelTools: {
+      pencil: "Pencil",
+      eraser: "Eraser",
+      bucket: "Paint bucket",
+      eyedropper: "Eyedropper (Alt with the pencil)",
+      line: "Line (Shift: 45°)",
+      rect: "Rectangle (Shift: square)",
+    },
     history: {
       loadFailed: "Could not load the history.",
       nodesGone: "None of the layers of that step exist any more.",
@@ -415,6 +423,14 @@ export const appPtBR: typeof appEn = {
       note: "Nota adesiva",
       connector: "Seta (prende nas formas)",
       pin: "Apontar para a IA (clique num elemento ou arraste uma área)",
+    },
+    pixelTools: {
+      pencil: "Lápis",
+      eraser: "Borracha",
+      bucket: "Balde de tinta",
+      eyedropper: "Conta-gotas (Alt no lápis)",
+      line: "Linha (Shift: 45°)",
+      rect: "Retângulo (Shift: quadrado)",
     },
     history: {
       loadFailed: "Não foi possível carregar o histórico.",

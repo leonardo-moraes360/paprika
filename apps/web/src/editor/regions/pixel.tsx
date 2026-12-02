@@ -1,0 +1,102 @@
+import { memo, useEffect } from "react";
+import { defaultLayer } from "@/components/frontends/canvas";
+import { PixelBar, PixelPalette } from "@/components/frontends/pixel-editor";
+import { pixelSprite, samePixelSprite } from "@/adapters/pixel";
+import { useLive, useLiveClient } from "@/data/live";
+import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
+
+function usePixelSprite() {
+  const spriteId = useEditor((s) => s.pixel?.spriteId ?? null);
+  return useLive((s) => pixelSprite(s.doc, spriteId), samePixelSprite);
+}
+
+export const PixelBarRegion = memo(function PixelBarRegion() {
+  const pixel = useEditor((s) => s.pixel);
+  const sprite = usePixelSprite();
+  const actions = useEditorActions();
+  if (!pixel || !sprite) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-16 z-10 flex justify-center px-4">
+      <PixelBar
+        className="pointer-events-auto max-w-full flex-wrap justify-center"
+        name={sprite.name}
+        width={sprite.width}
+        height={sprite.height}
+        mode={sprite.mode}
+        colors={sprite.colors}
+        frame={pixel.frame}
+        frames={sprite.frames}
+        brush={pixel.brush}
+        grid={pixel.grid}
+        onion={pixel.onion}
+        onFrameChange={(frame) => actions.setPixel({ frame })}
+        onBrushChange={(brush) => actions.setPixel({ brush })}
+        onGridChange={(grid) => actions.setPixel({ grid })}
+        onOnionChange={(onion) => actions.setPixel({ onion })}
+        onDone={actions.exitPixels}
+      />
+    </div>
+  );
+});
+
+export const PixelPaletteRegion = memo(function PixelPaletteRegion() {
+  const primary = useEditor((s) => s.pixel?.primary ?? null);
+  const secondary = useEditor((s) => s.pixel?.secondary ?? null);
+  const sprite = usePixelSprite();
+  const actions = useEditorActions();
+  if (!sprite) return null;
+  return (
+    <div className="h-full min-h-0 overflow-y-auto bg-panel">
+      <PixelPalette
+        swatches={sprite.swatches}
+        primary={primary}
+        secondary={secondary}
+        onPrimaryChange={(index) => actions.setPixel({ primary: index })}
+        onSecondaryChange={(index) => actions.setPixel({ secondary: index })}
+        onSwap={actions.swapPixelColors}
+      />
+    </div>
+  );
+});
+
+export function PixelGuard() {
+  const live = useLiveClient().store;
+  const editor = useEditorStore();
+  useEffect(() => {
+    const check = () => {
+      const pixel = editor.state.pixel;
+      if (!pixel) return;
+      const doc = live.state.doc;
+      const sprite = doc?.nodes[pixel.spriteId];
+      if (!doc || sprite?.type !== "sprite") {
+        editor.actions.exitPixels();
+        return;
+      }
+      const layer = doc.nodes[pixel.layerId];
+      if (layer?.type !== "sprite_layer" || layer.parentId !== sprite.id) {
+        const next = defaultLayer(doc, sprite);
+        if (next) editor.actions.setPixel({ layerId: next });
+        else editor.actions.exitPixels();
+        return;
+      }
+      if (pixel.frame >= sprite.frames.length)
+        editor.actions.setPixel({ frame: sprite.frames.length - 1 });
+      const selected = editor.state.selection;
+      const picked =
+        selected.length === 1 ? doc.nodes[selected[0]!] : undefined;
+      if (picked?.type === "sprite_layer" && picked.parentId === sprite.id) {
+        if (picked.id !== pixel.layerId)
+          editor.actions.setPixel({ layerId: picked.id });
+      } else if (selected.some((id) => id !== sprite.id))
+        editor.actions.exitPixels();
+    };
+    check();
+    const a = live.subscribe(check);
+    const b = editor.subscribe(check);
+    return () => {
+      a.unsubscribe();
+      b.unsubscribe();
+    };
+  }, [live, editor]);
+  return null;
+}

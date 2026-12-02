@@ -13,6 +13,7 @@ import { useEditorStore } from "../editor-store";
 import { createWasmLoader } from "../wasm-module";
 import { writeRendererPreference } from "../renderer-preference";
 import { useApplyOps } from "../use-apply";
+import { usePixelEdit } from "../use-pixel-edit";
 import { useSelectionActions } from "../use-selection-actions";
 
 /**
@@ -101,6 +102,10 @@ export function CanvasRegion() {
     [editor],
   );
 
+  const pixels = usePixelEdit();
+  const onEditSprite = useCallback((spriteId: string, layerId: string | null) => void pixels.enter(spriteId, layerId), [pixels]);
+  const onPixelSample = useCallback((index: number | null, secondary: boolean) => editor.actions.setPixel(secondary ? { secondary: index } : { primary: index }), [editor]);
+
   const onPick = useCallback(
     (id: string | null) => {
       const pick = editor.state.picker;
@@ -151,6 +156,8 @@ export function CanvasRegion() {
         onPinSelect={onPinSelect}
         onSample={onSample}
         onPick={onPick}
+        onEditSprite={onEditSprite}
+        onPixelSample={onPixelSample}
       />
       {source}
     </>

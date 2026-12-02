@@ -5,6 +5,7 @@ import { useLive } from "@/data/live";
 import { RegionProfiler } from "@/perf";
 import { editorRightTabs, useEditor, useEditorActions, type EditorRightTab } from "../editor-store";
 import { Activity } from "./activity";
+import { PixelPaletteRegion } from "./pixel";
 import { Properties } from "./properties";
 import { TeamPanel } from "./team";
 
@@ -32,6 +33,7 @@ function RightTabs({ value }: { value: EditorRightTab }) {
 export function RightPanel() {
   const hasTeam = useLive((s) => s.team != null);
   const tab = useEditor((s) => s.rightTab);
+  const pixel = useEditor((s) => s.pixel !== null);
   const showTeam = hasTeam && tab === "team";
   // A constant element per panel: re-rendering it (the tabs came or went) does not visit the activity region.
   const activityRegion = useMemo(
@@ -43,6 +45,14 @@ export function RightPanel() {
     [],
   );
   const tabs = useMemo(() => (hasTeam ? <RightTabs value={showTeam ? "team" : "properties"} /> : null), [hasTeam, showTeam]);
+  if (pixel)
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <RegionProfiler id="pixel-palette">
+          <PixelPaletteRegion />
+        </RegionProfiler>
+      </div>
+    );
   return (
     <div className="flex h-full min-h-0 flex-col">
       {showTeam ? (

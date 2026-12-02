@@ -58,6 +58,10 @@ export function useLayerMenu(rt: CanvasRuntime, props: RefObject<CanvasProps>): 
   const { t } = useTranslation();
   const [controller] = useState(() => createMenuController<Payload>());
   const onContextMenu = (event: MouseEvent) => {
+    if (rt.pixel()) {
+      event.preventDefault();
+      return;
+    }
     if (rt.tool() !== "select") return;
     const ids = layersUnderPoint(rt, event.clientX, event.clientY);
     if (ids.length === 0) return;
