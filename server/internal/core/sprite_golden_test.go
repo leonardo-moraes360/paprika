@@ -2,6 +2,7 @@ package core
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
@@ -78,5 +79,37 @@ func TestGoldenSpriteRaster(t *testing.T) {
 		want := c.Obj("result")
 		got := jsonv.NewObject("width", float64(r.Width), "height", float64(r.Height), "data", intsOf(r.Data))
 		eq(t, label, jsonv.Stringify(got, ""), jsonv.Stringify(want, ""))
+	}
+}
+
+func TestGoldenSpriteOpsUndoRedo(t *testing.T) {
+	g := loadGolden(t)
+	docs := baseDocs(t, g)
+	seen := 0
+	for _, v := range g.Arr("opResults") {
+		c := v.(*jsonv.Object)
+		label := jsonv.Stringify(c.Arr("ops"), "")
+		if !c.Bool("ok") || !strings.Contains(label, `"op":"paint"`) && !strings.Contains(label, `"op":"sprite_frames"`) {
+			continue
+		}
+		seen++
+		base := docs[c.Str("doc")]
+		r, err := ApplyOps(base, c.Arr("ops"))
+		if err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+		back, err := ApplyOps(r.Doc, r.Inverse)
+		if err != nil {
+			t.Fatalf("%s undo: %v", label, err)
+		}
+		eq(t, "undo "+label, jsonv.Stringify(Nodes(back.Doc), ""), jsonv.Stringify(Nodes(base), ""))
+		redo, err := ApplyOps(back.Doc, back.Inverse)
+		if err != nil {
+			t.Fatalf("%s redo: %v", label, err)
+		}
+		eq(t, "redo "+label, jsonv.Stringify(Nodes(redo.Doc), ""), jsonv.Stringify(Nodes(r.Doc), ""))
+	}
+	if seen < 25 {
+		t.Fatalf("only %d sprite op cases", seen)
 	}
 }

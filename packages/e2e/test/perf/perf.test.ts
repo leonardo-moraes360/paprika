@@ -13,7 +13,8 @@ import { pinLocale } from "../e2e/locale.js";
 import { BUDGETS } from "./budgets.js";
 import { evaluate, table, writeReport, type Result } from "./report.js";
 import { buildWorstCase, type WorstCase } from "./synthetic.js";
-import { instrument, longTasks, cdpDelta, mcp, measureFrames, median } from "./helpers.js";
+import { instrument, longTasks, cdpDelta, mcp, measureFrames, median, percentile } from "./helpers.js";
+import { applyOps, createDocument, encodeCel, spriteRaster } from "@paprika/core";
 
 const hasWeb = existsSync(webDist);
 const log = (m: string) => {
@@ -205,6 +206,62 @@ describe("perf: worst-case document", () => {
     notes.serverCreate200 = { small: base.create, heavy: big.create };
     notes.serverDelete200 = { small: base.remove, heavy: big.remove };
     assertWithinBudgets([record("serverCreate200Ms", big.create, base.create), record("serverDelete200Ms", big.remove, base.remove)]);
+  }, 180_000);
+
+  it("sprite: scrubbing and a 200-pixel stroke on a 256×256 sprite with 8 layers × 24 frames", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "paprika-perf-sprite-"));
+    const size = 256;
+    const layers = Array.from({ length: 8 }, (_, l) => {
+      const cels: Record<string, unknown> = {};
+      for (let f = 0; f < 24; f++) {
+        const px = new Uint8Array(size * size);
+        for (let i = 0; i < px.length; i++) px[i] = ((i * 7 + f * 13 + l) >> 3) % 16;
+        cels[f] = { x: 0, y: 0, w: size, h: size, data: encodeCel(px, 1) };
+      }
+      return { type: "sprite_layer", id: `spl${l}`, cels };
+    });
+    const palette = Array.from({ length: 16 }, (_, i) => ({ color: `#${(i * 16).toString(16).padStart(2, "0")}8040` }));
+    const doc = applyOps(createDocument("Sprite", "perfsprite"), [
+      { op: "create", node: { type: "sprite", id: "spr", width: 512, height: 512, gridWidth: size, gridHeight: size, palette, frames: Array.from({ length: 24 }, () => ({ duration: 100 })), children: layers } as never },
+    ]).doc;
+    const file = join(dir, "sprite.paprika.json");
+    await writeFile(file, JSON.stringify(doc));
+    const scrub: number[] = [];
+    for (let f = 0; f < 24; f++) {
+      const t = performance.now();
+      spriteRaster(doc, "spr", f);
+      scrub.push(performance.now() - t);
+    }
+    const srv = await startServer({ seed: file });
+    try {
+      const frames = { sizes: [] as number[], version: 0, docs: 0 };
+      const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { maxPayload: 256 * 1024 * 1024 });
+      docFrames(ws, frames);
+      await new Promise((ok, fail) => {
+        ws.once("open", ok);
+        ws.once("error", fail);
+      });
+      await settle(frames, 500);
+      const stroke: number[] = [];
+      const bytes: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        frames.sizes.length = 0;
+        const runs = Array.from({ length: 200 }, (_, k) => ({ x: (k * 37 + i) % size, y: k, values: [(k + i) % 16] }));
+        stroke.push((await mcp(srv.url, "apply_ops", { ops: [{ op: "paint", id: `spl${i % 8}`, frame: i * 3, runs }] })).ms);
+        await settle(frames, 300);
+        bytes.push(frames.sizes.reduce((a, b) => a + b, 0));
+      }
+      const undo: number[] = [];
+      for (let i = 0; i < 3; i++) undo.push((await mcp(srv.url, "undo", {})).ms);
+      ws.close();
+      const strokeMs = median(stroke.slice(1));
+      const strokeBytes = median(bytes.slice(1));
+      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length };
+      assertWithinBudgets([record("spriteScrubFrameMs", percentile(scrub, 0.95)), record("spriteStrokeMs", strokeMs), record("spriteStrokeWsBytes", strokeBytes)]);
+    } finally {
+      await srv.stop();
+      await rm(dir, { recursive: true, force: true });
+    }
   }, 180_000);
 
   it("slow-tab: a slow consumer ends on the latest version", async () => {

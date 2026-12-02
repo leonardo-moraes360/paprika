@@ -105,3 +105,12 @@ func spriteLayerSchema() *z.ObjectSchema {
 		z.Field{Name: "cels", Schema: z.Default(z.Record(z.String().Regex(`^(0|[1-9][0-9]{0,2})$`, `/^(0|[1-9][0-9]{0,2})$/`, "a cel key is a frame index (0, 1, 2...)"), spriteCelSchema()), jsonv.NewObject())},
 	)
 }
+
+func paintBoxFields() []z.Field {
+	return []z.Field{
+		{Name: "x", Schema: spriteInt(0, SpriteMaxGrid-1)},
+		{Name: "y", Schema: spriteInt(0, SpriteMaxGrid-1)},
+		{Name: "w", Schema: spriteInt(1, SpriteMaxGrid)},
+		{Name: "h", Schema: spriteInt(1, SpriteMaxGrid)},
+	}
+}

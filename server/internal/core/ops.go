@@ -159,6 +159,31 @@ func init() {
 			z.Field{Name: "op", Schema: z.Literal("set_assets")},
 			z.Field{Name: "assets", Schema: z.Record(AssetNameSchema, z.Nullable(AssetSrcSchema))},
 		)),
+		z.Option("paint", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("paint")},
+			z.Field{Name: "id", Schema: z.String()},
+			z.Field{Name: "frame", Schema: spriteInt(0, SpriteMaxFrames-1)},
+			z.Field{Name: "runs", Schema: z.Optional(z.Array(z.Object(
+				z.Field{Name: "x", Schema: spriteInt(0, SpriteMaxGrid-1)},
+				z.Field{Name: "y", Schema: spriteInt(0, SpriteMaxGrid-1)},
+				z.Field{Name: "values", Schema: z.Array(spriteInt(0, 255)).Min(1).Max(4 * SpriteMaxGrid)},
+			)).Max(65_536))},
+			z.Field{Name: "rect", Schema: z.Optional(z.Object(append(paintBoxFields(), z.Field{Name: "data", Schema: z.String().Max(SpriteMaxLayerData)})...))},
+			z.Field{Name: "unlink", Schema: z.Optional(z.Bool())},
+			z.Field{Name: "cel", Schema: z.Optional(z.Nullable(z.Union(
+				z.Object(paintBoxFields()...),
+				z.Object(z.Field{Name: "link", Schema: spriteInt(0, SpriteMaxFrames-1)}),
+			)))},
+		)),
+		z.Option("sprite_frames", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("sprite_frames")},
+			z.Field{Name: "id", Schema: z.String()},
+			z.Field{Name: "action", Schema: z.Enum("insert", "delete", "move", "duplicate")},
+			z.Field{Name: "at", Schema: spriteInt(0, SpriteMaxFrames)},
+			z.Field{Name: "count", Schema: z.Optional(spriteInt(1, SpriteMaxFrames))},
+			z.Field{Name: "to", Schema: z.Optional(spriteInt(0, SpriteMaxFrames-1))},
+			z.Field{Name: "durations", Schema: z.Optional(z.Array(spriteInt(1, 65_535)).Max(SpriteMaxFrames))},
+		)),
 	)
 }
 
@@ -1227,6 +1252,19 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 	case "convert_to_shape":
 		return convertToShape(doc, op, i)
 
+	case "paint", "sprite_frames":
+		var inv []any
+		var err error
+		if op.Str("op") == "paint" {
+			inv, err = ApplyPaint(doc, op)
+		} else {
+			inv, err = ApplySpriteFrames(doc, op)
+		}
+		if err != nil {
+			return nil, opErr(i, "%s", err.Error())
+		}
+		return inv, nil
+
 	case "group", "ungroup", "add_page", "detach", "combine_paths", "align", "distribute", "wrap", "reveal", "convert_to_path":
 		var plan []any
 		var err error
@@ -1315,6 +1353,14 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 		switch op.Str("op") {
 		case "update", "move":
 			touched = append(touched, op.Str("id"))
+		case "sprite_frames":
+			touched = append(touched, op.Str("id"))
+		case "paint":
+			if l := GetNode(draft, op.Str("id")); l != nil {
+				if p, ok := l.Get("parentId"); ok && p != nil {
+					touched = append(touched, p.(string))
+				}
+			}
 		case "restore":
 			for _, n := range op.Arr("nodes") {
 				if no, ok := n.(*jsonv.Object); ok {
