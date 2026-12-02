@@ -2,9 +2,9 @@
 
 # ADR 0013: Sprite nodes for pixel art
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer's choice, 2026-12-02: option D)
 - **Date:** 2026-12-02
-- **Code (when accepted):** `packages/core` (`schema.ts`, `ops.ts`, a new `sprite.ts`, `displayList.ts`, `style.ts`, `render.ts`), the Go port in `server/internal/core`, `server/internal/server` (screenshot and export through `paprika-render`), `server/contract/mcp.json`, `apps/web` (canvas, layers, later the pixel edit mode)
+- **Code:** `packages/core` (`schema.ts`, `ops.ts`, a new `sprite.ts`, `displayList.ts`, `style.ts`, `render.ts`), the Go port in `server/internal/core`, `server/internal/server` (screenshot and export through `paprika-render`), `server/contract/mcp.json`, `apps/web` (canvas, layers, later the pixel edit mode)
 - **Backlog:** AB, PAP-A-110 (this ADR), then PAP-A-111..116. Research: [pixel art spike](../research/pixel-art-2d.md) and the [Aseprite reference](../research/aseprite-reference.md) (PR #361)
 
 ## Context

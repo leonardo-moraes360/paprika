@@ -2,9 +2,9 @@
 
 # ADR 0013: Nós de sprite para pixel art
 
-- **Status:** Proposto
+- **Status:** Aceito (escolha do mantenedor, 2026-12-02: opção D)
 - **Data:** 2026-12-02
-- **Código (quando aceito):** `packages/core` (`schema.ts`, `ops.ts`, um `sprite.ts` novo, `displayList.ts`, `style.ts`, `render.ts`), o porte em Go em `server/internal/core`, `server/internal/server` (screenshot e export pelo `paprika-render`), `server/contract/mcp.json`, `apps/web` (canvas, camadas, depois o modo de edição de pixels)
+- **Código:** `packages/core` (`schema.ts`, `ops.ts`, um `sprite.ts` novo, `displayList.ts`, `style.ts`, `render.ts`), o porte em Go em `server/internal/core`, `server/internal/server` (screenshot e export pelo `paprika-render`), `server/contract/mcp.json`, `apps/web` (canvas, camadas, depois o modo de edição de pixels)
 - **Backlog:** AB, PAP-A-110 (este ADR), depois PAP-A-111..116. Pesquisa: [spike de pixel art](../research/pixel-art-2d.md) e a [referência do Aseprite](../research/aseprite-reference.md) (PR #361)
 
 ## Contexto
