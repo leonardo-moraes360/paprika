@@ -72,7 +72,9 @@ const frameNode = (name, children, extra = {}) => ({ type: "frame", name, clip: 
 
 // ---- capture ---------------------------------------------------------------------------------------------------
 
-async function openCanvas(browser, locale, viewport = { width: 1180, height: 760 }, scale = 2) {
+const HERO_VIEWPORT = { width: 1180, height: 760 };
+
+async function openCanvas(browser, locale, viewport = HERO_VIEWPORT, scale = 2) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: scale, colorScheme: "dark", locale });
   await page.goto(`${BASE}/w/${workspace}`, { waitUntil: "networkidle" });
   await sleep(1200);
@@ -97,14 +99,14 @@ async function zoom(page, at, steps) {
 /** Films `clip` while `action` runs, then `tail` ms more; identical consecutive frames are merged. */
 async function film(pages, action, { tail = 1500, every = 90 } = {}) {
   const shots = [];
-  let done = false;
+  const stop = new AbortController();
   const grab = async () => {
     const bufs = [];
     for (const { page, clip } of pages) bufs.push(await page.screenshot({ clip }));
     shots.push({ at: Date.now(), bufs });
   };
   const loop = (async () => {
-    while (!done) {
+    while (!stop.signal.aborted) {
       const t = Date.now();
       await grab();
       await sleep(Math.max(0, every - (Date.now() - t)));
@@ -112,7 +114,7 @@ async function film(pages, action, { tail = 1500, every = 90 } = {}) {
   })();
   await action();
   await sleep(tail);
-  done = true;
+  stop.abort();
   await loop;
   await grab();
   return shots;
