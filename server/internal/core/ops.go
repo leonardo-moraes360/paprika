@@ -830,12 +830,11 @@ func expandPatch(node *Node, props *jsonv.Object, i int) (*jsonv.Object, map[str
 	var order []string
 	for _, key := range props.Keys() {
 		v, _ := props.Get(key)
-		dot := strings.IndexByte(key, '.')
-		if dot < 0 {
+		field, sub, found := strings.Cut(key, ".")
+		if !found {
 			out.Set(key, v)
 			continue
 		}
-		field, sub := key[:dot], key[dot+1:]
 		if field == "" || sub == "" || strings.Contains(sub, ".") {
 			return nil, nil, nil, opErr(i, `"%s": a patch key is "field.key", one level deep`, key)
 		}
