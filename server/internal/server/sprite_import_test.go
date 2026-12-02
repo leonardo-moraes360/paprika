@@ -181,3 +181,76 @@ func TestImportSpriteErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestImportSpriteMapsOntoAPalette(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	red, blue, off := color.NRGBA{255, 0, 0, 255}, color.NRGBA{0, 0, 255, 255}, color.NRGBA{250, 4, 2, 255}
+	src := spriteDataURL("image/png", pngOf(t, 3, 1, map[[2]int]color.NRGBA{{0, 0}: blue, {1, 0}: red}))
+	r, text := callTool(t, m, "import_sprite", obj("src", src, "palette", []any{"#00ff00", obj("color", "#ff0000", "name", "red"), "#0000ff"}))
+	if r == nil {
+		t.Fatal(text)
+	}
+	sc := r.Obj("structuredContent")
+	sprite := s.Doc().Obj("nodes").Obj(sc.Str("spriteId"))
+	pal := sprite.Arr("palette")
+	if sc.Num("paletteSize") != 4 || pal[0].(*jsonv.Object).Str("color") != "#00000000" || pal[2].(*jsonv.Object).Str("name") != "red" {
+		t.Fatalf("palette %v", pal)
+	}
+	if rows := pixelRows(t, m, sc.Strings("layerIds")[0]); !slices.Equal(rows, []string{"32."}) {
+		t.Fatalf("rows %v", rows)
+	}
+
+	gpl := "GIMP Palette\nName: Test\nColumns: 4\n#\n  0   0   0\tUntitled\n255   0   0\tRed\n  0   0 255\tDeep blue\n"
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "project.gpl"), []byte(gpl), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(ImportDirsEnv, dir)
+	for _, p := range []any{gpl, "project.gpl"} {
+		r, text = callTool(t, m, "import_sprite", obj("src", src, "palette", p))
+		if r == nil {
+			t.Fatal(text)
+		}
+		sc = r.Obj("structuredContent")
+		pal = s.Doc().Obj("nodes").Obj(sc.Str("spriteId")).Arr("palette")
+		if len(pal) != 4 || pal[3].(*jsonv.Object).Str("name") != "Deep blue" || pal[1].(*jsonv.Object).Has("name") {
+			t.Fatalf("gpl palette %v", pal)
+		}
+		if rows := pixelRows(t, m, sc.Strings("layerIds")[0]); !slices.Equal(rows, []string{"32."}) {
+			t.Fatalf("gpl rows %v", rows)
+		}
+	}
+
+	offSrc := spriteDataURL("image/png", pngOf(t, 2, 1, map[[2]int]color.NRGBA{{0, 0}: off, {1, 0}: blue}))
+	if r, text := callTool(t, m, "import_sprite", obj("src", offSrc, "palette", []any{"#ff0000", "#0000ff"})); r != nil || !strings.Contains(text, "1 image color not in the palette: #fa0402") || !strings.Contains(text, "paletteMatch") {
+		t.Fatalf("exact: %s", text)
+	}
+	r, text = callTool(t, m, "import_sprite", obj("src", offSrc, "palette", []any{"#00000000", "#ff0000", "#0000ff"}, "paletteMatch", "nearest"))
+	if r == nil {
+		t.Fatal(text)
+	}
+	sc = r.Obj("structuredContent")
+	if !strings.Contains(strings.Join(sc.Strings("warnings"), ""), "mapped to the nearest entry") || sc.Num("paletteSize") != 3 {
+		t.Fatalf("nearest %v", sc)
+	}
+	if rows := pixelRows(t, m, sc.Strings("layerIds")[0]); !slices.Equal(rows, []string{"12"}) {
+		t.Fatalf("nearest rows %v", rows)
+	}
+
+	for _, c := range []struct {
+		args *jsonv.Object
+		want string
+	}{
+		{obj("src", src, "palette", []any{"#ff0000"}, "colorMode", "rgba"), "palette makes an indexed sprite"},
+		{obj("src", src, "paletteMatch", "nearest"), "paletteMatch needs palette"},
+		{obj("src", src, "palette", []any{"nope"}), `palette[0]: "nope" is not a color`},
+		{obj("src", src, "palette", "GIMP Palette\n1 2\n"), ".gpl line 2"},
+		{obj("src", src, "palette", "missing.gpl"), "palette: cannot read"},
+		{obj("src", spriteDataURL("application/octet-stream", asetest.Encode(importAse(), asetest.Options{})), "palette", []any{"#ff0000"}), "palette does not apply to an .aseprite file"},
+	} {
+		if r, text := callTool(t, m, "import_sprite", c.args); r != nil || !strings.Contains(text, c.want) {
+			t.Errorf("%v: %q want %q", c.args, text, c.want)
+		}
+	}
+}
