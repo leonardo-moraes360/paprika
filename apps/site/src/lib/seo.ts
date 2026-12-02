@@ -46,6 +46,7 @@ export function softwareApplication(origin: string, url: string, lang: string, d
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
     downloadUrl: REPO,
     softwareHelp: `${origin}/docs/`,
+    image: `${origin}/og/${lang === "pt-BR" ? "pt-BR" : "en"}.png`,
     publisher: { "@id": `${origin}/#organization` },
   };
 }

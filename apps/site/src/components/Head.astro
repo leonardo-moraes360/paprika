@@ -1,6 +1,7 @@
 ---
 import { fontFaces, PRELOAD } from "../lib/fonts";
 import { rel } from "../lib/paths";
+import { UI } from "../lib/ui";
 import { SITE_NAME, absoluteUrl, graph, siteOrigin, type JsonLd } from "../lib/seo";
 
 interface Props {
@@ -22,6 +23,9 @@ const url = absoluteUrl(origin, page);
 const fallback = alternates.find(([l]) => l === "en");
 const asset = (path: string) => (page === "404.html" ? `/${path}` : rel(page, path));
 const fonts = fontFaces((file) => asset(`fonts/${file}`));
+const ogLang = lang === "pt-BR" ? "pt-BR" : "en";
+const image = `${origin}/og/${ogLang}.png`;
+const imageAlt = UI[ogLang].ogAlt;
 const locale = (l: string) => (l === "pt-BR" ? "pt_BR" : "en_US");
 ---
 <meta charset="utf-8" />
@@ -40,7 +44,14 @@ const locale = (l: string) => (l === "pt-BR" ? "pt_BR" : "en_US");
 <meta property="og:url" content={url} />
 <meta property="og:locale" content={locale(lang)} />
 {alternates.filter(([l]) => l !== lang).map(([l]) => <meta property="og:locale:alternate" content={locale(l)} />)}
-<meta name="twitter:card" content="summary" />
+<meta property="og:image" content={image} />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content={imageAlt} />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content={image} />
+<meta name="twitter:image:alt" content={imageAlt} />
 <meta name="twitter:title" content={title} />
 <meta name="twitter:description" content={description} />
 <meta name="theme-color" content={themeColor} />

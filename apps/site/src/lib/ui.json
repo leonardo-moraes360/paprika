@@ -47,7 +47,8 @@
         "pt-BR/llms.txt"
       ],
       "full": "All docs in one file"
-    }
+    },
+    "ogAlt": "Paprika: the design canvas where you and your AI agent draw together"
   },
   "pt-BR": {
     "other": "en",
@@ -97,6 +98,7 @@
         "llms.txt"
       ],
       "full": "Toda a documentação num arquivo só"
-    }
+    },
+    "ogAlt": "Paprika: o canvas de design em que você e o seu agente de IA desenham juntos"
   }
 }
