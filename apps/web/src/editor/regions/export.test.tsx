@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 /** The editor mounts the dialog only after the document is in, so the flag is raised once it is served. */
-async function setup(initial: Record<string, unknown> = {}, routes: Parameters<typeof fakeHttp>[0] = {}, flag = true) {
+async function setup(initial: Record<string, unknown> = {}, routes: Parameters<typeof fakeHttp>[0] = {}, flag = true, edit?: (doc: Awaited<ReturnType<typeof renderRegions>>["doc"]) => void) {
   const downloads: Blob[] = [];
   // The download is a click on a link with a blob URL: jsdom would try to navigate to it and print "Not implemented: navigation".
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
@@ -24,6 +24,7 @@ async function setup(initial: Record<string, unknown> = {}, routes: Parameters<t
     ...routes,
   });
   const view = await renderRegions({ regions: [["export", <Export key="e" />]], initial });
+  edit?.(view.doc);
   serve(view.rig, view.doc);
   if (flag) act(() => view.handle.current!.actions.openDialog("export"));
   return { ...view, calls, downloads };
@@ -77,6 +78,26 @@ describe("Export region", () => {
     expect(view.calls.map((c) => `${c.method} ${c.url}`)).toEqual([`GET /api/image?workspaceId=${view.doc.id}&format=${format}&${scale}&root=n3`]);
     expect(view.calls.some((c) => c.method === "POST")).toBe(false);
     expect(view.downloads[0]!.type).toBe(type);
+  });
+
+  it("exports a selected sprite's sheet from /api/sprite as the PNG and its JSON", async () => {
+    const view = await setup({ selection: ["hero"] }, { "GET /api/sprite": () => new Response("x", { headers: { "content-type": "image/png" } }) }, true, (doc) => {
+      const parent = doc.nodes.n3!.parentId!;
+      const sprite = { id: "hero", type: "sprite", name: "Hero", parentId: parent, children: [], x: 0, y: 0, width: 32, height: 32, rotation: 0, opacity: 1, visible: true, locked: false, gridWidth: 8, gridHeight: 8, palette: [], frames: [{ duration: 100 }, { duration: 100 }], tags: [] };
+      (doc.nodes as Record<string, unknown>).hero = sprite;
+      (doc.nodes[parent] as { children: string[] }).children.push("hero");
+    });
+    const dialog = await screen.findByRole("dialog");
+    const user = userEvent.setup();
+    await user.click(within(dialog).getByRole("combobox", { name: "Format" }));
+    await user.click(await screen.findByRole("option", { name: "Sprite sheet (PNG + JSON)" }));
+    await user.click(within(dialog).getByRole("button", { name: /export/i }));
+    await waitFor(() => expect(view.downloads).toHaveLength(2));
+    const urls = view.calls.map((c) => c.url).sort();
+    expect(urls).toEqual([
+      `/api/sprite?workspaceId=${view.doc.id}&id=hero&name=Hero&format=sheet&part=image&layout=rows&padding=1&scale=1&json=paprika`,
+      `/api/sprite?workspaceId=${view.doc.id}&id=hero&name=Hero&format=sheet&part=json&layout=rows&padding=1&scale=1&json=paprika`,
+    ]);
   });
 
   it("exports SVG made here with @paprika/core, with no request to the server, even when another workspace is the open one", async () => {

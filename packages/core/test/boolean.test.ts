@@ -29,12 +29,10 @@ function pathInside(d: string, x: number, y: number, fillRule: "nonzero" | "even
   const segs = parsePath(d);
   const rings: { x: number; y: number }[][] = [];
   let ring: { x: number; y: number }[] = [];
-  let start = { x: 0, y: 0 };
   for (const s of segs) {
     if (s.cmd === "M") {
       if (ring.length >= 3) rings.push(ring);
       ring = [{ x: s.to.x, y: s.to.y }];
-      start = s.to;
     } else if (s.cmd === "L") {
       ring.push({ x: s.to.x, y: s.to.y });
     } else if (s.cmd === "Z") {

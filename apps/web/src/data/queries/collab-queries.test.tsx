@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveRig, type LiveRig } from "@/test/live-harness";
 import { LiveProvider } from "../live";
-import { fetchImage } from "./export";
+import { fetchImage, fetchSprite } from "./export";
 import { pinsKey, useOpenPinCount, usePinActions, usePins, usePinsLiveSync, type ServerPin } from "./pins";
 import { teamCommands } from "./team";
 
@@ -180,5 +180,26 @@ describe("image export", () => {
   it("does not take a 200 that is not an image or a PDF for one", async () => {
     fakeServer({ "GET /api/image": () => reply("<html>", { headers: { "content-type": "text/html" } }) });
     await expect(fetchImage("w1", null, "png", 1)).rejects.toMatchObject({ code: "http" });
+  });
+});
+
+describe("sprite export", () => {
+  const query = { id: "hero", name: "Hero", format: "sheet", part: "json" as const, tag: null, layout: "rows", padding: 1, scale: 2, json: "aseprite", once: false };
+
+  it("asks /api/sprite for the workspace by its id with every option", async () => {
+    const calls = fakeServer({ "GET /api/sprite": () => reply("{}", { headers: { "content-type": "application/json" } }) });
+    expect(await (await fetchSprite("w1", query)).text()).toBe("{}");
+    expect(calls.map((call) => call.url)).toEqual(["/api/sprite?workspaceId=w1&id=hero&name=Hero&format=sheet&part=json&layout=rows&padding=1&scale=2&json=aseprite"]);
+  });
+
+  it("sends the tag and once when set and takes a zip", async () => {
+    const calls = fakeServer({ "GET /api/sprite": () => reply("PK", { headers: { "content-type": "application/zip" } }) });
+    await fetchSprite("w1", { ...query, format: "gif", part: "image", tag: "walk", once: true });
+    expect(calls[0]!.url).toContain("&tag=walk&once=true");
+  });
+
+  it("shows the server's error", async () => {
+    fakeServer({ "GET /api/sprite": () => json({ error: 'sprite has no tag "run" (tags: walk)' }, 400) });
+    await expect(fetchSprite("w1", query)).rejects.toMatchObject({ code: "http", status: 400, message: 'sprite has no tag "run" (tags: walk)' });
   });
 });

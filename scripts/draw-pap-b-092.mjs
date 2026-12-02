@@ -73,9 +73,7 @@ function board(id, name, x, y, theme, mode) {
   const pad = 16;
   const gap = 16;
   const cw = (fw - pad * 2 - gap) / 2;
-  const ch = fh - pad * 2;
   const ax = fx + pad;
-  const ay = fy + pad;
   const bx = ax + cw + gap;
   const children = [
     {

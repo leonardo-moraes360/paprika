@@ -15,6 +15,8 @@ export const propertiesPanelEn = {
     shape: "shape",
     connector: "connector",
     instance: "instance",
+    sprite: "sprite",
+    sprite_layer: "sprite layer",
   },
   numeric: {
     increase: "Increase {{field}}",
@@ -542,6 +544,8 @@ export const propertiesPanelPtBR = {
     shape: "forma",
     connector: "conector",
     instance: "instância",
+    sprite: "sprite",
+    sprite_layer: "camada de sprite",
   },
   numeric: {
     increase: "Aumentar {{field}}",

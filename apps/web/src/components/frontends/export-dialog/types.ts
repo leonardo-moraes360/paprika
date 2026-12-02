@@ -1,3 +1,5 @@
+import type { ExportSprite, SpriteFormat } from "./sprite";
+
 export type ExportMode = "image" | "code";
 
 export type ExportOption = {
@@ -36,7 +38,19 @@ export type ExportRequest =
       transparent: boolean;
       frame: number;
     }
-  | { kind: "code"; format: string; tokens: boolean };
+  | { kind: "code"; format: string; tokens: boolean }
+  | {
+      kind: "sprite";
+      format: SpriteFormat;
+      part: "image" | "json";
+      name: string;
+      tag: string | null;
+      layout: string;
+      padding: number;
+      scale: number;
+      json: string;
+      once: boolean;
+    };
 
 export type ExportDialogProps = {
   open: boolean;
@@ -53,6 +67,7 @@ export type ExportDialogProps = {
   scales?: readonly number[];
   scopes?: readonly ExportOption[];
   frames?: readonly ExportOption[];
+  sprite?: ExportSprite;
   size?: ExportSize;
   codeFormats?: readonly ExportCodeFormat[];
   defaultCodeFormat?: string;

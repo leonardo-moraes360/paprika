@@ -1,5 +1,5 @@
 import { canvasBounds, exportAngular, exportCssModules, exportReact, exportSVG, exportSvelte, exportTailwind, renderHTML, renderTailwindHTML, rootBounds, type Document } from "@paprika/core";
-import type { ExportCodeFile, ExportCodeFormat, ExportImageFormat, ExportSize } from "@/components/frontends/export-dialog";
+import type { ExportCodeFile, ExportCodeFormat, ExportImageFormat, ExportSize, ExportSprite } from "@/components/frontends/export-dialog";
 
 export type ExportScope = "selection" | "page";
 
@@ -60,6 +60,19 @@ export function exportSpriteFrames(doc: Document, selection: readonly string[]):
   const node = id ? doc.nodes[id] : undefined;
   if (node?.type !== "sprite" || node.frames.length < 2) return [];
   return node.frames.map((_, index) => ({ index, tags: node.tags.filter((tag) => tag.from <= index && index <= tag.to).map((tag) => tag.name) }));
+}
+
+export function exportSprite(doc: Document, selection: readonly string[]): (ExportSprite & { id: string }) | undefined {
+  const id = selectedExportId(doc, selection);
+  const node = id ? doc.nodes[id] : undefined;
+  if (!id || node?.type !== "sprite") return undefined;
+  return {
+    id,
+    gridWidth: node.gridWidth,
+    gridHeight: node.gridHeight,
+    durations: node.frames.map((frame) => frame.duration ?? 100),
+    tags: node.tags.map(({ name, from, to, direction }) => ({ name, from, to, direction: direction ?? "forward" })),
+  };
 }
 
 export const hasExportSelection = (doc: Document, selection: readonly string[]) => selectedExportId(doc, selection) !== null;

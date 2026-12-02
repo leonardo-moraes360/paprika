@@ -2,10 +2,10 @@ import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ExportDialog, type ExportCodeFile, type ExportRequest } from "@/components/frontends/export-dialog";
 import { spriteFrameDoc } from "@paprika/core";
-import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportScales, exportSize, exportSpriteFrames, exportSvgText, hasExportSelection, serverImageFormats } from "@/adapters/export";
+import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportScales, exportSize, exportSprite, exportSpriteFrames, exportSvgText, hasExportSelection, serverImageFormats } from "@/adapters/export";
 import { ApiError } from "@/data/api";
 import { useLiveClient } from "@/data/live";
-import { fetchImage } from "@/data/queries/export";
+import { fetchImage, fetchSprite } from "@/data/queries/export";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 
 /**
@@ -38,6 +38,7 @@ function ExportContainer() {
       return { value: String(index), label: tags.length > 0 ? t("app.collab.export.frameOptionTags", { n, count, tags: tags.join(", ") }) : t("app.collab.export.frameOption", { n, count }) };
     });
   }, [doc, selection, t]);
+  const sprite = useMemo(() => (doc ? exportSprite(doc, selection) : undefined), [doc, selection]);
   const fileName = doc ? exportFileName(doc, exportRootId(doc, selected ? "selection" : "page", selection, pageId)) : "paprika";
   const onOpenChange = useCallback((next: boolean) => !next && closeDialog("export"), [closeDialog]);
   const onRequestExport = useCallback(
@@ -48,6 +49,16 @@ function ExportContainer() {
         const root = codeRootId(current, selection, pageId);
         if (!root) throw new Error(t("app.collab.export.noFrame"));
         return exportCode(current, root, request.format, request.tokens);
+      }
+      if (request.kind === "sprite") {
+        if (!sprite) throw new Error(t("app.collab.export.noFrame"));
+        const { kind: _kind, ...query } = request;
+        try {
+          return await fetchSprite(current.id, { ...query, id: sprite.id });
+        } catch (error) {
+          if (error instanceof ApiError && error.code === "http") throw new Error(t("app.collab.export.imageFailed", { format: t(`frontends.exportDialog.image.sprite.formats.${request.format}`), reason: error.message }));
+          throw error;
+        }
       }
       const root = exportRootId(current, request.scope, selection, pageId);
       if (!serverImageFormats.has(request.format)) return exportSvgText(spriteFrameDoc(current, request.frame), root);
@@ -60,7 +71,7 @@ function ExportContainer() {
         throw error;
       }
     },
-    [client, selection, pageId, t],
+    [client, selection, pageId, sprite, t],
   );
   return (
     <ExportDialog
@@ -73,6 +84,7 @@ function ExportContainer() {
       scales={exportScales}
       scopes={scopes}
       frames={frames}
+      sprite={sprite}
       size={size}
     />
   );

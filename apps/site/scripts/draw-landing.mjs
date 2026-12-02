@@ -65,7 +65,6 @@ copy.en.prompt = SETUP_PROMPT;
 copy.pt.prompt = SETUP_PROMPT_PT;
 
 const FONT_MONO = "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace";
-const CURSOR = "M0 0 L0 17 L4.6 12.6 L7.6 19.4 L10.4 18.2 L7.4 11.6 L13 11.6 Z";
 
 const T = (text, size, extra = {}) => ({ type: "text", text, fontSize: size, color: "$ink", width: "fill", height: "hug", lineHeight: 1.5, ...extra });
 const frame = (name, children, layout = {}, extra = {}) => ({

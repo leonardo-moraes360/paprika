@@ -1,7 +1,7 @@
 import type { Document } from "@paprika/core";
 import { describe, expect, it } from "vitest";
 import { makeDocument } from "@/test/live-harness";
-import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportSize, exportSpriteFrames, exportSvgText, hasExportSelection, selectedExportId, serverImageFormats } from "./export";
+import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportSize, exportSprite, exportSpriteFrames, exportSvgText, hasExportSelection, selectedExportId, serverImageFormats } from "./export";
 
 const doc = {
   id: "d",
@@ -129,5 +129,25 @@ describe("exportSpriteFrames", () => {
     expect(exportSpriteFrames(sprite(1), ["s"])).toEqual([]);
     expect(exportSpriteFrames(sprite(3), ["f"])).toEqual([]);
     expect(exportSpriteFrames(sprite(3), [])).toEqual([]);
+  });
+});
+
+describe("exportSprite", () => {
+  const d = {
+    ...flat,
+    rootIds: ["s", "f"],
+    nodes: {
+      ...flat.nodes,
+      s: { id: "s", type: "sprite", name: "Hero", parentId: null, children: [], gridWidth: 32, gridHeight: 16, frames: [{ duration: 80 }, {}], tags: [{ name: "walk", from: 0, to: 1 }] },
+    },
+  } as unknown as Document;
+
+  it("gives the grid, durations and tags of a selected sprite", () => {
+    expect(exportSprite(d, ["s"])).toEqual({ id: "s", gridWidth: 32, gridHeight: 16, durations: [80, 100], tags: [{ name: "walk", from: 0, to: 1, direction: "forward" }] });
+  });
+
+  it("is undefined for other nodes", () => {
+    expect(exportSprite(d, ["f"])).toBeUndefined();
+    expect(exportSprite(d, [])).toBeUndefined();
   });
 });

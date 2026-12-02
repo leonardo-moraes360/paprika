@@ -744,6 +744,43 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 		}
 		send(c.Writer, 200, out.Data, out.Mime)
 	})
+	engine.Any("/api/sprite", func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		o, part, err := spriteExportQuery(c)
+		if err != nil {
+			send(c.Writer, 400, errBody(err.Error()), "")
+			return
+		}
+		id := c.Query("workspaceId")
+		head, err := store.ReadWorkspace(id)
+		if errors.Is(err, ErrNoWorkspace) {
+			send(c.Writer, 404, errBody(`workspace "`+id+`" does not exist`), "")
+			return
+		}
+		if err != nil {
+			send(c.Writer, 500, errBody(err.Error()), "")
+			return
+		}
+		res, err := export.ExportSprite(head.Doc, c.Query("id"), spriteBaseName(c.Query("name")), o)
+		if err != nil {
+			send(c.Writer, 400, errBody(err.Error()), "")
+			return
+		}
+		f := res.Files[0]
+		if part == "json" {
+			f = res.Files[len(res.Files)-1]
+		}
+		h := c.Writer.Header()
+		h.Set("content-disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
+		h.Set("x-paprika-sprite", fmt.Sprintf("%dx%d;frames=%d", res.Width, res.Height, res.Frames))
+		if len(res.Warnings) > 0 {
+			h.Set("x-paprika-warning", strings.Join(res.Warnings, "; "))
+		}
+		send(c.Writer, 200, f.Data, f.Mime)
+	})
 	engine.Any("/api/screenshot/:id", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {
 			send(c.Writer, 405, errBody("método não permitido"), "")
@@ -1441,6 +1478,62 @@ func ServeStdio(ctx context.Context, m *MCP, in io.Reader, out io.Writer) error 
 		}
 	}
 	return sc.Err()
+}
+
+func spriteExportQuery(c *gin.Context) (export.SpriteOptions, string, error) {
+	o := export.SpriteOptions{
+		Format: c.DefaultQuery("format", export.SpriteSheet),
+		Tag:    c.Query("tag"),
+		Layout: c.DefaultQuery("layout", "rows"),
+		JSON:   c.DefaultQuery("json", "paprika"),
+		Once:   c.Query("once") == "true",
+	}
+	switch o.Layout {
+	case "rows", "columns", "packed":
+	default:
+		return o, "", fmt.Errorf("layout must be rows, columns or packed")
+	}
+	switch o.JSON {
+	case "paprika", "aseprite":
+	default:
+		return o, "", fmt.Errorf("json must be paprika or aseprite")
+	}
+	part := c.DefaultQuery("part", "image")
+	if part != "image" && part != "json" || part == "json" && o.Format != export.SpriteSheet {
+		return o, "", fmt.Errorf("part must be image, or json for the sheet")
+	}
+	for _, f := range []struct {
+		key  string
+		def  int
+		dest *int
+	}{{"scale", 1, &o.Scale}, {"padding", 0, &o.Padding}} {
+		*f.dest = f.def
+		if raw := c.Query(f.key); raw != "" {
+			v, err := strconv.Atoi(raw)
+			if err != nil {
+				return o, "", fmt.Errorf("%s must be a whole number", f.key)
+			}
+			*f.dest = v
+		}
+	}
+	return o, part, nil
+}
+
+func spriteBaseName(raw string) string {
+	name := strings.Map(func(r rune) rune {
+		if r < 0x20 || strings.ContainsRune(`/\:*?"<>|`, r) {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(raw))
+	if r := []rune(name); len(r) > 120 {
+		name = string(r[:120])
+	}
+	name = strings.Trim(name, ". ")
+	if name == "" {
+		return "sprite"
+	}
+	return name
 }
 
 func spriteFrameQuery(raw string) (int, bool) {
