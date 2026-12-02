@@ -167,8 +167,6 @@ const sprite = (name, rows, scale, extra = {}) => ({
     })),
 });
 
-const cellsPath = (cells) =>
-  cells.map(([x, y]) => `M${x} ${y}h1v1h-1z`).join("");
 const lineCells = (x0, y0, x1, y1) => {
   const out = [];
   const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
@@ -179,82 +177,38 @@ const lineCells = (x0, y0, x1, y1) => {
     ]);
   return out;
 };
-const boxCells = (x0, y0, x1, y1, filled) => {
-  const out = [];
-  for (let y = y0; y <= y1; y++)
-    for (let x = x0; x <= x1; x++)
-      if (filled || x === x0 || x === x1 || y === y0 || y === y1)
-        out.push([x, y]);
-  return out;
-};
-const ICONS = {
-  lapis: [
-    ...lineCells(12, 2, 4, 10),
-    ...lineCells(13, 3, 5, 11),
-    ...lineCells(13, 2, 13, 2),
-    [3, 12],
-    [2, 13],
-    [3, 11],
-    [4, 12],
-  ],
-  borracha: [
-    ...boxCells(2, 6, 13, 11, false),
-    ...boxCells(2, 6, 6, 11, true),
-    ...lineCells(2, 13, 13, 13),
-  ],
-  balde: [
-    ...boxCells(3, 5, 10, 13, false),
-    ...boxCells(4, 9, 9, 12, true),
-    ...lineCells(2, 5, 11, 5),
-    [12, 8],
-    [12, 9],
-    [13, 9],
-    [12, 10],
-    [13, 10],
-  ],
-  contaGotas: [
-    ...lineCells(3, 12, 9, 6),
-    [2, 13],
-    ...boxCells(10, 2, 13, 5, true),
-    [9, 5],
-    [10, 6],
-  ],
-  linha: lineCells(2, 13, 13, 2),
-  retangulo: boxCells(2, 3, 13, 12, false),
-  anterior: [
-    ...lineCells(3, 3, 3, 12),
-    ...lineCells(12, 3, 6, 7),
-    ...lineCells(12, 12, 6, 8),
-    ...lineCells(12, 3, 12, 12),
-  ],
-  tocar: [
-    ...lineCells(4, 2, 4, 13),
-    ...lineCells(5, 3, 11, 7),
-    ...lineCells(5, 12, 11, 8),
-    ...lineCells(5, 4, 5, 11),
-    ...lineCells(6, 4, 6, 11),
-    ...lineCells(7, 5, 7, 10),
-    ...lineCells(8, 5, 8, 10),
-    ...lineCells(9, 6, 9, 9),
-    ...lineCells(10, 6, 10, 9),
-  ],
-  proximo: [
-    ...lineCells(12, 3, 12, 12),
-    ...lineCells(3, 3, 9, 7),
-    ...lineCells(3, 12, 9, 8),
-    ...lineCells(3, 3, 3, 12),
-  ],
-  vegetal: [...boxCells(2, 4, 9, 11, false), ...boxCells(6, 2, 13, 9, false)],
+const LUCIDE = {
+  lapis:
+    "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4",
+  borracha:
+    "M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21M5.082 11.09l8.828 8.828",
+  balde:
+    "M11 7 6 2M18.992 12H2.041M21.145 18.38A3.34 3.34 0 0 1 20 16.5a3.3 3.3 0 0 1-1.145 1.88c-.575.46-.855 1.02-.855 1.595A2 2 0 0 0 20 22a2 2 0 0 0 2-2.025c0-.58-.285-1.13-.855-1.595M8.5 4.5l2.148-2.148a1.205 1.205 0 0 1 1.704 0l7.296 7.296a1.205 1.205 0 0 1 0 1.704l-7.592 7.592a3.615 3.615 0 0 1-5.112 0l-3.888-3.888a3.615 3.615 0 0 1 0-5.112L5.67 7.33",
+  contaGotas:
+    "M12 9l-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12M18 9l.4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3l.4.4 3.4-3.4a1 1 0 1 1 3 3zM2 22l.414-.414",
+  linha: "M22 2 2 22",
+  retangulo:
+    "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+  anterior:
+    "M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432zM3 20V4",
+  tocar:
+    "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z",
+  proximo:
+    "M21 4v16M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z",
+  vegetal:
+    "M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74zM20 14.285l1.5.845a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74l1.5-.845",
 };
 
 const iconPath = (c, name, key, size = 16) => ({
   type: "path",
   name,
-  d: cellsPath(ICONS[key]),
-  viewBox: [0, 0, 16, 16],
+  d: LUCIDE[key],
+  viewBox: [0, 0, 24, 24],
   width: size,
   height: size,
-  fill: c.ink,
+  stroke: { color: c.ink, width: 2 },
+  strokeCap: "round",
+  strokeJoin: "round",
 });
 
 const inst = (c, key, name, props) => ({
@@ -334,7 +288,7 @@ function canvas(
       x: 0,
       y: 0,
       fill: c.sel,
-      opacity: 0.4,
+      opacity: 0.22,
     });
   layer.push({ ...sprite(`${name} · sprite`, frameRows, scale), x: 0, y: 0 });
   layer.push({
@@ -556,7 +510,10 @@ function frameCell(c, layerName, f, kind, current) {
 
 function timeline(c, current = 2, w = "fill") {
   const head = row("Linha do tempo · frames", { gap: 0 }, [
-    { type: "frame", name: "Linha do tempo · canto", width: 180, height: 40 },
+    col("Linha do tempo · canto", { w: 180, h: 40, gap: 0 }, [
+      small(c, "Linha do tempo · rótulo frame", "Frame"),
+      small(c, "Linha do tempo · rótulo duração", "Duração (ms)"),
+    ]),
     ...Array.from({ length: FRAMES }, (_, f) =>
       col(`Frame ${f + 1}`, { w: 28, gap: 0, align: "center" }, [
         T(`Frame ${f + 1} · número`, String(f + 1), {
@@ -570,7 +527,6 @@ function timeline(c, current = 2, w = "fill") {
         }),
       ]),
     ),
-    small(c, "Linha do tempo · unidade", "ms"),
   ]);
   const tagRow = row("Linha do tempo · tags", { gap: 0 }, [
     { type: "frame", name: "Tags · canto", width: 180, height: 20 },
@@ -899,7 +855,7 @@ function board(c) {
           scenarioCard(
             c,
             5,
-            "5 · Atalhos",
+            "3 · Atalhos",
             "Iguais aos do Aseprite onde existem.",
             shortcuts(c),
             240,
@@ -909,7 +865,7 @@ function board(c) {
           scenarioCard(
             c,
             3,
-            "3 · Cel com link",
+            "4 · Cel com link",
             "Frames que repetem outro (link) pedem confirmação antes de separar.",
             linkedDemo(c),
             440,
@@ -917,7 +873,7 @@ function board(c) {
           scenarioCard(
             c,
             4,
-            "4 · Camada travada e agentes",
+            "5 · Camada travada e agentes",
             "Pintar numa camada travada não faz nada e avisa uma vez.",
             lockedDemo(c),
             360,
