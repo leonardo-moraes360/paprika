@@ -592,3 +592,24 @@ func TestBigNodeKeyPatchesConverge(t *testing.T) {
 	}
 	t.Logf("key patches=%d", patches)
 }
+
+func TestNodePatchPathsComparesListsAndObjects(t *testing.T) {
+	parse := func(src string) *jsonv.Object {
+		v, err := jsonv.Parse([]byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.(*jsonv.Object)
+	}
+	prev := parse(`{"type":"page","id":"pg","children":["a","b","c"],"layout":{"gap":4,"pad":2},"name":"P","x":1}`)
+	cur := parse(`{"type":"page","id":"pg","children":["b","a","c"],"layout":{"gap":4,"pad":3,"wrap":true},"name":"P"}`)
+	if got := strings.Join(nodePatchPaths(prev, cur), ","); got != "children,layout.pad,layout.wrap,x" {
+		t.Fatalf("paths: %s", got)
+	}
+	if got := nodePatchPaths(prev, jsonv.Clone(prev).(*jsonv.Object)); len(got) != 0 {
+		t.Fatalf("an equal node has no paths: %v", got)
+	}
+	if got := nodePatchPaths(prev, parse(`{"type":"rect","id":"pg"}`)); got != nil {
+		t.Fatalf("a type change sends the whole node: %v", got)
+	}
+}

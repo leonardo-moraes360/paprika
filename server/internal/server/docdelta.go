@@ -149,7 +149,7 @@ func nodePatchPaths(prev, cur *jsonv.Object) []string {
 	for _, k := range keys {
 		pv, inPrev := prev.Get(k)
 		cv, inCur := cur.Get(k)
-		if inPrev && inCur && (pv == cv || jsonv.Equal(pv, cv)) {
+		if inPrev && inCur && sameValue(pv, cv) {
 			continue
 		}
 		po, pok := pv.(*jsonv.Object)
@@ -167,13 +167,22 @@ func nodePatchPaths(prev, cur *jsonv.Object) []string {
 		for _, sk := range subs {
 			a, inA := po.Get(sk)
 			b, inB := co.Get(sk)
-			if inA && inB && (a == b || jsonv.Equal(a, b)) {
+			if inA && inB && sameValue(a, b) {
 				continue
 			}
 			paths = append(paths, k+"."+sk)
 		}
 	}
 	return paths
+}
+
+func sameValue(a, b any) bool {
+	if x, ok := a.(*jsonv.Object); ok {
+		if y, ok := b.(*jsonv.Object); ok && x == y {
+			return true
+		}
+	}
+	return jsonv.Equal(a, b)
 }
 
 func subPatchable(a, b *jsonv.Object) bool {
