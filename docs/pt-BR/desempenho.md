@@ -34,8 +34,8 @@ Os números ficam num só arquivo, `packages/e2e/test/perf/budgets.ts`.
 | O mesmo, na página pesada do pior caso | 1 s | 106–146 ms em 11 execuções na `main` 3502274 (imposto; era 0,7–0,97 s no app antigo e 25 s antes disso) | PAP-A-068 |
 | A aba lenta termina sempre na última versão | sempre | não (481 de 485) | PAP-A-058 |
 | `spriteRaster` de um frame, sprite 256×256, 8 camadas (p95 de 24 frames) | 33 ms | 46 ms no Node (só relatório; o canvas vai guardar os frames compostos) | PAP-A-112 |
-| Tempo do servidor para um traço `paint` de 200 pixels nesse sprite (8 camadas × 24 frames) | 50 ms | cerca de 300 ms (só relatório): a linha da camada, de 2,4 MB, passa do teto de 2 MiB do delta, então toda aba recebe o documento inteiro de 18,9 MB; a op no core leva 17 ms | PAP-A-123 |
-| Bytes no WS por traço de 200 pixels | 64 KB | 18,9 MB (só relatório); 1,2 MB, a camada inteira, com 12 frames | PAP-A-123 |
+| Tempo do servidor para um traço `paint` de 200 pixels nesse sprite (8 camadas × 24 frames) | 50 ms | cerca de 95 ms (só relatório; 300 ms antes do PAP-A-123): o delta agora é um cel, e a maior parte do resto é o SQLite regravando a linha de 2,4 MB da camada | PAP-A-124 |
+| Bytes no WS por traço de 200 pixels (o cel pintado tem 98 KB) | 128 KB | 96 KB: o cel pintado como patch por chave (18,9 MB, o documento inteiro, antes do PAP-A-123) | PAP-A-123 |
 
 Os orçamentos de contagem (bytes, mensagens, snapshots, versões) são exatos. Os de tempo são relativos: a suíte mede a mesma ação num documento pequeno na mesma execução e o orçamento vale para a diferença, então uma máquina lenta ou ocupada não a reprova. Os tempos de montagem do agente são a exceção: são um limite de produto, medido como está. Os nós criados nunca ficam escondidos enquanto o contorno do agente os percorre, então o que sobra na página pesada é a aba renderizando a escrita, não o passeio.
 

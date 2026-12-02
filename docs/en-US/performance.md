@@ -34,8 +34,8 @@ The numbers live in one file, `packages/e2e/test/perf/budgets.ts`.
 | Same, on the heavy page of the worst case | 1 s | 106–146 ms in 11 runs on `main` 3502274 (enforced; was 0.7–0.97 s on the old app and 25 s before that) | PAP-A-068 |
 | Slow tab ends on the latest version | always | no (481 of 485) | PAP-A-058 |
 | `spriteRaster` of one frame, 256×256 sprite, 8 layers (p95 of 24 frames) | 33 ms | 46 ms in Node (report-only; the canvas will cache composed frames) | PAP-A-112 |
-| Server time for one 200-pixel `paint` stroke on that sprite (8 layers × 24 frames) | 50 ms | about 300 ms (report-only): the 2.4 MB layer row passes the 2 MiB delta cap, so every tab gets the whole 18.9 MB document; the core op is 17 ms | PAP-A-123 |
-| WS bytes per 200-pixel stroke | 64 KB | 18.9 MB (report-only); 1.2 MB, the whole layer, with 12 frames | PAP-A-123 |
+| Server time for one 200-pixel `paint` stroke on that sprite (8 layers × 24 frames) | 50 ms | about 95 ms (report-only; 300 ms before PAP-A-123): the delta is one cel now, and most of the rest is SQLite rewriting the 2.4 MB layer row | PAP-A-124 |
+| WS bytes per 200-pixel stroke (the painted cel is 98 KB) | 128 KB | 96 KB: the painted cel as a key patch (18.9 MB, the whole document, before PAP-A-123) | PAP-A-123 |
 
 Count budgets (bytes, messages, snapshots, versions) are exact. Time budgets are relative: the suite measures the same action on a small document in the same run and the budget applies to the difference, so a slow or busy machine does not fail it. The agent-build times are the exception: they are a product limit, measured as is. Created nodes are never hidden while the agent outline walks them, so what is left on the heavy page is the tab rendering the write, not the walk.
 

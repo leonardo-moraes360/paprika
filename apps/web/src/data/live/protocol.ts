@@ -6,6 +6,9 @@ import type { Document, Node, Op } from "@paprika/core";
  */
 
 export type MapPatch<T> = { set?: Record<string, T>; del?: string[] };
+/** Keys of one node that changed: `field` or `field.key` (one level into an object field), with the new value or removed (PAP-A-123). */
+export type NodeKeyPatch = { set?: Record<string, unknown>; del?: string[] };
+export type NodesPatch = MapPatch<Node> & { patch?: Record<string, NodeKeyPatch> };
 
 export type RendererMode = "dom" | "wasm";
 
@@ -82,7 +85,7 @@ export type DeltaMessage = {
   canRedo: boolean;
   name?: string;
   rootIds?: string[];
-  nodes?: MapPatch<Node>;
+  nodes?: NodesPatch;
   tokens?: MapPatch<unknown>;
   modes?: MapPatch<unknown>;
   tokenMeta?: MapPatch<unknown>;

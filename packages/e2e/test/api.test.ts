@@ -9,7 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import WebSocket from "ws";
-import type { Document as Doc, PathNode } from "@paprika/core";
+import { encodeCel, type Document as Doc, type PathNode } from "@paprika/core";
 import { repoRoot, startServer, waitFor, type ExternalServer } from "./harness.js";
 
 type ToolResult = { isError?: boolean; content: { type: string; text?: string; data?: string; mimeType?: string }[] };
@@ -2893,7 +2893,7 @@ describe("API: HTTP + WebSocket", () => {
 
   it("WebSocket: um delta traz so o que mudou e reaplicado sobre o snapshot reproduz o documento do servidor", async () => {
     type Patch = { set?: Record<string, unknown>; del?: string[] };
-    type Msg = { type: string; doc?: Doc; version: number; base?: number; name?: string; rootIds?: string[]; nodes?: Patch; tokens?: Patch };
+    type Msg = { type: string; doc?: Doc; version: number; base?: number; name?: string; rootIds?: string[]; nodes?: Patch & { patch?: Record<string, Patch> }; tokens?: Patch };
     const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url } });
     const msgs: Msg[] = [];
     let model: Doc | undefined;
@@ -2919,6 +2919,25 @@ describe("API: HTTP + WebSocket", () => {
           for (const k of p.del ?? []) merged.delete(k);
           (model as unknown as Record<string, unknown>)[key] = Object.fromEntries(merged);
         }
+        for (const [id, kp] of Object.entries(msg.nodes?.patch ?? {})) {
+          const node = { ...(model!.nodes[id] as unknown as Record<string, unknown>) };
+          const at = (path: string): [Record<string, unknown>, string] => {
+            const dot = path.indexOf(".");
+            if (dot < 0) return [node, path];
+            const field = path.slice(0, dot);
+            node[field] = { ...(node[field] as Record<string, unknown>) };
+            return [node[field] as Record<string, unknown>, path.slice(dot + 1)];
+          };
+          for (const [path, v] of Object.entries(kp.set ?? {})) {
+            const [o, k] = at(path);
+            o[k] = v;
+          }
+          for (const path of kp.del ?? []) {
+            const [o, k] = at(path);
+            delete o[k];
+          }
+          (model!.nodes as unknown as Record<string, unknown>)[id] = node;
+        }
         version = msg.version;
       } else return;
       msgs.push(msg);
@@ -2938,6 +2957,23 @@ describe("API: HTTP + WebSocket", () => {
     await call(client, "undo");
     await call(client, "redo");
     await call(client, "set_tokens", { tokens: { "dl-color": "#112233" } });
+    let seed = 7;
+    const cels: Record<string, unknown> = {};
+    for (let f = 0; f < 4; f++) {
+      const px = new Uint8Array(96 * 96 * 4);
+      for (let i = 0; i < px.length; i++) px[i] = (seed = (seed * 1103515245 + 12345) >>> 0) >>> 24;
+      cels[f] = { x: 0, y: 0, w: 96, h: 96, data: encodeCel(px, 4) };
+    }
+    const frames = Array.from({ length: 4 }, () => ({ duration: 100 }));
+    expect((await call(client, "apply_ops", { ops: [{ op: "create", node: { type: "sprite", id: "dlspr", colorMode: "rgba", gridWidth: 96, gridHeight: 96, frames, children: [{ type: "sprite_layer", id: "dllay", cels }] } }] })).isError).toBeFalsy();
+    const painted = raws.length;
+    expect((await call(client, "apply_ops", { ops: [{ op: "paint", id: "dllay", frame: 2, runs: [{ x: 3, y: 4, values: [255, 0, 0, 255] }] }] })).isError).toBeFalsy();
+    await waitFor(() => raws.length > painted && raws.at(-1)!.includes('"patch"'));
+    const paint = msgs.at(-1)!;
+    expect(Object.keys(paint.nodes!.patch!)).toEqual(["dllay"]);
+    expect(Object.keys(paint.nodes!.patch!.dllay!.set!)).toEqual(["cels.2"]);
+    expect(raws.at(-1)!.length).toBeLessThan(JSON.stringify(cels).length / 2);
+    await call(client, "undo");
     const target = await srv.version();
     await waitFor(() => version === target);
     expect(model).toEqual(await srv.doc());

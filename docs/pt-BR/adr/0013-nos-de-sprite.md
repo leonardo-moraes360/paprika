@@ -80,6 +80,7 @@ sprite_layer                  filho de um sprite apenas
 - A importação de `.ase` (PAP-A-115) mapeia camadas, cels vinculados, paleta, frames e tags um para um, inclusive `pingpong_reverse`; tilemaps, modos de blend, grupos e user data vão para `warnings`.
 - Um cenário de desempenho entra com o primeiro PR do core (regra 7): um sprite de 256 × 256, 8 camadas × 24 frames: abrir, percorrer os frames, um traço de 200 pixels.
 - Se as linhas de camada passarem do teto no uso real, a opção E (cels como nós) é a alternativa, atrás das mesmas ops.
+- Na implementação (PAP-A-123, decidido em 2026-12-02): o delta do WS não reenvia uma camada grande a cada traço. Uma linha de nó acima de 16 KB que manteve o tipo e mudou só algumas chaves sai como `nodes.patch: {id: {set: {caminho: valor}, del: [caminho]}}`, em que o caminho é um campo (`"opacity"`) ou uma chave de um campo objeto (`"cels.3"`). O modelo acima não muda. O SQLite ainda regrava a linha inteira da camada (PAP-A-124).
 
 ## Não decidido aqui
 
