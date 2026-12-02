@@ -644,3 +644,40 @@ func TestArchivedColumnMigration(t *testing.T) {
 		t.Fatalf("goose version = %d, %v", version, err)
 	}
 }
+
+func TestCreateWorkspaceMakesAFirstPage(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	for _, c := range []struct {
+		page any
+		want string
+	}{{nil, ""}, {false, ""}, {true, "Page 1"}, {"Characters", "Characters"}} {
+		args := obj("name", "Art")
+		if c.page != nil {
+			args.Set("page", c.page)
+		}
+		r, text := callTool(t, m, "create_workspace", args)
+		if r == nil {
+			t.Fatal(text)
+		}
+		sc := r.Obj("structuredContent")
+		head, err := s.ReadWorkspace(sc.Obj("workspace").Str("id"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		first := core.FirstPage(head.Doc)
+		if c.want == "" {
+			if first != nil || sc.Has("pageId") {
+				t.Fatalf("%v: %v", c.page, sc)
+			}
+			continue
+		}
+		if first == nil || first.Str("name") != c.want || sc.Str("pageId") != first.Str("id") || s.DocID() == head.Doc.Str("id") {
+			t.Fatalf("%v: %v", c.page, sc)
+		}
+		imp, text := callTool(t, m, "create_nodes", obj("workspaceId", head.Doc.Str("id"), "parentId", sc.Str("pageId"), "nodes", []any{obj("type", "rect", "width", 10.0, "height", 10.0)}))
+		if imp == nil {
+			t.Fatal(text)
+		}
+	}
+}
