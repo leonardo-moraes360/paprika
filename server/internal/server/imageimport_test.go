@@ -235,7 +235,7 @@ func TestImportImageRefusals(t *testing.T) {
 		"logo.fig": ".fig is not imported",
 		"page.pdf": "PDF is not imported",
 		"data:application/pdf;base64,JVBERi0xLjQK": "PDF is not imported",
-		"missing.png":                 "file not found",
+		"missing.png":                 "file not found. Paths are read on the server's own disk, under " + dir,
 		".":                           "not a regular file",
 		"https://example.com/a.png":   "not fetched",
 		"data:text/plain;base64,aGk=": "unsupported image format",

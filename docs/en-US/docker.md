@@ -89,6 +89,17 @@ For agents that only speak stdio:
 
 Stop the HTTP container first if both would write to the same volume at once.
 
+### Importing files by path
+
+The MCP tools that read an image or a sprite from a path (`import_image`, `import_sprite`, `compare_reference`, `analyze_image`, `render_screenshot` with `compare`) read it on the server's disk, and the container does not see the host's files. `compose.yaml` mounts `./import` (next to `compose.yaml`) as `/import`, read-only, and sets `PAPRIKA_IMPORT_DIRS=/import:/data`, so:
+
+```bash
+mkdir -p import && cp ~/art/hero.aseprite import/
+# then ask the agent to import /import/hero.aseprite
+```
+
+`PAPRIKA_IMPORT_HOST=/some/folder docker compose up -d` mounts another host folder there instead, and `PAPRIKA_IMPORT_DIRS` (a `:`-separated list of container paths) replaces the allowed folders. A path that does not exist, or one outside those folders, is refused with an error that lists them. With `docker run`, add `-v "$PWD/import:/import:ro" -e PAPRIKA_IMPORT_DIRS=/import:/data`. A data URL works without any of this, up to 3,500,000 bytes.
+
 ## Screenshots without a browser
 
 `render_screenshot` (both renderers), `/api/screenshot`, `export_image` in PNG, JPEG, WebP and AVIF, `compare_reference` and `fit_to_reference` are drawn by `paprika-render` from a display list the Go core builds ([ADR 0012](adr/0012-server-render-without-chromium.md)). The result has `painter: "paprika-render"`. It matches Chrome at 0.997 or more on every fixture board. What it does not draw, `warnings` names, grouped by rule:

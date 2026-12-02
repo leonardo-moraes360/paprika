@@ -16,10 +16,14 @@ services:
       - "127.0.0.1:4777:4777"
     volumes:
       - paprika-data:/data
+      # Files an agent imports by path (import_image, import_sprite, compare_reference, analyze_image): the container
+      # does not see the host's disk, so put them in ./import (or PAPRIKA_IMPORT_HOST) and pass /import/<name>. Read-only.
+      - ${PAPRIKA_IMPORT_HOST:-./import}:/import:ro
     # Empty by default: /mcp answers without a token. Set it (PAPRIKA_MCP_TOKEN=... docker compose up -d) to require
     # Authorization: Bearer <token> on /mcp, which is worth it once the port is reachable from other machines or with --team.
     environment:
       PAPRIKA_MCP_TOKEN: ${PAPRIKA_MCP_TOKEN:-}
+      PAPRIKA_IMPORT_DIRS: ${PAPRIKA_IMPORT_DIRS:-/import:/data}
     restart: unless-stopped
     read_only: true
     tmpfs:

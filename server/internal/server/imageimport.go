@@ -86,6 +86,12 @@ func tooLarge(n int64) error {
 	return fmt.Errorf("image is too large: %d bytes (limit %d bytes)", n, MaxImportImageBytes)
 }
 
+func notFound(path string, dirs []string) error {
+	return fmt.Errorf("cannot read %q: file not found. Paths are read on the server's own disk, under %s (set %s, a list separated by %q, to allow other folders). "+
+		"In Docker the container does not see the host's files: compose.yaml mounts ./import as /import, so copy the file there and pass /import/<name>. "+
+		"Or pass the image as a data URL", path, strings.Join(dirs, ", "), ImportDirsEnv, string(filepath.ListSeparator))
+}
+
 func readImageFile(path string) ([]byte, string, error) {
 	dirs, err := importDirs()
 	if err != nil {
@@ -96,7 +102,7 @@ func readImageFile(path string) ([]byte, string, error) {
 	}
 	real, err := filepath.EvalSymlinks(filepath.Clean(path))
 	if err != nil {
-		return nil, "", fmt.Errorf("cannot read %q: file not found", path)
+		return nil, "", notFound(path, dirs)
 	}
 	allowed := false
 	for _, d := range dirs {
