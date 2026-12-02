@@ -11,7 +11,7 @@ interface Props {
   themeColor?: string;
 }
 const { lang, title, description, page, alternates, icon, themeColor = "#141827" } = Astro.props;
-const site = (Astro.site?.href ?? "https://paprika.js.org/").replace(/\/$/, "");
+const site = (Astro.site?.href ?? "https://paprikaspice.org/").replace(/\/$/, "");
 const url = `${site}/${pretty(page)}`;
 ---
 <meta charset="utf-8" />
