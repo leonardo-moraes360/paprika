@@ -21,8 +21,9 @@ pnpm --filter @paprika/site site:preview
 
 A página é desenhada no próprio Paprika: quatro frames raiz (desktop e mobile, em inglês e português). O `src/lib/landing.ts` renderiza esses frames com o `nodeStyle` do `@paprika/core`, o mesmo motor do canvas, do screenshot e do export, com estas mudanças só para a web:
 
-- os frames raiz esticam até a largura da janela (o frame desktop aparece acima de 760 px, o mobile abaixo);
-- um nó chamado `link:<href>` vira um `<a href>`, `anchor:<id>` define o `id` dele, e `copy:<id>` vira um botão que copia um texto.
+- os frames desktop e mobile de uma língua viram uma página só: as duas árvores são percorridas lado a lado, um nó presente nas duas é escrito uma vez, com o estilo desktop numa classe e as diferenças do mobile numa media query `max-width: 760px`, e uma subárvore que difere é escrita para cada largura e escondida na outra (assim o texto aparece uma vez, com um único `h1`); os frames raiz esticam até a largura da janela;
+- um nó chamado `link:<href>` vira um `<a href>`, `anchor:<id>` define o `id` dele, e `copy:<id>` vira um botão que copia um texto;
+- uma imagem cujo `src` é um asset do documento (`$nome`) é servida como arquivo em `media/` (`src/pages/media/[file].ts`) e carrega sob demanda; uma imagem chamada `poster:<asset>` mostra esse asset no lugar para quem prefere menos movimento (usado nas demos animadas).
 
 Para mudar a página, edite no canvas ou rode de novo o script de desenho, e gere outra vez:
 
@@ -36,7 +37,15 @@ PAPRIKA_MCP=http://127.0.0.1:4790/mcp pnpm --filter @paprika/site site:draw
 server/bin/paprika export --db /tmp/landing.db -o apps/site/design/landing.paprika.json
 ```
 
-`PAPRIKA_WORKSPACE` e `PAPRIKA_PAGE` desenham em outro workspace e página sem trocar o ativo. Não use `set_assets` nesses scripts: as imagens entram como data URI.
+`PAPRIKA_WORKSPACE` e `PAPRIKA_PAGE` desenham em outro workspace e página sem trocar o ativo. O script de desenho também grava as imagens de compartilhamento (`public/og/en.png` e `public/og/pt-BR.png`, 1200 × 630, dos frames `og-<língua>`).
+
+A captura do herói e os quatro loops de demo (WebP animado, cada um com uma imagem parada) são gravados no app de verdade pelo `scripts/record-landing-media.mjs`: ele sobe um servidor descartável, desenha os mocks pelo MCP como um agente faria e conduz o canvas no Playwright. Rode de novo quando o visual do app mudar e depois desenhe com `PAPRIKA_MEDIA_DIR`, para os arquivos novos substituírem os assets do documento (sem ele, os assets que já estão no documento ficam):
+
+```bash
+pnpm build                                   # binário Go e o app web
+PAPRIKA_MEDIA_DIR=/tmp/landing-media node apps/site/scripts/record-landing-media.mjs
+PAPRIKA_MEDIA_DIR=/tmp/landing-media PAPRIKA_MCP=http://127.0.0.1:4790/mcp pnpm --filter @paprika/site site:draw
+```
 
 ## Documentação
 

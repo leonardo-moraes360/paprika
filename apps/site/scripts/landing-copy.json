@@ -25,20 +25,9 @@
       "No account, no usage limits"
     ],
     "window": {
-      "file": "Coffee app · Sign up",
-      "screen": "Create your account",
-      "fields": [
-        "Email",
-        "Password"
-      ],
-      "button": "Sign up",
-      "agent": "Claude"
+      "file": "localhost:4777 · Bean & Co. · app",
+      "alt": "The Paprika canvas in the browser: an orders dashboard, two sign-up cards and a flow diagram, with the layers panel on the left and Claude Code's cursor editing a button."
     },
-    "flow": [
-      "Start",
-      "Agent",
-      "Done"
-    ],
     "makeTitle": "What your agent can make",
     "makeLead": "Ask in plain words and watch it appear on the canvas.",
     "make": [
@@ -56,7 +45,7 @@
       ],
       [
         "Code from the design",
-        "Export any frame as HTML, a React component or SVG."
+        "Export any frame as HTML, React, Tailwind, Angular, Svelte or SVG."
       ]
     ],
     "controlTitle": "You stay in control",
@@ -66,8 +55,8 @@
         "Each connected agent has its own cursor, name and color on the canvas."
       ],
       [
-        "One undo for both",
-        "You and the agent share one history, so nothing either of you did is lost."
+        "Undo that knows who did what",
+        "One history for both. Ctrl+Z undoes your last change; the history panel undoes any step, yours or the agent's."
       ],
       [
         "Point at what to fix",
@@ -75,22 +64,7 @@
       ]
     ],
     "checkTitle": "It checks its own work",
-    "checkLead": "Before it tells you it is done, the agent takes a screenshot and runs the same checks a careful designer would.",
-    "checks": [
-      [
-        "green",
-        "Contrast 4.8:1 passes WCAG AA"
-      ],
-      [
-        "green",
-        "Every text fits its box"
-      ],
-      [
-        "yellow",
-        "1 color was not a token, now fixed"
-      ]
-    ],
-    "checkCard": "Design check",
+    "checkLead": "Before it tells you it is done, the agent looks at a screenshot of what it drew, compares it with your reference and runs 21 checks a careful designer would.",
     "startTitle": "Get started in three steps",
     "startLead": "You need Docker. Everything else runs inside it.",
     "steps": [
@@ -113,7 +87,421 @@
     "teamTitle": "Work as a team, without a server",
     "teamLead": "paprika serve --team connects each person's Paprika and agents peer to peer. Invite by link or QR code; only your team's keys get in.",
     "teamCta": "How team sync works",
-    "footer": "MIT License · This page was designed in Paprika over MCP."
+    "footer": "MIT License · This page was designed in Paprika over MCP.",
+    "demosTitle": "See it work",
+    "demosLead": "Short loops recorded from the real app, no edits.",
+    "demos": [
+      [
+        "build",
+        "Your agent builds a screen",
+        "The agent writes the dashboard over MCP and you watch it appear on the canvas, piece by piece, with its cursor and name.",
+        "Claude Code's cursor building an orders dashboard on the Paprika canvas."
+      ],
+      [
+        "pin",
+        "Point at what to fix",
+        "A pin on the button asks for a change. The agent claims it, renames the button and closes the pin with a reply.",
+        "A pin on a button: the agent claims it, edits the button and resolves the pin."
+      ],
+      [
+        "check",
+        "It checks, then fixes",
+        "The review panel flags a button label with low contrast. The agent runs the design checks and fixes the color.",
+        "The review panel shows a contrast issue on a button, and it clears after the agent fixes the color."
+      ],
+      [
+        "undo",
+        "Undo only what you meant",
+        "The history panel groups the steps by author. Undo one of the agent's steps and everything newer stays.",
+        "The history panel: one of the agent's steps is undone and the newer one stays."
+      ]
+    ],
+    "loop": "{s} s loop",
+    "you": "You",
+    "makePrompts": [
+      "Make an orders dashboard and turn the button into a component",
+      "Draw the pin flow, with the lint check and the fix loop",
+      "Same sign-up card, in dark and light",
+      "Export the sign-up card as a React component with Tailwind"
+    ],
+    "checkSteps": [
+      [
+        "Looks at what it drew",
+        "render_screenshot"
+      ],
+      [
+        "Compares it with your reference",
+        "compare_reference"
+      ],
+      [
+        "Runs 21 design checks",
+        "lint_design"
+      ]
+    ],
+    "checkGroups": [
+      [
+        "Accessibility",
+        "$select",
+        [
+          [
+            "contrast",
+            "Text meets WCAG AA, 4.5:1"
+          ],
+          [
+            "non-text-contrast",
+            "Borders and strokes reach 3:1"
+          ],
+          [
+            "small-text",
+            "No text under 12 px"
+          ],
+          [
+            "missing-alt",
+            "Every image has alt text"
+          ],
+          [
+            "covered-by-overlay",
+            "No text hidden under an overlay"
+          ]
+        ]
+      ],
+      [
+        "Tokens and themes",
+        "$yellow",
+        [
+          [
+            "raw-color",
+            "Colors come from the tokens"
+          ],
+          [
+            "unknown-token",
+            "Every $token exists"
+          ],
+          [
+            "unknown-mode",
+            "Every theme mode has tokens"
+          ],
+          [
+            "empty-text",
+            "No empty text layers"
+          ]
+        ]
+      ],
+      [
+        "Layout",
+        "$green",
+        [
+          [
+            "overflow",
+            "Content stays inside its frame"
+          ],
+          [
+            "layout-overflow",
+            "Row and column children fit"
+          ],
+          [
+            "grid-span-overflow",
+            "Grid spans fit the tracks"
+          ],
+          [
+            "near-gap",
+            "No accidental gaps under 4 px"
+          ],
+          [
+            "hug-was-meant",
+            "No leftover 100×100 frames"
+          ],
+          [
+            "hug-without-layout",
+            "Hug only where there is layout"
+          ]
+        ]
+      ],
+      [
+        "Structure",
+        "$red",
+        [
+          [
+            "unnamed-frame",
+            "Every frame has a name"
+          ],
+          [
+            "empty-group",
+            "No empty groups"
+          ],
+          [
+            "fully-hidden",
+            "Nothing fully hidden"
+          ],
+          [
+            "invisible-path",
+            "No path without paint"
+          ],
+          [
+            "detached-sibling",
+            "No stray element in a group"
+          ],
+          [
+            "overlapping-boards",
+            "Boards never overlap"
+          ]
+        ]
+      ]
+    ],
+    "mock": {
+      "workspace": "Bean & Co. · app",
+      "ordersTitle": "Bean & Co. · Orders",
+      "stats": [
+        [
+          "Orders",
+          "1,284"
+        ],
+        [
+          "Revenue",
+          "$18.2k"
+        ],
+        [
+          "Rating",
+          "4.8"
+        ]
+      ],
+      "newOrder": "New order",
+      "components": "Components",
+      "button": "Button",
+      "signUp": "Sign up",
+      "instances": "3 instances",
+      "checkout": "Checkout",
+      "boards": {
+        "orders": "Orders · desktop",
+        "dark": "Sign up · dark",
+        "light": "Sign up · light",
+        "flow": "Pin flow"
+      },
+      "pin": "Add a Repeat order button next to New order",
+      "pinDemo": {
+        "ask": "Call this button “Reorder”",
+        "result": "Reorder",
+        "reply": "Renamed to Reorder."
+      },
+      "diagram": {
+        "start": "Pin left",
+        "claim": "Agent claims it",
+        "edit": "Edits frame",
+        "check": "Lint ok?",
+        "fix": "Fixes issues",
+        "done": "Done",
+        "reply": "Replies on pin",
+        "resolve": "Resolves pin",
+        "yes": "yes",
+        "no": "no",
+        "again": "try again"
+      },
+      "theme": {
+        "title": "Create your account",
+        "email": "Email",
+        "password": "Password",
+        "remember": "Keep me signed in",
+        "signUp": "Sign up",
+        "dark": "Dark",
+        "light": "Light"
+      },
+      "code": {
+        "tabs": [
+          "HTML",
+          "React",
+          "Tailwind",
+          "Svelte",
+          "SVG"
+        ],
+        "active": "Tailwind",
+        "lines": [
+          [
+            [
+              "export ",
+              "kw"
+            ],
+            [
+              "function ",
+              "kw"
+            ],
+            [
+              "SignUp",
+              "tag"
+            ],
+            [
+              "() {",
+              null
+            ]
+          ],
+          [
+            [
+              "  return (",
+              null
+            ]
+          ],
+          [
+            [
+              "    <",
+              null
+            ],
+            [
+              "div ",
+              "tag"
+            ],
+            [
+              "className",
+              "attr"
+            ],
+            [
+              "=",
+              null
+            ],
+            [
+              "\"flex flex-col gap-[7px] p-[12px] …\"",
+              "str"
+            ],
+            [
+              ">",
+              null
+            ]
+          ],
+          [
+            [
+              "      <",
+              null
+            ],
+            [
+              "div ",
+              "tag"
+            ],
+            [
+              "className",
+              "attr"
+            ],
+            [
+              "=",
+              null
+            ],
+            [
+              "\"text-[length:13px] font-[800] …\"",
+              "str"
+            ],
+            [
+              ">",
+              null
+            ]
+          ],
+          [
+            [
+              "        Create your account",
+              null
+            ]
+          ],
+          [
+            [
+              "      </",
+              null
+            ],
+            [
+              "div",
+              "tag"
+            ],
+            [
+              ">",
+              null
+            ]
+          ],
+          [
+            [
+              "      <",
+              null
+            ],
+            [
+              "div ",
+              "tag"
+            ],
+            [
+              "data-name",
+              "attr"
+            ],
+            [
+              "=",
+              null
+            ],
+            [
+              "\"Button\"",
+              "str"
+            ],
+            [
+              " ",
+              null
+            ],
+            [
+              "className",
+              "attr"
+            ],
+            [
+              "=",
+              null
+            ],
+            [
+              "\"bg-[color:#CC3A27] …\"",
+              "str"
+            ],
+            [
+              ">",
+              null
+            ]
+          ],
+          [
+            [
+              "        Sign up",
+              null
+            ]
+          ],
+          [
+            [
+              "      </",
+              null
+            ],
+            [
+              "div",
+              "tag"
+            ],
+            [
+              ">",
+              null
+            ]
+          ],
+          [
+            [
+              "    </",
+              null
+            ],
+            [
+              "div",
+              "tag"
+            ],
+            [
+              ">",
+              null
+            ]
+          ],
+          [
+            [
+              "  );",
+              null
+            ]
+          ]
+        ]
+      },
+      "undoDemo": {
+        "title": "Bean & Co. · Sales"
+      },
+      "checkDemo": {
+        "body": "Fresh coffee at your door every week."
+      }
+    }
   },
   "pt": {
     "lang": "pt-BR",
@@ -141,20 +529,9 @@
       "Sem conta, sem limite de uso"
     ],
     "window": {
-      "file": "App de café · Cadastro",
-      "screen": "Crie sua conta",
-      "fields": [
-        "E-mail",
-        "Senha"
-      ],
-      "button": "Cadastrar",
-      "agent": "Claude"
+      "file": "localhost:4777 · Bean & Co. · app",
+      "alt": "O canvas do Paprika no navegador: um painel de pedidos, dois cards de cadastro e um diagrama de fluxo, com o painel de camadas à esquerda e o cursor do Claude Code editando um botão."
     },
-    "flow": [
-      "Início",
-      "Agente",
-      "Pronto"
-    ],
     "makeTitle": "O que o seu agente consegue fazer",
     "makeLead": "Peça com palavras simples e veja aparecer no canvas.",
     "make": [
@@ -172,7 +549,7 @@
       ],
       [
         "Código a partir do design",
-        "Exporte qualquer frame como HTML, componente React ou SVG."
+        "Exporte qualquer frame como HTML, React, Tailwind, Angular, Svelte ou SVG."
       ]
     ],
     "controlTitle": "Você continua no controle",
@@ -182,8 +559,8 @@
         "Cada agente conectado tem cursor, nome e cor próprios no canvas."
       ],
       [
-        "Um desfazer para os dois",
-        "Você e o agente dividem o mesmo histórico, então nada se perde."
+        "Desfazer que sabe quem fez o quê",
+        "Um histórico para os dois. Ctrl+Z desfaz a sua última mudança; o painel de histórico desfaz qualquer passo, seu ou do agente."
       ],
       [
         "Aponte o que corrigir",
@@ -191,22 +568,7 @@
       ]
     ],
     "checkTitle": "Ele confere o próprio trabalho",
-    "checkLead": "Antes de dizer que terminou, o agente tira um screenshot e roda as mesmas checagens que um designer cuidadoso faria.",
-    "checks": [
-      [
-        "green",
-        "Contraste 4,8:1 passa no WCAG AA"
-      ],
-      [
-        "green",
-        "Todo texto cabe na caixa"
-      ],
-      [
-        "yellow",
-        "1 cor não era token, já corrigida"
-      ]
-    ],
-    "checkCard": "Checagem do design",
+    "checkLead": "Antes de dizer que terminou, o agente olha um screenshot do que desenhou, compara com a sua referência e roda 21 checagens que um designer cuidadoso faria.",
     "startTitle": "Comece em três passos",
     "startLead": "Você precisa do Docker. Todo o resto roda dentro dele.",
     "steps": [
@@ -229,6 +591,420 @@
     "teamTitle": "Trabalhe em time, sem servidor",
     "teamLead": "paprika serve --team conecta o Paprika e os agentes de cada pessoa direto entre si. Convide por link ou QR code; só as chaves do time entram.",
     "teamCta": "Como funciona o time",
-    "footer": "Licença MIT · Esta página foi desenhada no Paprika, pelo MCP."
+    "footer": "Licença MIT · Esta página foi desenhada no Paprika, pelo MCP.",
+    "demosTitle": "Veja funcionando",
+    "demosLead": "Loops curtos gravados no app de verdade, sem edição.",
+    "demos": [
+      [
+        "build",
+        "O seu agente monta uma tela",
+        "O agente escreve o painel pelo MCP e você vê aparecer no canvas, peça por peça, com o cursor e o nome dele.",
+        "O cursor do Claude Code montando um painel de pedidos no canvas do Paprika."
+      ],
+      [
+        "pin",
+        "Aponte o que corrigir",
+        "Um pino no botão pede uma mudança. O agente assume, renomeia o botão e fecha o pino com uma resposta.",
+        "Um pino num botão: o agente assume, edita o botão e resolve o pino."
+      ],
+      [
+        "check",
+        "Ele confere e corrige",
+        "O painel de revisão aponta um rótulo de botão com pouco contraste. O agente roda as checagens e corrige a cor.",
+        "O painel de revisão mostra um problema de contraste num botão, que some depois que o agente corrige a cor."
+      ],
+      [
+        "undo",
+        "Desfaça só o que você quis",
+        "O painel de histórico agrupa os passos por autor. Desfaça um passo do agente e tudo o que veio depois fica.",
+        "O painel de histórico: um passo do agente é desfeito e o mais novo continua."
+      ]
+    ],
+    "loop": "loop de {s} s",
+    "you": "Você",
+    "makePrompts": [
+      "Faça um painel de pedidos e transforme o botão em componente",
+      "Desenhe o fluxo do pino, com a checagem e o loop de correção",
+      "O mesmo card de cadastro, no escuro e no claro",
+      "Exporte o card de cadastro como componente React com Tailwind"
+    ],
+    "checkSteps": [
+      [
+        "Olha o que desenhou",
+        "render_screenshot"
+      ],
+      [
+        "Compara com a sua referência",
+        "compare_reference"
+      ],
+      [
+        "Roda 21 checagens",
+        "lint_design"
+      ]
+    ],
+    "checkGroups": [
+      [
+        "Acessibilidade",
+        "$select",
+        [
+          [
+            "contrast",
+            "Texto passa no WCAG AA, 4,5:1"
+          ],
+          [
+            "non-text-contrast",
+            "Bordas e traços chegam a 3:1"
+          ],
+          [
+            "small-text",
+            "Nenhum texto abaixo de 12 px"
+          ],
+          [
+            "missing-alt",
+            "Toda imagem tem texto alternativo"
+          ],
+          [
+            "covered-by-overlay",
+            "Nenhum texto escondido sob uma camada"
+          ]
+        ]
+      ],
+      [
+        "Tokens e temas",
+        "$yellow",
+        [
+          [
+            "raw-color",
+            "As cores vêm dos tokens"
+          ],
+          [
+            "unknown-token",
+            "Todo $token existe"
+          ],
+          [
+            "unknown-mode",
+            "Todo modo de tema tem tokens"
+          ],
+          [
+            "empty-text",
+            "Nenhuma camada de texto vazia"
+          ]
+        ]
+      ],
+      [
+        "Layout",
+        "$green",
+        [
+          [
+            "overflow",
+            "O conteúdo fica dentro do frame"
+          ],
+          [
+            "layout-overflow",
+            "Filhos de linha e coluna cabem"
+          ],
+          [
+            "grid-span-overflow",
+            "Os spans cabem nas trilhas do grid"
+          ],
+          [
+            "near-gap",
+            "Nenhum vão acidental abaixo de 4 px"
+          ],
+          [
+            "hug-was-meant",
+            "Nenhum frame 100×100 esquecido"
+          ],
+          [
+            "hug-without-layout",
+            "Hug só onde há layout"
+          ]
+        ]
+      ],
+      [
+        "Estrutura",
+        "$red",
+        [
+          [
+            "unnamed-frame",
+            "Todo frame tem nome"
+          ],
+          [
+            "empty-group",
+            "Nenhum grupo vazio"
+          ],
+          [
+            "fully-hidden",
+            "Nada totalmente escondido"
+          ],
+          [
+            "invisible-path",
+            "Nenhum path sem pintura"
+          ],
+          [
+            "detached-sibling",
+            "Nenhum elemento solto num grupo"
+          ],
+          [
+            "overlapping-boards",
+            "Pranchas nunca se sobrepõem"
+          ]
+        ]
+      ]
+    ],
+    "mock": {
+      "workspace": "Bean & Co. · app",
+      "ordersTitle": "Bean & Co. · Pedidos",
+      "stats": [
+        [
+          "Pedidos",
+          "1.284"
+        ],
+        [
+          "Receita",
+          "R$ 18,2 mil"
+        ],
+        [
+          "Nota",
+          "4,8"
+        ]
+      ],
+      "newOrder": "Novo pedido",
+      "components": "Componentes",
+      "button": "Botão",
+      "signUp": "Cadastrar",
+      "instances": "3 instâncias",
+      "checkout": "Pagar",
+      "boards": {
+        "orders": "Pedidos · desktop",
+        "dark": "Cadastro · escuro",
+        "light": "Cadastro · claro",
+        "flow": "Fluxo do pino"
+      },
+      "pin": "Adicione um botão Repetir pedido ao lado de Novo pedido",
+      "pinDemo": {
+        "ask": "Chame este botão de “Repetir”",
+        "result": "Repetir",
+        "reply": "Renomeado para Repetir."
+      },
+      "diagram": {
+        "start": "Pino deixado",
+        "claim": "Agente assume",
+        "edit": "Edita o frame",
+        "check": "Lint ok?",
+        "fix": "Corrige",
+        "done": "Pronto",
+        "reply": "Responde no pino",
+        "resolve": "Resolve o pino",
+        "yes": "sim",
+        "no": "não",
+        "again": "de novo"
+      },
+      "theme": {
+        "title": "Crie sua conta",
+        "email": "E-mail",
+        "password": "Senha",
+        "remember": "Manter conectado",
+        "signUp": "Cadastrar",
+        "dark": "Escuro",
+        "light": "Claro"
+      },
+      "code": {
+        "tabs": [
+          "HTML",
+          "React",
+          "Tailwind",
+          "Svelte",
+          "SVG"
+        ],
+        "active": "Tailwind",
+        "lines": [
+          [
+            [
+              "export ",
+              "kw"
+            ],
+            [
+              "function ",
+              "kw"
+            ],
+            [
+              "SignUp",
+              "tag"
+            ],
+            [
+              "() {",
+              null
+            ]
+          ],
+          [
+            [
+              "  return (",
+              null
+            ]
+          ],
+          [
+            [
+              "    <",
+              null
+            ],
+            [
+              "div ",
+              "tag"
+            ],
+            [
+              "className",
+              "attr"
+            ],
+            [
+              "=",
+              null
+            ],
+            [
+              "\"flex flex-col gap-[7px] p-[12px] …\"",
+              "str"
+            ],
+            [
+              ">",
+              null
+            ]
+          ],
+          [
+            [
+              "      <",
+              null
+            ],
+            [
+              "div ",
+              "tag"
+            ],
+            [
+              "className",
+              "attr"
+            ],
+            [
+              "=",
+              null
+            ],
+            [
+              "\"text-[length:13px] font-[800] …\"",
+              "str"
+            ],
+            [
+              ">",
+              null
+            ]
+          ],
+          [
+            [
+              "        Crie sua conta",
+              null
+            ]
+          ],
+          [
+            [
+              "      </",
+              null
+            ],
+            [
+              "div",
+              "tag"
+            ],
+            [
+              ">",
+              null
+            ]
+          ],
+          [
+            [
+              "      <",
+              null
+            ],
+            [
+              "div ",
+              "tag"
+            ],
+            [
+              "data-name",
+              "attr"
+            ],
+            [
+              "=",
+              null
+            ],
+            [
+              "\"Button\"",
+              "str"
+            ],
+            [
+              " ",
+              null
+            ],
+            [
+              "className",
+              "attr"
+            ],
+            [
+              "=",
+              null
+            ],
+            [
+              "\"bg-[color:#CC3A27] …\"",
+              "str"
+            ],
+            [
+              ">",
+              null
+            ]
+          ],
+          [
+            [
+              "        Cadastrar",
+              null
+            ]
+          ],
+          [
+            [
+              "      </",
+              null
+            ],
+            [
+              "div",
+              "tag"
+            ],
+            [
+              ">",
+              null
+            ]
+          ],
+          [
+            [
+              "    </",
+              null
+            ],
+            [
+              "div",
+              "tag"
+            ],
+            [
+              ">",
+              null
+            ]
+          ],
+          [
+            [
+              "  );",
+              null
+            ]
+          ]
+        ]
+      },
+      "undoDemo": {
+        "title": "Bean & Co. · Vendas"
+      },
+      "checkDemo": {
+        "body": "Café fresquinho na sua porta toda semana."
+      }
+    }
   }
 }
