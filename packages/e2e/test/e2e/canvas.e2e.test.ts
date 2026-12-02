@@ -1768,7 +1768,6 @@ describe("E2E: canvas + agente via MCP", () => {
     await expect.poll(async () => (await doc()).nodes[id]?.type, POLL).toBe("rect");
     await page.getByRole("button", { name: "Enquadrar" }).click();
     await page.locator(`[data-paprika-id="${id}"]`).click();
-    const sel = page.getByTestId("selection");
     await expect.poll(() => page.locator("[data-handle]").count(), POLL).toBe(4);
     const before = (await doc()).nodes[id] as { x: number; y: number; width: number; height: number };
     const seBefore = { x: before.x + before.width, y: before.y + before.height };
@@ -1918,7 +1917,6 @@ describe("E2E: canvas + agente via MCP", () => {
     await page.mouse.up();
     await expect.poll(() => page.locator(`[data-layer-id="${id}"].is-selected`).count(), POLL).toBe(0);
     await host.click();
-    const sel = page.getByTestId("selection");
     await expect.poll(() => page.locator("[data-handle]").count(), POLL).toBe(4);
     await expect.poll(() => page.locator("[data-rotate-handle]").count(), POLL).toBe(1);
     const nw = (await page.locator('[data-handle="nw"]').boundingBox())!;

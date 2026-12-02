@@ -360,11 +360,6 @@ export function overrideFields(node: NodeT): readonly string[] {
   return isInstance(node) ? [...COPY_OVERRIDES, "propValues", "slots"] : COPY_OVERRIDES;
 }
 
-function overrideSource(doc: Document, srcId: string): NodeT | undefined {
-  const leaf = srcId.includes("/") ? srcId.slice(srcId.lastIndexOf("/") + 1) : srcId;
-  return doc.nodes[leaf];
-}
-
 function propMap(comp: FrameNode): Map<string, PropDecl> {
   const byName = new Map<string, PropDecl>();
   for (const p of propDecls(comp)) {

@@ -438,7 +438,6 @@ function sideCrosses(a: Pt, b: Pt, box: Box, side: number, obstacles: Box[]): bo
   let p: Pt;
   let q: Pt;
   if (horizontalSeg) {
-    const y = a.y;
     if (insideBox(b, box)) {
       const entryX = insideBox(a, box) ? a.x : a.x <= b.x ? Math.max(a.x, x0) : Math.min(a.x, x1);
       p = { x: entryX, y: side };
