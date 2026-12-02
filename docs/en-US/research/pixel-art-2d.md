@@ -8,7 +8,8 @@ on `main` (e4a1f5b), and proposes an architecture, an MVP, risks and effort. Not
 The backlog rows are in [section AB](../backlog.md#ab-pixel-art-and-sprite-animation-2026-11-28), outside
 the v0.1.0 gate.
 
-**Originality.** Dedicated sprite editors are a reference for *workflow*, not for anything to copy. Paprika
+**Originality.** Dedicated sprite editors, [Aseprite](aseprite-reference.md) first (the maintainer's chosen
+reference since 2026-12-02), are a reference for *workflow*, not for anything to copy. Paprika
 keeps its own names, look, keyboard map, document format and tool names. The only thing borrowed is
 interoperability: reading the `.ase`/`.aseprite` file format from its publicly documented specification so
 existing work can come in, the same way `import_svg` reads SVG.
