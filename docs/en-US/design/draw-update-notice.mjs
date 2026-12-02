@@ -31,8 +31,8 @@ for (const key of [...LIB, ...P7])
 const { call, close } = await connectBoard(TICKET, args.url, args.workspace);
 
 const THEMES = {
-  dark: { suffix: "escuro", bg: "#141827", panel: "#191E2F", tile: "#1E2336", line: "#2C3350", ink: "#EEF0F7", muted: "#9AA3BF", sel: "#4CC7D8", code: "#10131F", shadow: "rgba(0,0,0,0.45)" },
-  light: { suffix: "claro", bg: "#FBF4E6", panel: "#F6EDDC", tile: "#FFFFFF", line: "#EADFC9", ink: "#2A1A14", muted: "#6B5A50", sel: "#177A87", code: "#F4EBDA", shadow: "rgba(42,26,20,0.16)" },
+  dark: { suffix: "escuro", bg: "#141827", panel: "#191E2F", tile: "#1E2336", line: "#2C3350", ink: "#EEF0F7", muted: "#9AA3BF", sel: "#4CC7D8", code: "#10131F", link: "#4CC7D8", shadow: "rgba(0,0,0,0.45)" },
+  light: { suffix: "claro", bg: "#FBF4E6", panel: "#F6EDDC", tile: "#FFFFFF", line: "#EADFC9", ink: "#2A1A14", muted: "#6B5A50", sel: "#177A87", code: "#F4EBDA", link: "#0F5F6A", shadow: "rgba(42,26,20,0.16)" },
 };
 const dark = (c) => c.suffix !== "claro";
 const inst = (c, key, name, props, extra = {}) => ({ type: "frame", name, instanceOf: compId(dark(c), key), ...(props ? { propValues: props } : {}), ...extra });
@@ -52,11 +52,11 @@ function sidebar(c, name, { update } = {}) {
     hr(c, `${name} · divisória do rodapé`),
     col(`${name} · rodapé`, { w: "fill", gap: 6, pad: 10 }, [
       inst(c, "item-nav", `${name} · Importar arquivos`, { rotulo: "Importar arquivos" }),
-      ...(update ? [inst(c, "item-nav", `${name} · Atualização disponível`, { rotulo: "Atualização disponível", comContagem: true, contagem: update })] : []),
+      ...(update ? [inst(c, "item-nav", `${name} · Nova versão`, { rotulo: "Nova versão", comContagem: true, contagem: update })] : []),
       inst(c, "perfil", `${name} · Perfil`, { nome: "Leonardo", detalhe: "Local" }),
       row(`${name} · linha final`, { w: "fill", gap: 8 }, [
         inst(c, "pilula", `${name} · Idioma`, { texto: "PT", icone: false }),
-        T(`${name} · Versão`, "Paprika 0.1.0", { width: "fill", fontSize: 12, fontWeight: 600, color: c.muted, textAlign: "center", textDecoration: "underline" }),
+        T(`${name} · Versão`, "Paprika 0.1.0", { width: "fill", fontSize: 12, fontWeight: 600, color: c.muted, textAlign: "center" }),
         inst(c, "tema", `${name} · Tema`, { valor: "Sistema", compacto: "sim" }),
       ]),
     ]),
@@ -80,8 +80,8 @@ const button = (c, name, rotulo, estilo = "primario") => inst(c, "botao", name, 
 const code = (c, name, lines) =>
   col(`${name} (novo: bloco de código)`, { w: "fill", gap: 4, pad: 12, fill: c.code, radius: 8, stroke: { color: c.line, width: 1 } }, [
     row(`${name} · topo`, { w: "fill", gap: 8 }, [
-      T(`${name} · rótulo`, "Terminal", { width: "fill", fontSize: 11, fontWeight: 700, color: c.muted, letterSpacing: 1 }),
-      T(`${name} · copiar`, "Copiar", { fontSize: 12, fontWeight: 600, color: c.sel }),
+      T(`${name} · rótulo`, "Terminal", { width: "fill", fontSize: 12, fontWeight: 700, color: c.muted, letterSpacing: 1 }),
+      T(`${name} · copiar`, "Copiar", { fontSize: 12, fontWeight: 700, color: c.link }),
     ]),
     ...lines.map((l, i) => T(`${name} · linha ${i + 1}`, l, { width: "fill", fontFamily: "JetBrains Mono", fontSize: 12, lineHeight: 1.5, color: c.ink })),
   ]);
@@ -122,7 +122,7 @@ function updateDialog(c, tab) {
     note(c, `${name} · corpo`, "Você usa a 0.1.0. Atualizar não apaga nada: seus workspaces ficam no volume de dados.", { fontSize: 13, color: c.ink }),
     inst(c, "alternador", `${name} · Como você instalou`, { n: "3", ativo: String(tabs[tab]), o1: "Docker Compose", o2: "Imagem pronta", o3: "Código-fonte" }, { width: "fill" }),
     code(c, `${name} · comandos`, cmds),
-    T(`${name} · novidades`, "O que mudou na 0.2.0 (GitHub) ↗", { fontSize: 13, fontWeight: 600, color: c.sel, textDecoration: "underline" }),
+    T(`${name} · novidades`, "O que mudou na 0.2.0 (GitHub) ↗", { fontSize: 13, fontWeight: 600, color: c.link }),
   ], [button(c, `${name} · Pular`, "Pular esta versão", "secundario"), button(c, `${name} · Fechar botão`, "Entendi", "primario")]);
 }
 
