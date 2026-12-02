@@ -1,6 +1,8 @@
 package server
 
 import (
+	"strings"
+
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
 )
@@ -14,6 +16,7 @@ type mapDelta struct {
 func (m *mapDelta) empty() bool { return len(m.Set) == 0 && len(m.Del) == 0 }
 
 type docDelta struct {
+	patches   map[string][]string
 	valid     bool
 	name      bool
 	rootIDs   bool
@@ -113,7 +116,7 @@ func deltaObject(e ChangeEvent, canUndo, canRedo bool) *jsonv.Object {
 		o.Set("rootIds", v)
 	}
 	if !d.nodes.empty() {
-		o.Set("nodes", mapPatch(&d.nodes, core.Nodes(e.Doc)))
+		o.Set("nodes", nodesPatch(&d.nodes, core.Nodes(e.Doc), d.patches))
 	}
 	if !d.tokens.empty() {
 		o.Set("tokens", mapPatch(&d.tokens, core.Tokens(e.Doc)))
@@ -128,4 +131,113 @@ func deltaObject(e ChangeEvent, canUndo, canRedo bool) *jsonv.Object {
 		o.Set("assets", mapPatch(&d.assets, core.Assets(e.Doc)))
 	}
 	return o
+}
+
+const nodePatchMin = 16 << 10
+
+func nodePatchPaths(prev, cur *jsonv.Object) []string {
+	if prev == nil || cur == nil || prev.Str("type") != cur.Str("type") {
+		return nil
+	}
+	var paths []string
+	keys := cur.Keys()
+	for _, k := range prev.Keys() {
+		if !cur.Has(k) {
+			keys = append(keys, k)
+		}
+	}
+	for _, k := range keys {
+		pv, inPrev := prev.Get(k)
+		cv, inCur := cur.Get(k)
+		if inPrev && inCur && sameValue(pv, cv) {
+			continue
+		}
+		po, pok := pv.(*jsonv.Object)
+		co, cok := cv.(*jsonv.Object)
+		if !pok || !cok || !subPatchable(po, co) {
+			paths = append(paths, k)
+			continue
+		}
+		subs := co.Keys()
+		for _, sk := range po.Keys() {
+			if !co.Has(sk) {
+				subs = append(subs, sk)
+			}
+		}
+		for _, sk := range subs {
+			a, inA := po.Get(sk)
+			b, inB := co.Get(sk)
+			if inA && inB && sameValue(a, b) {
+				continue
+			}
+			paths = append(paths, k+"."+sk)
+		}
+	}
+	return paths
+}
+
+func sameValue(a, b any) bool {
+	if x, ok := a.(*jsonv.Object); ok {
+		if y, ok := b.(*jsonv.Object); ok && x == y {
+			return true
+		}
+	}
+	return jsonv.Equal(a, b)
+}
+
+func subPatchable(a, b *jsonv.Object) bool {
+	for _, o := range []*jsonv.Object{a, b} {
+		for _, k := range o.Keys() {
+			if strings.Contains(k, ".") || k == "__proto__" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func nodesPatch(m *mapDelta, cur *jsonv.Object, patches map[string][]string) any {
+	if len(patches) == 0 {
+		return mapPatch(m, cur)
+	}
+	whole := mapDelta{Del: m.Del}
+	patch := jsonv.NewObject()
+	for _, id := range m.Set {
+		paths, ok := patches[id]
+		n := cur.Obj(id)
+		if !ok || n == nil {
+			whole.Set = append(whole.Set, id)
+			continue
+		}
+		set := jsonv.NewObject()
+		var del []any
+		for _, path := range paths {
+			field, sub, nested := strings.Cut(path, ".")
+			var v any
+			var has bool
+			if !nested {
+				v, has = n.Get(field)
+			} else if o := n.Obj(field); o != nil {
+				v, has = o.Get(sub)
+			}
+			if has {
+				set.Set(path, v)
+			} else {
+				del = append(del, path)
+			}
+		}
+		e := jsonv.NewObject()
+		if set.Len() > 0 {
+			e.Set("set", set)
+		}
+		if len(del) > 0 {
+			e.Set("del", del)
+		}
+		patch.Set(id, e)
+	}
+	out := mapPatch(&whole, cur).(*jsonv.Object)
+	if patch.Len() > 0 {
+		out.Set("patch", patch)
+	}
+	return out
 }

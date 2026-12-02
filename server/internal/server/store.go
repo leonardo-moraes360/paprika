@@ -645,8 +645,17 @@ func writeJournaled(tx querier, doc, prev *core.Document, version int64, now int
 		v, _ := nodes.Get(k)
 		n := v.(*core.Node)
 		pid, _ := n.Get("parentId")
+		data := jsonv.Stringify(n, "")
+		if len(data) > nodePatchMin {
+			if paths := nodePatchPaths(pnodes.Obj(k), n); paths != nil {
+				if dd.patches == nil {
+					dd.patches = map[string][]string{}
+				}
+				dd.patches[k] = paths
+			}
+		}
 		r, err := tx.Exec(`UPDATE nodes SET parent_id = ?, type = ?, name = ?, data = ? WHERE doc_id = ? AND id = ?`,
-			pid, n.Str("type"), n.Str("name"), jsonv.Stringify(n, ""), id, k)
+			pid, n.Str("type"), n.Str("name"), data, id, k)
 		if err != nil {
 			return 0, false, err
 		}

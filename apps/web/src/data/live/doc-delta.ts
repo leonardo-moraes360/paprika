@@ -1,5 +1,5 @@
 import type { Document, Node } from "@paprika/core";
-import type { DeltaMessage, MapPatch } from "./protocol";
+import type { DeltaMessage, MapPatch, NodeKeyPatch } from "./protocol";
 
 export type DeltaResult = {
   doc: Document;
@@ -27,6 +27,28 @@ function patchMap(owned: Set<object>, parent: Bag, key: string, patch: MapPatch<
     }
   }
   if (patch.del) for (const k of patch.del) if (Object.hasOwn(map, k)) Reflect.deleteProperty(map, k);
+}
+
+function patchedNode(node: Bag, patch: NodeKeyPatch): Bag {
+  const out: Bag = { ...node };
+  const put = (target: Bag, key: string, value: unknown) => Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
+  const field = (name: string): Bag => {
+    const current = Object.hasOwn(out, name) ? out[name] : undefined;
+    const copy: Bag = current && typeof current === "object" && !Array.isArray(current) ? { ...(current as Bag) } : {};
+    put(out, name, copy);
+    return copy;
+  };
+  for (const [path, value] of Object.entries(patch.set ?? {})) {
+    const dot = path.indexOf(".");
+    if (dot < 0) put(out, path, value);
+    else put(field(path.slice(0, dot)), path.slice(dot + 1), value);
+  }
+  for (const path of patch.del ?? []) {
+    const dot = path.indexOf(".");
+    if (dot < 0) Reflect.deleteProperty(out, path);
+    else Reflect.deleteProperty(field(path.slice(0, dot)), path.slice(dot + 1));
+  }
+  return out;
 }
 
 /** At most this many ids are kept per activity entry: enough to frame a step, small for a long list. */
@@ -71,9 +93,19 @@ export function applyDelta(doc: Document, delta: DeltaMessage, owned: Set<object
       if (!prevNodes[id]) created.push(id);
     }
   }
+  const keyPatches = delta.nodes?.patch;
+  const nodes = delta.nodes && keyPatches ? { ...delta.nodes, set: { ...delta.nodes.set } } : delta.nodes;
+  if (nodes && keyPatches) {
+    for (const id of Object.keys(keyPatches)) {
+      const prev = Object.hasOwn(prevNodes, id) ? (prevNodes[id] as unknown as Bag) : undefined;
+      if (!prev) continue;
+      Object.defineProperty(nodes.set!, id, { value: patchedNode(prev, keyPatches[id]!), writable: true, enumerable: true, configurable: true });
+      changed.push(id);
+    }
+  }
   if (delta.name !== undefined) next.name = delta.name;
   if (delta.rootIds) next.rootIds = delta.rootIds;
-  if (delta.nodes) patchMap(owned, next, "nodes", delta.nodes);
+  if (nodes) patchMap(owned, next, "nodes", nodes);
   if (delta.tokens) patchMap(owned, next, "tokens", delta.tokens);
   if (delta.modes) patchMap(owned, next, "modes", delta.modes);
   if (delta.tokenMeta) patchMap(owned, next, "tokenMeta", delta.tokenMeta);

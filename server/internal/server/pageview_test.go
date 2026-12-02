@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"math/rand"
 	"net/http"
 	"slices"
 	"strings"
@@ -116,6 +118,7 @@ func dialPages(t *testing.T, ctx context.Context, url string) *pagesConn {
 	if err != nil {
 		t.Fatal(err)
 	}
+	c.SetReadLimit(64 << 20)
 	t.Cleanup(func() { c.CloseNow() })
 	return &pagesConn{t, ctx, c}
 }
@@ -294,5 +297,56 @@ func TestWebSocketPageByNodeAndResyncKeepsLoadedPages(t *testing.T) {
 	m = tab.next("doc")
 	if got := jsonv.Stringify(m.Obj("partial"), ""); got != `{"loaded":["p1","p2"]}` || !core.Nodes(m.Obj("doc")).Has("r2") {
 		t.Fatalf("a resync keeps the loaded pages: %s", got)
+	}
+}
+
+func TestWebSocketPagesSendKeyPatchesOnlyForNodesTheTabHolds(t *testing.T) {
+	s, _ := openTemp(t)
+	seedPages(t, s)
+	rng := rand.New(rand.NewSource(5))
+	for _, p := range []string{"p1", "p2"} {
+		ops := bigSpriteOps(t, rng, 4)
+		op := ops[0].(*jsonv.Object)
+		op.Set("parentId", p)
+		n := op.Obj("node")
+		n.Set("id", "spr-"+p)
+		n.Arr("children")[0].(*jsonv.Object).Set("id", "lay-"+p)
+		n.Arr("children")[1].(*jsonv.Object).Set("id", "small-"+p)
+		if _, err := s.Apply(ops, "user", "seed"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	tab := dialPages(t, ctx, srv.URL)
+	tab.send(`{"type":"hello","renderer":"dom","pages":true,"reqId":"h"}`)
+	tab.send(`{"type":"view","pageId":"p1","reqId":"v"}`)
+	tab.next("doc")
+	tab.next("ack")
+	paint := func(layer string) string {
+		return fmt.Sprintf(`{"op":"paint","id":"%s","frame":1,"runs":[{"x":1,"y":1,"values":[1,2,3,255]}]}`, layer)
+	}
+	apply := func(ops string) *jsonv.Object {
+		t.Helper()
+		if _, err := s.Apply(parseOps(t, ops), "agent:x", "w"); err != nil {
+			t.Fatal(err)
+		}
+		return tab.next("delta").Obj("nodes")
+	}
+	nodes := apply("[" + paint("lay-p1") + "]")
+	if nodes == nil || nodes.Obj("set") != nil || strings.Join(nodes.Obj("patch").Obj("lay-p1").Obj("set").Keys(), ",") != "cels.1" {
+		t.Fatalf("a held layer gets a key patch: %s", jsonv.Stringify(nodes, ""))
+	}
+	if nodes = apply("[" + paint("lay-p2") + "]"); nodes != nil {
+		t.Fatalf("a layer on a page not loaded: %s", jsonv.Stringify(nodes, ""))
+	}
+	nodes = apply(`[{"op":"move","id":"spr-p2","parentId":"p1"},` + paint("lay-p2") + `]`)
+	if nodes.Has("patch") || !nodes.Obj("set").Has("lay-p2") || !nodes.Obj("set").Obj("lay-p2").Obj("cels").Has("3") {
+		t.Fatalf("a layer entering the tab arrives whole: %s", jsonv.Stringify(nodes, ""))
 	}
 }

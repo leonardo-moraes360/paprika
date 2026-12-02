@@ -80,6 +80,7 @@ sprite_layer                  a child of a sprite only
 - `.ase` import (PAP-A-115) maps layers, linked cels, palette, frames and tags one to one, including `pingpong_reverse`; tilemaps, blend modes, groups and user data go to `warnings`.
 - A perf scenario lands with the first core PR (rule 7): a 256 × 256 sprite, 8 layers × 24 frames: open, scrub the frames, one 200-pixel stroke.
 - If layer rows grow past the cap in real use, option E (cels as nodes) is the fallback, behind the same ops.
+- As built (PAP-A-123, decided 2026-12-02): the WS delta does not resend a big layer for a stroke. A node row over 16 KB that kept its type and changed only some keys goes out as `nodes.patch: {id: {set: {path: value}, del: [path]}}`, where a path is a field (`"opacity"`) or one key of an object field (`"cels.3"`). The model above does not change. SQLite still rewrites the whole layer row (PAP-A-124).
 
 ## Not decided here
 

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -49,6 +50,42 @@ func patchMap(t *testing.T, doc *core.Document, key string, patch *jsonv.Object)
 	}
 }
 
+func applyNodeKeyPatch(t *testing.T, nodes *jsonv.Object, patch *jsonv.Object) {
+	t.Helper()
+	for _, id := range patch.Keys() {
+		n := nodes.Obj(id)
+		if n == nil {
+			t.Fatalf("key patch of unknown node %s", id)
+		}
+		n = jsonv.Clone(n).(*jsonv.Object)
+		e := patch.Obj(id)
+		at := func(path string) (*jsonv.Object, string) {
+			field, sub, nested := strings.Cut(path, ".")
+			if !nested {
+				return n, field
+			}
+			o := n.Obj(field)
+			if o == nil {
+				o = jsonv.NewObject()
+				n.Set(field, o)
+			}
+			return o, sub
+		}
+		if set := e.Obj("set"); set != nil {
+			for _, path := range set.Keys() {
+				v, _ := set.Get(path)
+				o, k := at(path)
+				o.Set(k, v)
+			}
+		}
+		for _, path := range e.Arr("del") {
+			o, k := at(path.(string))
+			o.Delete(k)
+		}
+		nodes.Set(id, n)
+	}
+}
+
 func (m *deltaModel) apply(t *testing.T, msg string) {
 	t.Helper()
 	v, err := jsonv.Parse([]byte(msg))
@@ -72,6 +109,9 @@ func (m *deltaModel) apply(t *testing.T, msg string) {
 		if p := d.Obj(key); p != nil {
 			patchMap(t, m.doc, key, p)
 		}
+	}
+	if p := d.Obj("nodes"); p != nil && p.Obj("patch") != nil {
+		applyNodeKeyPatch(t, m.doc.Obj("nodes"), p.Obj("patch"))
 	}
 	m.version = int64(d.Num("version"))
 }
@@ -417,5 +457,159 @@ func TestFailedFirstViewStillGetsTheInitialSnapshot(t *testing.T) {
 			t.Fatalf("got %v: %v", seen, err)
 		}
 		seen[m.Str("type")] = true
+	}
+}
+
+func canonicalJSON(t *testing.T, v any) string {
+	t.Helper()
+	var x any
+	if err := json.Unmarshal([]byte(jsonv.Stringify(v, "")), &x); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func bigSpriteOps(t *testing.T, rng *rand.Rand, frames int) []any {
+	t.Helper()
+	cels := jsonv.NewObject()
+	for f := range frames {
+		px := make([]byte, 48*48*4)
+		rng.Read(px)
+		cels.Set(fmt.Sprint(f), jsonv.NewObject("x", 0.0, "y", 0.0, "w", 48.0, "h", 48.0, "data", core.EncodeCel(px, 4)))
+	}
+	fr := make([]any, frames)
+	for i := range fr {
+		fr[i] = jsonv.NewObject("duration", 100.0)
+	}
+	return []any{jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+		"type", "sprite", "id", "spr", "colorMode", "rgba", "width", 64.0, "height", 64.0, "gridWidth", 64.0, "gridHeight", 64.0, "frames", fr,
+		"children", []any{jsonv.NewObject("type", "sprite_layer", "id", "lay", "cels", cels), jsonv.NewObject("type", "sprite_layer", "id", "small")},
+	))}
+}
+
+func TestBigNodeDeltaCarriesOnlyChangedKeys(t *testing.T) {
+	s, _ := openTemp(t)
+	rng := rand.New(rand.NewSource(3))
+	if _, err := s.Apply(bigSpriteOps(t, rng, 8), "user", "seed"); err != nil {
+		t.Fatal(err)
+	}
+	evs, off := collectEvents(s)
+	defer off()
+	if _, err := s.Apply(parseOps(t, `[{"op":"paint","id":"lay","frame":3,"runs":[{"x":2,"y":2,"values":[255,0,0,255,0,255,0,255]}]}]`), "user", "p"); err != nil {
+		t.Fatal(err)
+	}
+	msg := deltaMessage((*evs)[len(*evs)-1], true, false)
+	v, _ := jsonv.Parse([]byte(msg))
+	nodes := v.(*jsonv.Object).Obj("nodes")
+	patch := nodes.Obj("patch").Obj("lay")
+	if nodes.Obj("set") != nil && nodes.Obj("set").Has("lay") {
+		t.Fatalf("layer sent whole: %d bytes", len(msg))
+	}
+	if patch == nil || strings.Join(patch.Obj("set").Keys(), ",") != "cels.3" || patch.Has("del") {
+		t.Fatalf("patch: %s", jsonv.Stringify(nodes.Obj("patch"), ""))
+	}
+	if len(msg) > 32<<10 {
+		t.Fatalf("delta is %d bytes", len(msg))
+	}
+	if _, err := s.Apply(parseOps(t, `[{"op":"update","id":"small","props":{"name":"S"}}]`), "user", "u"); err != nil {
+		t.Fatal(err)
+	}
+	v, _ = jsonv.Parse([]byte(deltaMessage((*evs)[len(*evs)-1], true, false)))
+	if n := v.(*jsonv.Object).Obj("nodes"); n.Has("patch") || !n.Obj("set").Has("small") {
+		t.Fatalf("small node delta: %s", jsonv.Stringify(n, ""))
+	}
+}
+
+func TestBigNodeKeyPatchesConverge(t *testing.T) {
+	s, _ := openTemp(t)
+	rng := rand.New(rand.NewSource(11))
+	if _, err := s.Apply(bigSpriteOps(t, rng, 6), "agent:seed", "seed"); err != nil {
+		t.Fatal(err)
+	}
+	var model deltaModel
+	patches := 0
+	off := s.OnChange(func(e ChangeEvent) {
+		if e.Delta != nil && e.Base == model.version {
+			msg := deltaMessage(e, true, true)
+			if strings.Contains(msg, `"patch":`) {
+				patches++
+			}
+			model.apply(t, msg)
+			return
+		}
+		model.snapshot(e.Doc, e.Version)
+	})
+	defer off()
+	doc, version, _, _ := s.Snapshot()
+	model.snapshot(doc, version)
+	depth, redo := 0, 0
+	for i := range 120 {
+		var ops string
+		switch rng.Intn(7) {
+		case 0, 1:
+			ops = fmt.Sprintf(`[{"op":"paint","id":"lay","frame":%d,"runs":[{"x":%d,"y":%d,"values":[%d,0,0,255]}]}]`, rng.Intn(6), rng.Intn(64), rng.Intn(64), rng.Intn(256))
+		case 2:
+			ops = fmt.Sprintf(`[{"op":"paint","id":"lay","frame":%d,"cel":null}]`, rng.Intn(6))
+		case 3:
+			ops = fmt.Sprintf(`[{"op":"update","id":"lay","props":{"name":"L%d","opacity":%v}}]`, i, float64(rng.Intn(10))/10)
+		case 4:
+			ops = fmt.Sprintf(`[{"op":"sprite_frames","id":"spr","action":"move","at":%d,"to":%d}]`, rng.Intn(6), rng.Intn(6))
+		case 5:
+			if depth > 0 {
+				if _, err := s.Undo("user"); err != nil {
+					t.Fatal(err)
+				}
+				depth--
+				redo++
+			}
+		default:
+			if redo > 0 {
+				if _, err := s.Redo("user"); err != nil {
+					t.Fatal(err)
+				}
+				redo--
+				depth++
+			}
+		}
+		if ops != "" {
+			if _, err := s.Apply(parseOps(t, ops), "user", "x"); err != nil {
+				t.Fatalf("%s: %v", ops, err)
+			}
+			depth++
+			redo = 0
+		}
+		cur, ver, _, _ := s.Snapshot()
+		if canonicalJSON(t, model.doc) != canonicalJSON(t, cur) || model.version != ver {
+			t.Fatalf("step %d diverged at version %d/%d", i, model.version, ver)
+		}
+	}
+	if patches < 30 {
+		t.Fatalf("only %d key patches", patches)
+	}
+	t.Logf("key patches=%d", patches)
+}
+
+func TestNodePatchPathsComparesListsAndObjects(t *testing.T) {
+	parse := func(src string) *jsonv.Object {
+		v, err := jsonv.Parse([]byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.(*jsonv.Object)
+	}
+	prev := parse(`{"type":"page","id":"pg","children":["a","b","c"],"layout":{"gap":4,"pad":2},"name":"P","x":1}`)
+	cur := parse(`{"type":"page","id":"pg","children":["b","a","c"],"layout":{"gap":4,"pad":3,"wrap":true},"name":"P"}`)
+	if got := strings.Join(nodePatchPaths(prev, cur), ","); got != "children,layout.pad,layout.wrap,x" {
+		t.Fatalf("paths: %s", got)
+	}
+	if got := nodePatchPaths(prev, jsonv.Clone(prev).(*jsonv.Object)); len(got) != 0 {
+		t.Fatalf("an equal node has no paths: %v", got)
+	}
+	if got := nodePatchPaths(prev, parse(`{"type":"rect","id":"pg"}`)); got != nil {
+		t.Fatalf("a type change sends the whole node: %v", got)
 	}
 }

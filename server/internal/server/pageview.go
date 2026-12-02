@@ -273,6 +273,15 @@ func (pv *pageView) deltaLocked(e ChangeEvent, canUndo, canRedo bool, memo map[s
 	ad := diffSets(e.Delta.assets.Set, c.assets, pv.assets, func(k string) bool { return assets != nil && assets.Has(k) }, e.Delta.assets.Del)
 	d := *e.Delta
 	d.nodes, d.assets = nd, ad
+	d.patches = nil
+	for id, paths := range e.Delta.patches {
+		if pv.known[id] {
+			if d.patches == nil {
+				d.patches = map[string][]string{}
+			}
+			d.patches[id] = paths
+		}
+	}
 	pe := e
 	pe.Delta = &d
 	o := deltaObject(pe, canUndo, canRedo)
