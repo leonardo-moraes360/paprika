@@ -1,0 +1,234 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"embed"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/pressly/goose/v3"
+)
+
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+var (
+	migrationLockTimeout = 30 * time.Second
+	migrationLockLease   = 2 * time.Minute
+)
+
+var ErrNewerDatabase = errors.New("banco gravado por uma versão mais nova do Paprika")
+
+var goMigrations = []*goose.Migration{
+	goose.NewGoMigration(2, &goose.GoFunc{RunTx: legacyColumns}, nil),
+}
+
+func legacyColumns(ctx context.Context, tx *sql.Tx) error {
+	for _, c := range []struct{ table, column, def string }{
+		{"history", "meta", "TEXT NOT NULL DEFAULT ''"},
+		{"documents", "archived", "INTEGER NOT NULL DEFAULT 0"},
+		{"documents", "folder_id", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, c.table, c.column).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, c.table, c.column, c.def)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func OpenDB(path string) (*sql.DB, error) {
+	if dir := filepath.Dir(path); dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
+	}
+	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := migrateDB(context.Background(), db, path, migrationFiles, goMigrations); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrando %s: %w", path, err)
+	}
+	return db, nil
+}
+
+type migrationRun struct {
+	From    int64
+	To      int64
+	Applied int
+	Backup  string
+}
+
+func newMigrationProvider(db *sql.DB, files fs.FS, gm []*goose.Migration) (*goose.Provider, error) {
+	sub, err := fs.Sub(files, "migrations")
+	if err != nil {
+		return nil, err
+	}
+	return goose.NewProvider(goose.DialectSQLite3, db, sub, goose.WithGoMigrations(gm...))
+}
+
+func latestMigration(files fs.FS, gm []*goose.Migration) (int64, error) {
+	names, err := fs.Glob(files, "migrations/*.sql")
+	if err != nil {
+		return 0, err
+	}
+	var latest int64
+	for _, name := range names {
+		v, err := goose.NumericComponent(name)
+		if err != nil {
+			return 0, err
+		}
+		latest = max(latest, v)
+	}
+	for _, m := range gm {
+		latest = max(latest, m.Version)
+	}
+	return latest, nil
+}
+
+func checkVersion(ctx context.Context, db *sql.DB, latest int64) (int64, error) {
+	from, err := appliedVersion(ctx, db)
+	if err != nil {
+		return 0, err
+	}
+	if from > latest {
+		return from, fmt.Errorf("%w: o banco está na migração %d e esta versão conhece até a %d; atualize o Paprika ou restaure um backup", ErrNewerDatabase, from, latest)
+	}
+	return from, nil
+}
+
+func migrateDB(ctx context.Context, db *sql.DB, path string, files fs.FS, gm []*goose.Migration) (migrationRun, error) {
+	var run migrationRun
+	latest, err := latestMigration(files, gm)
+	if err != nil {
+		return run, err
+	}
+	run.From, err = checkVersion(ctx, db, latest)
+	run.To = run.From
+	if err != nil || run.From == latest {
+		return run, err
+	}
+	release, err := lockMigrations(ctx, db)
+	if err != nil {
+		return run, err
+	}
+	defer release()
+	run.From, err = checkVersion(ctx, db, latest)
+	run.To = run.From
+	if err != nil || run.From == latest {
+		return run, err
+	}
+	hadData, err := tableExists(ctx, db, "documents")
+	if err != nil {
+		return run, err
+	}
+	if hadData && path != "" {
+		run.Backup = backupPath(path, run.From, latest)
+		if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, run.Backup); err != nil {
+			return run, fmt.Errorf("backup antes de migrar (%s): %w", run.Backup, err)
+		}
+	}
+	p, err := newMigrationProvider(db, files, gm)
+	if err != nil {
+		return run, err
+	}
+	results, err := p.Up(ctx)
+	run.Applied = len(results)
+	if err != nil {
+		var partial *goose.PartialError
+		if errors.As(err, &partial) {
+			run.Applied = len(partial.Applied)
+		}
+		return run, err
+	}
+	run.To = latest
+	return run, nil
+}
+
+func appliedVersion(ctx context.Context, db *sql.DB) (int64, error) {
+	ok, err := tableExists(ctx, db, "goose_db_version")
+	if err != nil || !ok {
+		return 0, err
+	}
+	var v int64
+	err = db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version WHERE is_applied = 1`).Scan(&v)
+	return v, err
+}
+
+func backupPath(path string, from, to int64) string {
+	base := fmt.Sprintf("%s.v%d-to-v%d.%s", path, from, to, time.Now().UTC().Format("20060102T150405Z"))
+	name := base + ".bak"
+	for i := 2; ; i++ {
+		if _, err := os.Stat(name); errors.Is(err, fs.ErrNotExist) {
+			return name
+		}
+		name = fmt.Sprintf("%s-%d.bak", base, i)
+	}
+}
+
+func tableExists(ctx context.Context, db *sql.DB, name string) (bool, error) {
+	var n int
+	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&n)
+	return n > 0, err
+}
+
+func lockMigrations(ctx context.Context, db *sql.DB) (func(), error) {
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS paprika_migration_lock (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  owner      TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+)`); err != nil {
+		return nil, err
+	}
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	owner := hex.EncodeToString(b[:])
+	deadline := time.Now().Add(migrationLockTimeout)
+	for {
+		now := time.Now()
+		res, err := db.ExecContext(ctx, `INSERT INTO paprika_migration_lock(id, owner, expires_at) VALUES (1, ?, ?)
+ON CONFLICT(id) DO UPDATE SET owner = excluded.owner, expires_at = excluded.expires_at
+WHERE paprika_migration_lock.expires_at < ?`, owner, now.Add(migrationLockLease).UnixMilli(), now.UnixMilli())
+		if err != nil && !isBusy(err) {
+			return nil, err
+		}
+		if err == nil {
+			if n, _ := res.RowsAffected(); n == 1 {
+				return func() {
+					_, _ = db.Exec(`DELETE FROM paprika_migration_lock WHERE id = 1 AND owner = ?`, owner)
+				}, nil
+			}
+		}
+		if now.After(deadline) {
+			return nil, fmt.Errorf("outro processo está migrando o banco há mais de %s", migrationLockTimeout)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+func isBusy(err error) bool {
+	s := err.Error()
+	return strings.Contains(s, "SQLITE_BUSY") || strings.Contains(s, "database is locked")
+}
