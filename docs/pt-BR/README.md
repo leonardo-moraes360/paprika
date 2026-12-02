@@ -128,6 +128,10 @@ Ideias, relatos de bug e pull requests são bem-vindos. Comece pelo [docs/pt-BR/
 
 O Paprika é um projeto original. O Paper (paper.design) foi apenas referência de conceito ("canvas em HTML/CSS conectado a agentes"); nenhum código, asset ou comportamento foi copiado ou obtido por engenharia reversa.
 
+## Apoie o Paprika
+
+O Paprika é gratuito e vai continuar sendo. Se ele te ajuda, você pode apoiar o desenvolvimento pelo [GitHub Sponsors](https://github.com/sponsors/leonardo-moraes360) ou pelo botão **Sponsor** no topo deste repositório.
+
 ## Licença
 
 [MIT](../../LICENSE)
