@@ -7,6 +7,7 @@ export interface DocEntry {
   title: Record<Lang, string>;
   src: Record<Lang, string>;
   out: Record<Lang, string>;
+  index: boolean;
 }
 
 export interface DocGroup {
@@ -15,7 +16,7 @@ export interface DocGroup {
 }
 
 type Pair = string[];
-type RawPage = { title: Pair; src: Pair; out: Pair };
+type RawPage = { title: Pair; src: Pair; out: Pair; index?: boolean };
 
 const pair = ([en, pt]: Pair): Record<Lang, string> => ({ en, "pt-BR": pt });
 
@@ -24,6 +25,7 @@ export const HOME: DocEntry = {
   title: { en: "Introduction", "pt-BR": "Introdução" },
   src: { en: "", "pt-BR": "" },
   out: { en: "docs/index.html", "pt-BR": "docs/pt-BR/index.html" },
+  index: true,
 };
 
 const page = (p: RawPage): DocEntry => ({
@@ -31,6 +33,7 @@ const page = (p: RawPage): DocEntry => ({
   title: pair(p.title),
   src: pair(p.src),
   out: { en: `docs/${p.out[0]}`, "pt-BR": `docs/pt-BR/${p.out[1]}` },
+  index: p.index !== false,
 });
 
 export const GROUPS: DocGroup[] = data.map((g) => ({

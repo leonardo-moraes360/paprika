@@ -3,17 +3,20 @@ import Head from "../components/Head.astro";
 import "../styles/docs.css";
 import { ENTRIES, GROUPS, type DocEntry, type Lang } from "../docs.config";
 import type { Heading } from "../lib/markdown";
+import { markdownPage } from "../lib/markdown";
 import { REPO, href, rel } from "../lib/paths";
+import { absoluteUrl, breadcrumbs, seoTitle, siteOrigin, techArticle } from "../lib/seo";
 import { UI } from "../lib/ui";
 
 interface Props {
   lang: Lang;
   entry: DocEntry;
   title: string;
+  description?: string;
   headings?: Heading[];
   src?: string;
 }
-const { lang, entry, title, headings = [], src } = Astro.props;
+const { lang, entry, title, description, headings = [], src } = Astro.props;
 const ui = UI[lang];
 const page = entry.out[lang];
 const root = rel(page, "index.html").replace(/index\.html$/, "") || "./";
@@ -25,7 +28,14 @@ const landing = lang === "en" ? "index.html" : "pt-BR/index.html";
 const counterpart = entry.out[ui.other];
 const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 const isHome = entry.slug === "index";
-const pageTitle = isHome ? ui.homeTitle : `${title} · Paprika docs`;
+const pageTitle = isHome ? ui.homeTitle : seoTitle(title, "Paprika docs");
+const pageDescription = description || ui.description;
+const origin = siteOrigin(Astro.site);
+const url = absoluteUrl(origin, page);
+const md = markdownPage(page);
+const docsHome = absoluteUrl(origin, entry.out[lang].startsWith("docs/pt-BR/") ? "docs/pt-BR/index.html" : "docs/index.html");
+const crumbs: [string, string][] = [[ui.docs, docsHome], ...(isHome ? [] : ([[title, url]] as [string, string][]))];
+const jsonLd = [techArticle(origin, url, lang, isHome ? ui.homeTitle : title, pageDescription, `${origin}/${md}`), breadcrumbs(crumbs)];
 ---
 <!doctype html>
 <html lang={lang}>
@@ -38,7 +48,7 @@ const pageTitle = isHome ? ui.homeTitle : `${title} · Paprika docs`;
         document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
       }
     </script>
-    <Head lang={lang} title={pageTitle} description={ui.description} page={page} alternates={[[lang, page], [ui.other, counterpart]]} icon={rel(page, "icon.svg")} />
+    <Head lang={lang} title={pageTitle} description={pageDescription} page={page} alternates={[[lang, page], [ui.other, counterpart]]} icon={rel(page, "icon.svg")} type={isHome ? "website" : "article"} noindex={!entry.index} markdown={md} jsonLd={jsonLd} />
   </head>
   <body data-root={root} data-no-results={ui.noResults}>
     <a class="skip" href="#content">{ui.skip}</a>
@@ -52,7 +62,7 @@ const pageTitle = isHome ? ui.homeTitle : `${title} · Paprika docs`;
         <div class="search" role="search">
           <label>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-            <input id="search" type="search" placeholder={ui.search} aria-label={ui.searchLabel} autocomplete="off" aria-controls="search-results" aria-expanded="false" />
+            <input id="search" type="search" role="combobox" aria-autocomplete="list" placeholder={ui.search} aria-label={ui.searchLabel} autocomplete="off" aria-controls="search-results" aria-expanded="false" />
             <kbd aria-hidden="true">/</kbd>
           </label>
           <ul id="search-results" class="results" role="listbox" hidden></ul>
