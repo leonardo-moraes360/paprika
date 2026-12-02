@@ -111,6 +111,88 @@ describe("ExportDialog image", () => {
     await waitFor(() => expect(clicked[0]?.download).toBe("Home-f3.png"));
   });
 
+  describe("sprite formats", () => {
+    const sprite: ExportDialogProps["sprite"] = {
+      gridWidth: 32,
+      gridHeight: 32,
+      durations: [100, 100, 100, 100, 100, 100, 100, 100],
+      tags: [{ name: "walk", from: 0, to: 3, direction: "pingpong" }],
+    };
+    const pick = async (user: ReturnType<typeof userEvent.setup>, field: string, option: string) => {
+      await user.click(screen.getByRole("combobox", { name: field }));
+      await user.click(screen.getByRole("option", { name: option }));
+    };
+
+    it("are a group of the Format list only when a sprite is selected", async () => {
+      const user = userEvent.setup();
+      setup({ sprite });
+      expect(screen.queryByRole("radio", { name: "PNG" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("combobox", { name: "Format" }));
+      const listbox = screen.getByRole("listbox");
+      expect(within(listbox).getAllByRole("option").map((o) => o.textContent)).toEqual(["PNG", "JPEG", "SVG", "Sprite sheet (PNG + JSON)", "Animated GIF", "Animated WebP", "PNG per frame (.zip)"]);
+      expect(within(listbox).getByText("Sprite")).toBeInTheDocument();
+    });
+
+    it("has no sprite group without a sprite", () => {
+      setup();
+      expect(screen.queryByRole("combobox", { name: "Format" })).not.toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "PNG" })).toBeInTheDocument();
+    });
+
+    it("exports the sheet as a PNG and its JSON", async () => {
+      const user = userEvent.setup();
+      const { clicked } = stubDownload();
+      const { onRequestExport } = setup({ sprite });
+      await pick(user, "Format", "Sprite sheet (PNG + JSON)");
+      expect(screen.getByText("8 frames · 263 × 32 px")).toBeInTheDocument();
+      expect(screen.getByText("Home-sheet.png + Home-sheet.json")).toBeInTheDocument();
+      expect(screen.queryByRole("combobox", { name: "What" })).not.toBeInTheDocument();
+      await pick(user, "Arrangement", "Packed");
+      expect(screen.getByText("8 frames · 98 × 98 px")).toBeInTheDocument();
+      await pick(user, "JSON", "Aseprite");
+      await user.click(screen.getByRole("button", { name: "Export" }));
+      const base = { kind: "sprite", format: "sheet", name: "Home", tag: null, layout: "packed", padding: 1, scale: 1, json: "aseprite", once: false };
+      expect(onRequestExport).toHaveBeenCalledWith({ ...base, part: "image" });
+      expect(onRequestExport).toHaveBeenCalledWith({ ...base, part: "json" });
+      await waitFor(() => expect(clicked.map((c) => c.download)).toEqual(["Home-sheet.png", "Home-sheet.json"]));
+    });
+
+    it("plays a tag with its direction in the animated GIF", async () => {
+      const user = userEvent.setup();
+      stubDownload();
+      const { onRequestExport } = setup({ sprite });
+      await pick(user, "Format", "Animated GIF");
+      expect(screen.queryByRole("combobox", { name: "Arrangement" })).not.toBeInTheDocument();
+      await pick(user, "Frames", "Tag · walk (1–4, ping-pong)");
+      await user.click(screen.getByRole("radio", { name: "4x" }));
+      expect(screen.getByText("6 frames · 128 × 128 px · 0.6 s")).toBeInTheDocument();
+      expect(screen.getByText("Home.gif")).toBeInTheDocument();
+      await user.click(screen.getByRole("checkbox", { name: "Loop forever" }));
+      await user.click(screen.getByRole("button", { name: "Export" }));
+      expect(onRequestExport).toHaveBeenCalledWith(expect.objectContaining({ kind: "sprite", format: "gif", part: "image", tag: "walk", scale: 4, once: true }));
+    });
+
+    it("names the PNG per frame zip and its entries", async () => {
+      const user = userEvent.setup();
+      const { clicked } = stubDownload();
+      setup({ sprite });
+      await pick(user, "Format", "PNG per frame (.zip)");
+      await user.click(screen.getByRole("radio", { name: "2x" }));
+      expect(screen.getByText("Home-1.png … Home-8.png · 64 × 64 px")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Export" }));
+      await waitFor(() => expect(clicked[0]?.download).toBe("Home-frames.zip"));
+    });
+
+    it("keeps the image formats in the list and exports them as before", async () => {
+      const user = userEvent.setup();
+      stubDownload();
+      const { onRequestExport } = setup({ sprite });
+      await pick(user, "Format", "JPEG");
+      await user.click(screen.getByRole("button", { name: "Export" }));
+      expect(onRequestExport).toHaveBeenCalledWith(expect.objectContaining({ kind: "image", format: "jpeg" }));
+    });
+  });
+
   it("has no Frame field without sprite frames", () => {
     setup();
     expect(screen.queryByRole("combobox", { name: "Frame" })).not.toBeInTheDocument();
