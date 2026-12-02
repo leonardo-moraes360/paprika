@@ -229,14 +229,14 @@ const ICONS = {
   ],
   tocar: [
     ...lineCells(4, 2, 4, 13),
-    ...lineCells(5, 3, 12, 7),
-    ...lineCells(5, 12, 12, 8),
-    [5, 4],
-    [5, 5],
-    [6, 5],
-    [5, 10],
-    [5, 11],
-    [6, 10],
+    ...lineCells(5, 3, 11, 7),
+    ...lineCells(5, 12, 11, 8),
+    ...lineCells(5, 4, 5, 11),
+    ...lineCells(6, 4, 6, 11),
+    ...lineCells(7, 5, 7, 10),
+    ...lineCells(8, 5, 8, 10),
+    ...lineCells(9, 6, 9, 9),
+    ...lineCells(10, 6, 10, 9),
   ],
   proximo: [
     ...lineCells(12, 3, 12, 12),
@@ -322,9 +322,19 @@ function canvas(
   const layer = [];
   if (onion)
     layer.push({
-      ...sprite(`${name} · frame anterior`, HERO, scale, { opacity: 0.28 }),
+      type: "path",
+      name: `${name} · frame anterior (papel vegetal)`,
+      d: runsPath(
+        HERO.map((r) => r.replace(/[^.]/g, "1")),
+        1,
+      ),
+      viewBox: [0, 0, 16, 16],
+      width: size,
+      height: size,
       x: 0,
       y: 0,
+      fill: c.sel,
+      opacity: 0.4,
     });
   layer.push({ ...sprite(`${name} · sprite`, frameRows, scale), x: 0, y: 0 });
   layer.push({
@@ -391,7 +401,9 @@ function swatch(c, i, selected) {
     height: 26,
     radius: 5,
     clip: true,
-    stroke: selected ? { color: c.sel, width: 2 } : { color: c.line, width: 1 },
+    stroke: selected
+      ? { color: c.sel, width: 2 }
+      : { color: c.muted, width: 1 },
   };
   if (i === 0)
     return {
@@ -515,9 +527,9 @@ function frameCell(c, layerName, f, kind, current) {
       {
         type: "rect",
         name: "link",
-        width: 20,
+        width: 12,
         height: 2,
-        x: -6,
+        x: 0,
         y: 13,
         fill: c.muted,
       },
@@ -612,9 +624,9 @@ function timeline(c, current = 2, w = "fill") {
     toolButton(c, "Reprodução · papel vegetal", "vegetal", true),
     rule(c, "Reprodução · divisória", "v"),
     inst(c, "numero", "Reprodução · duração", {
-      prefixo: "Duração",
-      valor: "100",
-      unidade: "ms",
+      prefixo: "D",
+      valor: "100 ms",
+      unidade: "",
     }),
     inst(c, "checkbox", "Reprodução · repetir", {
       rotulo: "Repetir",
@@ -642,7 +654,7 @@ function topBar(c) {
       icone: false,
     }),
     inst(c, "numero", "Barra · tamanho do pincel", {
-      prefixo: "Pincel",
+      prefixo: "T",
       valor: "1",
       unidade: "px",
     }),
@@ -682,7 +694,7 @@ function editor(c) {
         rule(c, "Editor · linha 2", "v"),
         canvas(c, "Canvas", {
           onion: true,
-          frameRows: HERO_STEP,
+          frameRows: [...HERO_STEP.slice(1), "................"],
           scale: 22,
           h: "fill",
         }),
@@ -711,7 +723,7 @@ function scenarioCard(c, i, title, text, node, w = 360) {
 }
 
 function strokeDemo(c) {
-  const stroke = lineCells(3, 12, 12, 3).map(([x, y]) => ({
+  const stroke = lineCells(4, 10, 11, 10).map(([x, y]) => ({
     type: "rect",
     name: `traço ${x},${y}`,
     width: 12,
@@ -817,18 +829,29 @@ function shortcuts(c) {
       ),
       small(c, `Atalho · ${text} · texto`, text),
     ]);
-  return col("Atalhos", { w: "fill", gap: 8 }, [
-    item(["B"], "lápis"),
-    item(["E"], "borracha"),
-    item(["G"], "balde"),
-    item(["I"], "conta-gotas"),
-    item(["L"], "linha (Shift: 45°)"),
-    item(["U"], "retângulo (Shift: quadrado)"),
-    item([","], "frame anterior"),
-    item(["."], "próximo frame"),
-    item(["Enter"], "tocar / pausar"),
-    item(["Esc"], "sair do modo"),
-  ]);
+  return col(
+    "Atalhos",
+    {
+      w: "fill",
+      gap: 8,
+      pad: 14,
+      fill: c.tile,
+      radius: 10,
+      stroke: { color: c.line, width: 1 },
+    },
+    [
+      item(["B"], "lápis"),
+      item(["E"], "borracha"),
+      item(["G"], "balde"),
+      item(["I"], "conta-gotas"),
+      item(["L"], "linha (Shift: 45°)"),
+      item(["U"], "retângulo (Shift: quadrado)"),
+      item([","], "frame anterior"),
+      item(["."], "próximo frame"),
+      item(["Enter"], "tocar / pausar"),
+      item(["Esc"], "sair do modo"),
+    ],
+  );
 }
 
 function board(c) {
@@ -855,47 +878,51 @@ function board(c) {
         ),
       ]),
       editor(c),
-      row("Cenários", { gap: 32, align: "start" }, [
-        scenarioCard(
-          c,
-          1,
-          "1 · Um traço = um passo",
-          "Pintar com o lápis arrastando grava uma op paint com só os pixels que mudaram quando o botão solta. Linha e retângulo mostram a prévia e gravam ao soltar.",
-          strokeDemo(c),
-          300,
-        ),
-        scenarioCard(
-          c,
-          2,
-          "2 · Conta-gotas",
-          "Ferramenta própria e atalho dentro do lápis.",
-          eyedropperDemo(c),
-          300,
-        ),
-        scenarioCard(
-          c,
-          3,
-          "3 · Cel com link",
-          "Frames que repetem outro (link) pedem confirmação antes de separar.",
-          linkedDemo(c),
-          440,
-        ),
-        scenarioCard(
-          c,
-          4,
-          "4 · Camada travada e agentes",
-          "Pintar numa camada travada não faz nada e avisa uma vez.",
-          lockedDemo(c),
-          360,
-        ),
-        scenarioCard(
-          c,
-          5,
-          "5 · Atalhos",
-          "Iguais aos do Aseprite onde existem.",
-          shortcuts(c),
-          240,
-        ),
+      col("Cenários", { w: 1240, gap: 32 }, [
+        row("Cenários · 1", { gap: 32, align: "start" }, [
+          scenarioCard(
+            c,
+            1,
+            "1 · Um traço = um passo",
+            "Pintar com o lápis arrastando grava uma op paint com só os pixels que mudaram quando o botão solta. Linha e retângulo mostram a prévia e gravam ao soltar.",
+            strokeDemo(c),
+            300,
+          ),
+          scenarioCard(
+            c,
+            2,
+            "2 · Conta-gotas",
+            "Ferramenta própria e atalho dentro do lápis.",
+            eyedropperDemo(c),
+            300,
+          ),
+          scenarioCard(
+            c,
+            5,
+            "5 · Atalhos",
+            "Iguais aos do Aseprite onde existem.",
+            shortcuts(c),
+            240,
+          ),
+        ]),
+        row("Cenários · 2", { gap: 32, align: "start" }, [
+          scenarioCard(
+            c,
+            3,
+            "3 · Cel com link",
+            "Frames que repetem outro (link) pedem confirmação antes de separar.",
+            linkedDemo(c),
+            440,
+          ),
+          scenarioCard(
+            c,
+            4,
+            "4 · Camada travada e agentes",
+            "Pintar numa camada travada não faz nada e avisa uma vez.",
+            lockedDemo(c),
+            360,
+          ),
+        ]),
       ]),
     ],
   );
