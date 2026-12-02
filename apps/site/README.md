@@ -1,6 +1,6 @@
 🇺🇸 English | [🇧🇷 Português](README.pt-BR.md)
 
-# Site (paprika.js.org)
+# Site (paprikaspice.org)
 
 The landing page and the docs, an [Astro](https://astro.build) project with static output ([ADR 0006](../../docs/en-US/adr/0006-astro-site.md)), published to GitHub Pages by [`.github/workflows/pages.yml`](../../.github/workflows/pages.yml) after changes reach `main`. Pull requests that touch `apps/site`, `scripts/brand` or `packages/core` build it in CI (**Site build**).
 
@@ -54,4 +54,4 @@ For AI agents and crawlers the build also writes `llms.txt` and `llms-full.txt` 
 
 ## Custom domain
 
-The site is served at `paprika.js.org` ([js.org](https://js.org) subdomain). Because it is deployed by a workflow, the domain is set in the repository's Settings → Pages (a `CNAME` file is ignored for workflow deployments). Set `PAPRIKA_SITE_URL` to build canonical links for another address; page links are relative, so the site also works under a sub-path.
+The site is served at `paprikaspice.org`. Because it is deployed by a workflow, the domain is set in the repository's Settings → Pages (a `CNAME` file is ignored for workflow deployments). Set `PAPRIKA_SITE_URL` to build canonical links for another address; page links are relative, so the site also works under a sub-path.
