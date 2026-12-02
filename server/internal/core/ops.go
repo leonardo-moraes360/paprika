@@ -819,7 +819,108 @@ func gradientColorProblem(input any, path []string) string {
 	return ""
 }
 
+type patchedField struct {
+	existed bool
+	subs    *jsonv.Object
+}
+
+func expandPatch(node *Node, props *jsonv.Object, i int) (*jsonv.Object, map[string]*patchedField, []string, error) {
+	out := jsonv.NewObject()
+	fields := map[string]*patchedField{}
+	var order []string
+	for _, key := range props.Keys() {
+		v, _ := props.Get(key)
+		dot := strings.IndexByte(key, '.')
+		if dot < 0 {
+			out.Set(key, v)
+			continue
+		}
+		field, sub := key[:dot], key[dot+1:]
+		if field == "" || sub == "" || strings.Contains(sub, ".") {
+			return nil, nil, nil, opErr(i, `"%s": a patch key is "field.key", one level deep`, key)
+		}
+		if props.Has(field) {
+			return nil, nil, nil, opErr(i, `"%s" and "%s" in the same update: send one or the other`, key, field)
+		}
+		cur, has := node.Get(field)
+		base, isObj := cur.(*jsonv.Object)
+		if has && cur != nil && !isObj {
+			return nil, nil, nil, opErr(i, `"%s": %s of "%s" is not an object, so it cannot be patched by key; set the whole %s`, key, field, node.Str("id"), field)
+		}
+		entry := fields[field]
+		if entry == nil {
+			entry = &patchedField{existed: isObj, subs: jsonv.NewObject()}
+			fields[field] = entry
+			order = append(order, field)
+			if isObj {
+				out.Set(field, base.Spread())
+			} else {
+				out.Set(field, jsonv.NewObject())
+			}
+		}
+		var prev any
+		if isObj {
+			if pv, ok := base.Get(sub); ok {
+				prev = jsonv.Clone(pv)
+			}
+		}
+		entry.subs.Set(sub, prev)
+		target := out.Obj(field)
+		if v == nil {
+			target.Delete(sub)
+		} else {
+			target.Set(sub, v)
+		}
+	}
+	return out, fields, order, nil
+}
+
+func patchInverse(inv any, id string, fields map[string]*patchedField, order []string) any {
+	list := flatten(inv)
+	for j, raw := range list {
+		o, ok := raw.(*jsonv.Object)
+		if !ok || o.Str("op") != "update" || o.Str("id") != id {
+			continue
+		}
+		props := o.Obj("props").Spread()
+		for _, field := range order {
+			entry := fields[field]
+			if !props.Has(field) || !entry.existed {
+				continue
+			}
+			props.Delete(field)
+			for _, sub := range entry.subs.Keys() {
+				pv, _ := entry.subs.Get(sub)
+				props.Set(field+"."+sub, pv)
+			}
+		}
+		next := o.Spread()
+		next.Set("props", props)
+		list[j] = next
+	}
+	return list
+}
+
 func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, error) {
+	if op.Str("op") == "update" {
+		if props := op.Obj("props"); props != nil && slices.ContainsFunc(props.Keys(), func(k string) bool { return strings.Contains(k, ".") }) {
+			node := GetNode(doc, op.Str("id"))
+			if node == nil {
+				return nil, opErr(i, `node "%s" does not exist`, op.Str("id"))
+			}
+			expanded, fields, order, err := expandPatch(node, props, i)
+			if err != nil {
+				return nil, err
+			}
+			next := op.Spread()
+			next.Set("props", expanded)
+			inv, err := applyOne(doc, next, i, created)
+			if err != nil {
+				return nil, err
+			}
+			return patchInverse(inv, op.Str("id"), fields, order), nil
+		}
+	}
 	switch op.Str("op") {
 	case "create":
 		if m := gradientColorProblem(op.Obj("node"), nil); m != "" {

@@ -2,7 +2,7 @@ import { useFormatForDisplay } from "@tanstack/react-hotkeys";
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { documentFonts } from "@/adapters/doc-fonts";
-import { rebasePanelOps, rememberWrites, type OwnWrites } from "@/adapters/panel-rebase";
+import { rebasePanelOps, rememberWrites, toPatchKeys, type OwnWrites } from "@/adapters/panel-rebase";
 import { panelInput, type PanelInput } from "@/adapters/properties";
 import { FontPicker } from "@/components/frontends/font-picker";
 import { PropertiesPanel, type FontPickerSlot, type PropertiesPanelProps, type PropertiesPanelShortcuts } from "@/components/frontends/properties-panel";
@@ -175,7 +175,11 @@ export function Properties({ header }: { header?: ReactNode } = {}) {
   const onApply = useCallback<PropertiesPanelProps["onApply"]>(
     (ops, label) => {
       // The control built its ops from what it showed: only what the person changed is sent, on top of the live document.
-      const { ops: rebased, conflicts, forced } = rebasePanelOps(ops, rendered.current.doc, liveStore.state.doc, own.current);
+      const live = liveStore.state.doc;
+      const { ops: whole, conflicts, forced } = rebasePanelOps(ops, rendered.current.doc, live, own.current);
+      const rebased = whole
+        .map((op) => (op.op === "update" ? toPatchKeys(op, live?.nodes[op.id] as unknown as Record<string, unknown> | undefined) : op))
+        .filter((op) => op.op !== "update" || Object.keys(op.props).length > 0);
       const send = (next: typeof ops) => {
         rememberWrites(own.current, next);
         const result = apply(next, label);

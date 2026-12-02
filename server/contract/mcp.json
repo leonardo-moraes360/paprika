@@ -1150,7 +1150,7 @@
     {
       "name": "update_nodes",
       "title": "Update nodes",
-      "description": "Changes fields of several nodes in one atomic transaction. null removes a field. Objects (layout, stroke, shadow, outline, filter, backdropFilter) are replaced whole. shadow is one object or a list of up to 8. The pseudo-field index (a number, 0 = the back, or \"front\", \"back\", \"forward\", \"backward\") reorders the node in its current parent — same call, same undo step. A new d on a path, with no width/height or viewBox in the same update, renormalizes the box to the ink (x/y absorb the drawing's offset, the ink stays where the new d puts it); pass normalize: false in that node's props to keep d as written.",
+      "description": "Changes fields of several nodes in one atomic transaction. null removes a field. Objects (layout, stroke, shadow, outline, filter, backdropFilter) are replaced whole; to change one key and keep the others (and whatever another writer just set), send it as \"field.key\" (\"layout.align\": \"center\", \"stroke.width\": 2, null removes the key; one level deep, not with the whole field in the same props; undo restores only those keys). shadow is one object or a list of up to 8. The pseudo-field index (a number, 0 = the back, or \"front\", \"back\", \"forward\", \"backward\") reorders the node in its current parent — same call, same undo step. A new d on a path, with no width/height or viewBox in the same update, renormalizes the box to the ink (x/y absorb the drawing's offset, the ink stays where the new d puts it); pass normalize: false in that node's props to keep d as written.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

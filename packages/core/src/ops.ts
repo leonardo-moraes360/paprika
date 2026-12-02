@@ -529,7 +529,60 @@ function gradientColorProblem(input: unknown, path: string[] = []): string | und
   }
 }
 
+type PatchedField = { existed: boolean; subs: Map<string, unknown> };
+
+function expandPatch(node: NodeT, props: Record<string, unknown>, i: number): { props: Record<string, unknown>; fields: Map<string, PatchedField> } {
+  const out: Record<string, unknown> = {};
+  const fields = new Map<string, PatchedField>();
+  for (const [key, value] of Object.entries(props)) {
+    const dot = key.indexOf(".");
+    if (dot < 0) {
+      out[key] = value;
+      continue;
+    }
+    const field = key.slice(0, dot);
+    const sub = key.slice(dot + 1);
+    if (!field || !sub || sub.includes(".")) throw new OpError(`"${key}": a patch key is "field.key", one level deep`, i);
+    if (field in props) throw new OpError(`"${key}" and "${field}" in the same update: send one or the other`, i);
+    const current = (node as Record<string, unknown>)[field];
+    if (current !== undefined && (typeof current !== "object" || current === null || Array.isArray(current)))
+      throw new OpError(`"${key}": ${field} of "${node.id}" is not an object, so it cannot be patched by key; set the whole ${field}`, i);
+    const base = current as Record<string, unknown> | undefined;
+    let entry = fields.get(field);
+    if (!entry) {
+      entry = { existed: base !== undefined, subs: new Map() };
+      fields.set(field, entry);
+      out[field] = { ...base };
+    }
+    entry.subs.set(sub, base && Object.hasOwn(base, sub) ? base[sub] : null);
+    const target = out[field] as Record<string, unknown>;
+    if (value === null) delete target[sub];
+    else target[sub] = value;
+  }
+  return { props: out, fields };
+}
+
+function patchInverse(inverse: Op[], id: string, fields: Map<string, PatchedField>): Op[] {
+  return inverse.map((inv) => {
+    if (inv.op !== "update" || inv.id !== id) return inv;
+    const props: Record<string, unknown> = { ...inv.props };
+    for (const [field, entry] of fields) {
+      if (!(field in props)) continue;
+      if (!entry.existed) continue;
+      delete props[field];
+      for (const [sub, prev] of entry.subs) props[`${field}.${sub}`] = prev;
+    }
+    return { ...inv, props };
+  });
+}
+
 function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): Op[] {
+  if (op.op === "update" && Object.keys(op.props).some((k) => k.includes("."))) {
+    const node = nodeAt(doc, op.id);
+    if (!node) throw new OpError(`node "${op.id}" does not exist`, i);
+    const { props, fields } = expandPatch(node, op.props, i);
+    return patchInverse(applyOne(doc, { ...op, props }, i, created), op.id, fields);
+  }
   if (op.op === "create" || op.op === "update") {
     const bad = gradientColorProblem(op.op === "create" ? op.node : op.props);
     if (bad) throw new OpError(`invalid ${op.op === "create" ? "node" : "props"}: ${bad}`, i);
