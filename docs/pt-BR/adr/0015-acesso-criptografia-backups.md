@@ -2,7 +2,7 @@
 
 # ADR 0015: Controle de acesso, criptografia em repouso e backups criptografados
 
-- **Status:** Proposto (estudo de viabilidade, 2026-12-02; nada implementado). Ordem dos passos escolhida pelo mantenedor em 2026-12-02 (brecha, backups, login, criptografia); as outras perguntas seguem pendentes.
+- **Status:** Proposto (estudo de viabilidade, 2026-12-02; nada implementado). As decisões do mantenedor de 2026-12-02 estão registradas abaixo; três perguntas seguem em aberto.
 - **Data:** 2026-12-02
 - **Código hoje:** `server/internal/server/http.go` (`AllowedRequest`, `/mcp`), `server/internal/server/mcp_token.go`, `server/cmd/paprika/serve.go`, `server/internal/team/team.go` (`/api/team/*`), `crates/sync/src/keys.rs`, `compose*.yaml`
 
@@ -159,37 +159,102 @@ perdida).
 - Esforço: 1 a 2 dias, quase tudo de teste (o navegador também precisa da credencial: um cookie definido por um link
   de uso único impresso no log, como faz o Jupyter, até o item 1 existir).
 
-## Decisão (proposta)
+## Decisões do mantenedor (2026-12-02)
 
-Adotar, nesta ordem, cada passo num PR separado (passos de interface desenhados antes no Paprika):
+- **Ordem:** fechar a brecha → backups → login → criptografia.
+- **As chaves ficam separadas da senha**, cada uma no seu lugar: chaves aleatórias num keystore que a senha (e os
+  códigos de recuperação) só destrancam. A chave de identidade nunca é derivada da senha.
+- **2FA (TOTP) é opcional** (opt-in), nunca obrigatório.
+- **Criptografia em repouso: migrar para o `ncruces/go-sqlite3`** com VFS cifrada (opção B). As opções A, C e D não
+  são adotadas (a A fica como conselho extra na documentação).
+- **Os backups continuam cifrados** (age, no cliente).
+- **Perfil de usuário** vira um conceito próprio, com um **painel de configurações/administração**.
+- **Onboarding** atende tanto a primeira configuração quanto quem vem das imagens antigas (sem login, banco em texto
+  claro).
+- **Recuperação: 6 códigos de recuperação** mostrados uma vez; guardá-los é responsabilidade do usuário.
+
+## Desenho que decorre
+
+### Perfil e painel de configurações
+
+- Um **perfil de dono por instância** (suposição, ver perguntas em aberto): nome de exibição (hoje `--team-name`),
+  avatar, senha, TOTP opcional, códigos de recuperação, tokens de agentes e a chave pública de membro (Iroh) só para
+  leitura.
+- O perfil fica no banco cifrado; o **keystore** é um arquivo separado ao lado dele (`<db>.keys`, modo `0600`),
+  porque precisa ser lido antes de o banco poder ser aberto.
+- Seções do painel: **Perfil**, **Segurança** (trocar senha, ligar/desligar 2FA, gerar novos códigos de recuperação,
+  sessões ativas), **Agentes** (criar, nomear, dar validade e revogar tokens MCP; mostrar a configuração MCP para
+  colar), **Backups** (destino, agenda, retenção, chave pública do backup, último resultado, instruções de
+  restauração), **Time** (o que já existe). Desenhado antes no Paprika (design-first).
+
+### Keystore e códigos de recuperação
+
+- Chaves aleatórias: a chave do banco (DEK) usada pela VFS cifrada, a chave que cifra o estado do sidecar e a chave
+  de membro Iroh.
+- O keystore guarda as três cifradas (XChaCha20-Poly1305) em **slots**: um slot embrulhado por `Argon2id(senha)` e
+  **um slot por código de recuperação**. Trocar a senha reescreve um slot; nada mais muda.
+- **6 códigos**, cada um com pelo menos 100 bits de entropia (por exemplo 20 caracteres base32,
+  `XXXXX-XXXXX-XXXXX-XXXXX`), para que cada um destranque os dados sozinho. Mostrados uma vez na configuração, com
+  copiar, baixar (`.txt`) e imprimir, e a configuração só segue depois que o usuário digita um deles de volta.
+- Cada código é de **uso único**: destrancar com ele exige escolher uma senha nova, e o slot dele é removido. O
+  painel mostra quantos restam e gera 6 novos (pede a senha; os antigos deixam de valer).
+- Perder a senha **e** todos os códigos significa perder os dados locais. O onboarding diz isso com todas as letras;
+  as mitigações são os backups cifrados e, num time, as cópias que os outros pares guardam.
+
+### Login, sessões e agentes
+
+- Login sempre ligado, também em `localhost`: com o banco cifrado, é a senha que abre o banco.
+- O servidor sobe **trancado**: só a tela de destrancar responde, a API devolve `423 Locked` e o MCP devolve um erro
+  dizendo ao agente que a instância está trancada. Depois de destrancar, o navegador recebe um cookie de sessão
+  `HttpOnly`, `SameSite=Strict`.
+- Agentes usam **tokens por agente** criados no painel (guardados como hash, mostrados uma vez). O
+  `PAPRIKA_MCP_TOKEN` é importado como primeiro token na migração.
+- `paprika mcp` (stdio) vira um cliente do servidor em execução, autenticado com um token, em vez de abrir o arquivo
+  do banco por conta própria.
+
+### Onboarding
+
+- **Primeira configuração** (instância vazia): criar perfil e senha → mostrar os 6 códigos e confirmar um → 2FA
+  opcional → destino de backup opcional → criar o primeiro token de agente e mostrar a configuração MCP.
+- **Vindo de uma imagem antiga** (banco em texto claro, sem keystore): o servidor sobe no modo *configuração
+  necessária*. Os mesmos passos, mais: um backup em texto claro automático com `VACUUM INTO` antes de qualquer
+  mudança, a cópia do banco em texto claro para o cifrado (`VACUUM INTO` pela VFS cifrada), a chave Iroh levada para
+  o keystore e o estado do sidecar cifrado de novo, e o `PAPRIKA_MCP_TOKEN` importado. A cópia em texto claro fica
+  até o usuário confirmar que a nova abre, e então é apagada (a documentação avisa que apagar um arquivo num SSD não
+  garante que ele sumiu).
+- **Quem pode fazer a configuração:** uma requisição vinda do loopback, ou quem tiver o **link de configuração** de uso
+  único impresso no log do servidor. No Docker é preciso o link, porque as requisições publicadas no `127.0.0.1` do
+  host chegam ao container pela rede bridge, não pelo loopback dele.
+
+## Plano revisado
+
+Cada passo num PR separado; passos de interface desenhados antes no Paprika.
 
 1. **Fechar a brecha** (item 6): uma credencial em toda superfície HTTP; recusar bind exposto sem ela.
-2. **Backups criptografados** (item 5): `VACUUM INTO` + pasta do time, cifrados com age para uma chave pública, numa
-   pasta ou em armazenamento compatível com S3, com restauração.
-3. **Login do dono e tokens por agente** (item 1), substituindo o token único.
-4. **Keystore** (item 2): senha e chave de recuperação embrulham chaves aleatórias; a chave Iroh passa para ele.
-5. **Criptografia em repouso** (item 4): documentar a opção A já; implementar a opção B (`ncruces/go-sqlite3` com VFS
-   cifrada) só depois de um spike que meça `pnpm test:perf` com o driver trocado.
-6. **TOTP no login** (item 3), opcional, recomendado só para instâncias expostas.
+2. **Backups cifrados** (item 5): `paprika backup`/`restore`, `VACUUM INTO` + pasta do time, age para uma chave
+   pública, destinos pasta e compatível com S3, agenda e retenção (primeiro pela CLI; a seção do painel vem no
+   passo 4).
+3. **Troca do driver para o `ncruces/go-sqlite3`, ainda sem criptografia**: goose, todas as consultas e o
+   `pnpm test:perf` revalidados sozinhos, para que um problema de desempenho ou compatibilidade apareça antes de a
+   criptografia entrar.
+4. **Perfil, keystore, login, tokens de agentes, painel de configurações e onboarding da primeira configuração.**
+5. **Criptografia ligada** (VFS cifrada + estado do sidecar) e o **onboarding de migração** das imagens antigas.
+6. **TOTP opcional.**
 
-Não adotados: derivar a chave de identidade direto da senha; "2FA para recuperar a senha" no sentido literal;
-criptografia de colunas na aplicação; banco de dados como destino de backup.
+Não adotados: derivar a chave de identidade da senha; "2FA para recuperar a senha" no sentido literal; criptografia de
+colunas na aplicação; SQLCipher com CGO; banco de dados como destino de backup.
 
 ## Perguntas em aberto para o mantenedor
 
-1. ~~A ordem acima está certa?~~ Respondida em 2026-12-02: sim, brecha → backups → login → criptografia.
-2. Login sempre ligado (também em `localhost`) ou só quando a instância está exposta (`--host`, `--team`)?
-3. Criptografia em repouso: só a opção A (documentação), B (troca de driver em Go puro depois de um spike) ou C
-   (SQLCipher com CGO)?
-4. Subida sem ninguém de uma instância cifrada: trancada até destrancar na interface, ou permitir `--key-file` /
-   chaveiro do SO?
-5. Destinos de backup da primeira versão: pasta + compatível com S3 bastam?
-6. Recuperação: só chave de recuperação, ou estudar depois a recuperação assistida pelo time (Shamir)?
+1. Um perfil por instância (cada pessoa roda a sua) ou vários perfis na mesma instância (máquina compartilhada)?
+   Vários perfis significa um keystore e uma chave de banco por perfil.
+2. Subida sem ninguém (Docker `restart: unless-stopped`, reinício da máquina): sempre trancada até alguém destrancar,
+   ou permitir também `--key-file` / chaveiro do SO, ao custo de deixar a chave perto dos dados?
+3. Destinos de backup da primeira versão: pasta + compatível com S3 bastam?
 
 ## Consequências
 
-- Cada passo é independente e reversível até o passo 5, que muda o formato do arquivo: a partir dele, senha perdida
-  mais chave de recuperação perdida significa dados locais perdidos, então o passo 2 precisa sair antes.
-- As suítes E2E e de API ganham uma fixture de login; a documentação de configuração de agentes
+- Os passos 1 a 4 são reversíveis; o passo 5 muda o formato do arquivo, então o passo 2 precisa sair antes.
+- As suítes E2E e de API ganham uma fixture de login e de destrancar; a documentação de configuração de agentes
   (`docs/*/mcp.md`, `connect-agent.md`) ganha um passo "criar um token".
-- O SECURITY.md muda o modelo de ameaça: "sem autenticação" vira "autenticação obrigatória quando exposto".
+- O SECURITY.md muda o modelo de ameaça: "sem autenticação" vira "login sempre ligado, dados cifrados em repouso".

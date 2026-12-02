@@ -2,7 +2,7 @@
 
 # ADR 0015: Access control, encryption at rest and encrypted backups
 
-- **Status:** Proposed (feasibility study, 2026-12-02; nothing implemented). Order of the steps chosen by the maintainer on 2026-12-02 (gap, backups, login, encryption); the other open questions are pending.
+- **Status:** Proposed (feasibility study, 2026-12-02; nothing implemented). The maintainer's decisions of 2026-12-02 are recorded below; three questions remain open.
 - **Date:** 2026-12-02
 - **Code today:** `server/internal/server/http.go` (`AllowedRequest`, `/mcp`), `server/internal/server/mcp_token.go`, `server/cmd/paprika/serve.go`, `server/internal/team/team.go` (`/api/team/*`), `crates/sync/src/keys.rs`, `compose*.yaml`
 
@@ -156,35 +156,98 @@ Backups do not depend on login or on encryption at rest, and they reduce the ris
 - Effort: 1 to 2 days, mostly tests (the browser needs the credential too: a cookie set from a one-time link
   printed in the log, like Jupyter does, until item 1 exists).
 
-## Decision (proposed)
+## Maintainer decisions (2026-12-02)
 
-Adopt, in this order, each step a separate PR (UI steps drawn first in Paprika):
+- **Order:** close the gap → backups → login → encryption.
+- **Keys stay separate from the password**, each in its own place: random keys in a keystore that the password
+  (and the recovery codes) only unlock. The identity key is never derived from the password.
+- **2FA (TOTP) is opt-in**, never required.
+- **Encryption at rest: migrate to `ncruces/go-sqlite3`** with an encrypting VFS (option B). Options A, C and D are
+  not adopted (A stays as extra advice in the docs).
+- **Backups stay encrypted** (age, client side).
+- **A user profile** becomes a concept of its own, with a **settings/admin panel**.
+- **Onboarding** covers both the first setup and people coming from the old images (no login, plain database).
+- **Recovery: 6 recovery codes** shown once; storing them is the user's responsibility.
+
+## Design that follows
+
+### Profile and settings panel
+
+- One **owner profile per instance** (assumption, see open questions): display name (today `--team-name`),
+  avatar, password, optional TOTP, recovery codes, agent tokens, and the public member key (Iroh) shown read-only.
+- The profile lives in the encrypted database; the **keystore** is a separate file next to it (`<db>.keys`,
+  mode `0600`), because it has to be read before the database can be opened.
+- Settings panel sections: **Profile**, **Security** (change password, enable/disable 2FA, regenerate recovery
+  codes, active sessions), **Agents** (create, name, expire and revoke MCP tokens; show the MCP config to paste),
+  **Backups** (target, schedule, retention, backup public key, last result, restore instructions), **Team** (what
+  exists today). Drawn first in Paprika (design-first).
+
+### Keystore and recovery codes
+
+- Random keys: the database key (DEK) used by the encrypting VFS, the key that encrypts the sidecar's state, and the
+  Iroh member key.
+- The keystore holds them encrypted (XChaCha20-Poly1305) in **slots**: one slot wrapped by
+  `Argon2id(password)`, and **one slot per recovery code**. Changing the password rewrites one slot; nothing else
+  changes.
+- **6 codes**, each with at least 100 bits of entropy (for example 20 base32 characters, `XXXXX-XXXXX-XXXXX-XXXXX`),
+  so each one can independently unlock the data. Shown once at setup, with copy, download (`.txt`) and print, and the
+  setup only continues after the user types one back.
+- A code is **single-use**: unlocking with it requires choosing a new password, and its slot is removed. The panel
+  shows how many remain and can regenerate all 6 (asks for the password; the old ones stop working).
+- Losing the password **and** all codes means losing the local data. The onboarding says so in plain words; the
+  mitigations are the encrypted backups and, in a team, the copies held by the other peers.
+
+### Login, sessions and agents
+
+- Login is always on, also on `localhost`: with an encrypted database the password is what opens it.
+- The server starts **locked**: only the unlock screen answers, the API returns `423 Locked`, and MCP returns an
+  error that tells the agent the instance is locked. After unlock, the browser gets an `HttpOnly`, `SameSite=Strict`
+  session cookie.
+- Agents use **per-agent tokens** created in the panel (stored hashed, shown once). `PAPRIKA_MCP_TOKEN` is imported
+  as the first token during migration.
+- `paprika mcp` (stdio) becomes a client of the running server, authenticated with a token, instead of opening the
+  database file itself.
+
+### Onboarding
+
+- **First setup** (empty instance): create profile and password → show the 6 codes and confirm one → optional 2FA →
+  optional backup target → create the first agent token and show the MCP config.
+- **Coming from an old image** (plain database, no keystore): the server starts in *setup required* mode. Same
+  steps, plus: an automatic plain backup with `VACUUM INTO` before anything changes, the copy of the plain database
+  into the encrypted one (`VACUUM INTO` through the encrypting VFS), the Iroh key moved into the keystore and the
+  sidecar state re-encrypted, `PAPRIKA_MCP_TOKEN` imported. The plain copy is kept until the user confirms the new
+  one opens, then deleted (the docs warn that deleting a file on an SSD does not guarantee it is gone).
+- **Who may run the setup:** a request from loopback, or anyone with a one-time **setup link** printed in the server
+  log. Docker needs the link, because requests published on the host's `127.0.0.1` reach the container from the
+  bridge network, not from its loopback.
+
+## Revised plan
+
+Each step a separate PR; UI steps drawn first in Paprika.
 
 1. **Close the gap** (item 6): one credential across every HTTP surface; refuse an exposed bind without it.
-2. **Encrypted backups** (item 5): `VACUUM INTO` + team dir, encrypted with age to a public key, to a folder or
-   S3-compatible storage, with restore.
-3. **Owner login and per-agent tokens** (item 1), replacing the single token.
-4. **Keystore** (item 2): password and recovery key wrap random keys; the Iroh key moves into it.
-5. **Encryption at rest** (item 4): document option A now; implement option B (`ncruces/go-sqlite3` with an
-   encrypting VFS) only after a spike that measures `pnpm test:perf` with the swapped driver.
-6. **TOTP at login** (item 3), optional, recommended only for exposed instances.
+2. **Encrypted backups** (item 5): `paprika backup`/`restore`, `VACUUM INTO` + team dir, age to a public key, folder
+   and S3-compatible targets, schedule and retention (CLI first; the panel section comes with step 4).
+3. **Driver swap to `ncruces/go-sqlite3`, still unencrypted**: goose, every query and `pnpm test:perf` revalidated on
+   their own, so a performance or compatibility problem shows up before encryption is mixed in.
+4. **Profile, keystore, login, agent tokens, settings panel and first-setup onboarding.**
+5. **Encryption on** (encrypting VFS + sidecar state) and the **migration onboarding** for old images.
+6. **Opt-in TOTP.**
 
-Not adopted: deriving the identity key directly from the password; "2FA to recover the password" in the
-literal sense; application-level column encryption; a database as a backup target.
+Not adopted: deriving the identity key from the password; "2FA to recover the password" in the literal sense;
+application-level column encryption; CGO SQLCipher; a database as a backup target.
 
 ## Open questions for the maintainer
 
-1. ~~Is the order above right?~~ Answered 2026-12-02: yes, gap → backups → login → encryption.
-2. Login always on (also on `localhost`), or only when the instance is exposed (`--host`, `--team`)?
-3. Encryption at rest: option A only (documentation), B (pure-Go driver swap after a spike), or C (CGO SQLCipher)?
-4. Unattended start of an encrypted instance: locked until unlocked in the UI, or allow `--key-file` / OS keyring?
-5. Backup targets for the first version: folder + S3-compatible enough?
-6. Recovery: recovery key only, or also study team-assisted recovery (Shamir) later?
+1. One profile per instance (each person runs their own), or several profiles on the same instance (shared
+   machine)? Several profiles means one keystore and one database key per profile.
+2. Unattended start (Docker `restart: unless-stopped`, reboot): always locked until someone unlocks, or also allow
+   `--key-file` / OS keyring at the cost of keeping the key next to the data?
+3. Backup targets for the first version: folder + S3-compatible enough?
 
 ## Consequences
 
-- Each step is independent and reversible until step 5, which changes the file format: from then on a lost
-  password plus a lost recovery key means lost local data, so step 2 must ship first.
-- The E2E and API suites gain a login fixture; agents' setup docs (`docs/*/mcp.md`, `connect-agent.md`) gain a
-  "create a token" step.
-- SECURITY.md changes its threat model: "no authentication" becomes "authentication required when exposed".
+- Steps 1 to 4 are reversible; step 5 changes the file format, so step 2 must ship first.
+- The E2E and API suites gain a login and unlock fixture; agents' setup docs (`docs/*/mcp.md`,
+  `connect-agent.md`) gain a "create a token" step.
+- SECURITY.md changes its threat model: "no authentication" becomes "login always on, data encrypted at rest".
