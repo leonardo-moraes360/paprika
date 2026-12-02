@@ -11,7 +11,7 @@
 //
 // Escreve só no workspace indicado; nunca troca o workspace ativo. Redesenhar apaga a página da prancha e a refaz.
 import { readFileSync } from "node:fs";
-import { boardArgs, col, connectBoard, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
+import { boardArgs, col, connectBoard, redrawBoardPage, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
 
 const guidePath = process.env.PAPRIKA_GUIDE_EXPORT;
 const args = boardArgs("PAPRIKA_GUIDE_EXPORT=<export do guia .paprika.json> draw-image-rendering.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
@@ -112,24 +112,11 @@ function board(c) {
   ]);
 }
 
-const outline = textOf(await call("get_document_outline", {}));
-const old = [...outline.matchAll(/^page#([a-z0-9-]+) "PAP-A-109 · Imagem nítida"/gm)].map((m) => m[1]);
-for (const id of old) await call("delete_nodes", { ids: [id] });
-const page = (await call("create_page", { name: "PAP-A-109 · Imagem nítida" })).structuredContent;
-const pageId = page?.page;
-if (!pageId) throw new Error(`create_page sem id: ${JSON.stringify(page)}`);
-
-const roots = [];
-let y = 0;
-for (const key of ["dark", "light"]) {
-  const c = THEMES[key];
-  const r = await call("create_nodes", { parentId: pageId, nodes: [{ ...board(c), x: 0, y }], place: "none", label: `PAP-A-109 ${c.suffix}` });
-  const first = r.structuredContent?.created?.[0];
-  const id = typeof first === "string" ? first : first?.id;
-  roots.push({ id, suffix: c.suffix });
-  const b = (await call("get_bounds", { ids: [id] })).structuredContent.boxes[id];
-  y += b.height + 120;
-}
+const { pageId, roots } = await redrawBoardPage(
+  call,
+  "PAP-A-109 · Imagem nítida",
+  Object.values(THEMES).map((c) => ({ tree: board(c), label: `PAP-A-109 ${c.suffix}`, suffix: c.suffix })),
+);
 
 console.log(textOf(await call("lint_design", { rootId: roots[0].id })).slice(0, 1500));
 if (args.png === "sim") await saveBoardShots(call, "PAP-A-109", roots, (r) => `pap-a-109-imagem-nitida-${r.suffix}.png`);
