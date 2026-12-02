@@ -128,46 +128,43 @@ const HERO_STEP = [
   "...1111..1111...",
 ];
 
-function rle(px) {
-  const out = [];
-  for (let i = 0; i < px.length; ) {
-    let run = 1;
-    while (i + run < px.length && run < 129 && px[i + run] === px[i]) run++;
-    if (run >= 2) {
-      out.push(run + 126, px[i]);
-      i += run;
-      continue;
+function runsPath(rows, index) {
+  let d = "";
+  rows.forEach((r, y) => {
+    for (let x = 0; x < r.length; ) {
+      if (r[x] !== String(index)) {
+        x++;
+        continue;
+      }
+      let n = 1;
+      while (r[x + n] === String(index)) n++;
+      d += `M${x} ${y}h${n}v1h-${n}z`;
+      x += n;
     }
-    const start = i;
-    while (i < px.length && i - start < 128) {
-      if (i + 1 < px.length && px[i] === px[i + 1]) break;
-      i++;
-    }
-    out.push(i - start - 1, ...px.slice(start, i));
-  }
-  return Buffer.from(out).toString("base64");
+  });
+  return d;
 }
-const celOf = (rows) => {
-  const px = rows
-    .join("")
-    .split("")
-    .map((ch) => (ch === "." ? 0 : Number(ch)));
-  return { x: 0, y: 0, w: 16, h: 16, data: rle(px) };
-};
 
 const sprite = (name, rows, scale, extra = {}) => ({
-  type: "sprite",
+  type: "frame",
   name,
-  gridWidth: 16,
-  gridHeight: 16,
-  colorMode: "indexed",
-  transparentIndex: 0,
-  palette: PALETTE.map(([color, n]) => ({ color, name: n })),
-  frames: [{ duration: 100 }],
   width: 16 * scale,
   height: 16 * scale,
-  children: [{ type: "sprite_layer", name: "Base", cels: { 0: celOf(rows) } }],
   ...extra,
+  children: PALETTE.slice(1)
+    .map(([color, n], i) => ({ d: runsPath(rows, i + 1), color, n }))
+    .filter((p) => p.d)
+    .map(({ d, color, n }) => ({
+      type: "path",
+      name: `${name} · ${n}`,
+      d,
+      viewBox: [0, 0, 16, 16],
+      width: 16 * scale,
+      height: 16 * scale,
+      x: 0,
+      y: 0,
+      fill: color,
+    })),
 });
 
 const cellsPath = (cells) =>
