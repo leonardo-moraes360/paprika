@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
-import { Marked, type Tokens } from "marked";
+import { Marked, type Token, type Tokens } from "marked";
 import { createHighlighter } from "shiki";
 import { ENTRIES } from "../docs.config";
 import { REPO, href, rel } from "./paths";
@@ -142,11 +142,20 @@ export function summarize(text: string, max = 155): string {
   return trimTrailing(cut.slice(0, cut.lastIndexOf(" ")), ",;:. ") + "…";
 }
 
+function plainText(tokens: Token[] = []): string {
+  return tokens
+    .map((t) => {
+      if (t.type === "html") return "";
+      if ("tokens" in t && t.tokens) return plainText(t.tokens);
+      return "text" in t ? String(t.text) : "";
+    })
+    .join("");
+}
+
 function describe(md: string): string {
   for (const t of plain.lexer(md)) {
     if (t.type !== "paragraph") continue;
-    const raw = decode((plain.parseInline((t as Tokens.Paragraph).text) as string).replace(/<[^<>]*>/g, ""))
-      .trim();
+    const raw = decode(plainText((t as Tokens.Paragraph).tokens)).trim();
     const text = dropSuffix(dropSuffix(raw, "Back to the README."), "Voltar ao README.");
     if (text.length >= 40) return summarize(text);
   }
