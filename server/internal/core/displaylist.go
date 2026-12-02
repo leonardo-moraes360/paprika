@@ -28,8 +28,14 @@ const (
 
 var imageFitCode = map[string]float64{"cover": 0, "contain": 1, "fill": 2}
 
+func SpriteImageSrc(id string, frame int) string {
+	return "sprite:" + id + "@" + strconv.Itoa(frame)
+}
+
+func imageLike(t string) bool { return t == "image" || t == "sprite" }
+
 func imageRenderingCode(n *Node) float64 {
-	if n.Str("rendering") == "pixelated" {
+	if n.Str("rendering") == "pixelated" || n.Str("type") == "sprite" {
 		return 1
 	}
 	return 0
@@ -119,7 +125,7 @@ func fieldColor(doc *Document, o *jsonv.Object, key, mode string) (rgba4, bool) 
 
 func isDisplayShape(n *Node) bool {
 	switch n.Str("type") {
-	case "frame", "rect", "ellipse", "path", "image":
+	case "frame", "rect", "ellipse", "path", "image", "sprite":
 		return true
 	}
 	return false
@@ -127,7 +133,7 @@ func isDisplayShape(n *Node) bool {
 
 func unevenCorners(doc *Document, n *Node) bool {
 	t := n.Str("type")
-	if t != "frame" && t != "rect" && t != "image" {
+	if t != "frame" && t != "rect" && !imageLike(t) {
 		return false
 	}
 	r, _ := n.Get("radius")
@@ -179,7 +185,7 @@ func lengthOf(doc *Document, o *jsonv.Object, key, mode string) float64 {
 }
 
 var WASMFallbackRules = []WASMRule{
-	{"non-shape", "only frame, rect, ellipse, path, image and text are drawn by the WASM layer; group, connector and shape stay on the DOM", func(_ *Document, n *Node) bool {
+	{"non-shape", "only frame, rect, ellipse, path, image, sprite and text are drawn by the WASM layer; group, connector and shape stay on the DOM", func(_ *Document, n *Node) bool {
 		return !isDisplayShape(n) && n.Str("type") != "text"
 	}},
 	{"image-source", "the WASM layer draws PNG, JPEG, WebP and AVIF images embedded as data URLs; remote URLs, GIF (it may animate) and SVG stay on the DOM", func(doc *Document, n *Node) bool {
@@ -228,7 +234,7 @@ var WASMFallbackRules = []WASMRule{
 		if g == nil {
 			return false
 		}
-		if t := n.Str("type"); t != "frame" && t != "rect" && t != "ellipse" && t != "image" {
+		if t := n.Str("type"); t != "frame" && t != "rect" && t != "ellipse" && !imageLike(t) {
 			return true
 		}
 		for _, s := range gradientStops(g) {
@@ -272,7 +278,7 @@ var WASMFallbackRules = []WASMRule{
 		return colorEffects(f) || ((n.Str("type") == "path" || n.Str("type") == "ellipse") && filterEffects(f))
 	}},
 	{"inner-shadow", "the Rust renderer draws inset shadows in frames, rectangles and images only", func(doc *Document, n *Node) bool {
-		if t := n.Str("type"); t == "frame" || t == "rect" || t == "image" || !n.Has("shadow") {
+		if t := n.Str("type"); t == "frame" || t == "rect" || imageLike(t) || !n.Has("shadow") {
 			return false
 		}
 		for _, s := range nodeShadows(doc, n) {
@@ -444,7 +450,7 @@ func coversArea(doc *Document, n *Node) bool {
 	switch n.Str("type") {
 	case "group", "page":
 		return false
-	case "image", "shape", "connector":
+	case "image", "sprite", "shape", "connector":
 		return true
 	case "text":
 		if n.Str("text") != "" {
@@ -743,6 +749,9 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 	imageItem := func(n *Node, b LayoutBox, opacity float64) {
 		mode := ModeOf(doc, n)
 		src := ResolveAsset(doc, n.Str("src"))
+		if n.Str("type") == "sprite" {
+			src = SpriteImageSrc(n.Str("id"), 0)
+		}
 		index, seen := imageIndex[src]
 		if !seen {
 			index = len(images)
@@ -767,6 +776,9 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		fit := n.Str("fit")
 		if fit == "" {
 			fit = "cover"
+		}
+		if n.Str("type") == "sprite" {
+			fit = "fill"
 		}
 		out = append(out, kindImage, b.X+border, b.Y+border, math.Max(0, b.Width-2*border), math.Max(0, b.Height-2*border), radii[0], n.Num("rotation"), opacity, imageFitCode[fit], imageRenderingCode(n))
 		out = append(out, make([]float64, 15)...)
@@ -911,7 +923,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				emit(kindPath, n, b, o, true, "all")
 				out[len(out)-DisplayStride+5] = float64(len(paths) - 1)
 			}
-		case "image":
+		case "image", "sprite":
 			if onWASM {
 				paintImage(n, pb, o)
 			}
@@ -1030,7 +1042,7 @@ var strokePositionCode = map[string]float64{"inside": 0, "center": 1, "outside":
 
 func displayExtras(doc *Document, n *Node, sw float64, mode string) []float64 {
 	out := []float64{-1, -1, -1, 0, 0, 0, 0}
-	if t := n.Str("type"); t == "frame" || t == "rect" || t == "image" {
+	if t := n.Str("type"); t == "frame" || t == "rect" || imageLike(t) {
 		if r, _ := n.Get("radius"); r != nil {
 			if _, isArr := r.([]any); isArr {
 				c := ResolveCorners(doc, r, mode)

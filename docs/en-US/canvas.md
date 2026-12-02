@@ -56,7 +56,7 @@ A node stays on the DOM when any of these rules holds (`WASM_FALLBACK_RULES` in 
 
 | Rule | Why |
 | --- | --- |
-| Not a frame, rectangle, ellipse, path or text | Images, groups, connectors and `shape` nodes are DOM |
+| Not a frame, rectangle, ellipse, path, image, sprite or text | Groups, connectors and `shape` nodes are DOM |
 | Text in a family other than Inter (or the default, `sans-serif`, `system-ui`), with rich runs, with a link, or in a color that is not a classic solid | The renderer has the three embedded Inter weights, one style per node, and no underline |
 | Uneven corner radii, or under a frame with them | The renderer takes one radius |
 | Under a rotated ancestor | The display list rotates a box about its own centre only |

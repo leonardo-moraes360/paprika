@@ -57,12 +57,16 @@ export function solidColor(doc: Document, value: string | undefined, mode?: stri
 }
 
 type Shape = Exclude<SceneNode, { type: "group" | "text" | "shape" | "connector" }>;
-const SHAPES = new Set<Node["type"]>(["frame", "rect", "ellipse", "path", "image"]);
+const SHAPES = new Set<Node["type"]>(["frame", "rect", "ellipse", "path", "image", "sprite"]);
 const RASTER_SRC = /^data:image\/(png|jpeg|webp|avif)[;,]/i;
 const isShape = (n: Node): n is Shape => SHAPES.has(n.type);
+const imageLike = (t: Node["type"]) => t === "image" || t === "sprite";
+type ImageLike = Extract<Node, { type: "image" | "sprite" }>;
+
+export const spriteImageSrc = (id: string, frame: number) => `sprite:${id}@${frame}`;
 
 function unevenCorners(doc: Document, n: Node): boolean {
-  if ((n.type !== "frame" && n.type !== "rect" && n.type !== "image") || !Array.isArray(n.radius)) return false;
+  if ((n.type !== "frame" && n.type !== "rect" && !imageLike(n.type)) || !("radius" in n) || !Array.isArray(n.radius)) return false;
   return uniformCorner(resolveCorners(doc, n.radius, modeOf(doc, n))) === undefined;
 }
 
@@ -94,7 +98,7 @@ export interface WasmRule {
 const strokeWidthOf = (doc: Document, n: Node): number => ("stroke" in n && n.stroke ? (resolveLength(doc, n.stroke.width, modeOf(doc, n)) ?? 0) : 0);
 
 export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
-  { id: "non-shape", reason: "only frame, rect, ellipse, path, image and text are drawn by the WASM layer; group, connector and shape stay on the DOM", blocks: (_doc, n) => !isShape(n) && n.type !== "text" },
+  { id: "non-shape", reason: "only frame, rect, ellipse, path, image, sprite and text are drawn by the WASM layer; group, connector and shape stay on the DOM", blocks: (_doc, n) => !isShape(n) && n.type !== "text" },
   {
     id: "image-source",
     reason: "the WASM layer draws PNG, JPEG, WebP and AVIF images embedded as data URLs; remote URLs, GIF (it may animate) and SVG stay on the DOM",
@@ -120,7 +124,7 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
     blocks: (doc, n) => {
       const g = nodeGradient(n);
       if (!g) return false;
-      if (n.type !== "frame" && n.type !== "rect" && n.type !== "ellipse" && n.type !== "image") return true;
+      if (n.type !== "frame" && n.type !== "rect" && n.type !== "ellipse" && !imageLike(n.type)) return true;
       return g.stops.some((s) => !solidColor(doc, s.color, modeOf(doc, n)));
     },
   },
@@ -130,7 +134,7 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "non-solid-outline-color", reason: "outline color is not a color the core can resolve to sRGB", blocks: (doc, n) => "outline" in n && !!n.outline && !solidColor(doc, n.outline.color, modeOf(doc, n)) },
   { id: "filter", reason: "CSS filter functions other than blur (saturate, grayscale, brightness, sepia, invert, hue-rotate)", blocks: (_doc, n) => "filter" in n && colorEffects(n.filter) },
   { id: "backdrop-filter", reason: "backdrop filter functions other than blur (saturate, grayscale, brightness, sepia, invert, hue-rotate), or a backdrop filter on a path or an ellipse", blocks: (_doc, n) => "backdropFilter" in n && (colorEffects(n.backdropFilter) || ((n.type === "path" || n.type === "ellipse") && hasEffects(n.backdropFilter))) },
-  { id: "inner-shadow", reason: "the Rust renderer draws inset shadows in frames, rectangles and images only", blocks: (doc, n) => n.type !== "frame" && n.type !== "rect" && n.type !== "image" && "shadow" in n && nodeShadows(doc, n).some((s) => s.inner) },
+  { id: "inner-shadow", reason: "the Rust renderer draws inset shadows in frames, rectangles and images only", blocks: (doc, n) => n.type !== "frame" && n.type !== "rect" && !imageLike(n.type) && "shadow" in n && nodeShadows(doc, n).some((s) => s.inner) },
   { id: "path-shadow", reason: "a path shadow follows the glyph outline in CSS, not the box", blocks: (doc, n) => n.type === "path" && "shadow" in n && nodeShadows(doc, n).length > 0 },
   { id: "non-solid-shadow-color", reason: "shadow color is not a color the core can resolve to sRGB", blocks: (doc, n) => "shadow" in n && nodeShadows(doc, n).some((s) => !solidColor(doc, s.color, modeOf(doc, n))) },
   {
@@ -239,7 +243,7 @@ function strokeOutset(doc: Document, n: Node, b: Box): number {
 
 function covers(doc: Document, n: Node): boolean {
   if (n.type === "group" || n.type === "page") return false;
-  if (n.type === "image" || n.type === "shape" || n.type === "connector") return true;
+  if (imageLike(n.type) || n.type === "shape" || n.type === "connector") return true;
   if (n.type === "text" && n.text.length > 0) return true;
   if (nodeGradient(n)) return true;
   if ("fill" in n && n.fill !== undefined) {
@@ -312,7 +316,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
   const snapWidth = (w: number): number => (w <= 0 ? 0 : w * scale < 1 ? 1 / scale : Math.floor(w * scale + 1e-6) / scale);
 
   const extras = (n: Shape, sw: number, mode: string | undefined): number[] => {
-    const radii = (n.type === "frame" || n.type === "rect" || n.type === "image") && Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : null;
+    const radii = (n.type === "frame" || n.type === "rect" || imageLike(n.type)) && "radius" in n && Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : null;
     const style = sw > 0 && n.stroke ? strokeStyleOf(n.stroke) : "solid";
     const dash = style === "dashed" ? [sw * 3, sw * 2.5] : style === "dotted" ? [sw, sw * 1.5] : [0, 0];
     return [radii ? radii[1] : -1, radii ? radii[2] : -1, radii ? radii[3] : -1, n.stroke ? STROKE_POSITION[strokePositionOf(n)] : 0, ...dash, style === "dotted" ? 1 : 0];
@@ -407,10 +411,10 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     emit(kind, n, b, opacity, true, "stroke");
   };
 
-  const imageItem = (n: Extract<Node, { type: "image" }>, b: Box, opacity: number) => {
+  const imageItem = (n: ImageLike, b: Box, opacity: number) => {
     const mode = modeOf(doc, n);
     const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
-    const src = resolveAsset(doc, n.src);
+    const src = n.type === "sprite" ? spriteImageSrc(n.id, 0) : resolveAsset(doc, n.src);
     let index = imageIndex.get(src);
     if (index === undefined) {
       index = images.length;
@@ -420,10 +424,10 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const border = n.stroke && strokePositionOf(n) === "inside" ? snapWidth(len(n.stroke.width)) : 0;
     const r = Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : [len(n.radius), len(n.radius), len(n.radius), len(n.radius)];
     const inner = r.map((v) => Math.max(0, v - border));
-    out.push(KIND.image, b.x + border, b.y + border, Math.max(0, b.w - 2 * border), Math.max(0, b.h - 2 * border), inner[0]!, n.rotation, opacity, FIT[n.fit], n.rendering === "pixelated" ? 1 : 0, ...new Array<number>(15).fill(0), inner[1]!, inner[2]!, inner[3]!, 0, 0, 0, 0, index + 1);
+    out.push(KIND.image, b.x + border, b.y + border, Math.max(0, b.w - 2 * border), Math.max(0, b.h - 2 * border), inner[0]!, n.rotation, opacity, n.type === "sprite" ? FIT.fill : FIT[n.fit], n.type === "sprite" || n.rendering === "pixelated" ? 1 : 0, ...new Array<number>(15).fill(0), inner[1]!, inner[2]!, inner[3]!, 0, 0, 0, 0, index + 1);
   };
 
-  const paintImage = (n: Extract<Node, { type: "image" }>, b: Box, opacity: number) => {
+  const paintImage = (n: ImageLike, b: Box, opacity: number) => {
     const list = [...nodeShadows(doc, n), ...outlineRing(n)];
     for (const sh of list.filter((x) => !x.inner).slice(1).reverse()) shadowItem(KIND.shadow, n, b, opacity, sh);
     emit(KIND.rect, n, b, opacity, true, "fill");
@@ -496,6 +500,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
         }
         break;
       case "image":
+      case "sprite":
         if (onWasm) paintImage(n, pb, o);
         break;
       case "text":

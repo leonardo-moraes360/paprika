@@ -32,6 +32,18 @@ describe("diffDocs: who must paint again", () => {
     expect(dirty(doc, set(doc, "home", { mode: "dark" }))).toEqual(sub);
   });
 
+  it("a sprite layer that changes repaints its sprite, which draws the layers", () => {
+    const withSprite = {
+      ...doc,
+      nodes: {
+        ...doc.nodes,
+        spr: { id: "spr", type: "sprite", parentId: "home", children: ["lay"] },
+        lay: { id: "lay", type: "sprite_layer", parentId: "spr", cels: {} },
+      },
+    } as unknown as Document;
+    expect(dirty(withSprite, set(withSprite, "lay", { cels: { "0": { link: 1 } } }))).toEqual(["lay", "spr"]);
+  });
+
   it("a leaf that changes its outline repaints its ancestors (a clipping frame leaves room for it)", () => {
     expect(dirty(doc, set(doc, "dot", { outline: { color: "#000000", width: 2 } }))).toEqual(["dot", "home", "page", "pair"].sort());
   });

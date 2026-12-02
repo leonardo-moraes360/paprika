@@ -111,3 +111,46 @@ func TestImportImageKeepsRendering(t *testing.T) {
 		t.Fatalf("an unknown rendering must be refused: %s", out)
 	}
 }
+
+func pixelSpriteDoc(t *testing.T) *core.Document {
+	t.Helper()
+	cel := jsonv.NewObject("x", 0.0, "y", 0.0, "w", 2.0, "h", 2.0, "data", core.EncodeCel([]byte{1, 2, 2, 1}, 1))
+	sprite := jsonv.NewObject("type", "sprite", "id", "spr", "x", 0.0, "y", 0.0, "width", 40.0, "height", 40.0, "gridWidth", 2.0, "gridHeight", 2.0,
+		"palette", []any{jsonv.NewObject("color", "#00000000"), jsonv.NewObject("color", "#ff0000"), jsonv.NewObject("color", "#0000ff")},
+		"children", []any{jsonv.NewObject("type", "sprite_layer", "id", "lay", "cels", jsonv.NewObject("0", cel))})
+	frame := jsonv.NewObject("type", "frame", "id", "f", "x", 0.0, "y", 0.0, "width", 40.0, "height", 40.0, "fill", "#ffffff", "children", []any{sprite})
+	r, err := core.ApplyOps(core.CreateDocument("t", "doc1"), []any{jsonv.NewObject("op", "create", "node", frame)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.Doc
+}
+
+func TestSidecarDrawsASpriteWithPixelEdges(t *testing.T) {
+	c := sidecarChrome(t)
+	doc := pixelSpriteDoc(t)
+	data, _, _, err := c.ScreenshotMode(context.Background(), doc, "f", 1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := decodePNG(t, data)
+	for _, p := range []struct {
+		x, y    int
+		r, g, b uint32
+	}{{19, 5, 255, 0, 0}, {20, 5, 0, 0, 255}, {19, 25, 0, 0, 255}, {20, 25, 255, 0, 0}} {
+		r, g, b, _ := img.At(p.x, p.y).RGBA()
+		if r>>8 != p.r || g>>8 != p.g || b>>8 != p.b {
+			t.Fatalf("(%d,%d): %02x%02x%02x", p.x, p.y, r>>8, g>>8, b>>8)
+		}
+	}
+	s, err := buildSidecarScene(doc, "f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.list.Painted["spr"] || len(s.list.Images) != 1 || s.list.Images[0] != "sprite:spr@0" {
+		t.Fatalf("painted %v images %v", s.list.Painted, s.list.Images)
+	}
+	if notes := s.notes(); len(notes) != 0 {
+		t.Fatalf("notes %v", notes)
+	}
+}

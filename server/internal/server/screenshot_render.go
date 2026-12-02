@@ -141,7 +141,7 @@ func (c *Chrome) renderSidecar(ctx context.Context, client *render.Client, doc *
 		Paths:      s.list.Paths,
 		Texts:      s.list.Texts,
 		Gradients:  s.list.Gradients,
-		Images:     sidecarImages(s.list.Images),
+		Images:     sidecarImages(doc, s.list.Images),
 		Width:      uint32(pw),
 		Height:     uint32(ph),
 		Tx:         -s.x * scale,
@@ -186,6 +186,11 @@ func (s *sidecarScene) notes() []string {
 				reasons["image-decode"] = append(reasons["image-decode"], id)
 			}
 		}
+		if t == "sprite" && s.list.Painted[id] {
+			if _, err := spritePixels(s.doc, core.SpriteImageSrc(id, 0)); err != nil {
+				reasons["image-decode"] = append(reasons["image-decode"], id)
+			}
+		}
 		if s.list.Painted[id] && core.ColorEffectsDropped(n) {
 			colorless = append(colorless, id)
 		}
@@ -197,6 +202,9 @@ func (s *sidecarScene) notes() []string {
 				}
 				reasons[why] = append(reasons[why], id)
 			}
+		}
+		if t == "sprite" {
+			return
 		}
 		for _, c := range n.Strings("children") {
 			walk(c)

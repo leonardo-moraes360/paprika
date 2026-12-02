@@ -230,6 +230,14 @@ export function celFor(layer: SpriteLayerNode, frame: number): SpriteCel | undef
   return cel;
 }
 
+export function spriteRasterInputs(doc: Document, spriteId: string): readonly unknown[] {
+  const s = Object.hasOwn(doc.nodes, spriteId) ? doc.nodes[spriteId] : undefined;
+  if (s?.type !== "sprite") return [s];
+  return [s.gridWidth, s.gridHeight, s.colorMode, s.transparentIndex, JSON.stringify(paletteRGBA(doc, s)), s.frames.length, s.children.join("\u0000"), ...s.children.map((c) => doc.nodes[c])];
+}
+
+export const sameInputs = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
 export function spriteRaster(doc: Document, spriteId: string, frame = 0): SpriteRaster {
   const sprite: Node | undefined = Object.hasOwn(doc.nodes, spriteId) ? doc.nodes[spriteId] : undefined;
   if (sprite?.type !== "sprite") throw new Error(`"${spriteId}" is not a sprite`);

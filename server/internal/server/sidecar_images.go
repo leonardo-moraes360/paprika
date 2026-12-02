@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
+	"strconv"
+	"strings"
 
 	"github.com/gen2brain/avif"
 
+	"github.com/leonardo-moraes360/paprika/server/internal/core"
 	"github.com/leonardo-moraes360/paprika/server/internal/render/renderv1"
 )
 
@@ -55,11 +58,30 @@ func sidecarPixels(src string) (*renderv1.Image, error) {
 	return &renderv1.Image{Width: uint32(b.Dx()), Height: uint32(b.Dy()), Rgba: px.Pix}, nil
 }
 
-func sidecarImages(srcs []string) []*renderv1.Image {
+func spritePixels(doc *core.Document, src string) (*renderv1.Image, error) {
+	id, frame, ok := strings.Cut(strings.TrimPrefix(src, "sprite:"), "@")
+	f, err := strconv.Atoi(frame)
+	if !ok || err != nil {
+		return nil, fmt.Errorf("bad sprite picture %q", src)
+	}
+	r, err := core.SpriteRaster(doc, id, float64(f))
+	if err != nil {
+		return nil, err
+	}
+	return &renderv1.Image{Width: uint32(r.Width), Height: uint32(r.Height), Rgba: r.Data}, nil
+}
+
+func sidecarImages(doc *core.Document, srcs []string) []*renderv1.Image {
 	out := make([]*renderv1.Image, len(srcs))
 	budget := sidecarImageBudget
 	for i, src := range srcs {
-		img, err := sidecarPixels(src)
+		var img *renderv1.Image
+		var err error
+		if strings.HasPrefix(src, "sprite:") {
+			img, err = spritePixels(doc, src)
+		} else {
+			img, err = sidecarPixels(src)
+		}
 		if err != nil || len(img.Rgba) > budget {
 			out[i] = &renderv1.Image{}
 			continue
