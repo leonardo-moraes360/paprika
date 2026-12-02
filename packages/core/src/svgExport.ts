@@ -409,10 +409,11 @@ export function exportSVG(
     }
     if (n.type === "image") {
       const fit = n.fit === "cover" ? "xMidYMid slice" : n.fit === "contain" ? "xMidYMid meet" : "none";
+      const pix = n.rendering === "pixelated" ? ` style="image-rendering:pixelated"` : "";
       if (boxRadius && boxRadius.some((c) => c > 0)) {
         defs += clipDef(`clip-${id}`);
-        body += `<image href="${escapeHtml(resolveAsset(doc, n.src))}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}" clip-path="url(#clip-${id})"/>`;
-      } else body += `<image href="${escapeHtml(resolveAsset(doc, n.src))}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}"/>`;
+        body += `<image href="${escapeHtml(resolveAsset(doc, n.src))}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}"${pix} clip-path="url(#clip-${id})"/>`;
+      } else body += `<image href="${escapeHtml(resolveAsset(doc, n.src))}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}"${pix}/>`;
     }
     if (n.type === "frame") {
       const inner = kids();

@@ -689,6 +689,9 @@ func convertElement(e *MarkupElement, ctx *htmlCtx) []*jsonv.Object {
 		if fit := css["object-fit"]; fit == "cover" || fit == "contain" || fit == "fill" {
 			n.Set("fit", fit)
 		}
+		if r := css["image-rendering"]; r == "pixelated" || r == "crisp-edges" {
+			n.Set("rendering", "pixelated")
+		}
 		return named(n)
 	}
 	if ptype == "rect" || ptype == "ellipse" {

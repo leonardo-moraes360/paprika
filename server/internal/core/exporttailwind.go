@@ -275,6 +275,11 @@ func tailwindClassesFor(key string, value any) ([]string, bool) {
 		return nil, false
 	case "objectFit":
 		return twLookup(twObjectFit, v)
+	case "imageRendering":
+		if v == "pixelated" {
+			return []string{"[image-rendering:pixelated]"}, true
+		}
+		return nil, false
 	}
 	return nil, false
 }

@@ -28,6 +28,13 @@ const (
 
 var imageFitCode = map[string]float64{"cover": 0, "contain": 1, "fill": 2}
 
+func imageRenderingCode(n *Node) float64 {
+	if n.Str("rendering") == "pixelated" {
+		return 1
+	}
+	return 0
+}
+
 var rasterSrcRe = regexp.MustCompile(`(?i)^data:image/(png|jpeg|webp|avif)[;,]`)
 
 type DisplayList struct {
@@ -761,8 +768,8 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		if fit == "" {
 			fit = "cover"
 		}
-		out = append(out, kindImage, b.X+border, b.Y+border, math.Max(0, b.Width-2*border), math.Max(0, b.Height-2*border), radii[0], n.Num("rotation"), opacity, imageFitCode[fit])
-		out = append(out, make([]float64, 16)...)
+		out = append(out, kindImage, b.X+border, b.Y+border, math.Max(0, b.Width-2*border), math.Max(0, b.Height-2*border), radii[0], n.Num("rotation"), opacity, imageFitCode[fit], imageRenderingCode(n))
+		out = append(out, make([]float64, 15)...)
 		out = append(out, radii[1], radii[2], radii[3], 0, 0, 0, 0, float64(index+1))
 	}
 

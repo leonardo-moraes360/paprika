@@ -179,7 +179,11 @@ impl Painter<'_> {
                         image: vello_cpu::ImageSource::Pixmap(pic.pixmap.clone()),
                         sampler: vello_cpu::peniko::ImageSampler::new()
                             .with_extend(vello_cpu::peniko::Extend::Pad)
-                            .with_quality(vello_cpu::peniko::ImageQuality::Medium)
+                            .with_quality(if it.pixelated {
+                                vello_cpu::peniko::ImageQuality::Low
+                            } else {
+                                vello_cpu::peniko::ImageQuality::Medium
+                            })
                             .with_alpha(it.opacity),
                     });
                     self.ctx.set_paint_transform(affine(pt));
@@ -321,10 +325,15 @@ mod tests {
     }
 
     fn draw_picture(fit: f32, radius: f32, opacity: f32) -> Vec<u8> {
+        draw_picture_sampled(fit, radius, opacity, 0.0)
+    }
+
+    fn draw_picture_sampled(fit: f32, radius: f32, opacity: f32, pixelated: f32) -> Vec<u8> {
         let mut it = item(8.0, 0.0, 10.0, 40.0, 20.0, [0.0; 4]);
         it[5] = radius;
         it[7] = opacity;
         it[8] = fit;
+        it[9] = pixelated;
         it[25..28].copy_from_slice(&[radius; 3]);
         it[32] = 1.0;
         let mut scene = Scene::parse(&it, "");
@@ -381,6 +390,19 @@ mod tests {
         assert!(edge[1] > 60 && edge[1] < 200, "edge is soft: {edge:?}");
         assert!(px(&buf, 40, 20, 20)[1] < 20, "centre stays red");
         assert!(px(&buf, 40, 6, 20)[1] < 255, "blur reaches outside the box");
+    }
+
+    #[test]
+    fn keeps_hard_pixel_edges_when_pixelated() {
+        let smooth = draw_picture_sampled(0.0, 0.0, 1.0, 0.0);
+        let seam = px(&smooth, 40, 19, 20);
+        assert!(
+            seam[0] < 255 && seam[2] > 0,
+            "smooth blends the seam: {seam:?}"
+        );
+        let crisp = draw_picture_sampled(0.0, 0.0, 1.0, 1.0);
+        assert_eq!(px(&crisp, 40, 19, 20), [255, 0, 0, 255]);
+        assert_eq!(px(&crisp, 40, 20, 20), [0, 0, 255, 255]);
     }
 
     #[test]

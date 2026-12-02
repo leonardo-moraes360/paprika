@@ -388,6 +388,8 @@ function convertElement(el: MarkupElement, ctx: Ctx): NodeInput[] | undefined {
     if (el.attrs.get("alt")) n.alt = el.attrs.get("alt");
     const fit = css.get("object-fit");
     if (fit === "cover" || fit === "contain" || fit === "fill") n.fit = fit;
+    const rendering = css.get("image-rendering");
+    if (rendering === "pixelated" || rendering === "crisp-edges") n.rendering = "pixelated";
     return [named(n)];
   }
   if (ptype === "rect" || ptype === "ellipse") {

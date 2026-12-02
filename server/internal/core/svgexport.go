@@ -811,11 +811,15 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 				fit = "xMidYMid meet"
 			}
 			src := EscapeHTML(ResolveAsset(doc, n.Str("src")))
+			pix := ""
+			if n.Str("rendering") == "pixelated" {
+				pix = ` style="image-rendering:pixelated"`
+			}
 			if boxRadius[0] > 0 || boxRadius[1] > 0 || boxRadius[2] > 0 || boxRadius[3] > 0 {
 				defs += clipDef("clip-" + id)
-				fmt.Fprintf(&body, `<image href="%s" width="%s" height="%s" preserveAspectRatio="%s" clip-path="url(#clip-%s)"/>`, src, f(w), f(h), fit, id)
+				fmt.Fprintf(&body, `<image href="%s" width="%s" height="%s" preserveAspectRatio="%s"%s clip-path="url(#clip-%s)"/>`, src, f(w), f(h), fit, pix, id)
 			} else {
-				fmt.Fprintf(&body, `<image href="%s" width="%s" height="%s" preserveAspectRatio="%s"/>`, src, f(w), f(h), fit)
+				fmt.Fprintf(&body, `<image href="%s" width="%s" height="%s" preserveAspectRatio="%s"%s/>`, src, f(w), f(h), fit, pix)
 			}
 		}
 		if typ == "frame" {
