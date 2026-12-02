@@ -2,7 +2,7 @@
 
 # ADR 0015: Controle de acesso, criptografia em repouso e backups criptografados
 
-- **Status:** Proposto (estudo de viabilidade, 2026-12-02; nada implementado). As decisões do mantenedor de 2026-12-02 estão registradas abaixo; três perguntas seguem em aberto.
+- **Status:** Proposto (estudo de viabilidade, 2026-12-02; nada implementado). As decisões do mantenedor de 2026-12-02 estão registradas abaixo; duas perguntas seguem em aberto.
 - **Data:** 2026-12-02
 - **Código hoje:** `server/internal/server/http.go` (`AllowedRequest`, `/mcp`), `server/internal/server/mcp_token.go`, `server/cmd/paprika/serve.go`, `server/internal/team/team.go` (`/api/team/*`), `crates/sync/src/keys.rs`, `compose*.yaml`
 
@@ -177,7 +177,7 @@ perdida).
 
 ### Perfil e painel de configurações
 
-- Um **perfil de dono por instância** (suposição, ver perguntas em aberto): nome de exibição (hoje `--team-name`),
+- Um **perfil de dono por instância** (escolha do mantenedor, 2026-12-02): nome de exibição (hoje `--team-name`),
   avatar, senha, TOTP opcional, códigos de recuperação, tokens de agentes e a chave pública de membro (Iroh) só para
   leitura.
 - O perfil fica no banco cifrado; o **keystore** é um arquivo separado ao lado dele (`<db>.keys`, modo `0600`),
@@ -246,11 +246,9 @@ colunas na aplicação; SQLCipher com CGO; banco de dados como destino de backup
 
 ## Perguntas em aberto para o mantenedor
 
-1. Um perfil por instância (cada pessoa roda a sua) ou vários perfis na mesma instância (máquina compartilhada)?
-   Vários perfis significa um keystore e uma chave de banco por perfil.
-2. Subida sem ninguém (Docker `restart: unless-stopped`, reinício da máquina): sempre trancada até alguém destrancar,
+1. Subida sem ninguém (Docker `restart: unless-stopped`, reinício da máquina): sempre trancada até alguém destrancar,
    ou permitir também `--key-file` / chaveiro do SO, ao custo de deixar a chave perto dos dados?
-3. Destinos de backup da primeira versão: pasta + compatível com S3 bastam?
+2. Destinos de backup da primeira versão: pasta + compatível com S3 bastam?
 
 ## Consequências
 

@@ -2,7 +2,7 @@
 
 # ADR 0015: Access control, encryption at rest and encrypted backups
 
-- **Status:** Proposed (feasibility study, 2026-12-02; nothing implemented). The maintainer's decisions of 2026-12-02 are recorded below; three questions remain open.
+- **Status:** Proposed (feasibility study, 2026-12-02; nothing implemented). The maintainer's decisions of 2026-12-02 are recorded below; two questions remain open.
 - **Date:** 2026-12-02
 - **Code today:** `server/internal/server/http.go` (`AllowedRequest`, `/mcp`), `server/internal/server/mcp_token.go`, `server/cmd/paprika/serve.go`, `server/internal/team/team.go` (`/api/team/*`), `crates/sync/src/keys.rs`, `compose*.yaml`
 
@@ -173,7 +173,7 @@ Backups do not depend on login or on encryption at rest, and they reduce the ris
 
 ### Profile and settings panel
 
-- One **owner profile per instance** (assumption, see open questions): display name (today `--team-name`),
+- One **owner profile per instance** (maintainer's choice, 2026-12-02): display name (today `--team-name`),
   avatar, password, optional TOTP, recovery codes, agent tokens, and the public member key (Iroh) shown read-only.
 - The profile lives in the encrypted database; the **keystore** is a separate file next to it (`<db>.keys`,
   mode `0600`), because it has to be read before the database can be opened.
@@ -239,11 +239,9 @@ application-level column encryption; CGO SQLCipher; a database as a backup targe
 
 ## Open questions for the maintainer
 
-1. One profile per instance (each person runs their own), or several profiles on the same instance (shared
-   machine)? Several profiles means one keystore and one database key per profile.
-2. Unattended start (Docker `restart: unless-stopped`, reboot): always locked until someone unlocks, or also allow
+1. Unattended start (Docker `restart: unless-stopped`, reboot): always locked until someone unlocks, or also allow
    `--key-file` / OS keyring at the cost of keeping the key next to the data?
-3. Backup targets for the first version: folder + S3-compatible enough?
+2. Backup targets for the first version: folder + S3-compatible enough?
 
 ## Consequences
 
