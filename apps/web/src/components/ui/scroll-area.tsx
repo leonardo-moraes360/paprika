@@ -22,9 +22,9 @@ export function ScrollArea({ className, viewportClassName, viewportRef, label, c
       </ScrollAreaViewport>
       <ScrollAreaScrollbar
         orientation="vertical"
-        className="absolute inset-y-0 end-0 w-1.5 rounded-[3px] bg-line transition-opacity motion-reduce:transition-none not-data-visible:opacity-0 forced-colors:border forced-colors:bg-[Canvas]"
+        className="group absolute inset-y-0.5 end-0.5 w-1.5 transition-opacity motion-reduce:transition-none not-data-visible:opacity-0"
       >
-        <ScrollAreaThumb className="w-full rounded-[3px] bg-field forced-colors:bg-[CanvasText]" />
+        <ScrollAreaThumb className="w-full rounded-[3px] bg-field hover:bg-muted group-data-dragging:bg-muted forced-colors:bg-[CanvasText]" />
       </ScrollAreaScrollbar>
     </ScrollAreaPrimitive>
   );

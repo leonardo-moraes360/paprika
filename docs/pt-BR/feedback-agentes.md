@@ -1344,3 +1344,17 @@ Tarefa: desenhar o campo "Ampliação" (suave ou pixelado) da seção Imagem do 
 | 300 | Dimensionar a coluna para os filhos caberem | `layout-overflow` informa a caixa do pai (246 × 58,8), mas não a largura do filho (280), então a conta da borda custou uma rodada a mais | Incluir a largura do filho que estoura e quanto ele estoura | P3 |
 
 - Funcionou: o script redesenhou a própria página no lugar (apaga e recria) sem mexer no workspace ativo.
+
+## 2026-12-02 · Prancha de um estilo só de barra de rolagem (servidor na nuvem e depois Paprika local por Remote Control)
+
+Tarefa: desenhar "Barras de rolagem · um estilo só" (a lista numa ScrollArea, uma região com overflow nativo, a caixa de texto do novo apontamento e um menu aberto, escuro e claro) com `docs/en-US/design/draw-scrollbars.mjs`, primeiro num `paprika serve` na nuvem carregado de um export e depois no workspace "Interface · marca (nov/2026)" da máquina do usuário.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 301 | Screenshot num servidor na nuvem com Chrome instalado | `render_screenshot` falhou com "Chromium build 1243 is installed, but Playwright expects build 1255", embora `/usr/bin/google-chrome` existisse; só o `PAPRIKA_CHROMIUM` resolveu | Quando o build do Playwright não bate, tentar um Chrome do sistema no PATH antes de desistir, e dizer qual tentou | P3 |
+| 302 | Desenhar uma lista que transborda de propósito para mostrar a rolagem | `lint_design` acusou `layout-overflow` dez vezes em filhos de um frame com `clip: true` | Não contar transbordo dentro de frame que recorta, ou dizer no aviso que `lintIgnore` serve para contêiner de rolagem | P3 |
+| 303 | Filtrar `find_nodes` por página | `pageId` foi recusado ("valid arguments: exact, limit, name, text, type, within, workspaceId"); o filtro de página é `within`, enquanto as outras ferramentas falam em página | Aceitar `pageId` como sinônimo de `within`, ou citá-lo no erro | P3 |
+| 304 | Ler por HTTP o documento de um workspace que não está ativo | `GET /api/workspaces/<id>/document` dá 404; só o MCP com `workspaceId` lê | Criar a rota só de leitura, ou apontar a ferramenta MCP no corpo do 404 | P3 |
+| 305 | Conferir à mão as bordas decorativas dos cartões | `non-text-contrast` acusou toda borda de cartão (1,26–1,43:1) em toda prancha, embora sejam o `--color-line` do tema | Deixar um token ou frame marcar o traço como decorativo uma vez, em vez de `lintIgnore` por nó | P3 |
+
+- Funcionou: as instâncias `p7d-item`/`p7l-item` do guia aceitaram `propValues` (rótulo e check) no create, e o redesenho não mexeu no workspace ativo.

@@ -1341,3 +1341,17 @@ Task: draw the "Ampliação" field (smooth or pixelated) of the image inspector 
 | 300 | Size the column so its children fit | `layout-overflow` gives the parent's box (246 × 58.8) but not the child's width (280), so the border arithmetic took an extra round | Add the overflowing child's width and how much it overflows | P3 |
 
 - Fine: the script redrew its page in place (delete and recreate) without touching the active workspace.
+
+## 2026-12-02 · One scrollbar style board (cloud server, then local Paprika over Remote Control)
+
+Task: draw "Barras de rolagem · um estilo só" (the list in a ScrollArea, a native overflow region, the new-pin textarea and an open menu, dark and light) with `docs/en-US/design/draw-scrollbars.mjs`, first on a cloud `paprika serve` loaded from an export, then in workspace "Interface · marca (nov/2026)" on the user's machine.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 301 | Screenshot from a cloud server with a Chrome installed | `render_screenshot` failed with "Chromium build 1243 is installed, but Playwright expects build 1255" although `/usr/bin/google-chrome` was there; only `PAPRIKA_CHROMIUM` fixed it | When the Playwright build does not match, fall back to a system Chrome on the PATH before giving up, and name the one it tried | P3 |
+| 302 | Draw a list that overflows on purpose to show scrolling | `lint_design` reported `layout-overflow` ten times for children of a frame with `clip: true` | Do not count overflow inside a clipping frame, or say in the warning that `lintIgnore` fits a scroll container | P3 |
+| 303 | Filter `find_nodes` by page | `pageId` was refused ("valid arguments: exact, limit, name, text, type, within, workspaceId"); the page filter is `within`, while the other tools speak of pages | Accept `pageId` as an alias of `within`, or name it in the error | P3 |
+| 304 | Read the document of a workspace that is not active over HTTP | `GET /api/workspaces/<id>/document` is a 404; only MCP with `workspaceId` reads it | Add the read-only route, or point to the MCP tool in the 404 body | P3 |
+| 305 | Hand-check the decorative card borders | `non-text-contrast` flagged every card border (1.26–1.43:1) on every board, though they are the theme's `--color-line` | Let a token or a frame mark its stroke as decorative once, instead of `lintIgnore` per node | P3 |
+
+- Fine: the guide's `p7d-item`/`p7l-item` instances took `propValues` (label and check) on create, and the redraw left the active workspace alone.
