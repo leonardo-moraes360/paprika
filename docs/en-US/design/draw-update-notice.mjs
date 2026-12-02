@@ -37,6 +37,8 @@ const THEMES = {
 const dark = (c) => c.suffix !== "claro";
 const inst = (c, key, name, props, extra = {}) => ({ type: "frame", name, instanceOf: compId(dark(c), key), ...(props ? { propValues: props } : {}), ...extra });
 const note = (c, name, text, o = {}) => T(name, text, { width: "fill", fontSize: 12, lineHeight: 1.45, color: c.muted, ...o });
+// Ícone de download (lucide "download") no lugar do ícone padrão do Item de navegação (pino #20).
+const DOWNLOAD = "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3";
 const hr = (c, name) => ({ type: "rect", name, width: "fill", height: 1, fill: c.line });
 
 // ------------------------------------------------------------------ barra lateral do overview
@@ -52,7 +54,11 @@ function sidebar(c, name, { update } = {}) {
     hr(c, `${name} · divisória do rodapé`),
     col(`${name} · rodapé`, { w: "fill", gap: 6, pad: 10 }, [
       inst(c, "item-nav", `${name} · Importar arquivos`, { rotulo: "Importar arquivos" }),
-      ...(update ? [inst(c, "item-nav", `${name} · Nova versão`, { rotulo: "Nova versão", comContagem: true, contagem: update })] : []),
+      ...(update
+        ? [inst(c, "item-nav", `${name} · Nova versão`, { rotulo: "Nova versão", comContagem: true, contagem: update }, {
+            overrides: { [dark(c) ? "swsg5fh62u" : "zmmpeefbod"]: { d: DOWNLOAD } },
+          })]
+        : []),
       inst(c, "perfil", `${name} · Perfil`, { nome: "Leonardo", detalhe: "Local" }),
       row(`${name} · linha final`, { w: "fill", gap: 8 }, [
         inst(c, "pilula", `${name} · Idioma`, { texto: "PT", icone: false }),
@@ -77,13 +83,15 @@ function dialog(c, name, title, body, actions) {
   ]);
 }
 const button = (c, name, rotulo, estilo = "primario") => inst(c, "botao", name, { estilo, rotulo });
-const code = (c, name, lines) =>
-  col(`${name} (novo: bloco de código)`, { w: "fill", gap: 4, pad: 12, fill: c.code, radius: 8, stroke: { color: c.line, width: 1 } }, [
+const block = (c, name, title, action, lines, mono) =>
+  col(`${name} (novo: bloco ${mono ? "de código" : "de prompt"})`, { w: "fill", gap: 4, pad: 12, fill: c.code, radius: 8, stroke: { color: c.line, width: 1 } }, [
     row(`${name} · topo`, { w: "fill", gap: 8 }, [
-      T(`${name} · rótulo`, "Terminal", { width: "fill", fontSize: 12, fontWeight: 700, color: c.muted, letterSpacing: 1 }),
-      T(`${name} · copiar`, "Copiar", { fontSize: 12, fontWeight: 700, color: c.link }),
+      T(`${name} · rótulo`, title, { width: "fill", fontSize: 12, fontWeight: 700, color: c.muted, letterSpacing: mono ? 1 : 0 }),
+      T(`${name} · copiar`, action, { fontSize: 12, fontWeight: 700, color: c.link }),
     ]),
-    ...lines.map((l, i) => T(`${name} · linha ${i + 1}`, l, { width: "fill", fontFamily: "JetBrains Mono", fontSize: 12, lineHeight: 1.5, color: c.ink })),
+    ...lines.map((l, i) => T(`${name} · linha ${i + 1}`, l, mono
+      ? { width: "fill", fontFamily: "JetBrains Mono", fontSize: 12, lineHeight: 1.5, color: c.ink }
+      : { width: "fill", fontSize: 13, lineHeight: 1.5, color: c.ink })),
   ]);
 const kv = (c, name, k, v) => row(name, { w: "fill", gap: 8 }, [T(`${name} · chave`, k, { width: 120, fontSize: 13, color: c.muted }), T(`${name} · valor`, v, { width: "fill", fontSize: 13, fontWeight: 600, color: c.ink })]);
 const status = (c, name, text, tone) =>
@@ -111,17 +119,24 @@ function aboutOn(c) {
     status(c, "Sobre · situação", "Você está na versão mais nova. Verificado hoje às 18:04.", "#3FB37F"),
   ], [button(c, "Sobre · Verificar agora", "Verificar agora", "secundario"), button(c, "Sobre · Fechar botão", "Fechar", "primario")]);
 }
+const PROMPT = [
+  "Atualize o Paprika desta máquina da versão 0.1.0 para a 0.2.0.",
+  "Ele roda com Docker Compose (detectado pelo Paprika).",
+  "Siga o guia: https://paprikaspice.org/docs/install#update",
+  "Não apague o volume paprika-data: é onde ficam os workspaces.",
+  "No fim, confirme que http://localhost:4777 abre e que a versão mostrada é 0.2.0.",
+];
 function updateDialog(c, tab) {
-  const tabs = { compose: 1, imagem: 2, fonte: 3 };
-  const cmds = {
-    compose: ["cd paprika", "git pull", "docker compose up -d --build"],
-    imagem: ["docker pull ghcr.io/leonardo-moraes360/paprika:0.2.0", "docker rm -f paprika", "docker run -d --name paprika -p 127.0.0.1:4777:4777 \\", "  -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:0.2.0"],
-  }[tab];
+  const tabs = { agente: 1, compose: 2, imagem: 3, fonte: 4 };
+  const body = {
+    agente: () => block(c, `Atualizar · ${tab} · prompt`, "Prompt para o seu agente", "Copiar prompt", PROMPT, false),
+    compose: () => block(c, `Atualizar · ${tab} · comandos`, "Terminal", "Copiar", ["cd paprika", "git pull", "docker compose up -d --build"], true),
+  }[tab]();
   const name = `Atualizar · ${tab}`;
   return dialog(c, name, "Paprika 0.2.0 está disponível", [
     note(c, `${name} · corpo`, "Você usa a 0.1.0. Atualizar não apaga nada: seus workspaces ficam no volume de dados.", { fontSize: 13, color: c.ink }),
-    inst(c, "alternador", `${name} · Como você instalou`, { n: "3", ativo: String(tabs[tab]), o1: "Docker Compose", o2: "Imagem pronta", o3: "Código-fonte" }, { width: "fill" }),
-    code(c, `${name} · comandos`, cmds),
+    inst(c, "alternador", `${name} · Como atualizar`, { n: "4", ativo: String(tabs[tab]), o1: "Com um agente", o2: "Compose", o3: "Imagem", o4: "Código" }, { width: "fill" }),
+    body,
     T(`${name} · novidades`, "O que mudou na 0.2.0 (GitHub) ↗", { fontSize: 13, fontWeight: 600, color: c.link }),
   ], [button(c, `${name} · Pular`, "Pular esta versão", "secundario"), button(c, `${name} · Fechar botão`, "Entendi", "primario")]);
 }
@@ -132,8 +147,8 @@ function scenarios(c) {
     { title: "2 · Sobre o Paprika (desligado)", text: "Uma caixa liga a checagem, gravada no servidor (vale para todos os navegadores). Com PAPRIKA_UPDATE_CHECK definido, a caixa fica desabilitada e diz que veio do ambiente. Em build dev ela fica desabilitada: não há versão para comparar.", node: aboutOff(c) },
     { title: "3 · Sobre o Paprika (ligado, em dia)", text: "Mostra o resultado da última consulta. Verificar agora consulta na hora. Sem rede, a linha diz que não deu para verificar e o app segue normal.", node: aboutOn(c) },
     { title: "4 · Versão nova encontrada", text: "Aparece um item no rodapé com o número da versão nova. Nada pisca e nada abre sozinho. O editor não muda.", node: sidebar(c, "Lateral · versão nova", { update: "0.2.0" }) },
-    { title: "5 · Como atualizar (Docker Compose)", text: "O item abre este diálogo. A aba inicial segue a instalação detectada (container ou não). Pular esta versão esconde o item até sair a seguinte (preferência deste navegador).", node: updateDialog(c, "compose") },
-    { title: "6 · Como atualizar (imagem pronta)", text: "Para quem usa a imagem publicada (GHCR ou Docker Hub). Código-fonte mostra git pull, pnpm install, pnpm build e paprika serve.", node: updateDialog(c, "imagem") },
+    { title: "5 · Como atualizar: com um agente (aba principal)", text: "O item abre este diálogo na aba Com um agente: um prompt pronto para colar no Claude Code, Codex etc. O prompt já leva as versões e a instalação detectada (container ou código-fonte). Pular esta versão esconde o item até sair a seguinte (preferência deste navegador).", node: updateDialog(c, "agente") },
+    { title: "6 · Como atualizar: à mão (power users)", text: "Compose, Imagem (GHCR ou Docker Hub: pull, rm e run com o mesmo volume) e Código (git pull, pnpm install, pnpm build, paprika serve) mostram os comandos.", node: updateDialog(c, "compose") },
   ];
 }
 
@@ -142,7 +157,7 @@ function board(c) {
     col("Cabeçalho", { w: 1400, gap: 8 }, [
       T("Cabeçalho · rótulo", `AVISO DE VERSÃO · ${c.suffix.toUpperCase()}`, { fontSize: 12, fontWeight: 700, color: c.sel, letterSpacing: 1 }),
       T("Cabeçalho · título", "Avisar quando houver versão nova", { fontSize: 28, fontWeight: 700, color: c.ink }),
-      note(c, "Cabeçalho · texto", "Checagem desligada por padrão (opt-in). O servidor consulta a última release do GitHub uma vez por dia e o app só mostra o aviso; nada se atualiza sozinho. Componentes do guia (p.07): Campo de busca, Item de navegação, Perfil, Seletor de tema, Pílula, Checkbox, Botão e Alternador. Novos: bloco de código e X de fechar."),
+      note(c, "Cabeçalho · texto", "Checagem desligada por padrão (opt-in). O servidor consulta a última release do GitHub uma vez por dia e o app só mostra o aviso; nada se atualiza sozinho. Componentes do guia (p.07): Campo de busca, Item de navegação, Perfil, Seletor de tema, Pílula, Checkbox, Botão e Alternador. Novos: blocos de prompt e de código e X de fechar. Item Nova versão com ícone de download."),
     ]),
     row("Cenários", { gap: 40, align: "start" }, scenarios(c).map((s, i) =>
       col(`Cenário ${i + 1}`, { w: 440, gap: 12 }, [
