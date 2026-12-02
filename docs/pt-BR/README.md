@@ -28,7 +28,7 @@ Tudo roda no seu computador. Não tem conta para criar, não tem limite de uso e
 ## Por que você pode gostar
 
 - **O seu agente desenha, não só escreve código.** Peça uma tela de login, um fluxograma ou um conjunto de ícones e veja aparecer.
-- **Você continua no controle.** Você vê o que o agente está mexendo na hora, e os dois compartilham o mesmo histórico de desfazer, então nada se perde.
+- **Você continua no controle.** Você vê o que o agente está mexendo na hora, e os dois dividem o mesmo histórico: Ctrl+Z desfaz a sua última mudança, e o painel de histórico desfaz qualquer passo, seu ou do agente.
 - **O agente confere o próprio trabalho.** Ele tira screenshots e verifica contraste de cores, texto que não cabe e tokens de design faltando antes de dizer que terminou.
 - **Do design ao código.** Um design pode ser exportado como HTML, componente React ou SVG.
 - **Continua sendo seu.** Os designs ficam num banco de dados local e podem ser exportados para um arquivo simples que você guarda no git.

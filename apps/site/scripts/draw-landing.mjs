@@ -1,11 +1,18 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { THEMES, symbolLayers } from "../../../scripts/brand/trio-pixel.mjs";
+import { codeBlock, components, dashboard, pinFlow, promptChip, themePair } from "./landing-mock.mjs";
 
 const URL_ = process.env.PAPRIKA_MCP ?? "http://127.0.0.1:4790/mcp";
 const PAGE = process.env.PAPRIKA_PAGE ?? null;
 const WORKSPACE = process.env.PAPRIKA_WORKSPACE ?? null;
 const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
+// Media recorded by record-landing-media.mjs; without it the assets already in the document stay.
+const MEDIA = process.env.PAPRIKA_MEDIA_DIR ?? null;
+const OG_DIR = process.env.PAPRIKA_OG_DIR ?? fileURLToPath(new URL("../public/og/", import.meta.url));
+const MEDIA_ASSETS = ["hero-en", "hero-pt-BR", ...["build", "pin", "check", "undo"].flatMap((k) => [`demo-${k}`, `demo-${k}-still`])];
+const LOOP_SECONDS = { build: 8, pin: 8, check: 8, undo: 9 };
 const REPO = "https://github.com/leonardo-moraes360/paprika";
 let rpcId = 0;
 
@@ -18,8 +25,9 @@ async function call(name, args) {
   const json = await res.json();
   const r = json.result;
   if (!r || r.isError) throw new Error(`${name}: ${JSON.stringify(json.error ?? r?.content)}`);
-  return r.content.map((c) => c.text ?? "").join("\n");
+  return r;
 }
+const text = (r) => r.content.map((c) => c.text ?? "").join("\n");
 
 const brand = (file) => readFileSync(fileURLToPath(new URL(`../../../docs/en-US/brand/${file}`, import.meta.url)));
 const dataUri = (svg) => `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
@@ -35,31 +43,7 @@ const ASSETS = {
   symbolMono: dataUri(symbolSvg(MONO, true)),
 };
 
-const TOKENS = {
-  bg: "#141827",
-  "bg.2": "#181D2E",
-  canvas: "#161A2A",
-  surface: "#1E2336",
-  "surface.2": "#10131F",
-  ink: "#EEF0F7",
-  muted: "#A6ACC4",
-  line: "#2C3350",
-  "line.strong": "#3D4566",
-  red: "#EE4A35",
-  "red.strong": "#CC3A27",
-  "red.ink": "#FF8A75",
-  yellow: "#FFC233",
-  green: "#3FA75B",
-  "green.ink": "#6FCB85",
-  stem: "#4F9A5A",
-  select: "#4CC7D8",
-  "on.red": "#FFFFFF",
-  code: "#D6DBEC",
-  "paper": "#FBF4E6",
-  "paper.ink": "#2A1A14",
-  "paper.muted": "#7A5F52",
-  "paper.line": "#EADFC9",
-};
+const TOKENS = JSON.parse(readFileSync(fileURLToPath(new URL("./landing-tokens.json", import.meta.url)), "utf8"));
 
 const SETUP_PROMPT = [
   "Please set up Paprika for me, a local design tool for AI agents",
@@ -98,7 +82,24 @@ const col = frame;
 const row = (name, children, layout = {}, extra = {}) => frame(name, children, { mode: "row", align: "center", ...layout }, extra);
 const box = (name, w, h, extra = {}) => ({ type: "rect", name, width: w, height: h, ...extra });
 const dot = (color, size = 10) => box("Ponto", size, size, { fill: color, radius: size * 0.3 });
-const navLink = (label, href, size) => T(label, size, { name: href, width: "hug", color: "$muted", fontWeight: 500, lineHeight: 1.2 });
+const ICONS = {
+  book: { viewBox: [0, 0, 24, 24], d: "M12 5v16 M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z" },
+  github: {
+    viewBox: [0, 0, 16, 16],
+    fill: true,
+    d: "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z",
+  },
+  globe: { viewBox: [0, 0, 24, 24], d: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Z M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20 M2 12h20" },
+  play: { viewBox: [0, 0, 24, 24], fill: true, d: "M6 4l14 8-14 8z" },
+};
+const icon = (key, size, color = "$muted") => {
+  const i = ICONS[key];
+  return { type: "path", name: `Ícone · ${key}`, width: size, height: size, viewBox: i.viewBox, d: i.d, ...(i.fill ? { fill: color } : { stroke: { color, width: 2 } }) };
+};
+const navLink = (label, href, size, ic, extra = {}) =>
+  ic
+    ? row(href, [icon(ic, size), T(label, size, { name: "Rótulo", width: "hug", color: "$muted", fontWeight: 500, lineHeight: 1.2 })], { gap: 8 }, { width: "hug", ...extra })
+    : T(label, size, { name: href, width: "hug", color: "$muted", fontWeight: 500, lineHeight: 1.2, ...extra });
 const button = (label, href, primary, size) =>
   row(
     href,
@@ -113,89 +114,18 @@ const code = (text, size, pad, name = "Código") =>
     stroke: { color: "$line", width: 1 },
   });
 
-function canvasWindow(c, k) {
-  const w = c.window;
-  const handle = (x, y) => box("Alça", 8 * k, 8 * k, { x, y, fill: "$surface", stroke: { color: "$select", width: 1.5 * k }, radius: 1.5 * k, layoutPositioning: "absolute" });
-  const phoneW = 190 * k, phoneH = 250 * k;
-  const btnY = 168 * k, btnX = 18 * k, btnW = phoneW - 36 * k, btnH = 34 * k;
-  const input = (label) =>
-    col("Campo", [T(label, 9.5 * k, { color: "$paper.muted", lineHeight: 1.2 }), box("Caixa", "fill", 24 * k, { fill: "#FFFFFF", radius: 6 * k, stroke: { color: "$paper.line", width: 1 } })], { gap: 4 * k });
-  const phone = {
-    type: "frame",
-    name: "Tela desenhada",
-    x: 150 * k,
-    y: 34 * k,
-    width: phoneW,
-    height: phoneH,
-    fill: "$paper",
-    radius: 16 * k,
-    clip: false,
-    layout: { mode: "none" },
-    children: [
-      col(
-        "Conteúdo",
-        [
-          row("Marca do app", [dot("$red", 12 * k), T("Bean & Co.", 10 * k, { width: "hug", fontWeight: 700, color: "$paper.ink", lineHeight: 1.2 })], { gap: 6 * k }),
-          T(w.screen, 16 * k, { fontWeight: 800, color: "$paper.ink", lineHeight: 1.15 }),
-          input(w.fields[0]),
-          input(w.fields[1]),
-        ],
-        { gap: 10 * k, padding: [18 * k, 18 * k, 0, 18 * k] },
-        { x: 0, y: 0, width: phoneW, layoutPositioning: "absolute" },
-      ),
-      row("Botão", [T(w.button, 11 * k, { width: "hug", fontWeight: 700, color: "$on.red", lineHeight: 1.2 })], { justify: "center" }, {
-        x: btnX, y: btnY, width: btnW, height: btnH, radius: 8 * k, fill: "$red.strong", layoutPositioning: "absolute",
-      }),
-      box("Seleção", btnW + 8 * k, btnH + 8 * k, { x: btnX - 4 * k, y: btnY - 4 * k, stroke: { color: "$select", width: 1.5 * k }, layoutPositioning: "absolute" }),
-      handle(btnX - 8 * k, btnY - 8 * k),
-      handle(btnX + btnW - 0 * k, btnY - 8 * k),
-      handle(btnX - 8 * k, btnY + btnH),
-      handle(btnX + btnW, btnY + btnH),
-    ],
-  };
-  const cursor = {
-    type: "frame",
-    name: "Cursor do agente",
-    x: 150 * k + btnX + btnW - 30 * k,
-    y: 34 * k + btnY + btnH - 6 * k,
-    width: "hug",
-    height: "hug",
-    clip: false,
-    layout: { mode: "column", gap: 2 * k, align: "start" },
-    children: [
-      { type: "path", name: "Ponteiro", d: CURSOR, width: 13 * k, height: 19.4 * k, fill: "$yellow", stroke: { color: "$bg", width: 1.2 * k } },
-      row("Rótulo", [T(w.agent, 10 * k, { width: "hug", fontWeight: 700, color: "$bg", lineHeight: 1.2 })], { padding: [3 * k, 7 * k, 3 * k, 7 * k] }, {
-        width: "hug", radius: 6 * k, fill: "$yellow",
-      }),
-    ],
-    layoutPositioning: "absolute",
-  };
-  const layerLine = (wid, ind, active) =>
-    row("Camada", [box("Ícone", 7 * k, 7 * k, { fill: active ? "$select" : "$line.strong", radius: 1.5 * k }), box("Nome", wid * k, 6 * k, { fill: active ? "$ink" : "$line.strong", radius: 3 * k })], { gap: 6 * k, padding: [5 * k, 8 * k, 5 * k, (8 + ind) * k] }, active ? { fill: "rgba(76, 199, 216, 0.14)", radius: 5 * k } : {});
-  const layers = col(
-    "Camadas",
-    [layerLine(58, 0, false), layerLine(46, 10, false), layerLine(40, 10, false), layerLine(50, 10, false), layerLine(36, 10, true), layerLine(52, 0, false)],
-    { gap: 2 * k, padding: [12 * k, 6 * k, 12 * k, 6 * k] },
-    { width: 110 * k, height: "fill", fill: "$surface", stroke: { color: "$line", width: 1 } },
-  );
-  const stage = {
-    type: "frame",
-    name: "Canvas",
-    width: "fill",
-    height: "fill",
-    fill: "$canvas",
-    clip: true,
-    layout: { mode: "none" },
-    children: [{ ...phone, x: 40 * k }, { ...cursor, x: 40 * k + btnX + btnW - 30 * k }],
-  };
+/** A browser window with the real app captured by record-landing-media.mjs (asset hero-<lang>). */
+function appWindow(c, k) {
+  const width = Math.round(520 * k);
   const bar = row(
     "Barra de título",
-    [row("Pontos", [dot("$red", 10 * k), dot("$yellow", 10 * k), dot("$green", 10 * k)], { gap: 6 * k }, { width: "hug" }), T(w.file, 11 * k, { color: "$muted", lineHeight: 1.2 })],
+    [row("Pontos", [dot("$red", 10 * k), dot("$yellow", 10 * k), dot("$green", 10 * k)], { gap: 6 * k }, { width: "hug" }), T(c.window.file, 12 * k, { color: "$muted", lineHeight: 1.2 })],
     { gap: 14 * k, padding: [10 * k, 14 * k, 10 * k, 14 * k] },
     { fill: "$surface", stroke: { color: "$line", width: 1 } },
   );
-  return col("Janela do canvas", [bar, row("Corpo", [layers, stage], { align: "stretch" }, { height: 320 * k })], {}, {
-    width: 520 * k,
+  return col("Janela do canvas", [bar, { type: "image", name: "Tela do app", src: `$hero-${c.lang}`, alt: c.window.alt, width: "fill", height: Math.round((width * 1300) / 1718), fit: "cover" }], {}, {
+    width,
+    scaledMock: k < 1,
     radius: 14 * k,
     clip: true,
     fill: "$surface",
@@ -204,23 +134,29 @@ function canvasWindow(c, k) {
   });
 }
 
-function thumb(i, c) {
-  const tile = (children, layout = {}) => frame("Miniatura", children, { padding: 16, ...layout }, { height: 132, fill: "$canvas", radius: 12, stroke: { color: "$line", width: 1 }, clip: true });
-  const mini = (fill, accent) =>
-    col("Mini tela", [box("Título", 40, 6, { fill: accent, radius: 3 }), box("Linha", "fill", 5, { fill: "$line.strong", radius: 3 }), box("Linha", 34, 5, { fill: "$line.strong", radius: 3 }), box("Botão", "fill", 12, { fill: "$red.strong", radius: 4 })], { gap: 7, padding: 10 }, { width: 70, fill, radius: 8 });
+/** Thumbnails of "What your agent can make": real examples drawn with the shared mock designs. */
+function thumb(i, c, mobile) {
+  const m = c.mock;
+  const tile = (children) =>
+    frame("Miniatura", children, { padding: 16, justify: "center" }, {
+      height: mobile ? "hug" : 236,
+      fill: "$canvas",
+      radius: 12,
+      stroke: { color: "$line", width: 1 },
+      clip: true,
+      scaledMock: true,
+      lintIgnore: ["contrast", "non-text-contrast"],
+    });
+  const hug = (node) => (mobile ? { ...node, height: "hug" } : node);
   switch (i) {
     case 0:
-      return tile([row("Telas", [mini("$surface", "$ink"), mini("$surface", "$ink"), col("Componente", [box("Botão", 54, 14, { fill: "$red.strong", radius: 4 })], { padding: 8 }, { width: "hug", stroke: { color: "$select", width: 1.5 }, radius: 4 })], { gap: 12 })], { justify: "center" });
-    case 1: {
-      const node = (label, fill) => row("Caixa", [T(label, 11, { width: "hug", fontWeight: 600, color: "$ink", lineHeight: 1.2 })], { padding: [8, 12, 8, 12] }, { width: "hug", fill, radius: 6, stroke: { color: "$line.strong", width: 1 } });
-      return tile([row("Fluxo", [node(c.flow[0], "$surface"), box("Seta", 22, 2, { fill: "$muted" }), node(c.flow[1], "$surface"), box("Seta", 22, 2, { fill: "$muted" }), node(c.flow[2], "rgba(63, 167, 91, 0.22)")], { gap: 6 })], { justify: "center" });
-    }
-    case 2: {
-      const half = (fill, ink) => col("Tema", [box("Título", 44, 7, { fill: ink, radius: 3 }), box("Linha", "fill", 5, { fill: ink, radius: 3, opacity: 0.35 }), box("Botão", 50, 14, { fill: "$red.strong", radius: 4 })], { gap: 8, padding: 14 }, { fill, radius: 8 });
-      return tile([row("Temas", [half("$surface", "$ink"), half("$paper", "$paper.ink")], { gap: 10, align: "stretch" })], { justify: "center" });
-    }
+      return tile([(mobile ? col : row)("Conteúdo", [hug(dashboard(m)), mobile ? { ...components(m), width: "fill", height: "hug" } : components(m)], { gap: 10, align: "stretch" }, mobile ? {} : { height: "fill" })]);
+    case 1:
+      return tile([pinFlow(m.diagram, mobile)]);
+    case 2:
+      return tile([hug(themePair(m.theme))]);
     default:
-      return tile([T(`<Button tone="spice">\n  ${c.window.button}\n</Button>`, 13, { fontFamily: FONT_MONO, color: "$code", lineHeight: 1.6 })], { justify: "center" });
+      return tile([hug(codeBlock(m.code.tabs, m.code.active, "export_code", m.code.lines, mobile ? 9.5 : 10.5))]);
   }
 }
 
@@ -234,10 +170,10 @@ function page(c, mobile) {
   const nav = row(
     "Navegação",
     [
-      { type: "image", name: c.home, src: ASSETS.lockup, alt: "Paprika", width: mobile ? 104 : 126, height: mobile ? 26 : 32, fit: "contain" },
+      { type: "image", name: c.home, src: "$lockup", alt: "Paprika", width: mobile ? 104 : 126, height: mobile ? 26 : 32, fit: "contain" },
       row(
         "Links",
-        [navLink(c.nav[0], c.docs, s.nav), navLink(c.nav[1], `link:${REPO}`, s.nav), ...(mobile ? [] : [navLink(c.other.label, c.other.href, s.nav)])],
+        [navLink(c.nav[0], c.docs, s.nav, "book"), navLink(c.nav[1], `link:${REPO}`, s.nav, "github"), navLink(c.other.label, c.other.href, s.nav, "globe", mobile ? { visible: false } : {})],
         { gap: mobile ? 18 : 28 },
         { width: "hug" },
       ),
@@ -263,8 +199,8 @@ function page(c, mobile) {
     mobile ? {} : { width: 560 },
   );
   const hero = mobile
-    ? col("Herói", [heroText, row("Arte", [canvasWindow(c, 0.66)], { justify: "center" })], { gap: 36, padding: [24, px, 40, px], align: "start" })
-    : row("Herói", [heroText, row("Arte", [canvasWindow(c, 1)], { justify: "end" })], { gap: 40, padding: [56, px, 72, px] });
+    ? col("Herói", [heroText, row("Arte", [appWindow(c, 0.66)], { justify: "center" })], { gap: 36, padding: [24, px, 40, px], align: "start" })
+    : row("Herói", [heroText, row("Arte", [appWindow(c, 1)], { justify: "end" })], { gap: 40, padding: [56, px, 72, px] });
 
   const trust = (mobile ? col : row)(
     "Confiança",
@@ -277,15 +213,33 @@ function page(c, mobile) {
     col("Cabeçalho", [T(title, s.h2, { name: "h2", fontWeight: 800, lineHeight: 1.15, letterSpacing: mobile ? -0.5 : -1 }), ...(lead ? [T(lead, s.lead - 2, { color: "$muted" })] : [])], { gap: 12 });
   const section = (name, body, extra = {}, pad = mobile ? 48 : 88) => col(name, body, { gap: mobile ? 24 : 40, padding: [pad, px, pad, px] }, extra);
 
+  const grid = (name, children, columns, gap) => frame(name, children, { mode: "grid", columns, gap, align: "stretch" });
+
+  const demoTile = ([key, title, body, alt]) =>
+    col(
+      "Demo",
+      [
+        frame("Mídia", [
+          { type: "image", name: `poster:demo-${key}-still`, src: `$demo-${key}`, alt, width: "fill", height: mobile ? 200 : 326, fit: "cover", radius: 10 },
+          row("Selo", [icon("play", 12, "$ink"), T(c.loop.replace("{s}", String(LOOP_SECONDS[key])), 12, { width: "hug", fontWeight: 600, lineHeight: 1.2 })], { gap: 6, padding: [5, 10, 5, 8] }, {
+            width: "hug", x: 12, y: 12, layoutPositioning: "absolute", fill: "$surface.2", stroke: { color: "$line.strong", width: 1 }, radius: 999,
+          }),
+        ]),
+        col("Texto", [T(title, s.card, { name: "h3", fontWeight: 700, lineHeight: 1.25 }), T(body, s.body, { color: "$muted" })], { gap: 6, padding: [0, 4, 4, 4] }),
+      ],
+      { gap: 14, padding: 14 },
+      { fill: "$surface", radius: 16, stroke: { color: "$line", width: 1 }, height: mobile ? "hug" : "fill" },
+    );
+  const demos = section("Demos", [heading(c.demosTitle, c.demosLead), grid("Grade", c.demos.map(demoTile), mobile ? ["1fr"] : ["1fr", "1fr"], mobile ? 14 : 20)]);
+
   const makeCard = ([title, body], i) =>
-    col("Card", [thumb(i, c), col("Texto", [T(title, s.card, { name: "h3", fontWeight: 700, lineHeight: 1.25 }), T(body, s.body, { color: "$muted" })], { gap: 8 })], { gap: 18, padding: mobile ? 16 : 18 }, {
+    col("Card", [promptChip(c.you, c.makePrompts[i], mobile ? 12 : 13), thumb(i, c, mobile), col("Texto", [T(title, s.card, { name: "h3", fontWeight: 700, lineHeight: 1.25 }), T(body, s.body, { color: "$muted" })], { gap: 8 })], { gap: 14, padding: mobile ? 16 : 18 }, {
       fill: "$surface",
       radius: 16,
       stroke: { color: "$line", width: 1 },
       height: mobile ? "hug" : "fill",
     });
-  const makeGrid = mobile ? c.make.map(makeCard) : [0, 2].map((i) => row("Linha", c.make.slice(i, i + 2).map((m, j) => makeCard(m, i + j)), { gap: 20, align: "stretch" }));
-  const make = section("O que faz", [heading(c.makeTitle, c.makeLead), col("Grade", makeGrid, { gap: mobile ? 14 : 20 })]);
+  const make = section("O que faz", [heading(c.makeTitle, c.makeLead), grid("Grade", c.make.map(makeCard), mobile ? ["1fr"] : ["1fr", "1fr"], mobile ? 14 : 20)]);
 
   const control = section(
     "Controle",
@@ -302,18 +256,39 @@ function page(c, mobile) {
     { fill: "$bg.2" },
   );
 
-  const checkCard = col(
-    "Relatório",
-    [
-      row("Topo", [dot("$select", 10), T(c.checkCard, s.small, { color: "$muted", fontWeight: 600, lineHeight: 1.2 })], { gap: 10 }),
-      ...c.checks.map(([tone, text]) =>
-        row("Linha", [box("Estado", 14, 14, { fill: tone === "green" ? "$green" : "$yellow", radius: 4 }), T(text, s.body, { lineHeight: 1.35 })], { gap: 12, padding: [12, 14, 12, 14] }, { fill: "$surface.2", radius: 10 }),
-      ),
-    ],
-    { gap: 10, padding: mobile ? 16 : 22 },
-    { width: mobile ? "fill" : 460, fill: "$surface", radius: 16, stroke: { color: "$line", width: 1 } },
-  );
-  const check = section("Confere", [(mobile ? col : row)("Conteúdo", [col("Texto", [heading(c.checkTitle, c.checkLead)], {}, mobile ? {} : { width: 560 }), checkCard], { gap: mobile ? 24 : 80, justify: "between" })]);
+  const checkStep = ([label, tool], i) =>
+    row(
+      "Etapa",
+      [
+        row("Número", [T(String(i + 1), 13, { width: "hug", fontWeight: 700, color: "$on.red", lineHeight: 1 })], { justify: "center" }, { width: 24, height: 24, radius: 999, fill: "$red.strong" }),
+        T(label, s.small, { width: "hug", fontWeight: 600, lineHeight: 1.2 }),
+        T(tool, 13, { width: "hug", color: "$muted", fontFamily: FONT_MONO, lineHeight: 1.2, visible: !mobile }),
+      ],
+      { gap: 10, padding: [8, 16, 8, 8] },
+      { width: "hug", fill: "$surface", stroke: { color: "$line", width: 1 }, radius: 999 },
+    );
+  const checkGroup = ([title, color, rules]) =>
+    col(
+      "Grupo",
+      [
+        row("Topo", [dot(color, 10), T(title, s.body, { name: "h3", fontWeight: 700, lineHeight: 1.2 }), T(String(rules.length), s.small, { width: "hug", color: "$muted", fontWeight: 600, fontFamily: FONT_MONO, lineHeight: 1.2 })], { gap: 10 }),
+        ...rules.map(([rule, desc]) =>
+          row(
+            "Check",
+            [box("Estado", 12, 12, { fill: "$green", radius: 3 }), col("Texto", [T(rule, 13, { fontFamily: FONT_MONO, color: "$code", fontWeight: 500, lineHeight: 1.2 }), T(desc, 13, { color: "$muted", lineHeight: 1.35 })], { gap: 4 })],
+            { gap: 10, padding: [10, 12, 10, 12], align: "start" },
+            { fill: "$surface.2", radius: 10 },
+          ),
+        ),
+      ],
+      { gap: 12, padding: mobile ? 16 : 20 },
+      { fill: "$surface", radius: 16, stroke: { color: "$line", width: 1 }, height: mobile ? "hug" : "fill" },
+    );
+  const check = section("Confere", [
+    col("Texto", [heading(c.checkTitle, c.checkLead)], {}, mobile ? {} : { width: 760 }),
+    row("Etapas", c.checkSteps.map(checkStep), { gap: 12, wrap: true }),
+    grid("Checks", c.checkGroups.map(checkGroup), mobile ? ["1fr"] : ["1fr", "1fr", "1fr", "1fr"], 16),
+  ]);
 
   const step = ([title, cmd], i) =>
     col(
@@ -342,7 +317,7 @@ function page(c, mobile) {
 
   const pattern = row(
     "Padrão",
-    Array.from({ length: mobile ? 5 : 12 }, (_, i) => ({ type: "image", name: "Símbolo", src: i % 2 ? ASSETS.symbolMono : ASSETS.symbol, alt: "", decorative: true, width: 56, height: 56 })),
+    Array.from({ length: 12 }, (_, i) => ({ type: "image", name: "Símbolo", src: i % 2 ? "$symbol-mono" : "$symbol", alt: "", decorative: true, width: 56, height: 56, ...(mobile && i >= 5 ? { visible: false } : {}) })),
     { gap: mobile ? 16 : 30, justify: "center" },
     { opacity: 0.9 },
   );
@@ -356,7 +331,7 @@ function page(c, mobile) {
   const footer = (mobile ? col : row)(
     "Rodapé",
     [
-      col("Assinatura", [{ type: "image", name: c.home, src: ASSETS.lockup, alt: "Paprika", width: 104, height: 26, fit: "contain" }, T(c.footer, s.small, { color: "$muted", width: mobile ? "fill" : "hug" })], { gap: 12, align: "start" }, { width: mobile ? "fill" : "hug" }),
+      col("Assinatura", [{ type: "image", name: c.home, src: "$lockup", alt: "Paprika", width: 104, height: 26, fit: "contain" }, T(c.footer, s.small, { color: "$muted", width: mobile ? "fill" : "hug" })], { gap: 12, align: "start" }, { width: mobile ? "fill" : "hug" }),
       row("Links do rodapé", [navLink("GitHub", `link:${REPO}`, s.small), navLink(c.nav[0], c.docs, s.small), navLink(c.other.label, c.other.href, s.small)], { gap: 20 }, { width: "hug" }),
     ],
     { padding: [36, px, 44, px], justify: "between", gap: 20, align: mobile ? "start" : "end" },
@@ -367,24 +342,63 @@ function page(c, mobile) {
     type: "frame",
     id: `lp-${mobile ? "mobile" : "desktop"}-${c.lang}`,
     name: `Landing ${mobile ? "mobile" : "desktop"} (${c.lang})`,
-    notes: "Published by apps/site/src/lib/landing.ts. Nodes named link:<href> become links, anchor:<id> sets an id, copy:<id> copies the text of the code block before it.",
+    notes: "Published by apps/site/src/lib/landing.ts together with the other width of the same language (one page, the differences in a media query). Nodes named link:<href> become links, anchor:<id> sets an id, copy:<id> copies the text of the code block before it, poster:<asset> shows that asset instead of the image to people who reduce motion. Images with a $<asset> src are served from media/.",
     width: W,
     height: "hug",
     fill: "$bg",
     clip: true,
     layout: { mode: "column", gap: 0, padding: 0, align: "stretch" },
-    children: [nav, hero, trust, make, control, check, start, team, footer],
+    children: [nav, hero, trust, demos, make, control, check, start, team, footer],
+  };
+}
+
+/** Share image (Open Graph and Twitter card), 1200×630: the hero in one board, exported as og/<lang>.png. */
+function shareImage(c) {
+  return {
+    type: "frame",
+    id: `og-${c.lang}`,
+    name: `Imagem de compartilhamento (${c.lang})`,
+    notes: "Exported by draw-landing.mjs to apps/site/public/og/<lang>.png (1200×630) for og:image.",
+    width: 1200,
+    height: 630,
+    fill: "$bg",
+    clip: true,
+    layout: { mode: "row", gap: 48, padding: [0, 64, 0, 64], align: "center" },
+    children: [
+      col(
+        "Texto",
+        [
+          { type: "image", name: "Logo", src: "$lockup", alt: "Paprika", width: 150, height: 38, fit: "contain" },
+          T(c.title, 50, { fontWeight: 800, lineHeight: 1.08, letterSpacing: -1.2 }),
+          row("Frase de marca", [row("Trio", [dot("$yellow", 9), dot("$red", 9), dot("$green", 9)], { gap: 5 }, { width: "hug" }), T(c.tagline, 20, { width: "hug", color: "$red.ink", fontWeight: 600, lineHeight: 1.2 })], { gap: 12 }, { width: "hug" }),
+          T(c.trust.join("  ·  "), 18, { color: "$muted", fontWeight: 500, lineHeight: 1.3 }),
+        ],
+        { gap: 26, align: "start" },
+        { width: 500 },
+      ),
+      appWindow(c, 0.98),
+    ],
   };
 }
 
 if (!PAGE) await call("apply_ops", { ops: [{ op: "rename_document", name: "Paprika landing page" }], label: "Nome do documento" }).catch(() => {});
 await call("set_tokens", { tokens: TOKENS });
+await call("set_assets", { assets: { lockup: ASSETS.lockup, symbol: ASSETS.symbol, "symbol-mono": ASSETS.symbolMono }, label: "Marca" });
+if (MEDIA) {
+  const assets = {};
+  for (const name of MEDIA_ASSETS) {
+    const file = join(MEDIA, `${name}.webp`);
+    if (!existsSync(file)) throw new Error(`${file} is missing: run record-landing-media.mjs`);
+    assets[name] = `data:image/webp;base64,${readFileSync(file).toString("base64")}`;
+  }
+  await call("set_assets", { assets, label: "Mídia da landing" });
+}
 
 const roots = [
   [copy.en, false, 0, 0],
   [copy.en, true, 1400, 0],
-  [copy.pt, false, 0, 4600],
-  [copy.pt, true, 1400, 4600],
+  [copy.pt, false, 0, 9000],
+  [copy.pt, true, 1400, 9000],
 ];
 for (const [c, mobile, x, y] of roots) {
   const node = { ...page(c, mobile), x, y };
@@ -393,4 +407,16 @@ for (const [c, mobile, x, y] of roots) {
   await call("create_nodes", { nodes: [node], parentId: PAGE, label: `Landing ${c.lang} ${mobile ? "mobile" : "desktop"}` });
 }
 
-console.log(await call("lint_design", PAGE ? { rootId: PAGE } : {}));
+mkdirSync(OG_DIR, { recursive: true });
+for (const [c, y] of [[copy.en, 0], [copy.pt, 760]]) {
+  const node = { ...shareImage(c), x: 2000, y };
+  if (ONLY && !ONLY.includes(node.id)) continue;
+  await call("delete_nodes", { ids: [node.id] }).catch(() => {});
+  await call("create_nodes", { nodes: [node], parentId: PAGE, label: `Imagem de compartilhamento ${c.lang}` });
+  const shot = await call("render_screenshot", { rootId: node.id, scale: 1 });
+  const img = shot.content.find((p) => p.type === "image");
+  writeFileSync(join(OG_DIR, `${c.lang}.png`), Buffer.from(img.data, "base64"));
+  console.log(`og/${c.lang}.png`);
+}
+
+console.log(text(await call("lint_design", { ...(PAGE ? { rootId: PAGE } : {}), issues: false })));
