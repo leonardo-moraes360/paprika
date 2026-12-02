@@ -2,7 +2,7 @@
 
 # ADR 0015: Access control, encryption at rest and encrypted backups
 
-- **Status:** Proposed (feasibility study, 2026-12-02; nothing implemented). The maintainer's decisions of 2026-12-02 are recorded below; two questions remain open.
+- **Status:** Proposed (feasibility study, 2026-12-02; nothing implemented). The maintainer's decisions of 2026-12-02 are recorded below; one question remains open.
 - **Date:** 2026-12-02
 - **Code today:** `server/internal/server/http.go` (`AllowedRequest`, `/mcp`), `server/internal/server/mcp_token.go`, `server/cmd/paprika/serve.go`, `server/internal/team/team.go` (`/api/team/*`), `crates/sync/src/keys.rs`, `compose*.yaml`
 
@@ -203,6 +203,11 @@ Backups do not depend on login or on encryption at rest, and they reduce the ris
 - The server starts **locked**: only the unlock screen answers, the API returns `423 Locked`, and MCP returns an
   error that tells the agent the instance is locked. After unlock, the browser gets an `HttpOnly`, `SameSite=Strict`
   session cookie.
+- **Unattended start** (maintainer's choice, 2026-12-02): always locked by default. `--key-file <path>` is accepted
+  only when the keystore and the encrypted database **already exist** (it unlocks an instance that was set up; it
+  never creates one, so the first setup always goes through the onboarding). The file holds the unwrapped database
+  key, must be mode `0600` (the server refuses it otherwise), and the docs say it trades protection at rest for
+  restarts without a person. No OS keyring in the first version.
 - Agents use **per-agent tokens** created in the panel (stored hashed, shown once). `PAPRIKA_MCP_TOKEN` is imported
   as the first token during migration.
 - `paprika mcp` (stdio) becomes a client of the running server, authenticated with a token, instead of opening the
@@ -250,9 +255,7 @@ application-level column encryption; CGO SQLCipher; a database as a backup targe
 
 ## Open questions for the maintainer
 
-1. Unattended start (Docker `restart: unless-stopped`, reboot): always locked until someone unlocks, or also allow
-   `--key-file` / OS keyring at the cost of keeping the key next to the data?
-2. Backup targets for the first version: folder + S3-compatible enough?
+1. Backup targets for the first version: folder + S3-compatible enough?
 
 ## Consequences
 

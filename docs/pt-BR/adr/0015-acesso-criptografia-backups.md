@@ -2,7 +2,7 @@
 
 # ADR 0015: Controle de acesso, criptografia em repouso e backups criptografados
 
-- **Status:** Proposto (estudo de viabilidade, 2026-12-02; nada implementado). As decisões do mantenedor de 2026-12-02 estão registradas abaixo; duas perguntas seguem em aberto.
+- **Status:** Proposto (estudo de viabilidade, 2026-12-02; nada implementado). As decisões do mantenedor de 2026-12-02 estão registradas abaixo; uma pergunta segue em aberto.
 - **Data:** 2026-12-02
 - **Código hoje:** `server/internal/server/http.go` (`AllowedRequest`, `/mcp`), `server/internal/server/mcp_token.go`, `server/cmd/paprika/serve.go`, `server/internal/team/team.go` (`/api/team/*`), `crates/sync/src/keys.rs`, `compose*.yaml`
 
@@ -207,6 +207,11 @@ perdida).
 - O servidor sobe **trancado**: só a tela de destrancar responde, a API devolve `423 Locked` e o MCP devolve um erro
   dizendo ao agente que a instância está trancada. Depois de destrancar, o navegador recebe um cookie de sessão
   `HttpOnly`, `SameSite=Strict`.
+- **Subida sem ninguém** (escolha do mantenedor, 2026-12-02): sempre trancada por padrão. `--key-file <caminho>` só é
+  aceito quando o keystore e o banco cifrado **já existem** (destranca uma instância já configurada; nunca cria uma,
+  então a primeira configuração sempre passa pelo onboarding). O arquivo guarda a chave do banco desembrulhada, precisa
+  ter modo `0600` (o servidor recusa caso contrário), e a documentação diz que ele troca a proteção em repouso por
+  reinícios sem ninguém. Sem chaveiro do SO na primeira versão.
 - Agentes usam **tokens por agente** criados no painel (guardados como hash, mostrados uma vez). O
   `PAPRIKA_MCP_TOKEN` é importado como primeiro token na migração.
 - `paprika mcp` (stdio) vira um cliente do servidor em execução, autenticado com um token, em vez de abrir o arquivo
@@ -257,9 +262,7 @@ colunas na aplicação; SQLCipher com CGO; banco de dados como destino de backup
 
 ## Perguntas em aberto para o mantenedor
 
-1. Subida sem ninguém (Docker `restart: unless-stopped`, reinício da máquina): sempre trancada até alguém destrancar,
-   ou permitir também `--key-file` / chaveiro do SO, ao custo de deixar a chave perto dos dados?
-2. Destinos de backup da primeira versão: pasta + compatível com S3 bastam?
+1. Destinos de backup da primeira versão: pasta + compatível com S3 bastam?
 
 ## Consequências
 
