@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-<p align="center"><em>Jogue um pouco de tempero</em> · <a href="https://paprika.js.org/pt-BR/">paprika.js.org</a></p>
+<p align="center"><em>Jogue um pouco de tempero</em> · <a href="https://paprikaspice.org/pt-BR/">paprikaspice.org</a></p>
 
 <div align="center">
 
@@ -57,7 +57,7 @@ O primeiro build leva alguns minutos. Quando terminar:
 
 Os designs ficam guardados num volume do Docker e sobrevivem a reinícios. `docker compose down` para o Paprika; `docker compose up -d` sobe de novo.
 
-A documentação completa também está em [paprika.js.org/docs/pt-BR](https://paprika.js.org/docs/pt-BR/).
+A documentação completa também está em [paprikaspice.org/docs/pt-BR](https://paprikaspice.org/docs/pt-BR/).
 
 Prefere não usar Docker? Veja [como rodar sem Docker](desenvolvimento.md#rodar-sem-docker).
 

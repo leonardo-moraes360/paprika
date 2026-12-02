@@ -1,7 +1,7 @@
 import { defineConfig } from "astro/config";
 
 export default defineConfig({
-  site: process.env.PAPRIKA_SITE_URL ?? "https://paprika.js.org",
+  site: process.env.PAPRIKA_SITE_URL ?? "https://paprikaspice.org",
   output: "static",
   outDir: "dist",
   trailingSlash: "ignore",

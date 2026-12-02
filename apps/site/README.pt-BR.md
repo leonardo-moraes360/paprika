@@ -1,6 +1,6 @@
 [🇺🇸 English](README.md) | 🇧🇷 Português
 
-# Site (paprika.js.org)
+# Site (paprikaspice.org)
 
 A landing page e a documentação, um projeto [Astro](https://astro.build) com saída estática ([ADR 0006](../../docs/pt-BR/adr/0006-site-astro.md)), publicado no GitHub Pages pelo [`.github/workflows/pages.yml`](../../.github/workflows/pages.yml) depois que as mudanças chegam na `main`. PRs que mexem em `apps/site`, `scripts/brand` ou `packages/core` geram o site na CI (**Site build**).
 
@@ -48,4 +48,4 @@ O layout das docs foi desenhado antes no Paprika pelo `scripts/draw-docs.mjs`; o
 
 ## Domínio próprio
 
-O site fica em `paprika.js.org` (subdomínio do [js.org](https://js.org)). Como o deploy é feito por workflow, o domínio é configurado em Settings → Pages do repositório (um arquivo `CNAME` é ignorado em deploys por workflow). Defina `PAPRIKA_SITE_URL` para gerar links canônicos com outro endereço; os links entre páginas são relativos, então o site funciona também num sub-caminho.
+O site fica em `paprikaspice.org`. Como o deploy é feito por workflow, o domínio é configurado em Settings → Pages do repositório (um arquivo `CNAME` é ignorado em deploys por workflow). Defina `PAPRIKA_SITE_URL` para gerar links canônicos com outro endereço; os links entre páginas são relativos, então o site funciona também num sub-caminho.
