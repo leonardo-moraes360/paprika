@@ -111,7 +111,7 @@ function menu(c) {
     type: "frame", name: "Menu aberto", width: 296, height: 196, clip: true, radius: 10, fill: c.panel, stroke: { color: c.line, width: 1 },
     shadow: { x: 0, y: 12, blur: 32, color: c.shadow },
     layout: { mode: "column", gap: 0, padding: [6, 18, 6, 6], align: "start", justify: "start", wrap: false },
-    children: [...fonts.map(item), scrollbar(c, "Barra · menu", { x: 284, top: 4, h: 188, thumbY: 2, thumbH: 110 })],
+    children: [...fonts.map((f, i) => item(f, i)), scrollbar(c, "Barra · menu", { x: 284, top: 4, h: 188, thumbY: 2, thumbH: 110 })],
   };
 }
 
