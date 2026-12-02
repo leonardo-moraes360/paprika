@@ -48,7 +48,7 @@ O layout das docs foi desenhado antes no Paprika pelo `scripts/draw-docs.mjs`; o
 
 ## Buscadores e IA
 
-Cada página tem título, descrição, link canônico, par `hreflang` (mais `x-default`), tags Open Graph e Twitter e JSON-LD (`WebSite`, `Organization` e `SoftwareApplication` na landing page, `TechArticle` e `BreadcrumbList` nas páginas de docs), tudo vindo de `src/components/Head.astro` e `src/lib/seo.ts`. A descrição de uma página de docs é o primeiro parágrafo do Markdown dela. Páginas marcadas com `"index": false` em `src/docs.json` recebem `noindex` e ficam fora do sitemap.
+Cada página tem título, descrição, link canônico, par `hreflang` (mais `x-default`), tags Open Graph e Twitter (imagem de compartilhamento `public/og/<língua>.png`, 1200×630) e JSON-LD (`WebSite`, `Organization` e `SoftwareApplication` na landing page, `TechArticle` e `BreadcrumbList` nas páginas de docs), tudo vindo de `src/components/Head.astro` e `src/lib/seo.ts`. A descrição de uma página de docs é o primeiro parágrafo do Markdown dela. Páginas marcadas com `"index": false` em `src/docs.json` recebem `noindex` e ficam fora do sitemap.
 
 Para agentes e crawlers de IA o build também gera `llms.txt` e `llms-full.txt` (inglês), `pt-BR/llms.txt` e `pt-BR/llms-full.txt`, e uma cópia em Markdown de cada página de docs ao lado do HTML (`docs/install.html` → `docs/install.md`), com links absolutos. O `robots.txt` libera todos os crawlers, inclusive os de IA, e deixa `/pagefind/` de fora. Inter e JetBrains Mono são servidas de `/fonts/` (vindas do `@fontsource`), então nenhuma requisição vai para o Google Fonts.
 
