@@ -213,7 +213,7 @@ describe("API: MCP", () => {
         "lint_design", "list_workspace_ops", "list_workspaces", "move_nodes", "open_workspace", "path_info", "edit_path", "redo", "release_nodes",
         "rename_workspace", "render_screenshot", "resize_image", "analyze_image", "compare_reference", "fit_to_reference", "trace_image", "propose_tokens", "set_assets", "set_tokens", "set_workspace_cover", "unarchive_workspace", "undo", "ungroup_nodes", "update_nodes",
         "duplicate_nodes",
-        "create_sprite", "paint_pixels", "get_pixels", "set_palette", "edit_frames", "export_sprite",
+        "create_sprite", "paint_pixels", "get_pixels", "set_palette", "edit_frames", "export_sprite", "import_sprite",
         "claim_pin", "list_pins", "reply_pin", "resolve_pin", "update_pin", "wait_for_pins",
       ].sort(),
     );
@@ -1584,6 +1584,23 @@ describe("API: MCP", () => {
     const bad = await call(client, "export_sprite", { id: spriteId, tag: "run" });
     expect(bad.isError).toBe(true);
     expect(textOf(bad)).toContain("tags: walk");
+    await call(client, "delete_nodes", { ids: [spriteId] });
+  });
+
+  it("pixel art: import_sprite de uma folha PNG fatiada e de PNGs soltos, com recusa de tamanhos diferentes (PAP-A-113)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const sheet = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAYAAAD5PA/NAAAAEklEQVR4nGP4z8AAQv8hNAMDADzUBfseQM5LAAAAAElFTkSuQmCC";
+    const imported = (await call(client, "import_sprite", { src: sheet, slice: { width: 1, height: 1 }, name: "Blink", tags: [{ name: "blink", from: 0, to: 2 }] })) as WithStruct;
+    expect(imported.isError, textOf(imported)).toBeFalsy();
+    expect(imported.structuredContent).toMatchObject({ colorMode: "indexed", frames: 3, gridWidth: 1, gridHeight: 1, tags: ["blink"] });
+    expect((imported.structuredContent.warnings as string[]).join(" ")).toContain("1 empty cell");
+    const { spriteId, layerIds } = imported.structuredContent as { spriteId: string; layerIds: string[] };
+    const frame1 = (await call(client, "get_pixels", { id: layerIds[0], frame: 1 })) as WithStruct;
+    expect(frame1.structuredContent).toMatchObject({ rows: ["2"] });
+    const wide = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADklEQVR4nGP4z8AAQv8BD/kD/YURmXYAAAAASUVORK5CYII=";
+    const bad = await call(client, "import_sprite", { src: [sheet, wide] });
+    expect(bad.isError).toBe(true);
+    expect(textOf(bad)).toContain("every frame must have the same size");
     await call(client, "delete_nodes", { ids: [spriteId] });
   });
 

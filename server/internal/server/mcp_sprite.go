@@ -59,6 +59,7 @@ func spritePaletteArg(a *jsonv.Object, indexed bool) ([]any, error) {
 
 func registerSpriteTools(k spriteToolKit) {
 	registerSpriteEditTools(k)
+	registerSpriteImportTool(k)
 	k.add("create_sprite", z.Object(
 		z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
 		z.Field{Name: "gridWidth", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
