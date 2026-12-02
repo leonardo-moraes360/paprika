@@ -153,8 +153,7 @@ func migrateDB(ctx context.Context, db *sql.DB, path string, files fs.FS, gm []*
 	results, err := p.Up(ctx)
 	run.Applied = len(results)
 	if err != nil {
-		var partial *goose.PartialError
-		if errors.As(err, &partial) {
+		if partial, ok := errors.AsType[*goose.PartialError](err); ok {
 			run.Applied = len(partial.Applied)
 		}
 		return run, err
