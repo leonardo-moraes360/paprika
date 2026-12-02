@@ -1,7 +1,10 @@
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowLeftRight, Plus } from "lucide-react";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
+import { ColorField } from "@/components/ui/color-field";
+import { ColorPicker } from "@/components/ui/color-picker";
 import { IconButton } from "@/components/ui/icon-button";
+import { colorPickerLabels } from "../_shared/color-labels";
 import { cn } from "@/lib/utils";
 import type { PixelPaletteProps, PixelSwatch } from "./types";
 
@@ -21,6 +24,8 @@ export function PixelPalette({
   onPrimaryChange,
   onSecondaryChange,
   onSwap,
+  onColorCommit,
+  onAdd,
 }: PixelPaletteProps) {
   const { t } = useTranslation();
   const name = (swatch: PixelSwatch) => {
@@ -35,6 +40,12 @@ export function PixelPalette({
   };
   const find = (index: number | null) =>
     swatches.find((s) => s.index === index);
+  const picked = find(primary);
+  const editable =
+    picked && picked.index !== null && picked.color !== null ? picked : null;
+  const shown = editable?.value?.startsWith("#")
+    ? editable.value
+    : (editable?.color ?? "");
   const chip = (index: number | null, label: string, className: string) => {
     const swatch = find(index);
     return (
@@ -118,10 +129,46 @@ export function PixelPalette({
             />
           );
         })}
+        {onAdd ? (
+          <IconButton
+            aria-label={t("frontends.pixelEditor.palette.add")}
+            title={t("frontends.pixelEditor.palette.add")}
+            size="sm"
+            bordered
+            className="aspect-square size-auto"
+            onClick={onAdd}
+          >
+            <Plus aria-hidden="true" />
+          </IconButton>
+        ) : null}
       </div>
       <p className="text-xs text-muted">
         {t("frontends.pixelEditor.palette.hint")}
       </p>
+      {onColorCommit && editable ? (
+        <div className="flex flex-col gap-2" data-testid="pixel-entry">
+          <ColorField
+            value={shown}
+            label={t("frontends.pixelEditor.palette.entry", {
+              name: name(editable),
+            })}
+            emptyLabel={t("frontends.pixelEditor.palette.transparent")}
+            popoverLabel={t("frontends.pixelEditor.palette.entry", {
+              name: name(editable),
+            })}
+          >
+            <ColorPicker
+              key={editable.index}
+              labels={colorPickerLabels(t)}
+              defaultValue={shown}
+              onValueCommit={(next) => onColorCommit(editable.index!, next)}
+            />
+          </ColorField>
+          <p className="text-xs text-muted">
+            {t("frontends.pixelEditor.palette.entryHint")}
+          </p>
+        </div>
+      ) : null}
     </section>
   );
 }

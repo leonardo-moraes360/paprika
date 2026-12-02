@@ -1,4 +1,4 @@
-import { paletteRGBA, type Document } from "@paprika/core";
+import { paletteRGBA, SPRITE_MAX_PALETTE, type Document } from "@paprika/core";
 import type { PixelSwatch } from "@/components/frontends/pixel-editor";
 
 export type PixelSprite = {
@@ -8,6 +8,7 @@ export type PixelSprite = {
   mode: "indexed" | "rgba";
   colors: number;
   frames: number;
+  full: boolean;
   swatches: readonly PixelSwatch[];
 };
 
@@ -31,6 +32,7 @@ export function pixelSprite(
     swatches.push({
       index,
       color: index === transparent ? null : css(rgba[index] ?? null),
+      value: entry.color,
       ...(entry.name ? { name: entry.name } : {}),
     }),
   );
@@ -41,6 +43,7 @@ export function pixelSprite(
     mode: sprite.colorMode,
     colors: sprite.palette.length,
     frames: sprite.frames.length,
+    full: sprite.palette.length >= SPRITE_MAX_PALETTE,
     swatches,
   };
 }
@@ -58,11 +61,13 @@ export function samePixelSprite(
     a.mode === b.mode &&
     a.colors === b.colors &&
     a.frames === b.frames &&
+    a.full === b.full &&
     a.swatches.length === b.swatches.length &&
     a.swatches.every(
       (s, i) =>
         s.index === b.swatches[i]!.index &&
         s.color === b.swatches[i]!.color &&
+        s.value === b.swatches[i]!.value &&
         s.name === b.swatches[i]!.name,
     )
   );

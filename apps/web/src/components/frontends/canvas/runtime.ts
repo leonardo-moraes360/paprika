@@ -67,6 +67,8 @@ export type CanvasRuntime = {
   pixel: () => CanvasPixelEdit | null;
   editSprite: (spriteId: string, layerId: string | null) => void;
   pixelSample: (index: number | null, secondary: boolean) => void;
+  pixelLocked: (layerId: string, name: string) => boolean;
+  confirmUnlink: (frame: number, link: number) => Promise<boolean> | null;
 };
 
 export type RuntimeParts = {
@@ -96,6 +98,8 @@ export type RuntimeParts = {
     pick?: (id: string | null) => void;
     editSprite?: (spriteId: string, layerId: string | null) => void;
     pixelSample?: (index: number | null, secondary: boolean) => void;
+    pixelLocked?: (layerId: string, name: string) => void;
+    pixelLinked?: (frame: number, link: number) => Promise<boolean>;
   };
 };
 
@@ -171,6 +175,12 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
     pixel: () => store.state.pixel,
     editSprite: (spriteId, layerId) => callbacks().editSprite?.(spriteId, layerId),
     pixelSample: (index, secondary) => callbacks().pixelSample?.(index, secondary),
+    pixelLocked: (layerId, name) => {
+      const warn = callbacks().pixelLocked;
+      warn?.(layerId, name);
+      return warn !== undefined;
+    },
+    confirmUnlink: (frame, link) => callbacks().pixelLinked?.(frame, link) ?? null,
   };
 }
 

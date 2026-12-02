@@ -73,11 +73,12 @@ export const pixelPaint: Gesture = {
       if (value) rt.pixelSample(paletteIndexOf(doc, sprite, value), secondary);
       return undefined;
     }
-    const link = linkedTo(layer, pixel.frame);
-    if (layer.locked || link !== null) {
-      refuse(rt, layer.name, pixel.frame, layer.locked ? null : link);
+    if (layer.locked) {
+      if (!rt.pixelLocked(layer.id, layer.name))
+        refuse(rt, layer.name, pixel.frame, null);
       return undefined;
     }
+    const link = linkedTo(layer, pixel.frame);
     const value = pixelValue(
       doc,
       sprite,
@@ -107,6 +108,22 @@ export const pixelPaint: Gesture = {
         value,
       );
     else draft.stroke.add(brush([start]), value);
+    if (link !== null) {
+      const asking = rt.confirmUnlink(pixel.frame, link);
+      if (!asking) {
+        refuse(rt, layer.name, pixel.frame, link);
+        return undefined;
+      }
+      const runs = draft.stroke.runs();
+      void asking.then((ok) => {
+        if (ok)
+          void rt.apply(
+            [paintOp(layer.id, pixel.frame, runs, true)],
+            rt.text(PIXEL_LABELS[tool]),
+          );
+      });
+      return undefined;
+    }
     show();
     const commit = () => {
       const runs = draft.stroke.runs();

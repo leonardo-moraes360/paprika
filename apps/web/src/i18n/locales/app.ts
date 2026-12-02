@@ -34,6 +34,10 @@ export const appEn = {
       gpuFailedTitle: "GPU renderer unavailable",
       gpuFailed: "This browser could not start WebGPU (it is missing, disabled or only software). The canvas went back to {{back}}.",
     },
+    pixel: {
+      lockedTitle: "{{name}} is locked",
+      lockedHint: "Unlock the layer to paint on it.",
+    },
     collab: {
       working: "working",
       pinBadge: "Pin {{number}}",
@@ -102,6 +106,8 @@ export const appEn = {
       other: "This change is not possible with this selection ({{detail}}).",
     },
     labels: {
+      paletteColor: "change palette color",
+      paletteAdd: "add palette color",
       createPage: "create page",
       renamePage: "rename page",
       deletePage: "delete page",
@@ -305,6 +311,10 @@ export const appPtBR: typeof appEn = {
       gpuFailedTitle: "Renderizador GPU indisponível",
       gpuFailed: "Este navegador não conseguiu iniciar o WebGPU (ausente, desativado ou só por software). O canvas voltou para {{back}}.",
     },
+    pixel: {
+      lockedTitle: "{{name}} está travada",
+      lockedHint: "Destrave a camada para pintar nela.",
+    },
     collab: {
       working: "trabalhando",
       pinBadge: "Apontamento {{number}}",
@@ -373,6 +383,8 @@ export const appPtBR: typeof appEn = {
       other: "Esta alteração não é possível com esta seleção ({{detail}}).",
     },
     labels: {
+      paletteColor: "mudar cor da paleta",
+      paletteAdd: "adicionar cor à paleta",
       createPage: "criar página",
       renamePage: "renomear página",
       deletePage: "apagar página",

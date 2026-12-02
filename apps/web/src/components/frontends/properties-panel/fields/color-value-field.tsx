@@ -8,7 +8,7 @@ import { ColorPicker } from "@/components/ui/color-picker";
 import { TokenChip } from "@/components/ui/token-chip";
 import { CommitTextField } from "./commit-text-field";
 import { useSampleColor } from "../sample-context";
-import { colorPickerLabels } from "./color-labels";
+import { colorPickerLabels } from "../../_shared/color-labels";
 
 export type ColorValueFieldProps = {
   doc: Document;

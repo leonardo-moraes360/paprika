@@ -5,6 +5,7 @@ import i18n from "@/i18n";
 import {
   PixelBar,
   PixelPalette,
+  PixelUnlinkDialog,
   type PixelBarProps,
   type PixelPaletteProps,
 } from "./index";
@@ -44,7 +45,7 @@ function palette(props: Partial<PixelPaletteProps> = {}) {
   };
   const swatches = [
     { index: 0, color: null },
-    { index: 1, color: "rgba(42, 26, 20, 1)", name: "outline" },
+    { index: 1, color: "rgba(42, 26, 20, 1)", name: "outline", value: "#2a1a14" },
     { index: 2, color: "rgba(238, 74, 53, 1)" },
   ];
   render(
@@ -156,5 +157,69 @@ describe("PixelPalette", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("edits the color of the primary entry and adds a color", async () => {
+    const user = userEvent.setup();
+    const onAdd = vi.fn();
+    palette({ onColorCommit: vi.fn(), onAdd });
+    const field = screen.getByTestId("pixel-entry");
+    expect(field).toHaveTextContent("Color of 1 · outline");
+    expect(field).toHaveTextContent("#2a1a14");
+    expect(field).toHaveTextContent(
+      "Changing an entry's color repaints every pixel that uses it, in every frame.",
+    );
+    await user.click(screen.getByRole("button", { name: "Add a color" }));
+    expect(onAdd).toHaveBeenCalledOnce();
+  });
+
+  it("has no color field for the transparent entry nor without a handler", () => {
+    palette({ onColorCommit: vi.fn(), primary: 0 });
+    expect(screen.queryByTestId("pixel-entry")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add a color" })).toBeNull();
+  });
+});
+
+describe("PixelUnlinkDialog", () => {
+  it("asks before separating a linked cel", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <PixelUnlinkDialog
+        frame={1}
+        link={0}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("This cel repeats frame 1");
+    expect(dialog).toHaveTextContent(
+      "Painting on frame 2 separates the cel: it gets a copy of the pixels of frame 1 and stops following its changes.",
+    );
+    await user.click(screen.getByRole("button", { name: "Separate and paint" }));
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
+
+  it("cancels with the button", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    await i18n.changeLanguage("pt-BR");
+    render(
+      <PixelUnlinkDialog
+        frame={3}
+        link={1}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    );
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "Este cel repete o frame 2",
+    );
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onCancel).toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });

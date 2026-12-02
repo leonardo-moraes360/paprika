@@ -9,14 +9,24 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { LiveProvider } from "@/data/live";
-import { createLiveRig, deltaMessage, docMessage } from "@/test/live-harness";
+import {
+  createLiveRig,
+  deltaMessage,
+  docMessage,
+  nodeDelta,
+} from "@/test/live-harness";
 import {
   EditorProvider,
   initialEditorState,
   useEditorStore,
 } from "../editor-store";
 import { useEditorShortcuts } from "../shortcuts";
-import { PixelBarRegion, PixelGuard, PixelPaletteRegion } from "./pixel";
+import {
+  PixelBarRegion,
+  PixelGuard,
+  PixelPaletteRegion,
+  PixelUnlinkRegion,
+} from "./pixel";
 
 function spriteDoc(): Document {
   const ops: Op[] = [
@@ -88,6 +98,7 @@ async function mount() {
         <PixelGuard />
         <PixelBarRegion />
         <PixelPaletteRegion />
+        <PixelUnlinkRegion />
       </>
     );
   }
@@ -210,6 +221,71 @@ describe("pixel edit mode in the editor", () => {
       ),
     );
     expect(m.state().pixel).toBeNull();
+    m.unmount();
+  });
+
+  it("adds a palette color as one step and picks it, and edits the color of an entry", async () => {
+    const user = userEvent.setup();
+    const m = await mount();
+    act(() => m.actions().select(["s"]));
+    m.key("Enter");
+    await user.click(screen.getByRole("button", { name: "Add a color" }));
+    const socket = m.rig.sockets.last;
+    const [sent] = socket.sentOf("ops");
+    expect(sent?.ops).toEqual([
+      {
+        op: "update",
+        id: "s",
+        props: {
+          palette: [
+            { color: "#00000000" },
+            { color: "#ff0000", name: "red" },
+            { color: "#0000ff" },
+            { color: "#ff0000" },
+          ],
+        },
+      },
+    ]);
+    expect(sent?.label).toBe("add palette color");
+    const palette = [
+      { color: "#00000000" },
+      { color: "#ff0000", name: "red" },
+      { color: "#0000ff" },
+      { color: "#ff0000" },
+    ];
+    await act(async () => {
+      socket.ack(sent?.reqId, 2);
+      m.rig.deliver(nodeDelta(m.doc, "s", { palette }, 2));
+    });
+    expect(m.state().pixel?.primary).toBe(3);
+    expect(screen.getByTestId("pixel-entry")).toHaveTextContent("#ff0000");
+    m.unmount();
+  });
+
+  it("asks before painting a linked cel and answers the canvas", async () => {
+    const user = userEvent.setup();
+    const m = await mount();
+    act(() => m.actions().select(["s"]));
+    m.key("Enter");
+    const answers: boolean[] = [];
+    act(() =>
+      m.actions().askUnlink({ frame: 2, link: 0, answer: (ok) => answers.push(ok) }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Separate and paint" }),
+    );
+    expect(answers[0]).toBe(true);
+    expect(m.state().pixelUnlink).toBeNull();
+    act(() =>
+      m.actions().askUnlink({ frame: 2, link: 0, answer: (ok) => answers.push(ok) }),
+    );
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "This cel repeats frame 1",
+    );
+    await user.keyboard("{Escape}");
+    expect(answers).toEqual([true, false]);
+    expect(m.state().pixelUnlink).toBeNull();
+    expect(m.state().pixel).not.toBeNull();
     m.unmount();
   });
 });

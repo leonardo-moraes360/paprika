@@ -17,7 +17,7 @@ import { wasmAvailable } from "../wasm-module";
 import { useActivePageReady } from "../use-active-page";
 import { CanvasRegion } from "./canvas";
 import { FollowOverlay } from "./follow";
-import { PixelBarRegion, PixelGuard } from "./pixel";
+import { PixelBarRegion, PixelGuard, PixelUnlinkRegion } from "./pixel";
 
 /** The page in view is on its way from the server (ADR 0008): the strip of the design (`PAP-A-071`), over an empty canvas. */
 const PageLoading = memo(function PageLoading() {
@@ -202,6 +202,7 @@ export function Stage() {
       <PageLoading />
       <PixelGuard />
       <PixelBarRegion />
+      <PixelUnlinkRegion />
       <StageToolbar />
       <StageZoom />
     </div>

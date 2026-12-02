@@ -267,18 +267,29 @@ describe("perf: worst-case document", () => {
         await settle(frames, 300);
         bytes.push(frames.sizes.reduce((a, b) => a + b, 0));
       }
+      const recolor: number[] = [];
+      const recolorBytes: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        frames.sizes.length = 0;
+        const next = palette.map((e, k) => (k === 3 ? { color: `#${(40 + i * 30).toString(16)}2010` } : e));
+        recolor.push((await mcp(srv.url, "apply_ops", { ops: [{ op: "update", id: "spr", props: { palette: next } }] })).ms);
+        await settle(frames, 300);
+        recolorBytes.push(frames.sizes.reduce((a, b) => a + b, 0));
+      }
       const undo: number[] = [];
       for (let i = 0; i < 3; i++) undo.push((await mcp(srv.url, "undo", {})).ms);
       ws.close();
       const strokeMs = median(stroke.slice(1));
       const strokeBytes = median(bytes.slice(1));
-      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95) };
+      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95), recolorMs: recolor, recolorWsBytes: recolorBytes };
       assertWithinBudgets([
         record("spriteScrubFrameMs", percentile(scrub, 0.95)),
         record("spriteStrokeMs", strokeMs),
         record("spriteStrokeWsBytes", strokeBytes),
         record("spritePreviewStartMs", median(starts.slice(1))),
         record("spritePreviewMoveMs", percentile(moves, 0.95)),
+        record("spritePaletteMs", median(recolor.slice(1))),
+        record("spritePaletteWsBytes", median(recolorBytes.slice(1))),
       ]);
     } finally {
       await srv.stop();

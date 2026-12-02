@@ -24,9 +24,9 @@ describe.skipIf(!existsSync(webDist))(
     let agent: Client;
     const clients: Client[] = [];
 
-    const row = async (y: number) => {
+    const row = async (y: number, frame = 0) => {
       const doc = (await session.external.doc()) as Document;
-      const r = spriteRaster(doc, "hero", 0);
+      const r = spriteRaster(doc, "hero", frame);
       return Array.from({ length: 4 }, (_, x) => {
         const i = (y * 4 + x) * 4;
         return r.data[i + 3] === 0
@@ -124,7 +124,7 @@ describe.skipIf(!existsSync(webDist))(
       await page.mouse.up();
       await expect.poll(() => row(1), POLL).toBe("rrrr");
 
-      await page.getByRole("button", { name: "Cor 2" }).click();
+      await page.getByRole("button", { name: "Cor 2", exact: true }).click();
       const c = await cell(2, 2);
       await page.mouse.click(c.x, c.y);
       await expect.poll(() => row(2), POLL).toBe("..b.");
@@ -144,6 +144,77 @@ describe.skipIf(!existsSync(webDist))(
       await expect
         .poll(() => page.getByTestId("pixel-edit").count(), POLL)
         .toBe(0);
+      expect(session.pageErrors).toEqual([]);
+    });
+
+    it("asks before separating a linked cel, adds a palette color and warns once on a locked layer", async () => {
+      await callTool(agent, "apply_ops", {
+        ops: [{ op: "paint", id: "hero-l", frame: 1, cel: { link: 0 } }],
+      });
+      const hero = page.locator('[data-canvas-world] [data-paprika-id="hero"]');
+      await hero.click();
+      await hero.dblclick();
+      await expect
+        .poll(() => page.getByTestId("pixel-edit").isVisible(), POLL)
+        .toBe(true);
+      await page.keyboard.press("b");
+      await page.keyboard.press(".");
+      await page.getByRole("button", { name: "Cor 1", exact: true }).click();
+      const a = await cell(0, 0);
+      await page.mouse.click(a.x, a.y);
+      const dialog = page.getByRole("alertdialog");
+      await expect
+        .poll(() => dialog.textContent(), POLL)
+        .toContain("Este cel repete o frame 1");
+      await dialog.waitFor({ state: "visible" });
+      await page.waitForTimeout(400);
+      await page.screenshot({
+        path: join(process.env.PAPRIKA_SHOTS ?? "/tmp", "sprite-unlink.png"),
+      });
+      await dialog.getByRole("button", { name: "Separar e pintar" }).click();
+      await expect.poll(() => row(0, 1), POLL).toBe("r...");
+      expect(await row(1, 1)).toBe("rrrr");
+      expect(await row(0, 0)).toBe("....");
+      const layer = async () =>
+        ((await session.external.doc()) as Document).nodes["hero-l"] as {
+          cels: Record<string, { link?: number }>;
+        };
+      expect((await layer()).cels["1"]?.link).toBeUndefined();
+
+      await page.getByRole("button", { name: "Adicionar uma cor" }).click();
+      const palette = async () =>
+        (
+          ((await session.external.doc()) as Document).nodes["hero"] as {
+            palette: { color: string }[];
+          }
+        ).palette.map((e) => e.color);
+      await expect
+        .poll(palette, POLL)
+        .toEqual(["#00000000", "#ff0000", "#0000ff", "#ff0000"]);
+      await expect
+        .poll(() => page.getByTestId("pixel-entry").textContent(), POLL)
+        .toContain("#ff0000");
+
+      await callTool(agent, "apply_ops", {
+        ops: [
+          { op: "update", id: "hero-l", props: { locked: true } },
+          { op: "update", id: "hero", props: { name: "Hero travado" } },
+        ],
+      });
+      await expect
+        .poll(() => page.getByText("Hero travado · 4×4").count(), POLL)
+        .toBe(1);
+      const b = await cell(3, 3);
+      await page.mouse.click(b.x, b.y);
+      await page.mouse.click(b.x, b.y);
+      const toast = page.getByText("Base está travada");
+      await expect.poll(() => toast.count(), POLL).toBe(1);
+      await page.waitForTimeout(400);
+      await page.screenshot({
+        path: join(process.env.PAPRIKA_SHOTS ?? "/tmp", "sprite-locked.png"),
+      });
+      expect(await row(3, 1)).toBe("....");
+      await page.keyboard.press("Escape");
       expect(session.pageErrors).toEqual([]);
     });
   },

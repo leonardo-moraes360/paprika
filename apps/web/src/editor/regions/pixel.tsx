@@ -1,9 +1,16 @@
-import { memo, useEffect } from "react";
+import { memo, useCallback, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { defaultLayer } from "@/components/frontends/canvas";
-import { PixelBar, PixelPalette } from "@/components/frontends/pixel-editor";
+import {
+  PixelBar,
+  PixelPalette,
+  PixelUnlinkDialog,
+} from "@/components/frontends/pixel-editor";
 import { pixelSprite, samePixelSprite } from "@/adapters/pixel";
 import { useLive, useLiveClient } from "@/data/live";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
+import { paletteAddOps, paletteColorOps } from "../pixel-palette";
+import { useApplyOps } from "../use-apply";
 
 function usePixelSprite() {
   const spriteId = useEditor((s) => s.pixel?.spriteId ?? null);
@@ -40,10 +47,32 @@ export const PixelBarRegion = memo(function PixelBarRegion() {
 });
 
 export const PixelPaletteRegion = memo(function PixelPaletteRegion() {
+  const { t } = useTranslation();
   const primary = useEditor((s) => s.pixel?.primary ?? null);
   const secondary = useEditor((s) => s.pixel?.secondary ?? null);
   const sprite = usePixelSprite();
   const actions = useEditorActions();
+  const editor = useEditorStore();
+  const live = useLiveClient().store;
+  const apply = useApplyOps();
+  const onColorCommit = useCallback(
+    (index: number, color: string) => {
+      const spriteId = editor.state.pixel?.spriteId;
+      const ops =
+        spriteId && paletteColorOps(live.state.doc, spriteId, index, color);
+      if (ops) void apply(ops, t("app.shell.labels.paletteColor"));
+    },
+    [apply, editor, live, t],
+  );
+  const onAdd = useCallback(() => {
+    const pixel = editor.state.pixel;
+    const added =
+      pixel && paletteAddOps(live.state.doc, pixel.spriteId, pixel.primary);
+    if (!added) return;
+    void apply(added.ops, t("app.shell.labels.paletteAdd")).then((ok) => {
+      if (ok) actions.setPixel({ primary: added.index });
+    });
+  }, [actions, apply, editor, live, t]);
   if (!sprite) return null;
   return (
     <div className="h-full min-h-0 overflow-y-auto bg-panel">
@@ -54,8 +83,29 @@ export const PixelPaletteRegion = memo(function PixelPaletteRegion() {
         onPrimaryChange={(index) => actions.setPixel({ primary: index })}
         onSecondaryChange={(index) => actions.setPixel({ secondary: index })}
         onSwap={actions.swapPixelColors}
+        onColorCommit={onColorCommit}
+        onAdd={sprite.full ? undefined : onAdd}
       />
     </div>
+  );
+});
+
+export const PixelUnlinkRegion = memo(function PixelUnlinkRegion() {
+  const ask = useEditor((s) => s.pixelUnlink);
+  const editor = useEditorStore();
+  if (!ask) return null;
+  const answer = (ok: boolean) => {
+    if (editor.state.pixelUnlink !== ask) return;
+    editor.actions.closeUnlink();
+    ask.answer(ok);
+  };
+  return (
+    <PixelUnlinkDialog
+      frame={ask.frame}
+      link={ask.link}
+      onConfirm={() => answer(true)}
+      onCancel={() => answer(false)}
+    />
   );
 });
 
