@@ -82,11 +82,9 @@ export function PixelTimeline({
     const nl = Math.min(layers.length - 1, Math.max(0, l + d[0]));
     const nf = Math.min(count - 1, Math.max(0, f + d[1]));
     onSelect(layers[nl]!.id, nf);
-    requestAnimationFrame(() =>
-      grid.current
-        ?.querySelector<HTMLElement>(`[data-cel="${nl}:${nf}"]`)
-        ?.focus(),
-    );
+    grid.current
+      ?.querySelector<HTMLElement>(`[data-cel="${nl}:${nf}"]`)
+      ?.focus();
   };
   const celLabel = (layer: PixelTimelineLayer, f: number) => {
     const kind = layer.cels[f];

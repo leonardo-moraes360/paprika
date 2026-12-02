@@ -294,8 +294,11 @@ describe("PixelTimeline", () => {
     screen.getByRole("button", { name: "Base, frame 2" }).focus();
     await user.keyboard("{ArrowRight}");
     expect(h.onSelect).toHaveBeenLastCalledWith("base", 2);
+    expect(
+      screen.getByRole("button", { name: "Base, frame 3" }),
+    ).toHaveFocus();
     await user.keyboard("{ArrowUp}");
-    expect(h.onSelect).toHaveBeenLastCalledWith("top", 1);
+    expect(h.onSelect).toHaveBeenLastCalledWith("top", 2);
     await user.keyboard("{Enter}");
     expect(h.onPlayingChange).toHaveBeenLastCalledWith(true);
     await user.click(screen.getByRole("button", { name: "Next frame" }));
