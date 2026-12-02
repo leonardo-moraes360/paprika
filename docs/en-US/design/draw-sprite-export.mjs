@@ -26,12 +26,16 @@ if (!guidePath) {
 
 const guide = JSON.parse(readFileSync(guidePath, "utf8")).nodes;
 const KEYS = ["io-imagem", "select", "item", "numero", "checkbox", "botao"];
+const compId = (dark, key) =>
+  key === "botao"
+    ? `lib-${dark ? "d" : "l"}-botao`
+    : `${dark ? "p7d" : "p7l"}-${key}`;
 for (const key of KEYS)
-  for (const t of ["p7d", "p7l"])
-    if (!guide[`${t}-${key}`])
-      throw new Error(`o export do guia não tem ${t}-${key}`);
+  for (const dark of [true, false])
+    if (!guide[compId(dark, key)])
+      throw new Error(`o export do guia não tem ${compId(dark, key)}`);
 
-const propsOf = (key) => guide[`p7d-${key}`].componentProps ?? [];
+const propsOf = (key) => guide[compId(true, key)].componentProps ?? [];
 const firstProp = (key, type) =>
   propsOf(key).find((p) => p.type === type)?.name;
 function checkboxProps(text, checked) {
@@ -43,6 +47,12 @@ function checkboxProps(text, checked) {
     )?.name ?? firstProp("checkbox", "boolean");
   if (label) out[label] = text;
   if (on) out[on] = checked;
+  else {
+    const state = propsOf("checkbox").find(
+      (p) => p.type === "variant" && p.options?.includes("marcado"),
+    );
+    if (state) out[state.name] = checked ? "marcado" : "desmarcado";
+  }
   return out;
 }
 function buttonProps(text) {
@@ -96,7 +106,7 @@ const THEMES = {
 const inst = (c, key, name, props) => ({
   type: "frame",
   name,
-  instanceOf: `${c.suffix === "claro" ? "p7l" : "p7d"}-${key}`,
+  instanceOf: compId(c.suffix !== "claro", key),
   ...(props ? { propValues: props } : {}),
 });
 const label = (c, name, text) =>
@@ -118,8 +128,6 @@ const number = (c, name, text, prefixo, valor, unidade) =>
     label(c, `${name} · rótulo`, text),
     inst(c, "numero", `${name} · campo`, { prefixo, valor, unidade }),
   ]);
-const pair = (name, a, b) =>
-  row(name, { w: "fill", gap: 8, align: "start" }, [a, b]);
 
 function tabs(c) {
   const tab = (text, on) =>
@@ -157,7 +165,7 @@ function dialog(c, name, body) {
   return col(
     name,
     {
-      w: 320,
+      w: 322,
       gap: 14,
       pad: 20,
       fill: c.tile,
@@ -252,7 +260,7 @@ function scenarios(c) {
               fill: c.line,
             },
             T("Lista · grupo", "Sprite", {
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: 700,
               color: c.muted,
               letterSpacing: 1,
@@ -268,7 +276,7 @@ function scenarios(c) {
         return {
           type: "frame",
           name: "Diálogo e lista",
-          width: 320,
+          width: 322,
           height: 640,
           children: [d, { ...list, x: 20, y: 236 }],
         };
@@ -280,16 +288,10 @@ function scenarios(c) {
       node: dialog(c, "Diálogo · folha", [
         field(c, "Formato", "Formato", "Folha de sprites (PNG + JSON)"),
         field(c, "Frames", "Frames", "Todos (8)"),
-        pair(
-          "Arranjo e espaço",
-          field(c, "Arranjo", "Arranjo", "Linhas"),
-          number(c, "Espaço", "Espaço", "E", "1", "px"),
-        ),
-        pair(
-          "Escala e JSON",
-          field(c, "Escala", "Escala", "1x"),
-          field(c, "JSON", "JSON", "Paprika"),
-        ),
+        field(c, "Arranjo", "Arranjo", "Linhas"),
+        number(c, "Espaço", "Espaço", "E", "1", "px"),
+        field(c, "Escala", "Escala", "1x"),
+        field(c, "JSON", "JSON", "Paprika"),
         footer(
           c,
           "Folha · rodapé",
@@ -364,7 +366,7 @@ function board(c) {
         "Cenários",
         { gap: 40, align: "start" },
         scenarios(c).map((s, i) =>
-          col(`Cenário ${i + 1}`, { w: 320, gap: 12 }, [
+          col(`Cenário ${i + 1}`, { w: 322, gap: 12 }, [
             T(`Cenário ${i + 1} · título`, s.title, {
               fontSize: 14,
               fontWeight: 700,
