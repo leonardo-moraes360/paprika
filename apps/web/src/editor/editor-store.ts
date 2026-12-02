@@ -58,7 +58,10 @@ export type EditorState = {
   picker: ((id: string | null) => boolean) | null;
   pixel: CanvasPixelEdit | null;
   pixelPrefs: PixelPrefs;
+  pixelUnlink: PixelUnlinkAsk | null;
 };
+
+export type PixelUnlinkAsk = { frame: number; link: number; answer: (ok: boolean) => void };
 
 export type PixelPrefs = Pick<CanvasPixelEdit, "tool" | "brush" | "grid" | "onion">;
 
@@ -103,6 +106,8 @@ export type EditorActions = {
   exitPixels: () => void;
   setPixel: (patch: Partial<Omit<CanvasPixelEdit, "spriteId">>) => void;
   swapPixelColors: () => void;
+  askUnlink: (ask: PixelUnlinkAsk) => void;
+  closeUnlink: () => void;
 };
 
 type AgentColor = AgentEntry["tone"];
@@ -133,6 +138,7 @@ export function initialEditorState(overrides: Partial<EditorState> = {}): Editor
     picker: null,
     pixel: null,
     pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false },
+    pixelUnlink: null,
     ...overrides,
   };
 }
@@ -149,7 +155,7 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
       return fresh.length === 0 ? s : { ...s, selection: [...s.selection, ...fresh] };
     }),
   clearSelection: () => setState((s) => (s.selection.length === 0 ? s : { ...s, selection: [] })),
-  setPage: (pageId) => setState((s) => (s.pageId === pageId ? s : { ...s, pageId, selection: [], following: null, pixel: null })),
+  setPage: (pageId) => setState((s) => (s.pageId === pageId ? s : { ...s, pageId, selection: [], following: null, pixel: null, pixelUnlink: null })),
   setTool: (tool) => setState((s) => (s.tool === tool ? s : { ...s, tool, pinPoint: tool === "pin" ? s.pinPoint : null })),
   setZoom: (zoom) => setState((s) => (s.zoom === clampZoom(zoom) ? s : { ...s, zoom: clampZoom(zoom) })),
   zoomIn: () => setState((s) => (s.zoom >= MAX_ZOOM ? s : { ...s, zoom: clampZoom(s.zoom * ZOOM_STEP), following: null })),
@@ -177,7 +183,7 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
   beginPicking: (onNode) => setState((s) => ({ ...s, picker: onNode, sampler: null })),
   endPicking: () => setState((s) => (s.picker === null ? s : { ...s, picker: null })),
   enterPixels: (edit) => setState((s) => ({ ...s, pixel: { ...s.pixelPrefs, ...edit }, selection: [edit.spriteId], tool: "select", sampler: null, picker: null, pinPoint: null })),
-  exitPixels: () => setState((s) => (s.pixel === null ? s : { ...s, pixel: null })),
+  exitPixels: () => setState((s) => (s.pixel === null ? s : { ...s, pixel: null, pixelUnlink: null })),
   setPixel: (patch) =>
     setState((s) => {
       if (!s.pixel || Object.entries(patch).every(([k, v]) => s.pixel![k as keyof CanvasPixelEdit] === v)) return s;
@@ -185,6 +191,8 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
       return { ...s, pixel, pixelPrefs: { tool: pixel.tool, brush: pixel.brush, grid: pixel.grid, onion: pixel.onion } };
     }),
   swapPixelColors: () => setState((s) => (s.pixel ? { ...s, pixel: { ...s.pixel, primary: s.pixel.secondary, secondary: s.pixel.primary } } : s)),
+  askUnlink: (pixelUnlink) => setState((s) => (s.pixel ? { ...s, pixelUnlink } : s)),
+  closeUnlink: () => setState((s) => (s.pixelUnlink === null ? s : { ...s, pixelUnlink: null })),
   assignAgentTones: (actors) =>
     setState((s) => {
       const fresh = actors.filter((actor, i) => !(actor in s.agentTones) && actors.indexOf(actor) === i);

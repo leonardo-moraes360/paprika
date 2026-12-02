@@ -105,6 +105,19 @@ export function CanvasRegion() {
   const pixels = usePixelEdit();
   const onEditSprite = useCallback((spriteId: string, layerId: string | null) => void pixels.enter(spriteId, layerId), [pixels]);
   const onPixelSample = useCallback((index: number | null, secondary: boolean) => editor.actions.setPixel(secondary ? { secondary: index } : { primary: index }), [editor]);
+  const onPixelLocked = useCallback(
+    (layerId: string, name: string) =>
+      void showStatusToast({ status: "warning", id: `pixel-locked:${layerId}`, title: t("app.canvas.pixel.lockedTitle", { name }), description: t("app.canvas.pixel.lockedHint") }),
+    [t],
+  );
+  const onPixelLinked = useCallback(
+    (frame: number, link: number) =>
+      new Promise<boolean>((resolve) => {
+        if (!editor.state.pixel) resolve(false);
+        else editor.actions.askUnlink({ frame, link, answer: resolve });
+      }),
+    [editor],
+  );
 
   const onPick = useCallback(
     (id: string | null) => {
@@ -158,6 +171,8 @@ export function CanvasRegion() {
         onPick={onPick}
         onEditSprite={onEditSprite}
         onPixelSample={onPixelSample}
+        onPixelLocked={onPixelLocked}
+        onPixelLinked={onPixelLinked}
       />
       {source}
     </>

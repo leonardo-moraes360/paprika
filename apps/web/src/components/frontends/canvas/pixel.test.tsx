@@ -8,7 +8,7 @@ import {
 import { act, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubLayout, testDefaults } from "@/test/canvas-fixtures";
-import { Canvas, createCanvasFeed, type CanvasPixelEdit } from "./index";
+import { Canvas, createCanvasFeed, type CanvasPixelEdit, type CanvasProps } from "./index";
 
 const cel = (x: number, y: number, w: number, h: number, px: number[]) => ({
   x,
@@ -91,7 +91,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function mount(pixel: CanvasPixelEdit | null = edit()) {
+function mount(
+  pixel: CanvasPixelEdit | null = edit(),
+  extra: Pick<CanvasProps, "onPixelLocked" | "onPixelLinked"> = {},
+) {
   const feed = createCanvasFeed({
     doc: spriteDoc(),
     pageId: "page",
@@ -114,6 +117,7 @@ function mount(pixel: CanvasPixelEdit | null = edit()) {
       onPixelSample={onPixelSample}
       onEditSprite={onEditSprite}
       defaults={testDefaults}
+      {...extra}
     />,
   );
   act(() => void vi.advanceTimersByTime(40));
@@ -291,6 +295,40 @@ describe("pixel edit mode", () => {
       "Outline is locked. Unlock the layer to paint on it.",
       "Frame 2 repeats frame 1. Painting on it would separate the cel. Paint frame 1 to change both.",
     ]);
+  });
+
+  it("hands a locked layer to the owner's warning and a linked cel to its confirmation", async () => {
+    const onPixelLocked = vi.fn();
+    let answer: (ok: boolean) => void = () => {};
+    const onPixelLinked = vi.fn(
+      () => new Promise<boolean>((resolve) => (answer = resolve)),
+    );
+    const m = mount(edit({ layerId: "l1" }), { onPixelLocked, onPixelLinked });
+    stroke(m.sprite, [m.cell(0, 0)]);
+    expect(onPixelLocked).toHaveBeenCalledWith("l1", "Outline");
+    act(() => m.feed.update({ pixel: edit({ frame: 1, primary: 2 }) }));
+    stroke(m.sprite, [m.cell(0, 0), m.cell(1, 0)]);
+    expect(onPixelLinked).toHaveBeenCalledWith(1, 0);
+    expect(m.onApply).not.toHaveBeenCalled();
+    await act(async () => answer(false));
+    expect(m.onApply).not.toHaveBeenCalled();
+    stroke(m.sprite, [m.cell(0, 0), m.cell(1, 0)]);
+    await act(async () => answer(true));
+    expect(sent(m)).toEqual([
+      {
+        ops: [
+          {
+            op: "paint",
+            id: "l0",
+            frame: 1,
+            runs: [{ x: 0, y: 0, values: [2] }],
+            unlink: true,
+          },
+        ],
+        label: "paint pixels",
+      },
+    ]);
+    expect(m.onError).not.toHaveBeenCalled();
   });
 
   it("a double click on a sprite asks for the mode, and inside the mode does nothing else", () => {

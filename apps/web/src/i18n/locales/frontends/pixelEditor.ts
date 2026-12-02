@@ -25,6 +25,16 @@ export const pixelEditorEn = {
     color: "Color {{index}}",
     named: "{{index}} · {{name}}",
     hint: "Click picks the primary color, right click the secondary.",
+    add: "Add a color",
+    entry: "Color of {{name}}",
+    entryHint: "Changing an entry's color repaints every pixel that uses it, in every frame.",
+  },
+  unlink: {
+    title: "This cel repeats frame {{link}}",
+    body: "Painting on frame {{frame}} separates the cel: it gets a copy of the pixels of frame {{link}} and stops following its changes.",
+    confirm: "Separate and paint",
+    cancel: "Cancel",
+    pending: "Separating the cel",
   },
 };
 
@@ -55,5 +65,15 @@ export const pixelEditorPtBR: typeof pixelEditorEn = {
     color: "Cor {{index}}",
     named: "{{index}} · {{name}}",
     hint: "Clique escolhe a cor primária; clique direito, a secundária.",
+    add: "Adicionar uma cor",
+    entry: "Cor de {{name}}",
+    entryHint: "Mudar a cor de uma entrada repinta todos os pixels que usam esse índice, em todos os frames.",
+  },
+  unlink: {
+    title: "Este cel repete o frame {{link}}",
+    body: "Pintar no frame {{frame}} separa o cel: ele ganha uma cópia dos pixels do frame {{link}} e deixa de acompanhar as mudanças dele.",
+    confirm: "Separar e pintar",
+    cancel: "Cancelar",
+    pending: "Separando o cel",
   },
 };
