@@ -1371,3 +1371,17 @@ Task: read the five "Point for the AI" pins the maintainer left on the landing p
 
 - Fine: `claim_pin` / `resolve_pin` drove the pin UI exactly as a person sees it, which made the recorded pin demo a one-script affair.
 - Fine: the history panel's "Undo this step" on an agent step kept the newer step, as `docs/en-US/canvas.md` describes; it is now one of the landing demos.
+
+## 2026-12-02 · Sprite export board (local Paprika over Remote Control)
+
+Task: draw "PAP-A-112 · Exportar sprite" (the export dialog with a sprite selected: Frame field, the sprite formats in the list, sprite sheet, animated GIF and per-frame PNG, dark and light) in workspace "Interface · marca (nov/2026)" with `docs/en-US/design/draw-sprite-export.mjs` and the guide's components.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 312 | Put two 280 px dropdown instances side by side in a 280 px dialog | Instances keep the main component's width (as in #298/#299), so the pair overflowed and overlapped; the board went back to one field per row | Same as #298: accept `fill` on an instance as a resize | P2 |
+| 313 | Know why a 280 px child overflows a 320 px frame with 20 px padding | The 1 px border sits inside the box, leaving 278 px; `layout-overflow` did not say the stroke was the cause | Name the stroke in the warning when it is what tips the overflow | P3 |
+| 314 | Fix a width with `update_nodes` | `{id, width}` failed with "expected record, received undefined at updates[0].props" | Say the expected shape (`{id, props: {...}}`) in the error | P3 |
+| 315 | Read ids from `find_nodes` in a script | It answers lines like `frame#id "name" …`, not JSON, so the script parsed them with a regex | Add `structuredContent` with the ids and names | P3 |
+| 316 | Read the board's own lint | Warnings from inside the guide's component instances (a `layout-overflow` in "Exportar imagem") came mixed with the board's | An option to skip what lies inside instances, or group those warnings under the instance | P3 |
+
+- Fine: the guide's Checkbox and Button instances took their state and label through `propValues` (the Checkbox state is a variant, `estado: "marcado"`, not a boolean).

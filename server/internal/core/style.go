@@ -638,6 +638,14 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 		} else {
 			css.Set("display", "none")
 		}
+	case "sprite":
+		css.Set("objectFit", "fill")
+		css.Set("imageRendering", "pixelated")
+		if visible {
+			css.Set("display", "block")
+		} else {
+			css.Set("display", "none")
+		}
 	}
 	return css
 }

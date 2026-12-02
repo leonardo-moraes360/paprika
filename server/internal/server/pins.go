@@ -12,36 +12,6 @@ import (
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
 )
 
-const pinsSQL = `
-CREATE TABLE IF NOT EXISTS pins (
-  id          TEXT PRIMARY KEY,
-  doc_id      TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
-  n           INTEGER NOT NULL,           -- number shown on the pin, per workspace
-  page_id     TEXT NOT NULL DEFAULT '',   -- page the pin is on ('' when the document has no pages)
-  node_id     TEXT NOT NULL DEFAULT '',   -- target node ('' for an area)
-  region      TEXT NOT NULL,              -- JSON {x,y,width,height} in canvas coordinates
-  text        TEXT NOT NULL,
-  author      TEXT NOT NULL,              -- "user" (canvas, HTTP API) or "agent:<name>"
-  status      TEXT NOT NULL CHECK (status IN ('open', 'claimed', 'resolved', 'deleted')),
-  claimed_by  TEXT NOT NULL DEFAULT '',
-  reply       TEXT NOT NULL DEFAULT '',
-  resolved_by TEXT NOT NULL DEFAULT '',
-  created_at  INTEGER NOT NULL,           -- Unix ms
-  updated_at  INTEGER NOT NULL,           -- Unix ms
-  rev         INTEGER NOT NULL            -- global change counter: what wait_for_pins and /ws follow
-);
-CREATE INDEX IF NOT EXISTS pins_doc ON pins(doc_id, status);
-CREATE INDEX IF NOT EXISTS pins_rev ON pins(rev);
-CREATE TABLE IF NOT EXISTS pin_replies (
-  id         TEXT PRIMARY KEY,
-  pin_id     TEXT NOT NULL REFERENCES pins(id) ON DELETE CASCADE,
-  author     TEXT NOT NULL,
-  text       TEXT NOT NULL,
-  created_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS pin_replies_pin ON pin_replies(pin_id, created_at);
-`
-
 const (
 	PinOpen     = "open"
 	PinClaimed  = "claimed"

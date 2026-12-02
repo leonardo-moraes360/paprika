@@ -67,6 +67,21 @@ Padrões: `--db` é `./paprika.db` (ou `$PAPRIKA_DB`); `--doc` é o documento at
 
 Cada mudança (documento + histórico) é uma transação SQLite, gravada antes de o agente ou o canvas receber a resposta, então o undo/redo sobrevive a reinícios. Só os nós e tokens alterados são regravados. Dois processos no mesmo banco (`serve` + `mcp`) enxergam as gravações um do outro em ~300 ms (`PRAGMA data_version`). As tabelas foram pensadas para leitura com SQL simples, por exemplo `sqlite3 design.db "SELECT id, name FROM nodes WHERE type = 'text'"`; escreva pelo servidor, para valer a validação e o histórico.
 
+### Migrações
+
+O esquema é versionado com [goose](https://github.com/pressly/goose) ([ADR 0014](../docs/pt-BR/adr/0014-migracoes-sqlite-goose.md)); `goose_db_version` guarda as versões aplicadas. O `OpenDB` atualiza o banco ao abrir:
+
+- Em dia: nada roda.
+- Atrasado: pega a `paprika_migration_lock` (um processo migra, os outros esperam até 30 s), copia o banco para `<db>.v<de>-to-v<para>.<hora UTC>.bak` com `VACUUM INTO` quando ele já tem documentos e aplica as migrações que faltam, cada uma na sua transação. Uma migração que falha é desfeita e tentada de novo na próxima abertura.
+- Adiantado (gravado por um Paprika mais novo): recusa abrir. Atualize o Paprika ou restaure um `.bak`.
+
+Para mudar o esquema, acrescente a próxima versão em `internal/server/migrations/`; nunca edite uma já aplicada:
+
+- SQL: `00003_nome_curto.sql` começando com `-- +goose Up`.
+- Go (para dados, por exemplo reescrever o JSON de `nodes.data`): acrescente `goose.NewGoMigration(3, &goose.GoFunc{RunTx: fn}, nil)` a `goMigrations` em `migrate.go`.
+
+Não há migrações de descida; voltar é restaurar o backup. Acrescente um teste em `migrate_test.go` que abre um banco na versão anterior. Antes de subir o goose, confira que o `modernc.org/libc` continua na versão que o `modernc.org/sqlite` indica.
+
 ## Estrutura
 
 ```

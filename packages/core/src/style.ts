@@ -560,6 +560,11 @@ function frameCSS(css: CSS, doc: Document, node: Node, mode: string | undefined,
       if (node.rendering === "pixelated") css.imageRendering = "pixelated";
       css.display = vis ? "block" : "none";
       break;
+    case "sprite":
+      css.objectFit = "fill";
+      css.imageRendering = "pixelated";
+      css.display = vis ? "block" : "none";
+      break;
     default:
       break;
   }
