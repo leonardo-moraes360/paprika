@@ -1329,3 +1329,15 @@ Task: replace the README hero image with the current app, showing the cover of t
 | 297 | Guess argument names from other tools | `update_nodes` wants `{id, props}` (not the fields at top level) and `render_screenshot` wants `rootId` (not `nodeId`); both errors said so clearly, which made the fix quick | Fine as it is; noting it only because the "did you mean" hint saved a round trip | — |
 
 - Fine: `set_workspace_cover` with `rootId` gave the overview card the cover frame in one call.
+
+## 2026-12-02 · Image scaling field board (local Paprika over Remote Control)
+
+Task: draw the "Ampliação" field (smooth or pixelated) of the image inspector section in workspace "Interface · marca (nov/2026)", page "PAP-A-109 · Imagem nítida", dark and light, with `docs/en-US/design/draw-image-rendering.mjs` and the guide's dropdown and list item components.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 298 | Make a dropdown instance as wide as the inspector column | `create_nodes` with `instanceOf` and `width: "fill"` kept the main component's width without an error or warning; only `lint_design` (`layout-overflow`) showed it | Refuse the field on create as `update_nodes` does, or accept `fill`/`hug` on an instance as a resize | P2 |
+| 299 | Resize that instance afterwards | `update_nodes {width: "fill"}` was refused ("come from the component … edit the component, change scale or detach it"): clear, but create and update treat the same field differently | Same as #298: one rule for both writes | P2 |
+| 300 | Size the column so its children fit | `layout-overflow` gives the parent's box (246 × 58.8) but not the child's width (280), so the border arithmetic took an extra round | Add the overflowing child's width and how much it overflows | P3 |
+
+- Fine: the script redrew its page in place (delete and recreate) without touching the active workspace.
