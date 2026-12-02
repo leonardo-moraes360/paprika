@@ -1,3 +1,4 @@
+import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
   applyOps,
@@ -7,9 +8,15 @@ import {
   decodeCel,
   duplicateOps,
   encodeCel,
+  encodePNG,
+  exportSVG,
+  exportReact,
   parseDocument,
+  renderHTML,
   rleDecode,
   rleEncode,
+  spriteDataURL,
+  spritePNG,
   spriteRaster,
   type Document,
 } from "../src/index.js";
@@ -312,5 +319,50 @@ describe("sprite ops", () => {
     expect(sf({ action: "insert", at: 0, count: 2, durations: [1] })).toThrow("durations has 1 entries; count is 2");
     expect(sf({ action: "insert", at: 0, count: 511 })).toThrow('sprite "s" would have 513 frames; the limit is 512');
     expect(() => applyOps(doc, [{ op: "sprite_frames", id: "l0", action: "insert", at: 0 }])).toThrow('"l0" is not a sprite');
+  });
+});
+
+describe("sprite png", () => {
+  function chunks(png: Uint8Array) {
+    const view = new DataView(png.buffer, png.byteOffset);
+    const out: { type: string; data: Uint8Array }[] = [];
+    for (let p = 8; p < png.length; ) {
+      const len = view.getUint32(p);
+      out.push({ type: String.fromCharCode(...png.slice(p + 4, p + 8)), data: png.slice(p + 8, p + 8 + len) });
+      p += 12 + len;
+    }
+    return out;
+  }
+
+  it("encodes rgba rows that zlib reads back, across stored blocks", () => {
+    const w = 300;
+    const h = 250;
+    const rgba = Uint8Array.from({ length: w * h * 4 }, (_, i) => (i * 7) & 255);
+    const png = encodePNG(w, h, rgba);
+    expect([...png.slice(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+    const parts = chunks(png);
+    expect(parts.map((c) => c.type)).toEqual(["IHDR", "IDAT", "IEND"]);
+    const raw = inflateSync(parts[1]!.data);
+    expect(raw.length).toBe((w * 4 + 1) * h);
+    for (let y = 0; y < h; y++) {
+      expect(raw[y * (w * 4 + 1)]).toBe(0);
+      expect(Buffer.compare(raw.subarray(y * (w * 4 + 1) + 1, (y + 1) * (w * 4 + 1)), Buffer.from(rgba.subarray(y * w * 4, (y + 1) * w * 4)))).toBe(0);
+    }
+  });
+
+  it("writes the frame as a pixelated png in html, react and svg exports", () => {
+    const doc = sprite({}, [{ type: "sprite_layer", id: "l", cels: { "0": cel(0, 0, 4, 2, idx(1, 2, 1, 2, 2, 1, 2, 1)) } }]);
+    const png = spritePNG(doc, "s");
+    const raw = inflateSync(chunks(png)[1]!.data);
+    const r = spriteRaster(doc, "s");
+    expect(raw.length).toBe(2 * 17);
+    expect([...raw.subarray(1, 17)]).toEqual([...r.data.subarray(0, 16)]);
+    const url = spriteDataURL(doc, "s");
+    expect(url.startsWith("data:image/png;base64,")).toBe(true);
+    const html = renderHTML(doc).html;
+    expect(html).toContain(`src="${url}"`);
+    expect(html).toContain("image-rendering:pixelated");
+    expect(exportReact(doc, "s")).toContain(url);
+    expect(exportSVG(doc).svg).toContain(`<image href="${url}"`);
   });
 });

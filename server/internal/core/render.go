@@ -311,6 +311,8 @@ func renderNode(doc *Document, node *Node, asRoot, vars bool, emit styleEmitter,
 			return "<img " + attrs + ` src="` + src + `" alt="" aria-hidden="true" data-paprika-decorative="true">`
 		}
 		return "<img " + attrs + ` src="` + src + `" alt="` + EscapeHTML(node.Str("alt")) + `">`
+	case "sprite":
+		return "<img " + attrs + ` src="` + SpriteDataURL(doc, node.Str("id"), 0) + `" alt="` + EscapeHTML(node.Str("name")) + `">`
 	case "path":
 		svg, path, inner := PathAttrsVars(doc, node, vars)
 		return "<svg " + attrs + ` xmlns="http://www.w3.org/2000/svg"` + svgAttrs(svg) + ">" + inner + "<path" + svgAttrs(path) + "/></svg>"
@@ -677,6 +679,8 @@ func jsxNode(doc *Document, node *Node, asRoot bool, indent string, vars bool, e
 			hidden = ` alt="" aria-hidden data-paprika-decorative="true"`
 		}
 		return indent + "<img" + name + style + " src=" + jsxAttrValue(ResolveAsset(doc, node.Str("src"))) + hidden + " />"
+	case "sprite":
+		return indent + "<img" + name + style + " src=" + jsxAttrValue(SpriteDataURL(doc, node.Str("id"), 0)) + " alt=" + jsxAttrValue(node.Str("name")) + " />"
 	case "path":
 		svg, path, inner := PathAttrsVars(doc, node, vars)
 		return indent + "<svg" + name + style + jsxAttrs(svg) + ">\n" + indent + "  " + inner + "<path" + jsxAttrs(path) + " />\n" + indent + "</svg>"

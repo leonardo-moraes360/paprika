@@ -1374,3 +1374,17 @@ Tarefa: ler os cinco pinos "Apontar para a IA" que o mantenedor deixou na landin
 
 - Funcionou: `claim_pin` / `resolve_pin` moveram a interface do pino como uma pessoa vê, o que fez da demo do pino um script só.
 - Funcionou: o "Desfazer este passo" do painel de histórico num passo do agente manteve o passo mais novo, como descreve `docs/pt-BR/canvas.md`; virou uma das demos da landing.
+
+## 2026-12-02 · Prancha de exportar sprite (Paprika local por Remote Control)
+
+Tarefa: desenhar "PAP-A-112 · Exportar sprite" (o diálogo de exportar com um sprite selecionado: campo Frame, os formatos de sprite na lista, folha de sprites, GIF animado e PNG por frame, escuro e claro) no workspace "Interface · marca (nov/2026)" com `docs/en-US/design/draw-sprite-export.mjs` e os componentes do guia.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 312 | Pôr duas instâncias de dropdown de 280 px lado a lado num diálogo de 280 px | Instâncias mantêm a largura do componente principal (como em #298/#299), então o par transbordou e se sobrepôs; a prancha voltou para um campo por linha | Igual ao #298: aceitar `fill` numa instância como redimensionamento | P2 |
+| 313 | Saber por que um filho de 280 px transborda um frame de 320 px com padding de 20 px | A borda de 1 px fica dentro da caixa e sobram 278 px; o `layout-overflow` não disse que a causa era o traço | Citar o traço no aviso quando é ele que causa o transbordo | P3 |
+| 314 | Acertar uma largura com `update_nodes` | `{id, width}` falhou com "expected record, received undefined at updates[0].props" | Dizer no erro a forma esperada (`{id, props: {...}}`) | P3 |
+| 315 | Ler ids do `find_nodes` num script | A resposta são linhas como `frame#id "nome" …`, não JSON, então o script extraiu com regex | Incluir `structuredContent` com ids e nomes | P3 |
+| 316 | Ler o lint só da prancha | Avisos de dentro das instâncias do guia (um `layout-overflow` no "Exportar imagem") vieram misturados aos da prancha | Opção para pular o que está dentro de instâncias, ou agrupar esses avisos sob a instância | P3 |
+
+- Funcionou: as instâncias de Checkbox e Botão do guia aceitaram estado e rótulo por `propValues` (o estado do Checkbox é uma variante, `estado: "marcado"`, não booleano).

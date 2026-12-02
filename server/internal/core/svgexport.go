@@ -657,7 +657,7 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 			if (hasFill && fill != "") || sw != 0 || shadowAttr != "" {
 				ovalBody()
 			}
-		case typ == "frame" || typ == "rect" || typ == "text" || typ == "image":
+		case typ == "frame" || typ == "rect" || typ == "text" || typ == "image" || typ == "sprite":
 			if !even {
 				insetR := boxRadius
 				for i := range insetR {
@@ -804,7 +804,7 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 			fmt.Fprintf(&body, `<text xml:space="preserve" font-family="%s" font-size="%s" font-weight="%s" fill="%s"%s%s>%s</text>`,
 				EscapeHTML(ResolvedFontFamily(doc, fam, textMode)), f(size), jsString(ResolvedFontWeight(doc, fw, textMode)), color, ls, anchor, tspans.String())
 		}
-		if typ == "image" {
+		if typ == "image" || typ == "sprite" {
 			fit := "none"
 			switch n.Str("fit") {
 			case "cover":
@@ -813,8 +813,12 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 				fit = "xMidYMid meet"
 			}
 			src := EscapeHTML(ResolveAsset(doc, n.Str("src")))
+			if typ == "sprite" {
+				fit = "none"
+				src = SpriteDataURL(doc, n.Str("id"), 0)
+			}
 			pix := ""
-			if n.Str("rendering") == "pixelated" {
+			if typ == "sprite" || n.Str("rendering") == "pixelated" {
 				pix = ` style="image-rendering:pixelated"`
 			}
 			if boxRadius[0] > 0 || boxRadius[1] > 0 || boxRadius[2] > 0 || boxRadius[3] > 0 {

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 	"strconv"
@@ -450,4 +451,90 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 		}
 	}
 	return &SpriteRasterResult{Width: W, Height: H, Data: out}, nil
+}
+
+var crcTable = func() [256]uint32 {
+	var t [256]uint32
+	for n := range 256 {
+		c := uint32(n)
+		for range 8 {
+			if c&1 != 0 {
+				c = 0xedb88320 ^ c>>1
+			} else {
+				c >>= 1
+			}
+		}
+		t[n] = c
+	}
+	return t
+}()
+
+func crc32Of(b []byte) uint32 {
+	c := uint32(0xffffffff)
+	for _, v := range b {
+		c = crcTable[byte(c)^v] ^ c>>8
+	}
+	return c ^ 0xffffffff
+}
+
+func EncodePNG(width, height int, rgba []byte) []byte {
+	row := width*4 + 1
+	raw := row * height
+	blocks := max(1, (raw+65534)/65535)
+	out := make([]byte, 0, 8+25+12+2+raw+blocks*5+4+12)
+	out = append(out, 137, 80, 78, 71, 13, 10, 26, 10)
+	chunk := func(typ string, data []byte) {
+		out = binary.BigEndian.AppendUint32(out, uint32(len(data)))
+		start := len(out)
+		out = append(out, typ...)
+		out = append(out, data...)
+		out = binary.BigEndian.AppendUint32(out, crc32Of(out[start:]))
+	}
+	ihdr := binary.BigEndian.AppendUint32(nil, uint32(width))
+	ihdr = binary.BigEndian.AppendUint32(ihdr, uint32(height))
+	chunk("IHDR", append(ihdr, 8, 6, 0, 0, 0))
+	z := make([]byte, 0, 2+raw+blocks*5+4)
+	z = append(z, 0x78, 0x01)
+	a, b := uint32(1), uint32(0)
+	left, i := raw, 0
+	for range blocks {
+		n := min(65535, left)
+		left -= n
+		final := byte(0)
+		if left == 0 {
+			final = 1
+		}
+		z = append(z, final, byte(n), byte(n>>8), byte(n^0xffff), byte((n^0xffff)>>8))
+		for range n {
+			x := i % row
+			v := byte(0)
+			if x != 0 {
+				v = rgba[(i/row)*width*4+x-1]
+			}
+			z = append(z, v)
+			a = (a + uint32(v)) % 65521
+			b = (b + a) % 65521
+			i++
+		}
+	}
+	z = binary.BigEndian.AppendUint32(z, b<<16|a)
+	chunk("IDAT", z)
+	chunk("IEND", nil)
+	return out
+}
+
+func SpritePNG(doc *Document, spriteID string, frame float64) ([]byte, error) {
+	r, err := SpriteRaster(doc, spriteID, frame)
+	if err != nil {
+		return nil, err
+	}
+	return EncodePNG(r.Width, r.Height, r.Data), nil
+}
+
+func SpriteDataURL(doc *Document, spriteID string, frame float64) string {
+	png, err := SpritePNG(doc, spriteID, frame)
+	if err != nil {
+		return ""
+	}
+	return "data:image/png;base64," + Base64Encode(png)
 }
