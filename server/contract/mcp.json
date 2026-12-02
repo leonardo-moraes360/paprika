@@ -15007,6 +15007,587 @@
       "execution": {
         "taskSupport": "forbidden"
       }
+    },
+    {
+      "name": "set_palette",
+      "title": "Set sprite palette",
+      "description": "Changes a sprite's palette in one undo step. id is the sprite (or one of its layers). colors replaces the whole palette; set [{index, color, name?}] edits entries in place (index = length appends); add appends colors and returns their indexes in added. Colors are \"#rrggbb\", \"#rrggbbaa\" or \"$token\", or {color, name}. remap [[from, to], …] rewrites the pixels of every layer and frame (indexed sprites only), so a reorder is colors in the new order plus the matching remap, and a recolor variant swaps indexes. Changing an entry's color recolors every pixel that uses it. A palette shorter than an index the pixels still use is refused, naming the indexes. Returns the palette with indexes and remappedLayers.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "colors": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 100
+                    }
+                  },
+                  "required": [
+                    "color"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "set": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "color": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 100
+                }
+              },
+              "required": [
+                "index",
+                "color"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "add": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 100
+                    }
+                  },
+                  "required": [
+                    "color"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "remap": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                }
+              ]
+            }
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Undo batch: consecutive writes from this agent with the same batch become one undo step (and one history entry, labeled with the batch)",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "spriteId": {
+            "type": "string"
+          },
+          "palette": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "color": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "index",
+                "color"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "remappedLayers": {
+            "type": "integer"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "changes": {
+            "description": "Per-domain change tokens of the document after this call: content hashes that stay the same while that part of the document does not change. Compare them with the ones from your last call to skip re-reading a domain that did not move",
+            "type": "object",
+            "properties": {
+              "tokens": {
+                "description": "Hash of the tokens, modes and token metadata",
+                "type": "string"
+              },
+              "nodes": {
+                "description": "Hash of every node",
+                "type": "string"
+              },
+              "pages": {
+                "description": "Hash of the page list: order, names and page fields other than children",
+                "type": "string"
+              },
+              "assets": {
+                "description": "Hash of the document assets",
+                "type": "string"
+              }
+            },
+            "required": [
+              "tokens",
+              "nodes",
+              "pages",
+              "assets"
+            ],
+            "additionalProperties": false
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spriteId",
+          "palette"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "edit_frames",
+      "title": "Edit sprite frames",
+      "description": "Edits a sprite's frames in one undo step. action insert | delete | move | duplicate works on at (a frame index from 0) with count (default 1); move takes to; insert takes durations (one per new frame, default 100 ms). Cels, links and tags follow the frames (a deleted frame that other frames link to hands them its pixels). frameDurations sets every frame's duration after the action: one number for all, or a list with one entry per frame. tags replaces the tag list ({name, from, to, direction}). Returns the frame count, durations and tags.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "insert",
+              "delete",
+              "move",
+              "duplicate"
+            ]
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 512
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512
+          },
+          "to": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511
+          },
+          "durations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 512,
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            }
+          },
+          "frameDurations": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 512,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535
+                }
+              }
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "from": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 511
+                },
+                "to": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 511
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "forward",
+                    "reverse",
+                    "pingpong",
+                    "pingpong_reverse"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Undo batch: consecutive writes from this agent with the same batch become one undo step (and one history entry, labeled with the batch)",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "spriteId": {
+            "type": "string"
+          },
+          "frames": {
+            "type": "integer"
+          },
+          "durations": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "changes": {
+            "description": "Per-domain change tokens of the document after this call: content hashes that stay the same while that part of the document does not change. Compare them with the ones from your last call to skip re-reading a domain that did not move",
+            "type": "object",
+            "properties": {
+              "tokens": {
+                "description": "Hash of the tokens, modes and token metadata",
+                "type": "string"
+              },
+              "nodes": {
+                "description": "Hash of every node",
+                "type": "string"
+              },
+              "pages": {
+                "description": "Hash of the page list: order, names and page fields other than children",
+                "type": "string"
+              },
+              "assets": {
+                "description": "Hash of the document assets",
+                "type": "string"
+              }
+            },
+            "required": [
+              "tokens",
+              "nodes",
+              "pages",
+              "assets"
+            ],
+            "additionalProperties": false
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spriteId",
+          "frames",
+          "durations",
+          "tags"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "export_sprite",
+      "title": "Export sprite",
+      "description": "Exports a sprite (id = the sprite or one of its layers) for a game or an engine: format \"sheet\" (default) is a PNG sprite sheet (layout rows | columns | packed, padding 0–64 px between frames) plus its JSON (json \"paprika\": frames with x/y/w/h/duration and tags; \"aseprite\": Aseprite's hash layout with frames and meta.frameTags, read by common engine importers); \"gif\" and \"webp\" are animations with the recorded durations (exact GIF palette up to 255 colors, pixels under 50% alpha transparent; lossless WebP), looping unless once; \"frames\" is a .zip with one PNG per frame (<name>-1.png …). tag limits it to that tag's frames (played in its direction); scale is a whole number of px per grid pixel (output capped at 8192 px per side). Files are named after name (default the sprite name). Without dir the files come back as content blocks (images as image, the JSON as text, the zip as a resource); with dir they are written under the screenshot directory instead and structuredContent.files gives each path. Same output as /api/sprite and the Export dialog.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "sheet",
+              "gif",
+              "webp",
+              "frames"
+            ],
+            "default": "sheet"
+          },
+          "tag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "rows",
+              "columns",
+              "packed"
+            ],
+            "default": "rows"
+          },
+          "padding": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 64,
+            "default": 0
+          },
+          "scale": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "default": 1
+          },
+          "json": {
+            "type": "string",
+            "enum": [
+              "paprika",
+              "aseprite"
+            ],
+            "default": "paprika"
+          },
+          "once": {
+            "type": "boolean",
+            "description": "Play the animation once instead of looping"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "dir": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Folder under the screenshot directory to write the files into"
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "frames": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "mimeType": {
+                  "type": "string"
+                },
+                "bytes": {
+                  "type": "integer"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "mimeType",
+                "bytes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "format",
+          "frames",
+          "width",
+          "height",
+          "files",
+          "warnings"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
     }
   ]
 }
