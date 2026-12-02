@@ -234,6 +234,8 @@ perdida).
   onboarding que a configuração foi reivindicada e de qual endereço, o `serve` recusa bind exposto antes da primeira
   configuração (regra do passo 1), e uma configuração reivindicada e não terminada não mexe nos dados (a migração só
   começa no último passo).
+- O mantenedor aceitou esse risco em 2026-12-02 como responsabilidade do usuário: a documentação diz isso, e as
+  mitigações acima ficam como salvaguardas, não como garantias.
 
 ## Plano revisado
 

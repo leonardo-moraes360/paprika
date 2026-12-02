@@ -229,6 +229,8 @@ Backups do not depend on login or on encryption at rest, and they reduce the ris
   and shows on the onboarding screen that a setup was claimed and from which address, `serve` refuses an exposed
   bind before the first setup (rule from step 1), and a claimed but unfinished setup leaves the data untouched
   (migration starts only at the last step).
+- The maintainer accepted this risk on 2026-12-02 as the user's responsibility: the docs state it, and the
+  mitigations above stay as safeguards, not as guarantees.
 
 ## Revised plan
 
