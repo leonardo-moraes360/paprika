@@ -538,3 +538,43 @@ func SpriteDataURL(doc *Document, spriteID string, frame float64) string {
 	}
 	return "data:image/png;base64," + Base64Encode(png)
 }
+
+func SpriteFrameDoc(doc *Document, frame int) *Document {
+	if frame <= 0 {
+		return doc
+	}
+	var nodes *jsonv.Object
+	src := Nodes(doc)
+	for _, id := range src.Keys() {
+		n := src.Obj(id)
+		if n == nil || n.Str("type") != "sprite" {
+			continue
+		}
+		f := min(frame, len(n.Arr("frames"))-1)
+		if f <= 0 {
+			continue
+		}
+		if nodes == nil {
+			nodes = src.Spread()
+		}
+		for _, lid := range n.Strings("children") {
+			layer := src.Obj(lid)
+			if layer == nil || layer.Str("type") != "sprite_layer" {
+				continue
+			}
+			cels := jsonv.NewObject()
+			if cel := CelFor(layer, f); cel != nil {
+				cels.Set("0", cel)
+			}
+			l := layer.Spread()
+			l.Set("cels", cels)
+			nodes.Set(lid, l)
+		}
+	}
+	if nodes == nil {
+		return doc
+	}
+	out := doc.Spread()
+	out.Set("nodes", nodes)
+	return out
+}

@@ -16,6 +16,7 @@ import {
   rleDecode,
   rleEncode,
   spriteDataURL,
+  spriteFrameDoc,
   spritePNG,
   spriteRaster,
   type Document,
@@ -364,5 +365,20 @@ describe("sprite png", () => {
     expect(html).toContain("image-rendering:pixelated");
     expect(exportReact(doc, "s")).toContain(url);
     expect(exportSVG(doc).svg).toContain(`<image href="${url}"`);
+  });
+});
+
+describe("sprite frame doc", () => {
+  it("shows the asked frame as frame 0, follows links and stops at the last frame", () => {
+    const doc = sprite({ frames: [{ duration: 100 }, { duration: 50 }, { duration: 50 }] }, [
+      { type: "sprite_layer", id: "l", cels: { "0": cel(0, 0, 1, 1, idx(1)), "1": cel(0, 0, 1, 1, idx(2)), "2": { link: 0 } } },
+      { type: "sprite_layer", id: "m", cels: { "0": cel(1, 0, 1, 1, idx(3)) } },
+    ]);
+    expect(spriteFrameDoc(doc, 0)).toBe(doc);
+    for (const f of [1, 2]) expect(pixel(spriteFrameDoc(doc, f), 0, 0, 0)).toEqual(pixel(doc, f, 0, 0));
+    expect(pixel(spriteFrameDoc(doc, 9), 0, 0, 0)).toEqual(pixel(doc, 2, 0, 0));
+    expect(pixel(spriteFrameDoc(doc, 1), 0, 1, 0)).toEqual([0, 0, 0, 0]);
+    expect(doc.nodes.l).toBe(doc.nodes.l);
+    expect(spriteFrameDoc(doc, 1).nodes.l).not.toBe(doc.nodes.l);
   });
 });

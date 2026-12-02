@@ -1855,6 +1855,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		optStr("path"),
 		z.Field{Name: "mode", Schema: z.Optional(core.ModeNameSchema)},
 		z.Field{Name: "renderer", Schema: z.Optional(z.Enum("dom", "wasm"))},
+		spriteFrameField(),
 		optStr("compare"),
 		z.Field{Name: "grid", Schema: z.Optional(z.Union(z.Bool(), z.Object(
 			z.Field{Name: "step", Schema: z.Optional(z.Number().Positive())},
@@ -1876,12 +1877,16 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if err != nil {
 			return nil, err
 		}
+		d = core.SpriteFrameDoc(d, int(a.Num("frame")))
 		var png []byte
 		var w, h int
 		if a.Str("renderer") == "wasm" {
 			ws, ok := m.shot.(WASMScreenshotter)
 			if !ok {
 				return nil, errors.New(`renderer "wasm" is not available on this server`)
+			}
+			if a.Num("frame") > 0 {
+				return nil, errors.New(`renderer "wasm" paints the canvas as the app shows it and does not take "frame"; omit frame or use renderer "dom"`)
 			}
 			if a.Str("mode") != "" {
 				return nil, errors.New(`renderer "wasm" paints the canvas as the app shows it and does not take "mode"; omit mode or use renderer "dom"`)
@@ -2008,12 +2013,14 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		optStr("rootId"),
 		z.Field{Name: "format", Schema: z.Default(z.Enum("png", "jpeg", "webp", "avif", "pdf", "svg"), "png")},
 		z.Field{Name: "scale", Schema: z.Default(z.Number().Min(0.1).Max(4), 1.0)},
+		spriteFrameField(),
 		workspaceID(),
 	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
 		d, err := docOf(a)
 		if err != nil {
 			return nil, err
 		}
+		d = core.SpriteFrameDoc(d, int(a.Num("frame")))
 		if a.Str("format") == "svg" {
 			r, err := core.ExportSVG(d, a.Str("rootId"), nil)
 			if err != nil {
@@ -2055,12 +2062,14 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "rootId", Schema: z.String()},
 		z.Field{Name: "format", Schema: z.Default(z.Enum("html", "react", "svg", "tailwind", "tailwind-html", "css-modules", "angular", "svelte"), "react")},
 		z.Field{Name: "cssVariables", Schema: z.Default(z.Bool(), false)},
+		spriteFrameField(),
 		workspaceID(),
 	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
 		d, err := docOf(a)
 		if err != nil {
 			return nil, err
 		}
+		d = core.SpriteFrameDoc(d, int(a.Num("frame")))
 		switch a.Str("format") {
 		case "html":
 			html, _, err := core.RenderHTML(d, core.RenderOptions{RootID: a.Str("rootId"), CSSVariables: a.Bool("cssVariables")})
@@ -3047,6 +3056,10 @@ func stripConnectorDerived(nodes []any) []string {
 		walk(n)
 	}
 	return warnings
+}
+
+func spriteFrameField() z.Field {
+	return z.Field{Name: "frame", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))}
 }
 
 func workspaceActionError(id string, err error) error {

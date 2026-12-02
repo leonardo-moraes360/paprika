@@ -1,7 +1,7 @@
 import type { Document } from "@paprika/core";
 import { describe, expect, it } from "vitest";
 import { makeDocument } from "@/test/live-harness";
-import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportSize, exportSvgText, hasExportSelection, selectedExportId, serverImageFormats } from "./export";
+import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportSize, exportSpriteFrames, exportSvgText, hasExportSelection, selectedExportId, serverImageFormats } from "./export";
 
 const doc = {
   id: "d",
@@ -109,5 +109,25 @@ describe("exportSvgText", () => {
 
   it("throws the core's refusal for a node that is not there", () => {
     expect(() => exportSvgText(real, "ghost")).toThrow(/does not exist/);
+  });
+});
+
+describe("exportSpriteFrames", () => {
+  const sprite = (frames: number, tags: { name: string; from: number; to: number }[] = []) =>
+    ({
+      ...flat,
+      rootIds: ["s", "f"],
+      nodes: { ...flat.nodes, s: { id: "s", type: "sprite", name: "Hero", parentId: null, children: [], frames: Array.from({ length: frames }, () => ({ duration: 100 })), tags } },
+    }) as unknown as Document;
+
+  it("lists the frames of a selected sprite with the tags that hold each one", () => {
+    const d = sprite(3, [{ name: "walk", from: 1, to: 2 }, { name: "hit", from: 2, to: 2 }]);
+    expect(exportSpriteFrames(d, ["s"])).toEqual([{ index: 0, tags: [] }, { index: 1, tags: ["walk"] }, { index: 2, tags: ["walk", "hit"] }]);
+  });
+
+  it("is empty for one frame, for other nodes and without a selection", () => {
+    expect(exportSpriteFrames(sprite(1), ["s"])).toEqual([]);
+    expect(exportSpriteFrames(sprite(3), ["f"])).toEqual([]);
+    expect(exportSpriteFrames(sprite(3), [])).toEqual([]);
   });
 });

@@ -9,6 +9,7 @@ export const exportDialogEn = {
   },
   image: {
     scope: "What",
+    frame: "Frame",
     size: "Size (px)",
     width: "W",
     height: "H",
@@ -63,6 +64,7 @@ export const exportDialogPtBR = {
     heightIncrement: "Aumentar altura",
     heightDecrement: "Diminuir altura",
     keepRatio: "Manter proporção",
+    frame: "Frame",
     transparent: "Fundo transparente",
     format: "Formato",
     scale: "Escala",

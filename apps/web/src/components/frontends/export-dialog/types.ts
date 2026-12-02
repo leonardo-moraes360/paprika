@@ -34,6 +34,7 @@ export type ExportRequest =
       width: number | null;
       height: number | null;
       transparent: boolean;
+      frame: number;
     }
   | { kind: "code"; format: string; tokens: boolean };
 
@@ -51,6 +52,7 @@ export type ExportDialogProps = {
   defaultImageFormat?: string;
   scales?: readonly number[];
   scopes?: readonly ExportOption[];
+  frames?: readonly ExportOption[];
   size?: ExportSize;
   codeFormats?: readonly ExportCodeFormat[];
   defaultCodeFormat?: string;
