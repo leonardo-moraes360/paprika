@@ -14,7 +14,7 @@ import { BUDGETS } from "./budgets.js";
 import { evaluate, table, writeReport, type Result } from "./report.js";
 import { buildWorstCase, type WorstCase } from "./synthetic.js";
 import { instrument, longTasks, cdpDelta, mcp, measureFrames, median, percentile } from "./helpers.js";
-import { applyOps, createDocument, encodeCel, spriteRaster } from "@paprika/core";
+import { applyOps, createDocument, encodeCel, frameComposer, spriteRaster } from "@paprika/core";
 
 const hasWeb = existsSync(webDist);
 const log = (m: string) => {
@@ -232,6 +232,22 @@ describe("perf: worst-case document", () => {
       spriteRaster(doc, "spr", f);
       scrub.push(performance.now() - t);
     }
+    const starts: number[] = [];
+    const moves: number[] = [];
+    for (let r = 0; r < 4; r++) {
+      const raster = spriteRaster(doc, "spr", 5 + r);
+      let t = performance.now();
+      const composer = frameComposer(doc, "spr", 5 + r, raster);
+      starts.push(performance.now() - t);
+      const out = composer.data.slice();
+      const cells = new Map<number, number[]>();
+      for (let k = 0; k < 200; k++) {
+        cells.set(k * size + ((k * 37 + r) % size), [k % 16]);
+        t = performance.now();
+        for (const [key, v] of cells) composer.pixel(key % size, Math.floor(key / size), "spl7", v, out);
+        moves.push(performance.now() - t);
+      }
+    }
     const srv = await startServer({ seed: file });
     try {
       const frames = { sizes: [] as number[], version: 0, docs: 0 };
@@ -256,8 +272,14 @@ describe("perf: worst-case document", () => {
       ws.close();
       const strokeMs = median(stroke.slice(1));
       const strokeBytes = median(bytes.slice(1));
-      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length };
-      assertWithinBudgets([record("spriteScrubFrameMs", percentile(scrub, 0.95)), record("spriteStrokeMs", strokeMs), record("spriteStrokeWsBytes", strokeBytes)]);
+      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95) };
+      assertWithinBudgets([
+        record("spriteScrubFrameMs", percentile(scrub, 0.95)),
+        record("spriteStrokeMs", strokeMs),
+        record("spriteStrokeWsBytes", strokeBytes),
+        record("spritePreviewStartMs", median(starts.slice(1))),
+        record("spritePreviewMoveMs", percentile(moves, 0.95)),
+      ]);
     } finally {
       await srv.stop();
       await rm(dir, { recursive: true, force: true });

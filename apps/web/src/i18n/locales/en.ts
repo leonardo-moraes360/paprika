@@ -17,6 +17,7 @@ import { importDialogEn } from "./frontends/importDialog";
 import { exportDialogEn } from "./frontends/exportDialog";
 import { canvasErrorEn } from "./frontends/canvasError";
 import { canvasEn } from "./frontends/canvas";
+import { pixelEditorEn } from "./frontends/pixelEditor";
 
 export const en = {
   app: appEn,
@@ -93,6 +94,7 @@ export const en = {
     exportDialog: exportDialogEn,
     canvasError: canvasErrorEn,
     canvas: canvasEn,
+    pixelEditor: pixelEditorEn,
     overview: overviewEn,
   },
 } as const;

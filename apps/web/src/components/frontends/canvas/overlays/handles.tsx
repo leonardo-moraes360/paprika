@@ -42,10 +42,11 @@ export function SelectionHandlesOverlay() {
   // The points of a path, and the editor of a text, a shape or an arrow, are drawn over the node: its resize corners and turning knob would sit on them. The size stays.
   const editingPath = useOverlayValue<PathEditUi>(UI_PATH_EDIT) !== null;
   const editingContent = useCanvasState((s) => s.editingId !== null && EDITED_TYPES.has(rt.doc().nodes[s.editingId]?.type ?? ""));
+  const editingPixels = useCanvasState((s) => s.pixel !== null);
   const docVersion = useDocVersion();
   const doc = rt.doc();
   const single = selection.length === 1 ? doc.nodes[selection[0]!] : undefined;
-  const handles = isTransformable(doc, single) && !editingPath && !editingContent;
+  const handles = isTransformable(doc, single) && !editingPath && !editingContent && !editingPixels;
   const turn = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const badge = useRef<HTMLDivElement>(null);

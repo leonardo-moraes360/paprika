@@ -292,6 +292,84 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
   return { width: W, height: H, data: out };
 }
 
+export interface FrameComposer {
+  width: number;
+  height: number;
+  data: Uint8Array;
+  pixel(x: number, y: number, layerId: string, value: ArrayLike<number> | null, out: Uint8Array | Uint8ClampedArray): void;
+}
+
+export function frameComposer(doc: Document, spriteId: string, frame: number, raster?: SpriteRaster): FrameComposer {
+  const base = raster ?? spriteRaster(doc, spriteId, frame);
+  const sprite = doc.nodes[spriteId] as SpriteNode;
+  const W = sprite.gridWidth;
+  const H = sprite.gridHeight;
+  const bpp = bytesPerPixel(sprite);
+  const palette = sprite.colorMode === "indexed" ? paletteRGBA(doc, sprite) : [];
+  const layers: { id: string; op: number; px: Uint8Array | null; has: Uint8Array | null }[] = [];
+  for (const lid of sprite.children) {
+    const layer = doc.nodes[lid];
+    if (layer?.type !== "sprite_layer" || !layer.visible || layer.reference) continue;
+    const entry = { id: lid, op: byte(layer.opacity * 255), px: null as Uint8Array | null, has: null as Uint8Array | null };
+    layers.push(entry);
+    const cel = celFor(layer, frame);
+    if (!cel || cel.data === undefined) continue;
+    const px = decodeCel(cel, bpp);
+    if (typeof px === "string") continue;
+    entry.px = new Uint8Array(W * H * bpp);
+    entry.has = new Uint8Array(W * H);
+    for (let cy = 0; cy < cel.h!; cy++) {
+      const y = cel.y! + cy;
+      if (y >= H) break;
+      const w = Math.min(cel.w!, W - cel.x!);
+      if (w <= 0) break;
+      entry.px.set(px.subarray(cy * cel.w! * bpp, (cy * cel.w! + w) * bpp), (y * W + cel.x!) * bpp);
+      entry.has.fill(1, y * W + cel.x!, y * W + cel.x! + w);
+    }
+  }
+  const src: RGBA8 = [0, 0, 0, 0];
+  return {
+    width: W,
+    height: H,
+    data: base.data,
+    pixel(x, y, layerId, value, out) {
+      const d = (y * W + x) * 4;
+      out[d] = out[d + 1] = out[d + 2] = out[d + 3] = 0;
+      const i = y * W + x;
+      for (const layer of layers) {
+        let v: ArrayLike<number>;
+        let p = 0;
+        if (layer.id === layerId && value) v = value;
+        else if (layer.px && layer.has![i]) {
+          v = layer.px;
+          p = i * bpp;
+        } else continue;
+        if (bpp === 1) {
+          const k = v[p]!;
+          if (k === sprite.transparentIndex) continue;
+          const c = palette[k];
+          if (!c) continue;
+          src[0] = c[0];
+          src[1] = c[1];
+          src[2] = c[2];
+          src[3] = c[3];
+        } else {
+          src[0] = v[p]!;
+          src[1] = v[p + 1]!;
+          src[2] = v[p + 2]!;
+          src[3] = v[p + 3]!;
+        }
+        const a = div255(src[3] * layer.op);
+        if (a === 0) continue;
+        const t = div255(out[d + 3]! * (255 - a));
+        const oa = a + t;
+        for (let k = 0; k < 3; k++) out[d + k] = Math.floor((src[k]! * a + out[d + k]! * t + (oa >> 1)) / oa);
+        out[d + 3] = oa;
+      }
+    },
+  };
+}
+
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {

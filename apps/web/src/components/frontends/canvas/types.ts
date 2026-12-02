@@ -11,6 +11,21 @@ export type CanvasTool = "select" | "frame" | "rect" | "ellipse" | "text" | "pen
 
 export type CanvasRenderer = "dom" | "cpu" | "gpu";
 
+export const pixelTools = ["pencil", "eraser", "bucket", "eyedropper", "line", "rect"] as const;
+export type PixelTool = (typeof pixelTools)[number];
+
+export type CanvasPixelEdit = {
+  spriteId: string;
+  layerId: string;
+  frame: number;
+  tool: PixelTool;
+  primary: number | null;
+  secondary: number | null;
+  brush: number;
+  grid: boolean;
+  onion: boolean;
+};
+
 export type Pt = { x: number; y: number };
 export type Box = { x: number; y: number; width: number; height: number };
 /** A node box in world units (the unrotated rectangle and the angle it is turned by around its centre). */
@@ -35,6 +50,7 @@ export type CanvasInput = {
   sampling?: boolean;
   /** The node picker is armed: the next click on the canvas hands the layer under the pointer to `onPick` (see `gestures/node-pick.ts`). */
   picking?: boolean;
+  pixel?: CanvasPixelEdit | null;
   /** Every new object asks the canvas to take the camera to something (an agent, a pin, nodes); see `CanvasFocusRequest`. */
   focusRequest?: CanvasFocusRequest | null;
 };
@@ -86,6 +102,8 @@ export type CanvasProps = {
   onSample?: (color: string | null) => void;
   /** The node picker got a click: the deepest layer under the pointer, or `null` on empty canvas. */
   onPick?: (id: string | null) => void;
+  onEditSprite?: (spriteId: string, layerId: string | null) => void;
+  onPixelSample?: (index: number | null, secondary: boolean) => void;
   /** Selection chosen by a gesture. The owner stores it; the canvas sees it back through the feed. */
   onSelect: (ids: readonly string[]) => void;
   onHover?: (id: string | null) => void;

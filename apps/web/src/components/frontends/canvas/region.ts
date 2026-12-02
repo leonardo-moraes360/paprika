@@ -2,7 +2,7 @@ import type { Document, Node } from "@paprika/core";
 import type { Store, StoreActionsFactory } from "@tanstack/react-store";
 import { createRegion } from "../_shared";
 import { linkedPatches, sameLinked, type Linked } from "./preview-node";
-import type { CanvasRenderer, CanvasTool, PreviewPatch } from "./types";
+import type { CanvasPixelEdit, CanvasRenderer, CanvasTool, PreviewPatch } from "./types";
 
 /**
  * The state of the canvas that many pieces read, each its own slice: a node asks "am I selected / hovered / being previewed",
@@ -22,6 +22,7 @@ export type CanvasState = {
   renderer: CanvasRenderer;
   /** The nodes the WASM layer paints (a node drops its fill, border and shadow in the DOM); empty while the DOM paints everything. */
   painted: ReadonlySet<string>;
+  pixel: CanvasPixelEdit | null;
 };
 
 export type CanvasActions = {
@@ -36,6 +37,7 @@ export type CanvasActions = {
   setRenderer: (renderer: CanvasRenderer) => void;
   /** Takes the set as it is: the layer hands over a new set only when the nodes it paints changed. */
   setPainted: (ids: ReadonlySet<string>) => void;
+  setPixel: (pixel: CanvasPixelEdit | null) => void;
 };
 
 /** The set while the DOM paints everything (one object, so a node's selector answers `false` without a lookup that differs). */
@@ -79,13 +81,14 @@ export const canvasActions: StoreActionsFactory<CanvasState, CanvasActions> = ({
   setEditing: (editingId) => setState((s) => (s.editingId === editingId ? s : { ...s, editingId })),
   setRenderer: (renderer) => setState((s) => (s.renderer === renderer ? s : { ...s, renderer })),
   setPainted: (painted) => setState((s) => (s.painted === painted ? s : { ...s, painted })),
+  setPixel: (pixel) => setState((s) => (s.pixel === pixel ? s : { ...s, pixel })),
 });
 
 export const CanvasStateRegion = createRegion<CanvasState, CanvasActions>("Canvas", canvasActions);
 
-export const initialCanvasState = (overrides: Partial<Pick<CanvasState, "selection" | "hoveredId" | "tool" | "renderer">> = {}): CanvasState => {
+export const initialCanvasState = (overrides: Partial<Pick<CanvasState, "selection" | "hoveredId" | "tool" | "renderer" | "pixel">> = {}): CanvasState => {
   const selection = overrides.selection ?? [];
-  return { selection, selected: new Set(selection), hoveredId: overrides.hoveredId ?? null, tool: overrides.tool ?? "select", preview: {}, editingId: null, renderer: overrides.renderer ?? "dom", painted: NO_PAINTED };
+  return { selection, selected: new Set(selection), hoveredId: overrides.hoveredId ?? null, tool: overrides.tool ?? "select", preview: {}, editingId: null, renderer: overrides.renderer ?? "dom", painted: NO_PAINTED, pixel: overrides.pixel ?? null };
 };
 
 export const CanvasProvider = CanvasStateRegion.Provider;
