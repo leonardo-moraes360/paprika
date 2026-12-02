@@ -1,0 +1,273 @@
+# Publishes the Docker image of a release to the GitHub Container Registry and to Docker Hub.
+# Not a check: it gates nothing. It runs only when the maintainer pushes a release tag (the cut in
+# docs/en-US/release.md) or starts it by hand for an existing tag. Before anything is pushed, the
+# image is built from the tag and goes through the same smoke test as the PR job `docker` in ci.yml.
+# What is pushed carries a BuildKit SBOM and provenance, is signed keyless with cosign (Sigstore),
+# and the SBOM is attested with the same signature; the digest, SBOM and SHA256SUMS are kept as a
+# workflow artifact.
+# See docs/en-US/docker.md ("Published images").
+name: Release image
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and publish (v0.1.0)
+        required: true
+        type: string
+      dry_run:
+        description: Build and smoke-test only, push nothing
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One run per tag; a second run for the same tag waits instead of racing the first one's pushes.
+concurrency:
+  group: release-image-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  GHCR_IMAGE: ghcr.io/${{ github.repository }}
+  # Repository variable, for example "<namespace>/paprika". Unset: Docker Hub is skipped (with a
+  # warning) and the image goes to GHCR only.
+  DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+
+jobs:
+  publish:
+    name: Build, smoke-test and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      # Keyless signing: cosign trades the job's OIDC token for a short-lived Sigstore certificate
+      # that names this workflow and the tag. No signing key is stored anywhere.
+      id-token: write
+    steps:
+      # Untrusted until checked: a dispatch input is free text. Only a strict semver tag passes.
+      - name: Resolve the tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          tag="$REF_NAME"
+          [ "$EVENT" = workflow_dispatch ] && tag="$INPUT_TAG"
+          if ! printf '%s' "$tag" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::'$tag' is not a release tag (v<major>.<minor>.<patch>[-<pre>])"
+            exit 1
+          fi
+          push=true
+          [ "$EVENT" = workflow_dispatch ] && [ "$DRY_RUN" = true ] && push=false
+          {
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+            echo "push=$push"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          # Every tag, to tell whether this one is the newest release (the `latest` tag below).
+          fetch-depth: 0
+          persist-credentials: false
+
+      # `latest`, `<major>.<minor>` and `<major>` move only for a stable release that is the newest
+      # one, so a patch on an older line or a pre-release never takes them over. `<major>` is skipped
+      # while the major is 0 (0.x makes no compatibility promise across minors).
+      - name: Image tags
+        id: tags
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          stable_tags=$(git tag --list 'v*' --sort=-v:refname | grep -Ev -- '-' || true)
+          newest=${stable_tags%%$'\n'*}
+          stable=false
+          case "$VERSION" in *-*) ;; *) stable=true ;; esac
+          moving=false
+          [ "$stable" = true ] && [ "$TAG" = "$newest" ] && moving=true
+          major=${VERSION%%.*}
+          minor=${VERSION#*.}; minor=${minor%%.*}
+          images="$GHCR_IMAGE"
+          if [ -n "$DOCKERHUB_IMAGE" ]; then
+            images="$images docker.io/$DOCKERHUB_IMAGE"
+          else
+            echo "::warning::Repository variable DOCKERHUB_IMAGE is not set: publishing to GHCR only."
+          fi
+          names="$VERSION"
+          if [ "$moving" = true ]; then
+            names="$names $major.$minor latest"
+            [ "$major" != 0 ] && names="$names $major"
+          fi
+          list=""
+          for image in $images; do
+            for name in $names; do list="$list$image:$name"$'\n'; done
+          done
+          {
+            echo "images=$images"
+            echo "list<<EOF"
+            printf '%s' "$list"
+            echo "EOF"
+            echo "created=$(git log -1 --format=%cI)"
+            echo "revision=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Image tags for $TAG"
+            echo
+            printf '%s' "$list" | sed 's/^/- `/; s/$/`/'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The same build as the PR job, with the release's version baked in. Loaded into the local
+      # daemon for the smoke test; no provenance here (an index cannot be loaded, see ci.yml).
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: paprika:release
+          cache-from: type=gha,scope=docker
+          provenance: false
+          build-args: |
+            VERSION=${{ steps.tag.outputs.version }}
+            REVISION=${{ steps.tags.outputs.revision }}
+            CREATED=${{ steps.tags.outputs.created }}
+
+      - name: The image reports the release version
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          got=$(docker run --rm --no-healthcheck paprika:release --version)
+          echo "paprika --version: $got"
+          case "$got" in *"$VERSION"*) ;; *) echo "::error::expected version $VERSION"; exit 1 ;; esac
+
+      - name: Smoke test
+        run: .github/scripts/docker-smoke.sh paprika:release
+
+      - name: Log in to GHCR
+        if: steps.tag.outputs.push == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Docker Hub
+        if: steps.tag.outputs.push == 'true' && env.DOCKERHUB_IMAGE != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Same inputs as the build above, so every stage comes from the builder's local cache: what is
+      # pushed is the image that passed the smoke test, now with an SBOM and a provenance
+      # attestation attached.
+      - name: Push
+        if: steps.tag.outputs.push == 'true'
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          cache-from: type=gha,scope=docker
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            VERSION=${{ steps.tag.outputs.version }}
+            REVISION=${{ steps.tags.outputs.revision }}
+            CREATED=${{ steps.tags.outputs.created }}
+
+      - name: Check what was pushed
+        if: steps.tag.outputs.push == 'true'
+        env:
+          TAGS: ${{ steps.tags.outputs.list }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          {
+            echo
+            echo "Digest: \`$DIGEST\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            got=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest)
+            [ "$got" = "$DIGEST" ] || { echo "::error::$ref points to $got, expected $DIGEST"; exit 1; }
+            echo "$ref -> $got"
+          done <<< "$TAGS"
+          first=$(printf '%s\n' "$TAGS" | head -n1)
+          docker pull --quiet "$first"
+          got=$(docker run --rm --no-healthcheck "$first" --version)
+          case "$got" in *"$VERSION"*) ;; *) echo "::error::$first reports '$got'"; exit 1 ;; esac
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: steps.tag.outputs.push == 'true'
+        with:
+          cosign-release: v3.1.6
+
+      # The digest is the image's checksum: every tag above resolves to it, and the signature and
+      # the SBOM attestation are bound to it, not to a tag. The SBOM is the SPDX document BuildKit
+      # generated and attached to the image (`sbom: true`); it is also attested with cosign so it
+      # carries the same keyless signature, and kept as a workflow artifact with SHA256SUMS.
+      - name: Sign the image and attest its SBOM
+        if: steps.tag.outputs.push == 'true'
+        env:
+          IMAGES: ${{ steps.tags.outputs.images }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          mkdir -p release-image
+          first=${IMAGES%% *}
+          # One platform: .SBOM is the document itself; several: a map keyed by platform.
+          docker buildx imagetools inspect "$first@$DIGEST" --format '{{ json .SBOM }}' \
+            | jq 'if has("SPDX") then .SPDX else .["linux/amd64"].SPDX end' > release-image/sbom.spdx.json
+          jq -e '.spdxVersion' release-image/sbom.spdx.json > /dev/null
+          : > release-image/digests.txt
+          for image in $IMAGES; do
+            echo "$image@$DIGEST" >> release-image/digests.txt
+            cosign sign --yes "$image@$DIGEST"
+            cosign attest --yes --type spdxjson --predicate release-image/sbom.spdx.json "$image@$DIGEST"
+          done
+          (cd release-image && sha256sum sbom.spdx.json digests.txt > SHA256SUMS)
+          {
+            echo
+            echo "Signed (keyless, Sigstore) and SBOM attested:"
+            sed 's/^/- `/; s/$/`/' release-image/digests.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The same check a user runs (docs/en-US/docker.md): the signature and the SBOM attestation
+      # must verify against this workflow's identity for this repository.
+      - name: Verify the signature and the attestation
+        if: steps.tag.outputs.push == 'true'
+        env:
+          IMAGES: ${{ steps.tags.outputs.images }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          REPO: ${{ github.repository }}
+        run: |
+          identity="^https://github.com/$REPO/.github/workflows/release-image.yml@refs/(tags/v.+|heads/main)$"
+          for image in $IMAGES; do
+            cosign verify "$image@$DIGEST" \
+              --certificate-identity-regexp "$identity" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+            cosign verify-attestation "$image@$DIGEST" --type spdxjson \
+              --certificate-identity-regexp "$identity" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+            echo "$image@$DIGEST: signature and SBOM attestation verified"
+          done
+
+      - name: Keep the SBOM and checksums
+        if: steps.tag.outputs.push == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paprika-${{ steps.tag.outputs.version }}-image
+          path: release-image/
+          if-no-files-found: error

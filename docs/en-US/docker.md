@@ -107,6 +107,51 @@ It runs as uid/gid 65532, like the images before it, so an existing volume keeps
 
 Labels (`org.opencontainers.image.source`, `.licenses`, `.version`, `.revision`, `.created`) come from build arguments: `docker build --build-arg VERSION=1.2.3 --build-arg REVISION=$(git rev-parse HEAD) .` (Compose reads `PAPRIKA_VERSION` and `PAPRIKA_REVISION`). `VERSION` also sets the binary's version (`paprika --version`, MCP `serverInfo.version`); without it both say `dev`. Cutting a release: [releases](release.md).
 
+## Published images
+
+Each release is published by [`release-image.yml`](../../.github/workflows/release-image.yml) to the GitHub Container Registry and to Docker Hub (linux/amd64):
+
+| Registry | Image |
+| --- | --- |
+| GHCR | `ghcr.io/leonardo-moraes360/paprika` |
+| Docker Hub | the repository variable `DOCKERHUB_IMAGE` (`<namespace>/paprika`) |
+
+Tags: the version (`0.1.0`) always; `<major>.<minor>` (`0.1`), `<major>` (from 1.0 on) and `latest` only when the release is stable and the newest one, so a patch on an older line or a pre-release never moves them. Run a published image instead of building one:
+
+```bash
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:0.1.0
+```
+
+What the workflow does, in order: builds the image from the tag with `VERSION`, `REVISION` and `CREATED` (the tag's commit time) set; checks that `paprika --version` prints the version; runs the CI smoke test ([CI](#ci)); pushes the same build with a BuildKit **SBOM** (SPDX) and **provenance** (`mode=max`) attached; checks that every tag points to the pushed digest; **signs** the digest in each registry with cosign, keyless (Sigstore: the certificate names this workflow and the tag, no key is stored); **attests** the SBOM with the same signature; verifies both; and keeps `sbom.spdx.json`, `digests.txt` and `SHA256SUMS` as a workflow artifact. The digest (`sha256:…`) is the image's checksum: pull and run by digest to get exactly what was signed.
+
+Verify a published image before running it:
+
+```bash
+IMAGE=ghcr.io/leonardo-moraes360/paprika@sha256:<digest>   # or :<version>
+ID='^https://github.com/leonardo-moraes360/paprika/.github/workflows/release-image.yml@refs/(tags/v.+|heads/main)$'
+cosign verify "$IMAGE" \
+  --certificate-identity-regexp "$ID" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify-attestation "$IMAGE" --type spdxjson \
+  --certificate-identity-regexp "$ID" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  | jq -r '.payload' | base64 -d | jq '.predicate.packages | length'   # the SBOM's package count
+docker buildx imagetools inspect "$IMAGE" --format '{{ json .SBOM }}'   # the SBOM BuildKit attached
+docker buildx imagetools inspect "$IMAGE" --format '{{ json .Provenance }}'
+```
+
+It runs when a `v*` tag is pushed (the cut in [releases](release.md)), and by hand from the Actions tab (**Release image → Run workflow**) for a tag that already exists, with **dry run** on by default (build and smoke test, nothing pushed). Nothing else publishes an image.
+
+One-time setup in the repository settings:
+
+- **Secrets and variables → Actions → Variables:** `DOCKERHUB_IMAGE` = `<namespace>/paprika`. Without it the workflow publishes to GHCR only and says so in a warning.
+- **Secrets:** `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub personal access token with *Read & Write* on that repository; not the password).
+- GHCR needs nothing: the job's `GITHUB_TOKEN` pushes. After the first push, set the package to **Public** in the package settings (GHCR creates it private), so it can be pulled without logging in.
+
+`cosign-release` in the workflow is not an action, so Dependabot does not bump it: update it by hand with the installer.
+
+arm64 is not published yet: the Rust stages and the `wasm-bindgen` download are fixed to x86_64.
+
 ## How the image is built
 
 `# syntax=docker/dockerfile:1`, BuildKit. The stages are independent, so the Rust, Go and Node builds run in parallel; each splits "dependencies" from "our code" so an edit to a source file rebuilds only the last step:
