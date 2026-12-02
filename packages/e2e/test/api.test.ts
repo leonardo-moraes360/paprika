@@ -1604,6 +1604,28 @@ describe("API: MCP", () => {
     await call(client, "delete_nodes", { ids: [spriteId] });
   });
 
+  it("pixel art: import_sprite mapeia a folha numa paleta dada, por lista ou .gpl, e recusa cor fora dela (PAP-A-127)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const sheet = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAYAAAD5PA/NAAAAEklEQVR4nGP4z8AAQv8hNAMDADzUBfseQM5LAAAAAElFTkSuQmCC";
+    const gpl = "GIMP Palette\nName: Projeto\n#\n  0   0 255\tAzul\n255   0   0\tVermelho\n";
+    const ids: string[] = [];
+    for (const palette of [["#0000ff", { color: "#ff0000", name: "Vermelho" }], gpl]) {
+      const imported = (await call(client, "import_sprite", { src: sheet, slice: { width: 1, height: 1 }, palette })) as WithStruct;
+      expect(imported.isError, textOf(imported)).toBeFalsy();
+      expect(imported.structuredContent).toMatchObject({ colorMode: "indexed", frames: 3, paletteSize: 3 });
+      const { spriteId, layerIds } = imported.structuredContent as { spriteId: string; layerIds: string[] };
+      ids.push(spriteId);
+      const frame0 = (await call(client, "get_pixels", { id: layerIds[0], frame: 0 })) as WithStruct;
+      const frame1 = (await call(client, "get_pixels", { id: layerIds[0], frame: 1 })) as WithStruct;
+      expect(frame0.structuredContent).toMatchObject({ rows: ["2"] });
+      expect(frame1.structuredContent).toMatchObject({ rows: ["1"] });
+    }
+    const outside = await call(client, "import_sprite", { src: sheet, slice: { width: 1, height: 1 }, palette: ["#ff0000"] });
+    expect(outside.isError).toBe(true);
+    expect(textOf(outside)).toContain("1 image color not in the palette: #0000ff");
+    await call(client, "delete_nodes", { ids });
+  });
+
   it("entradas estritas: padding de 2 valores, argumentos desconhecidos, get_nodes parcial, export_image svg", async () => {
     const c = client;
     const ok = await call(c, "create_nodes", {

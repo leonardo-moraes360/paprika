@@ -316,7 +316,7 @@ func sliceSheet(sheet *image.NRGBA, sl sheetSlice) ([]*image.NRGBA, int, error) 
 	return out, dropped, nil
 }
 
-func spriteFromImages(frames []*image.NRGBA, mode string, duration float64) (*importedSprite, error) {
+func spriteFromImages(frames []*image.NRGBA, mode string, duration float64, target *targetPalette) (*importedSprite, error) {
 	w, h := frames[0].Bounds().Dx(), frames[0].Bounds().Dy()
 	for i, f := range frames {
 		if f.Bounds().Dx() != w || f.Bounds().Dy() != h {
@@ -334,18 +334,24 @@ func spriteFromImages(frames []*image.NRGBA, mode string, duration float64) (*im
 				continue
 			}
 			c := [4]uint8{f.Pix[i], f.Pix[i+1], f.Pix[i+2], f.Pix[i+3]}
-			if _, ok := index[c]; !ok && len(colors) <= core.SpriteMaxPalette {
+			if _, ok := index[c]; !ok && (target != nil || len(colors) <= core.SpriteMaxPalette) {
 				index[c] = len(colors) + 1
 				colors = append(colors, c)
 			}
 		}
 	}
 	fits := len(colors) < core.SpriteMaxPalette
-	if mode == "indexed" && !fits {
-		return nil, fmt.Errorf("the image has more than %d colors; import it with colorMode \"rgba\"", core.SpriteMaxPalette-1)
-	}
 	s := &importedSprite{w: w, h: h, mode: "rgba", bpp: 4}
-	if mode == "indexed" || mode == "auto" && fits {
+	if target != nil {
+		mapped, warn, err := target.mapColors(colors)
+		if err != nil {
+			return nil, err
+		}
+		index, s.warnings = mapped, warn
+		s.mode, s.bpp, s.transp, s.palette = "indexed", 1, 0.0, target.entries
+	} else if mode == "indexed" && !fits {
+		return nil, fmt.Errorf("the image has more than %d colors; import it with colorMode \"rgba\"", core.SpriteMaxPalette-1)
+	} else if mode == "indexed" || mode == "auto" && fits {
 		s.mode, s.bpp, s.transp = "indexed", 1, 0.0
 		s.palette = []any{jsonv.NewObject("color", "#00000000", "name", "transparent")}
 		for _, c := range colors {
@@ -412,7 +418,7 @@ func buildImportedSprite(a *jsonv.Object) (*importedSprite, error) {
 			if len(srcs) > 1 {
 				return nil, fmt.Errorf("%s: an .aseprite file is imported alone, not in a list", label)
 			}
-			for _, k := range []string{"slice", "colorMode", "duration", "tags"} {
+			for _, k := range []string{"slice", "colorMode", "duration", "tags", "palette", "paletteMatch"} {
 				if a.Has(k) {
 					return nil, fmt.Errorf("%s does not apply to an .aseprite file: its frames, colors and tags come from the file", k)
 				}
@@ -450,7 +456,18 @@ func buildImportedSprite(a *jsonv.Object) (*importedSprite, error) {
 	if a.Has("duration") {
 		duration = a.Num("duration")
 	}
-	s, err := spriteFromImages(images, mode, duration)
+	var target *targetPalette
+	if v, ok := a.Get("palette"); ok {
+		if mode == "rgba" {
+			return nil, errors.New(`palette makes an indexed sprite; leave colorMode out or set it to "indexed"`)
+		}
+		if target, err = buildTargetPalette(v, a.Str("paletteMatch")); err != nil {
+			return nil, err
+		}
+	} else if a.Has("paletteMatch") {
+		return nil, errors.New("paletteMatch needs palette")
+	}
+	s, err := spriteFromImages(images, mode, duration, target)
 	if err != nil {
 		return nil, err
 	}
@@ -477,6 +494,11 @@ func registerSpriteImportTool(k spriteToolKit) {
 		))},
 		z.Field{Name: "colorMode", Schema: z.Optional(z.Enum("auto", "indexed", "rgba"))},
 		z.Field{Name: "duration", Schema: z.Optional(z.Int().Min(1).Max(65_535))},
+		z.Field{Name: "palette", Schema: z.Optional(z.Union(z.String().Min(1).Max(200_000), z.Array(z.Union(z.String().Min(1).Max(64), z.Object(
+			z.Field{Name: "color", Schema: z.String().Min(1).Max(64)},
+			z.Field{Name: "name", Schema: z.Optional(z.String().Max(100))},
+		))).Min(1).Max(core.SpriteMaxPalette)))},
+		z.Field{Name: "paletteMatch", Schema: z.Optional(z.Enum("exact", "nearest"))},
 		z.Field{Name: "tags", Schema: z.Optional(z.Array(z.Object(
 			z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
 			z.Field{Name: "from", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
