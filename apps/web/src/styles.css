@@ -128,6 +128,52 @@
 }
 
 /*
+ * One scrollbar for every scrollable element outside the canvas world (the same look as `ui/scroll-area.tsx`): a
+ * transparent 10 px gutter with no arrows, a 6 px thumb 2 px from the edge in `--color-field`, `--color-muted` on hover
+ * and drag. Chromium and Safari read the ::-webkit-scrollbar rules; Firefox gets the standard properties only, since
+ * Chromium ignores ::-webkit-scrollbar on an element that sets them.
+ */
+@layer base {
+  :where(:not([data-canvas-world], [data-canvas-world] *))::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+    background-color: transparent;
+  }
+  :where(:not([data-canvas-world], [data-canvas-world] *))::-webkit-scrollbar-track,
+  :where(:not([data-canvas-world], [data-canvas-world] *))::-webkit-scrollbar-corner {
+    background-color: transparent;
+  }
+  :where(:not([data-canvas-world], [data-canvas-world] *))::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  :where(:not([data-canvas-world], [data-canvas-world] *))::-webkit-scrollbar-thumb {
+    min-width: 24px;
+    min-height: 24px;
+    border: 2px solid transparent;
+    border-radius: 5px;
+    background-color: var(--color-field);
+    background-clip: padding-box;
+  }
+  :where(:not([data-canvas-world], [data-canvas-world] *))::-webkit-scrollbar-thumb:hover,
+  :where(:not([data-canvas-world], [data-canvas-world] *))::-webkit-scrollbar-thumb:active {
+    background-color: var(--color-muted);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    :where(:not([data-canvas-world], [data-canvas-world] *)) {
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-field) transparent;
+    }
+  }
+  @media (forced-colors: active) {
+    :where(:not([data-canvas-world], [data-canvas-world] *))::-webkit-scrollbar-thumb {
+      background-color: CanvasText;
+    }
+  }
+}
+
+/*
  * Overview → canvas (`overview/open-transition.ts`, same timings): the brand pattern fades in over 300 ms, then swaps
  * color and monochrome every 300 ms; `data-view-transition` on <html> picks the view transition in flight.
  */
