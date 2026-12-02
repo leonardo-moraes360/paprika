@@ -176,3 +176,123 @@ func TestSpritePixelToolErrors(t *testing.T) {
 		t.Fatalf("unlinked %v", rows)
 	}
 }
+
+func TestSetPalette(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m)
+	id, base := sc.Str("spriteId"), sc.Strings("layerIds")[0]
+	callTool(t, m, "paint_pixels", obj("id", base, "rows", []any{"12"}, "legend", obj("1", 1.0, "2", 2.0)))
+	r, text := callTool(t, m, "set_palette", obj("id", id, "set", []any{obj("index", 1.0, "color", "#00ff00")}, "add", []any{"#ffffff"}))
+	if r == nil {
+		t.Fatal(text)
+	}
+	got := r.Obj("structuredContent")
+	if pal := got.Arr("palette"); len(pal) != 4 || pal[1].(*jsonv.Object).Str("color") != "#00ff00" || !slices.Equal(got.Arr("added"), []any{3.0}) {
+		t.Fatalf("palette %v", got)
+	}
+	r, text = callTool(t, m, "set_palette", obj("id", base, "colors", []any{"#00000000", "#0000ff", "#00ff00"}, "remap", []any{[]any{1.0, 2.0}, []any{2.0, 1.0}}))
+	if r == nil {
+		t.Fatal(text)
+	}
+	if r.Obj("structuredContent").Num("remappedLayers") != 1 {
+		t.Fatalf("remapped %v", r.Obj("structuredContent"))
+	}
+	if rows := pixelRows(t, m, base, "region", obj("x", 0.0, "y", 0.0, "w", 2.0, "h", 1.0)); !slices.Equal(rows, []string{"21"}) {
+		t.Fatalf("rows %v", rows)
+	}
+	comp, _ := callTool(t, m, "get_pixels", obj("id", id, "region", obj("x", 0.0, "y", 0.0, "w", 2.0, "h", 1.0)))
+	if l := comp.Obj("structuredContent").Obj("legend"); l.Str("0") != "#00ff00" || l.Str("1") != "#0000ff" {
+		t.Fatalf("composite colors must not change: %v", l)
+	}
+	if _, text := callTool(t, m, "undo", obj()); text == "" {
+		t.Fatal("undo")
+	}
+	if rows := pixelRows(t, m, base, "region", obj("x", 0.0, "y", 0.0, "w", 2.0, "h", 1.0)); !slices.Equal(rows, []string{"12"}) {
+		t.Fatalf("undo rows %v", rows)
+	}
+	for _, c := range []struct {
+		args *jsonv.Object
+		want string
+	}{
+		{obj("id", id, "colors", []any{"#00000000", "#ff0000"}), "pixels still use index(es) 2"},
+		{obj("id", id), "nothing to change"},
+		{obj("id", id, "set", []any{obj("index", 9.0, "color", "#fff")}), "past the end of the palette"},
+		{obj("id", "nope", "add", []any{"#fff"}), `node "nope" not found`},
+	} {
+		if r, text := callTool(t, m, "set_palette", c.args); r != nil || !strings.Contains(text, c.want) {
+			t.Errorf("%v: %q want %q", c.args, text, c.want)
+		}
+	}
+}
+
+func TestEditFrames(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m)
+	id, base := sc.Str("spriteId"), sc.Strings("layerIds")[0]
+	callTool(t, m, "paint_pixels", obj("id", base, "frame", 1.0, "points", []any{[]any{0.0, 0.0, 1.0}}))
+	r, text := callTool(t, m, "edit_frames", obj("id", id, "action", "duplicate", "at", 1.0, "frameDurations", []any{80.0, 90.0, 120.0}, "tags", []any{obj("name", "run", "from", 1.0, "to", 2.0, "direction", "pingpong")}))
+	if r == nil {
+		t.Fatal(text)
+	}
+	got := r.Obj("structuredContent")
+	if got.Num("frames") != 3 || !slices.Equal(got.Arr("durations"), []any{80.0, 90.0, 120.0}) || got.Arr("tags")[0].(*jsonv.Object).Str("name") != "run" {
+		t.Fatalf("edit %v", got)
+	}
+	if rows := pixelRows(t, m, base, "frame", 2.0, "region", obj("x", 0.0, "y", 0.0, "w", 1.0, "h", 1.0)); !slices.Equal(rows, []string{"1"}) {
+		t.Fatalf("duplicated frame %v", rows)
+	}
+	if r, _ := callTool(t, m, "edit_frames", obj("id", id, "frameDurations", 50.0)); !slices.Equal(r.Obj("structuredContent").Arr("durations"), []any{50.0, 50.0, 50.0}) {
+		t.Fatalf("one duration %v", r.Obj("structuredContent"))
+	}
+	for _, c := range []struct {
+		args *jsonv.Object
+		want string
+	}{
+		{obj("id", id, "action", "delete"), "delete needs at"},
+		{obj("id", id, "at", 1.0, "tags", []any{}), "at goes with action"},
+		{obj("id", id, "frameDurations", []any{1.0}), "frameDurations has 1 entries; the sprite has 3 frame(s)"},
+		{obj("id", id, "action", "delete", "at", 2.0, "count", 4.0), "do not exist"},
+		{obj("id", id, "tags", []any{obj("name", "x", "from", 0.0, "to", 9.0)}), `tag "x" ends at frame 9`},
+		{obj("id", id), "nothing to change"},
+	} {
+		if r, text := callTool(t, m, "edit_frames", c.args); r != nil || !strings.Contains(text, c.want) {
+			t.Errorf("%v: %q want %q", c.args, text, c.want)
+		}
+	}
+}
+
+func TestExportSpriteTool(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m, "name", "Hero", "tags", []any{obj("name", "walk", "from", 0.0, "to", 1.0)})
+	id := sc.Str("spriteId")
+	callTool(t, m, "paint_pixels", obj("id", id, "points", []any{[]any{0.0, 0.0, 1.0}}))
+	r, text := callTool(t, m, "export_sprite", obj("id", id, "scale", 2.0, "padding", 1.0, "json", "aseprite"))
+	if r == nil {
+		t.Fatal(text)
+	}
+	content := r.Arr("content")
+	if len(content) != 3 || content[0].(*jsonv.Object).Str("type") != "image" || !strings.Contains(content[1].(*jsonv.Object).Str("text"), `"image": "Hero-sheet.png"`) {
+		t.Fatalf("content %v", content)
+	}
+	if got := r.Obj("structuredContent"); got.Num("width") != 33 || got.Num("height") != 8 || got.Num("frames") != 2 {
+		t.Fatalf("sheet %v", got)
+	}
+	r, _ = callTool(t, m, "export_sprite", obj("id", sc.Strings("layerIds")[0], "format", "frames", "name", "x"))
+	if res := r.Arr("content")[0].(*jsonv.Object).Obj("resource"); res.Str("mimeType") != "application/zip" || res.Str("uri") != "paprika://export/x-frames.zip" {
+		t.Fatalf("zip %v", res)
+	}
+	r, text = callTool(t, m, "export_sprite", obj("id", id, "format", "gif", "tag", "walk", "dir", "sprites"))
+	if r == nil {
+		t.Fatal(text)
+	}
+	files := r.Obj("structuredContent").Arr("files")
+	if p := files[0].(*jsonv.Object).Str("path"); !strings.HasSuffix(p, "sprites/Hero.gif") || len(r.Arr("content")) != 1 {
+		t.Fatalf("written %v", files)
+	}
+	if r, text := callTool(t, m, "export_sprite", obj("id", id, "tag", "run")); r != nil || !strings.Contains(text, "tags: walk") {
+		t.Fatalf("tag: %q", text)
+	}
+}

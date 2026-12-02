@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/leonardo-moraes360/paprika/server/internal/export"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
 	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
 )
@@ -19,6 +20,7 @@ type spriteToolKit struct {
 	applyHere   func(a *jsonv.Object, ops []any, lbl string) (*core.ApplyResult, WorkspaceHead, error)
 	stamp       func(out *jsonv.Object, head WorkspaceHead)
 	placeSchema z.Schema
+	dbPath      func() string
 }
 
 func spriteColorSchema() z.Schema {
@@ -56,6 +58,8 @@ func spritePaletteArg(a *jsonv.Object, indexed bool) ([]any, error) {
 }
 
 func registerSpriteTools(k spriteToolKit) {
+	registerSpriteEditTools(k)
+	registerSpriteImportTool(k)
 	k.add("create_sprite", z.Object(
 		z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
 		z.Field{Name: "gridWidth", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
@@ -423,4 +427,370 @@ func layerRGBA(doc *core.Document, t spriteTarget, g *pixelGrid) []byte {
 		}
 	}
 	return out
+}
+
+func spriteOf(doc *core.Document, id string) (*core.Node, error) {
+	n := core.GetNode(doc, id)
+	if n == nil {
+		return nil, fmt.Errorf("node %q not found", id)
+	}
+	if n.Str("type") == "sprite_layer" {
+		pid, _ := n.Get("parentId")
+		s, _ := pid.(string)
+		n = core.GetNode(doc, s)
+	}
+	if n == nil || n.Str("type") != "sprite" {
+		return nil, fmt.Errorf("%q is not a sprite", id)
+	}
+	return n, nil
+}
+
+func paletteEntry(v any) *jsonv.Object {
+	switch e := v.(type) {
+	case string:
+		return jsonv.NewObject("color", e)
+	case *jsonv.Object:
+		return jsonv.Clone(e).(*jsonv.Object)
+	}
+	return nil
+}
+
+func spriteLayers(doc *core.Document, sprite *core.Node) []*core.Node {
+	var out []*core.Node
+	for _, id := range sprite.Strings("children") {
+		if l := core.GetNode(doc, id); l != nil && l.Str("type") == "sprite_layer" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func remapLayerCels(layer *core.Node, table [256]byte) (*jsonv.Object, bool, error) {
+	cels := layer.Obj("cels")
+	next := jsonv.NewObject()
+	changed := false
+	for _, key := range cels.Keys() {
+		cel := cels.Obj(key)
+		if !cel.Has("data") {
+			next.Set(key, jsonv.Clone(cel))
+			continue
+		}
+		px, msg := core.DecodeCel(cel, 1)
+		if msg != "" {
+			return nil, false, fmt.Errorf("cel %s of %q: %s", key, layer.Str("id"), msg)
+		}
+		for i, v := range px {
+			if table[v] != v {
+				px[i] = table[v]
+				changed = true
+			}
+		}
+		c := jsonv.Clone(cel).(*jsonv.Object)
+		c.Set("data", core.EncodeCel(px, 1))
+		next.Set(key, c)
+	}
+	return next, changed, nil
+}
+
+func usedIndexes(layers []*core.Node) ([256]bool, error) {
+	var used [256]bool
+	for _, l := range layers {
+		cels := l.Obj("cels")
+		for _, key := range cels.Keys() {
+			cel := cels.Obj(key)
+			if !cel.Has("data") {
+				continue
+			}
+			px, msg := core.DecodeCel(cel, 1)
+			if msg != "" {
+				return used, fmt.Errorf("cel %s of %q: %s", key, l.Str("id"), msg)
+			}
+			for _, v := range px {
+				used[v] = true
+			}
+		}
+	}
+	return used, nil
+}
+
+func registerSpriteEditTools(k spriteToolKit) {
+	paletteItem := z.Union(z.String().Min(1).Max(64), z.Object(
+		z.Field{Name: "color", Schema: z.String().Min(1).Max(64)},
+		z.Field{Name: "name", Schema: z.Optional(z.String().Max(100))},
+	))
+	k.add("set_palette", z.Object(
+		z.Field{Name: "id", Schema: z.String().Min(1)},
+		z.Field{Name: "colors", Schema: z.Optional(z.Array(paletteItem).Max(core.SpriteMaxPalette))},
+		z.Field{Name: "set", Schema: z.Optional(z.Array(z.Object(
+			z.Field{Name: "index", Schema: z.Int().Min(0).Max(core.SpriteMaxPalette - 1)},
+			z.Field{Name: "color", Schema: z.String().Min(1).Max(64)},
+			z.Field{Name: "name", Schema: z.Optional(z.String().Max(100))},
+		)).Max(core.SpriteMaxPalette))},
+		z.Field{Name: "add", Schema: z.Optional(z.Array(paletteItem).Max(core.SpriteMaxPalette))},
+		z.Field{Name: "remap", Schema: z.Optional(z.Array(z.Tuple(z.Int().Min(0).Max(core.SpriteMaxPalette-1), z.Int().Min(0).Max(core.SpriteMaxPalette-1))).Max(core.SpriteMaxPalette))},
+		label(), batch(), workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		doc, err := k.docOf(a)
+		if err != nil {
+			return nil, err
+		}
+		sprite, err := spriteOf(doc, a.Str("id"))
+		if err != nil {
+			return nil, err
+		}
+		if !a.Has("colors") && !a.Has("set") && !a.Has("add") && !a.Has("remap") {
+			return nil, fmt.Errorf("nothing to change: pass colors, set, add or remap")
+		}
+		indexed := sprite.Str("colorMode") == "indexed"
+		var pal []any
+		if a.Has("colors") {
+			for _, v := range a.Arr("colors") {
+				pal = append(pal, paletteEntry(v))
+			}
+		} else {
+			for _, v := range sprite.Arr("palette") {
+				pal = append(pal, jsonv.Clone(v))
+			}
+		}
+		for i, raw := range a.Arr("set") {
+			s := raw.(*jsonv.Object)
+			idx := int(s.Num("index"))
+			if idx > len(pal) {
+				return nil, fmt.Errorf("set[%d]: index %d is past the end of the palette (%d colors); use add", i, idx, len(pal))
+			}
+			e := jsonv.NewObject("color", s.Str("color"))
+			if s.Has("name") {
+				e.Set("name", s.Str("name"))
+			}
+			if idx == len(pal) {
+				pal = append(pal, e)
+			} else {
+				pal[idx] = e
+			}
+		}
+		firstAdded := len(pal)
+		for _, v := range a.Arr("add") {
+			pal = append(pal, paletteEntry(v))
+		}
+		if len(pal) > core.SpriteMaxPalette {
+			return nil, fmt.Errorf("the palette would have %d colors; the cap is %d", len(pal), core.SpriteMaxPalette)
+		}
+		layers := spriteLayers(doc, sprite)
+		var ops []any
+		if a.Has("remap") {
+			if !indexed {
+				return nil, fmt.Errorf("remap rewrites palette indexes; sprite %q is rgba", sprite.Str("id"))
+			}
+			var table [256]byte
+			for i := range table {
+				table[i] = byte(i)
+			}
+			for _, raw := range a.Arr("remap") {
+				pair := raw.([]any)
+				table[int(pair[0].(float64))] = byte(pair[1].(float64))
+			}
+			for _, l := range layers {
+				cels, changed, err := remapLayerCels(l, table)
+				if err != nil {
+					return nil, err
+				}
+				if changed {
+					ops = append(ops, jsonv.NewObject("op", "update", "id", l.Str("id"), "props", jsonv.NewObject("cels", cels)))
+				}
+			}
+		}
+		ops = append([]any{jsonv.NewObject("op", "update", "id", sprite.Str("id"), "props", jsonv.NewObject("palette", pal))}, ops...)
+		if indexed {
+			probe, err := core.ApplyOps(doc, ops)
+			if err != nil {
+				return nil, err
+			}
+			used, err := usedIndexes(spriteLayers(probe.Doc, core.GetNode(probe.Doc, sprite.Str("id"))))
+			if err != nil {
+				return nil, err
+			}
+			var missing []string
+			for i := len(pal); i < 256; i++ {
+				if used[i] {
+					missing = append(missing, fmt.Sprint(i))
+				}
+			}
+			if len(missing) > 0 {
+				return nil, fmt.Errorf("pixels still use index(es) %s, past the end of the %d-color palette; keep those entries or remap them", strings.Join(missing, ", "), len(pal))
+			}
+		}
+		_, head, err := k.applyHere(a, ops, spriteArgLabel(a, "set palette"))
+		if err != nil {
+			return nil, err
+		}
+		palOut := make([]any, 0, len(pal))
+		for i, e := range pal {
+			palOut = append(palOut, jsonv.NewObject("index", float64(i), "color", e.(*jsonv.Object).Str("color")))
+		}
+		out := jsonv.NewObject("version", float64(head.Version), "spriteId", sprite.Str("id"), "palette", palOut, "remappedLayers", float64(len(ops)-1))
+		if a.Has("add") {
+			added := []any{}
+			for i := firstAdded; i < len(pal); i++ {
+				added = append(added, float64(i))
+			}
+			out.Set("added", added)
+		}
+		k.stamp(out, head)
+		return jsonResult(out), nil
+	})
+
+	k.add("edit_frames", z.Object(
+		z.Field{Name: "id", Schema: z.String().Min(1)},
+		z.Field{Name: "action", Schema: z.Optional(z.Enum("insert", "delete", "move", "duplicate"))},
+		z.Field{Name: "at", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames))},
+		z.Field{Name: "count", Schema: z.Optional(z.Int().Min(1).Max(core.SpriteMaxFrames))},
+		z.Field{Name: "to", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
+		z.Field{Name: "durations", Schema: z.Optional(z.Array(z.Int().Min(1).Max(65_535)).Min(1).Max(core.SpriteMaxFrames))},
+		z.Field{Name: "frameDurations", Schema: z.Optional(z.Union(z.Int().Min(1).Max(65_535), z.Array(z.Int().Min(1).Max(65_535)).Min(1).Max(core.SpriteMaxFrames)))},
+		z.Field{Name: "tags", Schema: z.Optional(z.Array(z.Object(
+			z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
+			z.Field{Name: "from", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
+			z.Field{Name: "to", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
+			z.Field{Name: "direction", Schema: z.Optional(z.Enum("forward", "reverse", "pingpong", "pingpong_reverse"))},
+		)).Max(256))},
+		label(), batch(), workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		doc, err := k.docOf(a)
+		if err != nil {
+			return nil, err
+		}
+		sprite, err := spriteOf(doc, a.Str("id"))
+		if err != nil {
+			return nil, err
+		}
+		id := sprite.Str("id")
+		if !a.Has("action") && !a.Has("frameDurations") && !a.Has("tags") {
+			return nil, fmt.Errorf("nothing to change: pass action, frameDurations or tags")
+		}
+		var ops []any
+		if a.Has("action") {
+			if !a.Has("at") {
+				return nil, fmt.Errorf("%s needs at (a frame index, from 0)", a.Str("action"))
+			}
+			op := jsonv.NewObject("op", "sprite_frames", "id", id, "action", a.Str("action"), "at", a.Num("at"))
+			for _, key := range []string{"count", "to", "durations"} {
+				if v, ok := a.Get(key); ok {
+					op.Set(key, jsonv.Clone(v))
+				}
+			}
+			ops = append(ops, op)
+		} else {
+			for _, key := range []string{"at", "count", "to", "durations"} {
+				if a.Has(key) {
+					return nil, fmt.Errorf("%s goes with action", key)
+				}
+			}
+		}
+		if a.Has("frameDurations") || a.Has("tags") {
+			probe, err := core.ApplyOps(doc, ops)
+			if err != nil {
+				return nil, err
+			}
+			n := len(core.GetNode(probe.Doc, id).Arr("frames"))
+			props := jsonv.NewObject()
+			if v, ok := a.Get("frameDurations"); ok {
+				var ds []any
+				if list, isList := v.([]any); isList {
+					if len(list) != n {
+						return nil, fmt.Errorf("frameDurations has %d entries; the sprite has %d frame(s) after this edit", len(list), n)
+					}
+					ds = list
+				} else {
+					ds = make([]any, n)
+					for i := range ds {
+						ds[i] = v
+					}
+				}
+				frames := make([]any, n)
+				for i, d := range ds {
+					frames[i] = jsonv.NewObject("duration", d)
+				}
+				props.Set("frames", frames)
+			}
+			if a.Has("tags") {
+				props.Set("tags", jsonv.Clone(a.Arr("tags")))
+			}
+			ops = append(ops, jsonv.NewObject("op", "update", "id", id, "props", props))
+		}
+		_, head, err := k.applyHere(a, ops, spriteArgLabel(a, "edit frames"))
+		if err != nil {
+			return nil, err
+		}
+		after := core.GetNode(head.Doc, id)
+		durations := []any{}
+		for _, f := range after.Arr("frames") {
+			durations = append(durations, f.(*jsonv.Object).Num("duration"))
+		}
+		out := jsonv.NewObject("version", float64(head.Version), "spriteId", id, "frames", float64(len(durations)), "durations", durations, "tags", jsonv.Clone(after.Arr("tags")))
+		k.stamp(out, head)
+		return jsonResult(out), nil
+	})
+
+	k.add("export_sprite", z.Object(
+		z.Field{Name: "id", Schema: z.String().Min(1)},
+		z.Field{Name: "format", Schema: z.Default(z.Enum(export.SpriteSheet, export.SpriteGIF, export.SpriteWebP, export.SpriteFrames), export.SpriteSheet)},
+		z.Field{Name: "tag", Schema: z.Optional(z.String().Min(1).Max(100))},
+		z.Field{Name: "layout", Schema: z.Default(z.Enum("rows", "columns", "packed"), "rows")},
+		z.Field{Name: "padding", Schema: z.Default(z.Int().Min(0).Max(64), 0.0)},
+		z.Field{Name: "scale", Schema: z.Default(z.Int().Min(1).Max(64), 1.0)},
+		z.Field{Name: "json", Schema: z.Default(z.Enum("paprika", "aseprite"), "paprika")},
+		z.Field{Name: "once", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "name", Schema: z.Optional(z.String().Min(1).Max(120))},
+		z.Field{Name: "dir", Schema: z.Optional(z.String().Min(1).Max(500))},
+		workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		doc, err := k.docOf(a)
+		if err != nil {
+			return nil, err
+		}
+		sprite, err := spriteOf(doc, a.Str("id"))
+		if err != nil {
+			return nil, err
+		}
+		base := spriteBaseName(a.Str("name"))
+		if !a.Has("name") {
+			base = spriteBaseName(sprite.Str("name"))
+		}
+		res, err := export.ExportSprite(doc, sprite.Str("id"), base, export.SpriteOptions{
+			Format: a.Str("format"), Tag: a.Str("tag"), Layout: a.Str("layout"),
+			Padding: int(a.Num("padding")), Scale: int(a.Num("scale")), JSON: a.Str("json"), Once: a.Bool("once"),
+		})
+		if err != nil {
+			return nil, err
+		}
+		files := []any{}
+		var content []any
+		for _, f := range res.Files {
+			entry := jsonv.NewObject("name", f.Name, "mimeType", f.Mime, "bytes", float64(len(f.Data)))
+			if rel := a.Str("dir"); rel != "" {
+				path, err := writeScreenshot(k.dbPath(), rel+"/"+f.Name, f.Data)
+				if err != nil {
+					return nil, err
+				}
+				entry.Set("path", path)
+			} else {
+				switch {
+				case strings.HasPrefix(f.Mime, "image/"):
+					content = append(content, jsonv.NewObject("type", "image", "data", base64.StdEncoding.EncodeToString(f.Data), "mimeType", f.Mime))
+				case f.Mime == "application/json":
+					content = append(content, jsonv.NewObject("type", "text", "text", string(f.Data)))
+				default:
+					content = append(content, jsonv.NewObject("type", "resource", "resource", jsonv.NewObject("uri", "paprika://export/"+f.Name, "mimeType", f.Mime, "blob", base64.StdEncoding.EncodeToString(f.Data))))
+				}
+			}
+			files = append(files, entry)
+		}
+		summary := fmt.Sprintf("%s: %d frame(s), %d×%d px", a.Str("format"), res.Frames, res.Width, res.Height)
+		if len(res.Warnings) > 0 {
+			summary += "\nwarnings: " + strings.Join(res.Warnings, "; ")
+		}
+		content = append(content, jsonv.NewObject("type", "text", "text", summary))
+		sc := jsonv.NewObject("format", a.Str("format"), "frames", float64(res.Frames), "width", float64(res.Width), "height", float64(res.Height), "files", files, "warnings", jsonv.FromGo(append([]string{}, res.Warnings...)))
+		return jsonv.NewObject("content", content, "structuredContent", sc), nil
+	})
 }

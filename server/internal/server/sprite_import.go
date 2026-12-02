@@ -1,0 +1,555 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"image/draw"
+	"image/png"
+	"strconv"
+	"strings"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/aseprite"
+	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
+)
+
+type importedSprite struct {
+	name     string
+	w, h     int
+	mode     string
+	bpp      int
+	palette  []any
+	transp   any
+	frames   []any
+	tags     []any
+	layers   []any
+	warnings []string
+}
+
+func spriteHex(r, g, b, a uint8) string {
+	if a == 255 {
+		return fmt.Sprintf("#%02x%02x%02x", r, g, b)
+	}
+	return fmt.Sprintf("#%02x%02x%02x%02x", r, g, b, a)
+}
+
+func loadSpriteSource(src string) ([]byte, string, error) {
+	switch {
+	case strings.HasPrefix(src, "data:"):
+		data, err := decodeDataURL(src)
+		return data, "", err
+	case strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://"):
+		return nil, "", errors.New("src must be a data URL or a local file path: http(s) URLs are not fetched")
+	}
+	return readImageFile(src)
+}
+
+func checkSpriteSize(w, h, frames, layers int) error {
+	switch {
+	case w > core.SpriteMaxGrid || h > core.SpriteMaxGrid:
+		return fmt.Errorf("the sprite is %d×%d; the cap is %d×%d", w, h, core.SpriteMaxGrid, core.SpriteMaxGrid)
+	case frames > core.SpriteMaxFrames:
+		return fmt.Errorf("the sprite has %d frames; the cap is %d", frames, core.SpriteMaxFrames)
+	case layers > core.SpriteMaxLayers:
+		return fmt.Errorf("the sprite has %d layers; the cap is %d", layers, core.SpriteMaxLayers)
+	case layers == 0:
+		return errors.New("the file has no image layer to import")
+	}
+	return nil
+}
+
+type clippedCel struct {
+	x, y, w, h int
+	px         []byte
+}
+
+func clipCel(c aseprite.Cel, bpp, gw, gh int) (clippedCel, bool) {
+	x0, y0 := max(c.X, 0), max(c.Y, 0)
+	x1, y1 := min(c.X+c.W, gw), min(c.Y+c.H, gh)
+	if x1 <= x0 || y1 <= y0 {
+		return clippedCel{}, false
+	}
+	out := clippedCel{x: x0, y: y0, w: x1 - x0, h: y1 - y0}
+	out.px = make([]byte, 0, out.w*out.h*bpp)
+	for y := y0; y < y1; y++ {
+		row := ((y-c.Y)*c.W + (x0 - c.X)) * bpp
+		out.px = append(out.px, c.Pixels[row:row+out.w*bpp]...)
+	}
+	return out, true
+}
+
+func grayToRGBA(px []byte) []byte {
+	out := make([]byte, len(px)*2)
+	for i := 0; i+1 < len(px); i += 2 {
+		v := px[i]
+		copy(out[i*2:], []byte{v, v, v, px[i+1]})
+	}
+	return out
+}
+
+func countWarning(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return strconv.Itoa(n) + " " + what + "s"
+}
+
+func spriteFromAseprite(f *aseprite.File) (*importedSprite, error) {
+	s := &importedSprite{w: f.Width, h: f.Height, mode: "rgba", bpp: 4, transp: nil}
+	var warn []string
+	if f.Depth == 8 {
+		s.mode, s.bpp, s.transp = "indexed", 1, float64(f.TransparentIndex)
+	}
+	if f.Depth == 16 {
+		warn = append(warn, "grayscale sprite imported as RGBA")
+	}
+	var groups, tilemaps, blends []string
+	var stack []aseprite.Layer
+	mapped := make([]int, len(f.Layers))
+	var kept []aseprite.Layer
+	for i, l := range f.Layers {
+		if l.ChildLevel < len(stack) {
+			stack = stack[:l.ChildLevel]
+		}
+		visible := l.Visible
+		for _, g := range stack {
+			visible = visible && g.Visible
+		}
+		mapped[i] = -1
+		switch l.Type {
+		case aseprite.LayerGroup:
+			groups = append(groups, l.Name)
+			stack = append(stack, l)
+			continue
+		case aseprite.LayerTilemap:
+			tilemaps = append(tilemaps, l.Name)
+			continue
+		}
+		if l.BlendMode != 0 {
+			blends = append(blends, l.Name)
+		}
+		l.Visible = visible
+		mapped[i] = len(kept)
+		kept = append(kept, l)
+		if f.Depth == 8 && l.Background {
+			warn = append(warn, fmt.Sprintf("background layer %q: index %d is transparent in Paprika (Aseprite paints it opaque on the background)", l.Name, f.TransparentIndex))
+		}
+	}
+	if err := checkSpriteSize(f.Width, f.Height, len(f.Frames), len(kept)); err != nil {
+		return nil, err
+	}
+	if len(groups) > 0 {
+		warn = append(warn, fmt.Sprintf("layer groups flattened (%s): their layers are kept in order, hidden groups hide their layers", strings.Join(groups, ", ")))
+	}
+	if len(tilemaps) > 0 {
+		warn = append(warn, fmt.Sprintf("tilemap layers skipped (%s)", strings.Join(tilemaps, ", ")))
+	}
+	if len(blends) > 0 {
+		warn = append(warn, fmt.Sprintf("blend modes imported as normal (%s)", strings.Join(blends, ", ")))
+	}
+	for _, c := range f.Palette {
+		s.palette = append(s.palette, jsonv.NewObject("color", spriteHex(c.R, c.G, c.B, c.A)))
+		if c.Name != "" {
+			s.palette[len(s.palette)-1].(*jsonv.Object).Set("name", c.Name)
+		}
+	}
+	if len(s.palette) > core.SpriteMaxPalette {
+		warn = append(warn, fmt.Sprintf("palette cut from %d to %d colors", len(s.palette), core.SpriteMaxPalette))
+		s.palette = s.palette[:core.SpriteMaxPalette]
+	}
+	cels := make([]*jsonv.Object, len(kept))
+	for i := range cels {
+		cels[i] = jsonv.NewObject()
+	}
+	present := make([]map[int]bool, len(kept))
+	for i := range present {
+		present[i] = map[int]bool{}
+	}
+	maxIndex, faded, zMoved, clipped := -1, 0, 0, 0
+	for fi, fr := range f.Frames {
+		s.frames = append(s.frames, jsonv.NewObject("duration", float64(min(max(fr.Duration, 1), 65_535))))
+		for _, c := range fr.Cels {
+			li := mapped[c.Layer]
+			if li < 0 || c.Tilemap || c.Link >= 0 {
+				continue
+			}
+			if c.Opacity < 255 {
+				faded++
+			}
+			if c.ZIndex != 0 {
+				zMoved++
+			}
+			cc, ok := clipCel(c, f.BytesPerPixel(), f.Width, f.Height)
+			if !ok {
+				clipped++
+				continue
+			}
+			if cc.w != c.W || cc.h != c.H {
+				clipped++
+			}
+			if f.Depth == 16 {
+				cc.px = grayToRGBA(cc.px)
+			}
+			if s.bpp == 1 {
+				for _, v := range cc.px {
+					maxIndex = max(maxIndex, int(v))
+				}
+			}
+			cels[li].Set(strconv.Itoa(fi), jsonv.NewObject("x", float64(cc.x), "y", float64(cc.y), "w", float64(cc.w), "h", float64(cc.h), "data", core.EncodeCel(cc.px, s.bpp)))
+			present[li][fi] = true
+		}
+	}
+	for fi, fr := range f.Frames {
+		for _, c := range fr.Cels {
+			if li := mapped[c.Layer]; li >= 0 && c.Link >= 0 && present[li][c.Link] {
+				cels[li].Set(strconv.Itoa(fi), jsonv.NewObject("link", float64(c.Link)))
+			}
+		}
+	}
+	if s.bpp == 1 && maxIndex >= len(s.palette) {
+		warn = append(warn, fmt.Sprintf("palette padded from %d to %d entries to cover the indexes the pixels use", len(s.palette), maxIndex+1))
+		for len(s.palette) <= maxIndex {
+			s.palette = append(s.palette, jsonv.NewObject("color", "#000000"))
+		}
+	}
+	if faded > 0 {
+		warn = append(warn, countWarning(faded, "cel")+" with opacity below 100% imported at full opacity")
+	}
+	if zMoved > 0 {
+		warn = append(warn, countWarning(zMoved, "cel")+" with a z-index imported in layer order")
+	}
+	if clipped > 0 {
+		warn = append(warn, countWarning(clipped, "cel")+" cut to the canvas")
+	}
+	if f.Slices > 0 {
+		warn = append(warn, countWarning(f.Slices, "slice")+" skipped")
+	}
+	if f.Tilesets > 0 {
+		warn = append(warn, countWarning(f.Tilesets, "tileset")+" skipped")
+	}
+	for i, l := range kept {
+		node := jsonv.NewObject("type", "sprite_layer", "name", l.Name, "cels", cels[i])
+		if !l.Visible {
+			node.Set("visible", false)
+		}
+		if l.Opacity < 255 {
+			node.Set("opacity", float64(l.Opacity)/255)
+		}
+		if l.Reference {
+			node.Set("reference", true)
+		}
+		s.layers = append(s.layers, node)
+	}
+	for _, t := range f.Tags {
+		if t.From > t.To || t.To >= len(f.Frames) {
+			warn = append(warn, fmt.Sprintf("tag %q skipped: frames %d..%d are outside the sprite", t.Name, t.From, t.To))
+			continue
+		}
+		tag := jsonv.NewObject("name", t.Name, "from", float64(t.From), "to", float64(t.To), "direction", t.Direction)
+		if t.Repeat > 0 {
+			tag.Set("repeat", float64(t.Repeat))
+		}
+		s.tags = append(s.tags, tag)
+	}
+	s.warnings = warn
+	return s, nil
+}
+
+type sheetSlice struct {
+	w, h, margin, spacing, count int
+}
+
+func decodeSpritePNG(data []byte, label string) (*image.NRGBA, error) {
+	if !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		return nil, fmt.Errorf("%s: import_sprite reads .aseprite/.ase files and PNG images; export the frames as PNG", label)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("%s: invalid PNG: %w", label, err)
+	}
+	b := img.Bounds()
+	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	draw.Draw(out, out.Bounds(), img, b.Min, draw.Src)
+	return out, nil
+}
+
+func emptyImage(m *image.NRGBA) bool {
+	for i := 3; i < len(m.Pix); i += 4 {
+		if m.Pix[i] != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func sliceSheet(sheet *image.NRGBA, sl sheetSlice) ([]*image.NRGBA, int, error) {
+	W, H := sheet.Bounds().Dx(), sheet.Bounds().Dy()
+	cols := (W - 2*sl.margin + sl.spacing) / (sl.w + sl.spacing)
+	rows := (H - 2*sl.margin + sl.spacing) / (sl.h + sl.spacing)
+	if cols < 1 || rows < 1 {
+		return nil, 0, fmt.Errorf("a %d×%d cell does not fit in the %d×%d sheet", sl.w, sl.h, W, H)
+	}
+	var out []*image.NRGBA
+	for r := range rows {
+		for c := range cols {
+			x, y := sl.margin+c*(sl.w+sl.spacing), sl.margin+r*(sl.h+sl.spacing)
+			cell := image.NewNRGBA(image.Rect(0, 0, sl.w, sl.h))
+			draw.Draw(cell, cell.Bounds(), sheet, image.Pt(x, y), draw.Src)
+			out = append(out, cell)
+		}
+	}
+	if sl.count > 0 {
+		if sl.count > len(out) {
+			return nil, 0, fmt.Errorf("count is %d but the sheet holds %d cells of %d×%d", sl.count, len(out), sl.w, sl.h)
+		}
+		return out[:sl.count], 0, nil
+	}
+	dropped := 0
+	for len(out) > 1 && emptyImage(out[len(out)-1]) {
+		out = out[:len(out)-1]
+		dropped++
+	}
+	return out, dropped, nil
+}
+
+func spriteFromImages(frames []*image.NRGBA, mode string, duration float64) (*importedSprite, error) {
+	w, h := frames[0].Bounds().Dx(), frames[0].Bounds().Dy()
+	for i, f := range frames {
+		if f.Bounds().Dx() != w || f.Bounds().Dy() != h {
+			return nil, fmt.Errorf("frame %d is %d×%d; frame 0 is %d×%d (every frame must have the same size)", i, f.Bounds().Dx(), f.Bounds().Dy(), w, h)
+		}
+	}
+	if err := checkSpriteSize(w, h, len(frames), 1); err != nil {
+		return nil, err
+	}
+	index := map[[4]uint8]int{}
+	var colors [][4]uint8
+	for _, f := range frames {
+		for i := 0; i < len(f.Pix); i += 4 {
+			if f.Pix[i+3] == 0 {
+				continue
+			}
+			c := [4]uint8{f.Pix[i], f.Pix[i+1], f.Pix[i+2], f.Pix[i+3]}
+			if _, ok := index[c]; !ok && len(colors) <= core.SpriteMaxPalette {
+				index[c] = len(colors) + 1
+				colors = append(colors, c)
+			}
+		}
+	}
+	fits := len(colors) < core.SpriteMaxPalette
+	if mode == "indexed" && !fits {
+		return nil, fmt.Errorf("the image has more than %d colors; import it with colorMode \"rgba\"", core.SpriteMaxPalette-1)
+	}
+	s := &importedSprite{w: w, h: h, mode: "rgba", bpp: 4}
+	if mode == "indexed" || mode == "auto" && fits {
+		s.mode, s.bpp, s.transp = "indexed", 1, 0.0
+		s.palette = []any{jsonv.NewObject("color", "#00000000", "name", "transparent")}
+		for _, c := range colors {
+			s.palette = append(s.palette, jsonv.NewObject("color", spriteHex(c[0], c[1], c[2], c[3])))
+		}
+	} else if mode == "auto" {
+		s.warnings = append(s.warnings, fmt.Sprintf("more than %d colors: imported as RGBA", core.SpriteMaxPalette-1))
+	}
+	cels := jsonv.NewObject()
+	for fi, f := range frames {
+		s.frames = append(s.frames, jsonv.NewObject("duration", duration))
+		if emptyImage(f) {
+			continue
+		}
+		px := f.Pix
+		if s.bpp == 1 {
+			px = make([]byte, w*h)
+			for i := range px {
+				if f.Pix[i*4+3] != 0 {
+					px[i] = byte(index[[4]uint8{f.Pix[i*4], f.Pix[i*4+1], f.Pix[i*4+2], f.Pix[i*4+3]}])
+				}
+			}
+		}
+		cels.Set(strconv.Itoa(fi), jsonv.NewObject("x", 0.0, "y", 0.0, "w", float64(w), "h", float64(h), "data", core.EncodeCel(px, s.bpp)))
+	}
+	s.layers = []any{jsonv.NewObject("type", "sprite_layer", "name", "Layer 1", "cels", cels)}
+	return s, nil
+}
+
+func importSpriteArgs(a *jsonv.Object) ([]string, error) {
+	switch v, _ := a.Get("src"); s := v.(type) {
+	case string:
+		return []string{s}, nil
+	case []any:
+		out := make([]string, len(s))
+		for i, e := range s {
+			out[i], _ = e.(string)
+		}
+		return out, nil
+	}
+	return nil, errors.New("src is a data URL or a path, or a list of them (one PNG per frame)")
+}
+
+func buildImportedSprite(a *jsonv.Object) (*importedSprite, error) {
+	srcs, err := importSpriteArgs(a)
+	if err != nil {
+		return nil, err
+	}
+	var images []*image.NRGBA
+	var name string
+	for i, src := range srcs {
+		data, base, err := loadSpriteSource(src)
+		label := "src"
+		if len(srcs) > 1 {
+			label = fmt.Sprintf("src[%d]", i)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", label, err)
+		}
+		if name == "" {
+			name = base
+		}
+		if aseprite.IsAseprite(data) {
+			if len(srcs) > 1 {
+				return nil, fmt.Errorf("%s: an .aseprite file is imported alone, not in a list", label)
+			}
+			for _, k := range []string{"slice", "colorMode", "duration", "tags"} {
+				if a.Has(k) {
+					return nil, fmt.Errorf("%s does not apply to an .aseprite file: its frames, colors and tags come from the file", k)
+				}
+			}
+			f, err := aseprite.Decode(data)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", label, err)
+			}
+			s, err := spriteFromAseprite(f)
+			if s != nil {
+				s.name = name
+			}
+			return s, err
+		}
+		img, err := decodeSpritePNG(data, label)
+		if err != nil {
+			return nil, err
+		}
+		images = append(images, img)
+	}
+	var dropped int
+	if sl := a.Obj("slice"); sl != nil {
+		if len(images) > 1 {
+			return nil, errors.New("slice cuts one sheet: pass a single src")
+		}
+		images, dropped, err = sliceSheet(images[0], sheetSlice{int(sl.Num("width")), int(sl.Num("height")), int(sl.Num("margin")), int(sl.Num("spacing")), int(sl.Num("count"))})
+		if err != nil {
+			return nil, err
+		}
+	}
+	mode, duration := "auto", 100.0
+	if a.Has("colorMode") {
+		mode = a.Str("colorMode")
+	}
+	if a.Has("duration") {
+		duration = a.Num("duration")
+	}
+	s, err := spriteFromImages(images, mode, duration)
+	if err != nil {
+		return nil, err
+	}
+	if dropped > 0 {
+		s.warnings = append(s.warnings, countWarning(dropped, "empty cell")+" at the end of the sheet skipped (pass count to keep them)")
+	}
+	if a.Has("tags") {
+		s.tags = jsonv.Clone(a.Arr("tags")).([]any)
+	}
+	s.name = name
+	return s, nil
+}
+
+func registerSpriteImportTool(k spriteToolKit) {
+	k.add("import_sprite", z.Object(
+		z.Field{Name: "src", Schema: z.Union(z.String().Min(1).Max(5_000_000), z.Array(z.String().Min(1).Max(5_000_000)).Min(1).Max(core.SpriteMaxFrames))},
+		z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
+		z.Field{Name: "slice", Schema: z.Optional(z.Object(
+			z.Field{Name: "width", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
+			z.Field{Name: "height", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
+			z.Field{Name: "margin", Schema: z.Optional(z.Int().Min(0).Max(4096))},
+			z.Field{Name: "spacing", Schema: z.Optional(z.Int().Min(0).Max(4096))},
+			z.Field{Name: "count", Schema: z.Optional(z.Int().Min(1).Max(core.SpriteMaxFrames))},
+		))},
+		z.Field{Name: "colorMode", Schema: z.Optional(z.Enum("auto", "indexed", "rgba"))},
+		z.Field{Name: "duration", Schema: z.Optional(z.Int().Min(1).Max(65_535))},
+		z.Field{Name: "tags", Schema: z.Optional(z.Array(z.Object(
+			z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
+			z.Field{Name: "from", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
+			z.Field{Name: "to", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
+			z.Field{Name: "direction", Schema: z.Optional(z.Enum("forward", "reverse", "pingpong", "pingpong_reverse"))},
+		)).Max(256))},
+		z.Field{Name: "pixelScale", Schema: z.Optional(z.Int().Min(1).Max(64))},
+		z.Field{Name: "parentId", Schema: z.Optional(z.Nullable(z.String()))},
+		z.Field{Name: "x", Schema: z.Optional(z.Number())},
+		z.Field{Name: "y", Schema: z.Optional(z.Number())},
+		z.Field{Name: "place", Schema: k.placeSchema},
+		label(), batch(), workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		s, err := buildImportedSprite(a)
+		if err != nil {
+			return nil, err
+		}
+		if a.Has("name") {
+			s.name = a.Str("name")
+		}
+		if s.name == "" {
+			s.name = "Sprite"
+		}
+		scale := int(a.Num("pixelScale"))
+		if scale == 0 {
+			scale = max(1, min(32, (128+max(s.w, s.h)-1)/max(s.w, s.h)))
+		}
+		node := jsonv.NewObject("type", "sprite", "name", s.name, "gridWidth", float64(s.w), "gridHeight", float64(s.h),
+			"colorMode", s.mode, "palette", jsonv.FromGo(s.palette), "transparentIndex", s.transp, "frames", s.frames,
+			"width", float64(s.w*scale), "height", float64(s.h*scale), "children", s.layers)
+		if s.palette == nil {
+			node.Set("palette", []any{})
+		}
+		if len(s.tags) > 0 {
+			node.Set("tags", s.tags)
+		}
+		for _, key := range []string{"x", "y"} {
+			if a.Has(key) {
+				node.Set(key, a.Num(key))
+			}
+		}
+		here, err := k.docOf(a)
+		if err != nil {
+			return nil, err
+		}
+		parent, _ := a.Get("parentId")
+		op := jsonv.NewObject("op", "create", "parentId", parent, "node", node)
+		if p, use := importPlace(here, a); use {
+			op.Set("place", p)
+		}
+		res, head, err := k.applyHere(a, []any{op}, spriteArgLabel(a, "import sprite"))
+		if err != nil {
+			return nil, err
+		}
+		var spriteID string
+		for _, id := range res.Created {
+			if n := core.GetNode(head.Doc, id); n != nil && n.Str("type") == "sprite" {
+				spriteID = id
+				break
+			}
+		}
+		tagNames := []any{}
+		for _, t := range s.tags {
+			tagNames = append(tagNames, t.(*jsonv.Object).Str("name"))
+		}
+		out := jsonv.NewObject(
+			"created", []any{}, "version", float64(head.Version),
+			"spriteId", spriteID, "layerIds", jsonv.FromGo(core.GetNode(head.Doc, spriteID).Strings("children")),
+			"gridWidth", float64(s.w), "gridHeight", float64(s.h), "colorMode", s.mode, "pixelScale", float64(scale),
+			"frames", float64(len(s.frames)), "paletteSize", float64(len(s.palette)), "tags", tagNames,
+			"warnings", jsonv.FromGo(append([]string{}, s.warnings...)),
+		)
+		k.stamp(out, head)
+		return resultWithRoots(out, head.Doc, []string{spriteID}), nil
+	})
+}

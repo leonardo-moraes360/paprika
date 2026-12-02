@@ -1,0 +1,183 @@
+package server
+
+import (
+	"bytes"
+	"encoding/base64"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/aseprite"
+	"github.com/leonardo-moraes360/paprika/server/internal/aseprite/asetest"
+	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+)
+
+func spriteDataURL(mime string, b []byte) string {
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b)
+}
+
+func pngOf(t *testing.T, w, h int, px map[[2]int]color.NRGBA) []byte {
+	t.Helper()
+	m := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for p, c := range px {
+		m.SetNRGBA(p[0], p[1], c)
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, m); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func importAse() *aseprite.File {
+	return &aseprite.File{
+		Width: 4, Height: 3, Depth: 8,
+		Palette: []aseprite.Color{{A: 0}, {R: 255, A: 255, Name: "red"}, {B: 255, A: 255}},
+		Layers: []aseprite.Layer{
+			{Name: "body", Visible: true, Opacity: 255},
+			{Name: "gear", Type: aseprite.LayerGroup, Visible: false, Opacity: 255},
+			{Name: "hat", ChildLevel: 1, Visible: true, Opacity: 51, BlendMode: 1},
+			{Name: "map", Type: aseprite.LayerTilemap, Visible: true, Opacity: 255},
+		},
+		Frames: []aseprite.Frame{
+			{Duration: 120, Cels: []aseprite.Cel{
+				{Layer: 0, X: -1, Y: 1, W: 3, H: 2, Opacity: 255, Link: -1, Pixels: []byte{1, 1, 2, 0, 2, 1}},
+				{Layer: 2, X: 2, Y: 0, W: 1, H: 1, Opacity: 128, ZIndex: 1, Link: -1, Pixels: []byte{2}},
+			}},
+			{Duration: 80, Cels: []aseprite.Cel{{Layer: 0, Opacity: 255, Link: 0}}},
+		},
+		Tags: []aseprite.Tag{{Name: "idle", From: 0, To: 1, Direction: "pingpong", Repeat: 2}},
+	}
+}
+
+func TestImportSpriteAseprite(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	r, text := callTool(t, m, "import_sprite", obj("src", spriteDataURL("application/octet-stream", asetest.Encode(importAse(), asetest.Options{Slices: 1})), "name", "Knight"))
+	if r == nil {
+		t.Fatal(text)
+	}
+	sc := r.Obj("structuredContent")
+	if sc.Str("colorMode") != "indexed" || sc.Num("frames") != 2 || sc.Num("paletteSize") != 3 || sc.Num("pixelScale") != 32 || !slices.Equal(sc.Arr("tags"), []any{"idle"}) {
+		t.Fatalf("result %v", sc)
+	}
+	warnings := strings.Join(sc.Strings("warnings"), "\n")
+	for _, w := range []string{"groups flattened (gear)", "tilemap layers skipped (map)", "blend modes imported as normal (hat)", "1 cel with opacity below 100%", "1 cel with a z-index", "1 cel cut to the canvas", "1 slice skipped"} {
+		if !strings.Contains(warnings, w) {
+			t.Errorf("missing warning %q in\n%s", w, warnings)
+		}
+	}
+	nodes := s.Doc().Obj("nodes")
+	sprite := nodes.Obj(sc.Str("spriteId"))
+	if sprite.Str("name") != "Knight" || sprite.Arr("frames")[0].(*jsonv.Object).Num("duration") != 120 || sprite.Arr("palette")[1].(*jsonv.Object).Str("name") != "red" {
+		t.Fatalf("sprite %v", sprite)
+	}
+	if tag := sprite.Arr("tags")[0].(*jsonv.Object); tag.Str("direction") != "pingpong" || tag.Num("repeat") != 2 {
+		t.Fatalf("tag %v", tag)
+	}
+	layers := sc.Strings("layerIds")
+	hat := nodes.Obj(layers[1])
+	if len(layers) != 2 || hat.Str("name") != "hat" || hat.Bool("visible") || hat.Num("opacity") != 0.2 {
+		t.Fatalf("layers %v hat %v", layers, hat)
+	}
+	for f := range 2 {
+		if rows := pixelRows(t, m, layers[0], "frame", float64(f)); !slices.Equal(rows, []string{"....", "12..", "21.."}) {
+			t.Fatalf("frame %d rows %v", f, rows)
+		}
+	}
+	if nodes.Obj(layers[0]).Obj("cels").Obj("1").Num("link") != 0 {
+		t.Fatal("frame 1 must stay linked")
+	}
+}
+
+func TestImportSpritePNGSheetAndFrames(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	red, blue := color.NRGBA{255, 0, 0, 255}, color.NRGBA{0, 0, 255, 128}
+	sheet := pngOf(t, 11, 2, map[[2]int]color.NRGBA{{0, 0}: red, {4, 1}: blue, {6, 0}: red, {7, 0}: blue})
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "walk.png"), sheet, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(ImportDirsEnv, dir)
+	r, text := callTool(t, m, "import_sprite", obj("src", "walk.png", "slice", obj("width", 2.0, "height", 2.0, "spacing", 1.0), "duration", 90.0, "tags", []any{obj("name", "walk", "from", 0.0, "to", 2.0)}))
+	if r == nil {
+		t.Fatal(text)
+	}
+	sc := r.Obj("structuredContent")
+	if sc.Num("frames") != 3 || sc.Str("colorMode") != "indexed" || sc.Num("paletteSize") != 3 || !strings.Contains(strings.Join(sc.Strings("warnings"), ""), "1 empty cell") {
+		t.Fatalf("sheet %v", sc)
+	}
+	sprite := s.Doc().Obj("nodes").Obj(sc.Str("spriteId"))
+	if sprite.Str("name") != "walk" || sprite.Arr("frames")[2].(*jsonv.Object).Num("duration") != 90 || sprite.Arr("palette")[2].(*jsonv.Object).Str("color") != "#0000ff80" {
+		t.Fatalf("sprite %v", sprite)
+	}
+	layer := sc.Strings("layerIds")[0]
+	for f, want := range [][]string{{"1.", ".."}, {"..", ".2"}, {"12", ".."}} {
+		if rows := pixelRows(t, m, layer, "frame", float64(f)); !slices.Equal(rows, want) {
+			t.Fatalf("frame %d rows %v want %v", f, rows, want)
+		}
+	}
+	a := spriteDataURL("image/png", pngOf(t, 2, 1, map[[2]int]color.NRGBA{{0, 0}: red}))
+	b := spriteDataURL("image/png", pngOf(t, 2, 1, map[[2]int]color.NRGBA{{1, 0}: red}))
+	r, text = callTool(t, m, "import_sprite", obj("src", []any{a, b}, "colorMode", "rgba"))
+	if r == nil {
+		t.Fatal(text)
+	}
+	if sc := r.Obj("structuredContent"); sc.Num("frames") != 2 || sc.Str("colorMode") != "rgba" || s.Doc().Obj("nodes").Obj(sc.Str("spriteId")).Str("name") != "Sprite" {
+		t.Fatalf("frames %v", sc)
+	}
+}
+
+func TestImportSpriteManyColorsFallsBackToRGBA(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	px := map[[2]int]color.NRGBA{}
+	for x := range 300 {
+		px[[2]int{x, 0}] = color.NRGBA{uint8(x), uint8(x / 256), 0, 255}
+	}
+	src := spriteDataURL("image/png", pngOf(t, 300, 1, px))
+	r, text := callTool(t, m, "import_sprite", obj("src", src))
+	if r == nil || r.Obj("structuredContent").Str("colorMode") != "rgba" || !strings.Contains(text, "imported as RGBA") {
+		t.Fatalf("auto: %s", text)
+	}
+	if r, text := callTool(t, m, "import_sprite", obj("src", src, "colorMode", "indexed")); r != nil || !strings.Contains(text, "more than 255 colors") {
+		t.Fatalf("indexed: %s", text)
+	}
+}
+
+func TestImportSpriteErrors(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	ase := spriteDataURL("application/octet-stream", asetest.Encode(importAse(), asetest.Options{}))
+	big := importAse()
+	big.Width = 2000
+	onlyGroup := importAse()
+	onlyGroup.Layers = []aseprite.Layer{{Name: "g", Type: aseprite.LayerGroup, Visible: true}}
+	onlyGroup.Frames = []aseprite.Frame{{Duration: 100}}
+	small := spriteDataURL("image/png", pngOf(t, 2, 2, nil))
+	wide := spriteDataURL("image/png", pngOf(t, 3, 2, nil))
+	for _, c := range []struct {
+		args *jsonv.Object
+		want string
+	}{
+		{obj("src", ase, "slice", obj("width", 1.0, "height", 1.0)), "slice does not apply to an .aseprite file"},
+		{obj("src", []any{ase, small}), "imported alone"},
+		{obj("src", spriteDataURL("application/octet-stream", asetest.Encode(big, asetest.Options{}))), "the cap is 1024×1024"},
+		{obj("src", spriteDataURL("application/octet-stream", asetest.Encode(onlyGroup, asetest.Options{}))), "no image layer"},
+		{obj("src", []any{small, wide}), "frame 1 is 3×2; frame 0 is 2×2"},
+		{obj("src", "data:image/gif;base64,R0lGODlhAQABAAAAACw="), "export the frames as PNG"},
+		{obj("src", small, "slice", obj("width", 4.0, "height", 4.0)), "does not fit"},
+		{obj("src", small, "slice", obj("width", 1.0, "height", 1.0, "count", 9.0)), "holds 4 cells"},
+		{obj("src", "https://example.com/a.png"), "not fetched"},
+	} {
+		if r, text := callTool(t, m, "import_sprite", c.args); r != nil || !strings.Contains(text, c.want) {
+			t.Errorf("%v: %q want %q", c.args, text, c.want)
+		}
+	}
+}
