@@ -21,3 +21,5 @@ design/
 .claude/settings.local.json
 .astro/
 *.test
+/import/*
+!/import/.gitkeep
