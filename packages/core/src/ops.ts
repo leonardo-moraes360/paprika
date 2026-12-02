@@ -29,8 +29,12 @@ import {
   knownKeys,
   listShadows,
   treeChildren,
+  SPRITE_MAX_FRAMES,
+  SPRITE_MAX_GRID,
+  SPRITE_MAX_LAYER_DATA,
 } from "./schema.js";
 import { spriteError, spriteHasPixels } from "./sprite.js";
+import { applyPaint, applySpriteFrames } from "./spriteOps.js";
 import { newId } from "./id.js";
 import { defaultUntitledName } from "./names.js";
 import { normalizePath as shiftPathToOrigin, parsePath, pathBounds, serializePath } from "./path.js";
@@ -228,6 +232,32 @@ export const ConvertToShapeOp = z.object({
   props: z.record(z.string(), z.unknown()).optional(),
 });
 
+const pxInt = (min: number, max: number) => z.number().int().min(min).max(max);
+const PaintBox = { x: pxInt(0, SPRITE_MAX_GRID - 1), y: pxInt(0, SPRITE_MAX_GRID - 1), w: pxInt(1, SPRITE_MAX_GRID), h: pxInt(1, SPRITE_MAX_GRID) };
+
+export const PaintOp = z.object({
+  op: z.literal("paint"),
+  id: z.string(),
+  frame: pxInt(0, SPRITE_MAX_FRAMES - 1),
+  runs: z
+    .array(z.object({ x: pxInt(0, SPRITE_MAX_GRID - 1), y: pxInt(0, SPRITE_MAX_GRID - 1), values: z.array(pxInt(0, 255)).min(1).max(4 * SPRITE_MAX_GRID) }))
+    .max(65_536)
+    .optional(),
+  rect: z.object({ ...PaintBox, data: z.string().max(SPRITE_MAX_LAYER_DATA) }).optional(),
+  unlink: z.boolean().optional(),
+  cel: z.union([z.object(PaintBox), z.object({ link: pxInt(0, SPRITE_MAX_FRAMES - 1) })]).nullable().optional(),
+});
+
+export const SpriteFramesOp = z.object({
+  op: z.literal("sprite_frames"),
+  id: z.string(),
+  action: z.enum(["insert", "delete", "move", "duplicate"]),
+  at: pxInt(0, SPRITE_MAX_FRAMES),
+  count: pxInt(1, SPRITE_MAX_FRAMES).optional(),
+  to: pxInt(0, SPRITE_MAX_FRAMES - 1).optional(),
+  durations: z.array(pxInt(1, 65_535)).max(SPRITE_MAX_FRAMES).optional(),
+});
+
 export const SetAssetsOp = z.object({
   op: z.literal("set_assets"),
   assets: z.record(AssetName, AssetSrc.nullable()),
@@ -263,6 +293,8 @@ export const Op = z.discriminatedUnion("op", [
   ConvertToFrameOp,
   ConvertToShapeOp,
   SetAssetsOp,
+  PaintOp,
+  SpriteFramesOp,
 ]);
 
 export type Op = z.input<typeof Op>;
@@ -796,6 +828,13 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       for (const sub of plan) inverse.unshift(...applyOne(doc, Op.parse(sub), i, created));
       return inverse;
     }
+    case "paint":
+    case "sprite_frames":
+      try {
+        return (op.op === "paint" ? applyPaint(doc, op) : applySpriteFrames(doc, op)) as Op[];
+      } catch (e) {
+        throw new OpError((e as Error).message, i);
+      }
     case "convert_to_shape": {
       const node = nodeAt(doc, op.id);
       if (!node) throw new OpError(`node "${op.id}" does not exist`, i);
@@ -1210,6 +1249,11 @@ export function applyOps(doc: DocumentT, ops: readonly Op[]): ApplyResult {
     const op = parsed.data;
     if (op.op === "update" || op.op === "move") touched.push(op.id);
     if (op.op === "restore") touched.push(...op.nodes.map((n) => n.id));
+    if (op.op === "sprite_frames") touched.push(op.id);
+    if (op.op === "paint") {
+      const layer = nodeAt(draft, op.id);
+      if (layer?.parentId) touched.push(layer.parentId);
+    }
     if (op.op === "delete") {
       if (!draft.nodes[op.id] && doc.nodes[op.id]?.type === "connector" && !deleted.has(op.id)) return void deleted.add(op.id);
       deleted.add(op.id);

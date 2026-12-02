@@ -183,3 +183,134 @@ describe("sprite nodes", () => {
     expect(() => parseDocument(doc)).toThrow('inconsistent document: a sprite_layer can only be a child of a sprite ("l1")');
   });
 });
+
+describe("sprite ops", () => {
+  const base = () =>
+    sprite({ tags: [{ name: "walk", from: 0, to: 1 }] }, [
+      { type: "sprite_layer", id: "l0", cels: { "0": cel(1, 0, 2, 1, idx(1, 2)), "1": { link: 0 } } },
+      { type: "sprite_layer", id: "l1", cels: { "1": cel(0, 1, 1, 1, idx(3)) } },
+    ]);
+
+  const roundTrip = (doc: Document, ops: Parameters<typeof applyOps>[1]) => {
+    const r = applyOps(doc, ops);
+    const back = applyOps(r.doc, r.inverse);
+    expect(back.doc.nodes).toEqual(doc.nodes);
+    expect(applyOps(back.doc, back.inverse).doc.nodes).toEqual(r.doc.nodes);
+    return r;
+  };
+
+  const celOf = (doc: Document, layer: string, frame: number) => {
+    const l = doc.nodes[layer];
+    return l?.type === "sprite_layer" ? l.cels[String(frame)] : undefined;
+  };
+
+  it("paints runs and a rect, grows the cel and undoes only the touched pixels", () => {
+    const r = roundTrip(base(), [{ op: "paint", id: "l0", frame: 0, runs: [{ x: 0, y: 1, values: [3, 3] }], rect: { x: 3, y: 0, w: 1, h: 1, data: encodeCel(idx(1), 1) } }]);
+    expect(celOf(r.doc, "l0", 0)).toMatchObject({ x: 0, y: 0, w: 4, h: 2 });
+    expect(pixel(r.doc, 0, 0, 1)).toEqual([0, 0, 255, 255]);
+    expect(pixel(r.doc, 0, 3, 0)).toEqual([255, 0, 0, 255]);
+    expect(pixel(r.doc, 1, 0, 1)).toEqual([0, 0, 255, 255]);
+    expect(r.inverse).toEqual([{ op: "paint", id: "l0", frame: 0, cel: { x: 1, y: 0, w: 2, h: 1 } }]);
+    const small = applyOps(base(), [{ op: "paint", id: "l0", frame: 0, runs: [{ x: 1, y: 0, values: [3] }] }]);
+    expect(small.inverse).toEqual([{ op: "paint", id: "l0", frame: 0, runs: [{ x: 1, y: 0, values: [1] }] }]);
+  });
+
+  it("creates, removes and relinks cels, and needs unlink to paint a linked cel", () => {
+    const made = roundTrip(base(), [{ op: "paint", id: "l1", frame: 0, runs: [{ x: 2, y: 1, values: [1] }] }]);
+    expect(celOf(made.doc, "l1", 0)).toMatchObject({ x: 2, y: 1, w: 1, h: 1 });
+    expect(made.inverse).toEqual([{ op: "paint", id: "l1", frame: 0, cel: null }]);
+    roundTrip(base(), [{ op: "paint", id: "l0", frame: 0, cel: null }, { op: "paint", id: "l0", frame: 1, cel: null }]);
+    roundTrip(base(), [{ op: "paint", id: "l1", frame: 0, cel: { link: 1 } }]);
+    roundTrip(base(), [{ op: "paint", id: "l1", frame: 1, cel: { x: 0, y: 0, w: 4, h: 2 } }]);
+    expect(() => applyOps(base(), [{ op: "paint", id: "l0", frame: 1, runs: [{ x: 0, y: 0, values: [1] }] }])).toThrow('cel 1 of "l0" links to frame 0; pass unlink: true to paint it');
+    const un = roundTrip(base(), [{ op: "paint", id: "l0", frame: 1, unlink: true, runs: [{ x: 0, y: 0, values: [3] }] }]);
+    expect(celOf(un.doc, "l0", 1)).toMatchObject({ x: 0, y: 0, w: 3, h: 1 });
+    expect(pixel(un.doc, 0, 0, 0)).toEqual([0, 0, 0, 0]);
+    expect(un.inverse).toEqual([{ op: "paint", id: "l0", frame: 1, cel: { link: 0 } }]);
+    const relink = roundTrip(un.doc, [{ op: "paint", id: "l0", frame: 1, cel: { link: 0 } }]);
+    expect(relink.inverse).toEqual([{ op: "paint", id: "l0", frame: 1, runs: [{ x: 0, y: 0, values: [3] }], unlink: true, cel: { x: 0, y: 0, w: 3, h: 1 } }]);
+  });
+
+  it("restores pixels a cel keeps past the grid", () => {
+    const wide = sprite({}, [{ type: "sprite_layer", id: "w", cels: { "0": cel(3, 0, 2, 2, idx(1, 1, 3, 3)) } }]);
+    roundTrip(wide, [{ op: "paint", id: "w", frame: 0, cel: { x: 2, y: 0, w: 1, h: 1 } }]);
+    roundTrip(wide, [{ op: "paint", id: "w", frame: 0, runs: [{ x: 4, y: 1, values: [2] }] }]);
+    expect(() => applyOps(wide, [{ op: "paint", id: "w", frame: 0, runs: [{ x: 5, y: 0, values: [2] }] }])).toThrow("run 0 reaches past the 4×2 grid");
+  });
+
+  it("checks paint against the grid, the frames and the color mode", () => {
+    const doc = base();
+    expect(() => applyOps(doc, [{ op: "paint", id: "l0", frame: 0, runs: [{ x: 3, y: 0, values: [1, 1] }] }])).toThrow("run 0 reaches past the 4×2 grid");
+    expect(() => applyOps(doc, [{ op: "paint", id: "l0", frame: 0, rect: { x: 0, y: 1, w: 1, h: 2, data: encodeCel(idx(1, 1), 1) } }])).toThrow("rect reaches past the 4×2 grid");
+    expect(() => applyOps(doc, [{ op: "paint", id: "l0", frame: 2, runs: [] }])).toThrow('frame 2 does not exist; sprite "s" has 2 frame(s)');
+    expect(() => applyOps(doc, [{ op: "paint", id: "s", frame: 0, runs: [] }])).toThrow('"s" is not a sprite layer');
+    expect(() => applyOps(doc, [{ op: "paint", id: "l0", frame: 0, rect: { x: 0, y: 0, w: 2, h: 1, data: encodeCel(idx(1), 1) } }])).toThrow("rect: data holds 1 pixels; it needs 2");
+    expect(() => applyOps(doc, [{ op: "paint", id: "l1", frame: 0, cel: { link: 0 } }])).toThrow('cel 0 of "l1" links to frame 0, which has no pixels in this layer');
+    const rgba = sprite({ colorMode: "rgba", gridWidth: 2, gridHeight: 1 }, [{ type: "sprite_layer", id: "c" }]);
+    expect(() => applyOps(rgba, [{ op: "paint", id: "c", frame: 0, runs: [{ x: 0, y: 0, values: [1, 2, 3] }] }])).toThrow("run 0: rgba values come in fours (r, g, b, a)");
+    const painted = roundTrip(rgba, [{ op: "paint", id: "c", frame: 0, runs: [{ x: 1, y: 0, values: [9, 8, 7, 255] }] }]);
+    expect(pixel(painted.doc, 0, 1, 0)).toEqual([9, 8, 7, 255]);
+  });
+
+  it("inserts, duplicates, moves and deletes frames with their cels, links and tags", () => {
+    const ins = roundTrip(base(), [{ op: "sprite_frames", id: "s", action: "insert", at: 1, count: 2, durations: [10, 20] }]);
+    const s = ins.doc.nodes.s;
+    expect(s?.type === "sprite" && [s.frames.map((f) => f.duration), s.tags[0]]).toEqual([[100, 10, 20, 50], expect.objectContaining({ from: 0, to: 3 })]);
+    expect(celOf(ins.doc, "l0", 3)).toEqual({ link: 0 });
+    expect(ins.inverse).toEqual([{ op: "sprite_frames", id: "s", action: "delete", at: 1, count: 2 }]);
+    const dup = roundTrip(base(), [{ op: "sprite_frames", id: "s", action: "duplicate", at: 0, count: 2 }]);
+    expect([0, 1, 2, 3].map((f) => celOf(dup.doc, "l0", f)?.link)).toEqual([undefined, 0, undefined, 2]);
+    expect(pixel(dup.doc, 3, 0, 1)).toEqual([0, 0, 255, 255]);
+    const mv = roundTrip(base(), [{ op: "sprite_frames", id: "s", action: "move", at: 0, to: 1 }]);
+    expect(celOf(mv.doc, "l0", 0)).toEqual({ link: 1 });
+    expect(mv.inverse).toEqual([{ op: "sprite_frames", id: "s", action: "move", at: 1, count: 1, to: 0 }]);
+    const del = roundTrip(base(), [{ op: "sprite_frames", id: "s", action: "delete", at: 0 }]);
+    expect(celOf(del.doc, "l0", 0)).toMatchObject({ x: 1, y: 0, w: 2, h: 1 });
+    expect(del.doc.nodes.s).toMatchObject({ frames: [{ duration: 50 }], tags: [{ name: "walk", from: 0, to: 0 }] });
+    roundTrip(base(), [{ op: "sprite_frames", id: "s", action: "delete", at: 1 }]);
+  });
+
+  it("undoes and redoes random paint and frame edits exactly", () => {
+    let seed = 7;
+    const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
+    let doc = base();
+    let applied = 0;
+    for (let step = 0; step < 300; step++) {
+      const s = doc.nodes.s;
+      const frames = s?.type === "sprite" ? s.frames.length : 1;
+      const layer = rnd(2) ? "l0" : "l1";
+      const kind = rnd(6);
+      let ops: Parameters<typeof applyOps>[1];
+      if (kind === 0) ops = [{ op: "sprite_frames", id: "s", action: (["insert", "delete", "move", "duplicate"] as const)[rnd(4)], at: rnd(frames), to: undefined }];
+      else if (kind === 1) ops = [{ op: "paint", id: layer, frame: rnd(frames), cel: rnd(3) ? { x: rnd(3), y: rnd(2), w: 1 + rnd(2), h: 1 } : rnd(2) ? null : { link: rnd(frames) } }];
+      else ops = [{ op: "paint", id: layer, frame: rnd(frames), unlink: true, runs: [{ x: rnd(3), y: rnd(2), values: [rnd(4), rnd(4)].slice(0, 1 + rnd(2)) }] }];
+      if (ops[0]!.op === "sprite_frames" && ops[0]!.action === "move") ops = [{ ...ops[0]!, at: 0, to: frames - 1 }];
+      let r: ReturnType<typeof applyOps>;
+      try {
+        r = applyOps(doc, ops);
+      } catch {
+        continue;
+      }
+      const back = applyOps(r.doc, r.inverse);
+      expect(back.doc.nodes).toEqual(doc.nodes);
+      expect(applyOps(back.doc, back.inverse).doc.nodes).toEqual(r.doc.nodes);
+      doc = r.doc;
+      applied++;
+    }
+    expect(applied).toBeGreaterThan(150);
+  });
+
+  it("refuses frame edits that do not fit", () => {
+    const doc = base();
+    const sf = (o: Record<string, unknown>) => () => applyOps(doc, [{ op: "sprite_frames", id: "s", ...o } as never]);
+    expect(sf({ action: "insert", at: 3 })).toThrow('insert at 3: sprite "s" has 2 frame(s)');
+    expect(sf({ action: "delete", at: 0, count: 2 })).toThrow('sprite "s" needs at least one frame');
+    expect(sf({ action: "delete", at: 1, count: 2 })).toThrow('frames 1..2 do not exist; sprite "s" has 2 frame(s)');
+    expect(sf({ action: "move", at: 0 })).toThrow("move needs to (the first index of the frames after the move)");
+    expect(sf({ action: "move", at: 0, to: 2 })).toThrow("move to 2: with 1 frame(s) moved, the last start is 1");
+    expect(sf({ action: "delete", at: 0, to: 1 })).toThrow("to is only for move");
+    expect(sf({ action: "insert", at: 0, count: 2, durations: [1] })).toThrow("durations has 1 entries; count is 2");
+    expect(sf({ action: "insert", at: 0, count: 511 })).toThrow('sprite "s" would have 513 frames; the limit is 512');
+    expect(() => applyOps(doc, [{ op: "sprite_frames", id: "l0", action: "insert", at: 0 }])).toThrow('"l0" is not a sprite');
+  });
+});
