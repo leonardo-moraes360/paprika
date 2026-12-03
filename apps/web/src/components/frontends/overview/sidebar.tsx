@@ -1,5 +1,5 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
-import { Archive, Briefcase, Globe, Languages, Layers, Network, Plus, Upload } from "lucide-react";
+import { Archive, Briefcase, Download, Globe, Languages, Layers, Network, Plus, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar } from "@/components/ui/avatar";
@@ -36,6 +36,10 @@ export type SidebarProps = {
   language?: string;
   languages?: readonly OverviewLanguage[];
   onLanguageChange?: (language: string) => void;
+  version?: string;
+  onOpenAbout?: () => void;
+  newVersion?: string | null;
+  onOpenNewVersion?: () => void;
 };
 
 export function Sidebar({
@@ -57,6 +61,10 @@ export function Sidebar({
   language,
   languages,
   onLanguageChange,
+  version,
+  onOpenAbout,
+  newVersion,
+  onOpenNewVersion,
 }: SidebarProps) {
   const { t } = useTranslation();
   const formatForDisplay = useFormatForDisplay();
@@ -88,6 +96,7 @@ export function Sidebar({
   const short = language === undefined ? "" : (options.find((option) => option.value === language)?.short ?? language.slice(0, 2).toUpperCase());
   const showLanguage = language !== undefined && onLanguageChange !== undefined;
   const showTheme = theme !== undefined && onThemeChange !== undefined;
+  const showVersion = version !== undefined && onOpenAbout !== undefined;
   const live = workspaces.filter((workspace) => workspace.archived !== true);
   const archivedCount = workspaces.length - live.length;
   const toggle = (id: string) =>
@@ -198,9 +207,18 @@ export function Sidebar({
         <NavItem icon={<Network />} label={t("frontends.overview.sidebar.federations")} trailing={t("frontends.overview.sidebar.soon")} disabled />
       </div>
       <div className="flex-1" />
-      {onOpenImport || profile || showLanguage || showTheme ? (
+      {onOpenImport || profile || showLanguage || showTheme || showVersion ? (
         <div className="flex flex-col gap-1.5 border-t border-line px-2.5 py-2">
           {onOpenImport ? <NavItem icon={<Upload />} label={t("frontends.overview.sidebar.importFiles")} onClick={onOpenImport} /> : null}
+          {newVersion && onOpenNewVersion ? (
+            <NavItem
+              icon={<Download />}
+              label={t("frontends.overview.sidebar.newVersion")}
+              aria-label={t("frontends.overview.sidebar.newVersionLabel", { version: newVersion })}
+              trailing={newVersion}
+              onClick={onOpenNewVersion}
+            />
+          ) : null}
           {profile ? (
             <Profile
               aria-label={t("frontends.overview.sidebar.profile")}
@@ -210,7 +228,7 @@ export function Sidebar({
               onClick={onOpenProfile}
             />
           ) : null}
-          {showLanguage || showTheme ? (
+          {showLanguage || showTheme || showVersion ? (
             <div className="flex items-center justify-between gap-2 px-1">
               {showLanguage ? (
                 <Menu pendingAnnouncement={t("common.working")}>
@@ -234,6 +252,16 @@ export function Sidebar({
               ) : (
                 <span />
               )}
+              {showVersion ? (
+                <button
+                  type="button"
+                  aria-label={t("frontends.overview.sidebar.versionLabel", { version })}
+                  onClick={onOpenAbout}
+                  className={cn("min-w-0 cursor-pointer truncate rounded-sm px-1 text-xs font-semibold text-muted underline-offset-2 hover:text-fg hover:underline", focusRing)}
+                >
+                  {t("frontends.overview.sidebar.version", { version })}
+                </button>
+              ) : null}
               {showTheme ? (
                 <ThemeSwitch
                   compact

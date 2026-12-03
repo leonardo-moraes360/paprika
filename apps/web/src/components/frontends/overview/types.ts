@@ -68,5 +68,9 @@ export type OverviewProps = {
   language?: string;
   languages?: readonly OverviewLanguage[];
   onLanguageChange?: (language: string) => void;
+  version?: string;
+  onOpenAbout?: () => void;
+  newVersion?: string | null;
+  onOpenNewVersion?: () => void;
   className?: string;
 };
