@@ -56,6 +56,10 @@ running. A read-only tool sets only `readOnlyHint: true`; a writing tool sets al
 | writes, not destructive, idempotent (9) | `open_workspace`, `rename_folder`, `move_workspace`, `rename_workspace`, `archive_workspace`, `unarchive_workspace`, `claim_pin`, `update_pin`, `release_nodes` |
 | writes, not destructive, not idempotent (17) | `create_nodes`, `repeat_nodes`, `create_shape_path`, `create_instance`, `create_workspace`, `create_folder`, `import_document`, `import_svg`, `import_html`, `import_image`, `place_reference`, `trace_image`, `duplicate_nodes`, `resolve_pin`, `reply_pin`, `create_sprite`, `import_sprite` |
 
+Every input parameter of every tool has a `description` as well (`TestEveryToolParamHasDescription`
+fails otherwise), so a client or a directory such as [Glama](https://glama.ai/mcp/servers/leonardo-moraes360/paprika)
+can tell what each argument does without reading this page.
+
 Read with the narrowest ladder that answers the question:
 
 `get_document_outline` → `find_nodes` (one filter) → `get_nodes` for the ids you need → `get_bounds`.

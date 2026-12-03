@@ -57,6 +57,10 @@ três:
 | escreve, não destrutiva, idempotente (9) | `open_workspace`, `rename_folder`, `move_workspace`, `rename_workspace`, `archive_workspace`, `unarchive_workspace`, `claim_pin`, `update_pin`, `release_nodes` |
 | escreve, não destrutiva, não idempotente (17) | `create_nodes`, `repeat_nodes`, `create_shape_path`, `create_instance`, `create_workspace`, `create_folder`, `import_document`, `import_svg`, `import_html`, `import_image`, `place_reference`, `trace_image`, `duplicate_nodes`, `resolve_pin`, `reply_pin`, `create_sprite`, `import_sprite` |
 
+Todo parâmetro de entrada de toda ferramenta também tem `description` (`TestEveryToolParamHasDescription`
+falha se faltar), então um cliente ou um diretório como o [Glama](https://glama.ai/mcp/servers/leonardo-moraes360/paprika)
+entende o que cada argumento faz sem ler esta página.
+
 Leia com a escada mais estreita que responde à pergunta:
 
 `get_document_outline` → `find_nodes` (um filtro) → `get_nodes` dos ids que interessam → `get_bounds`.
