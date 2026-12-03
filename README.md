@@ -113,7 +113,7 @@ The full list of tools and shortcuts is in [Using the canvas](docs/en-US/canvas.
 | Understand how it is built | [Architecture](docs/en-US/architecture.md) · [Go server](server/README.md) · [Decisions (ADRs)](docs/en-US/adr/) |
 | Check a screen against its approved board | [Visual verification](docs/en-US/visual-verification.md) |
 | See what another agent MCP taught us about ours | [Agent MCP study: Paper 0.5.19](docs/en-US/research/paper-mcp-0.5.19.md) |
-| See what's planned | [Backlog](docs/en-US/backlog.md) |
+| See what's planned | [Roadmap](ROADMAP.md) · [Backlog](docs/en-US/backlog.md) |
 
 ## Good to know
 
