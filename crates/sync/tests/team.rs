@@ -314,3 +314,50 @@ async fn a_viewer_receives_but_its_edits_are_refused() {
     assert_eq!(text(&a), "Oi");
     assert_eq!(text(&b), "de Bruno");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_agent_capped_at_commenter_comments_but_cannot_edit() {
+    let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (a, mut ea) = start(da.path(), "Ana").await;
+    let (b, mut eb) = start(db.path(), "Bruno").await;
+    a.command(&json!({"t": "team.create", "name": "T"}))
+        .await
+        .unwrap();
+    invite(&a, &b).await;
+    wait_for(&mut eb, |v| v["t"] == "peer" && v["state"] == "connected").await;
+    assert!(
+        b.command(&json!({"t": "agents.cap", "role": "admin"}))
+            .await
+            .is_err()
+    );
+    b.command(&json!({"t": "agents.cap", "role": "commenter"}))
+        .await
+        .unwrap();
+    assert_eq!(b.status()["team"]["agentCap"], "commenter");
+    a.command(&json!({"t": "share", "doc": "w1", "author": "user", "state": doc()}))
+        .await
+        .unwrap();
+    wait_for(&mut eb, |v| v["t"] == "remote" && v["doc"] == "w1").await;
+    b.command(&json!({"t": "local", "doc": "w1", "author": "agent:codex",
+                      "changes": [{"k": "pin", "id": "p1", "value": {"text": "olha"}}]}))
+        .await
+        .unwrap();
+    until("A gets the agent's comment", || {
+        tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current()
+                .block_on(a.command(&json!({"t": "state", "doc": "w1"})))
+                .is_ok_and(|s| s["pins"]["p1"]["text"] == "olha")
+        })
+    })
+    .await;
+    b.command(&json!({"t": "local", "doc": "w1", "author": "agent:codex",
+                      "changes": [{"k": "set", "id": "t", "fields": {"text": "do agente"}}]}))
+        .await
+        .unwrap();
+    let r = wait_for(&mut ea, |v| v["t"] == "rejected" && v["doc"] == "w1").await;
+    assert!(r["reason"].as_str().unwrap().contains("may not write"));
+    assert_eq!(text(&a), "Oi");
+    b.command(&json!({"t": "agents.cap"})).await.unwrap();
+    assert!(b.status()["team"]["agentCap"].is_null());
+    assert!(!db.path().join("agent-cap").exists());
+}

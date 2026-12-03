@@ -30,8 +30,7 @@ type Service struct {
 	stopDocs  func()
 	stopPins  func()
 	sync      *syncer
-	role      string
-	shared    map[string]bool
+	access    access
 }
 
 func New(ctx context.Context, store *server.Store, opts Options, log func(string)) (*Service, error) {
@@ -111,10 +110,10 @@ func (t *Service) onEvent(ev Event) {
 	switch ev.Type() {
 	case "status":
 		raw, _ := json.Marshal(ev["status"])
-		role, shared := accessOf(raw)
+		acc := accessOf(raw)
 		t.mu.Lock()
 		t.status = raw
-		t.role, t.shared = role, shared
+		t.access = acc
 		t.mu.Unlock()
 		t.broadcast(t.statusMessage(raw))
 	case "presence":
@@ -378,6 +377,16 @@ func (t *Service) Routes(r gin.IRoutes) {
 		}
 		t.call(c.Writer, c.Request, map[string]any{"t": "team.handover", "key": body.Key})
 	})
+	r.PUT("/api/team/agents/cap", func(c *gin.Context) {
+		var body struct {
+			Role string `json:"role"`
+		}
+		if err := readJSON(c.Request, &body); err != nil {
+			errJSON(c.Writer, 400, err)
+			return
+		}
+		t.call(c.Writer, c.Request, map[string]any{"t": "agents.cap", "role": body.Role})
+	})
 	r.POST("/api/team/leave", func(c *gin.Context) {
 		t.call(c.Writer, c.Request, map[string]any{"t": "member.leave"})
 	})
@@ -399,38 +408,51 @@ func (t *Service) Routes(r gin.IRoutes) {
 	})
 }
 
-func accessOf(raw json.RawMessage) (string, map[string]bool) {
+var roleRank = map[string]int{"viewer": 1, "commenter": 2, "editor": 3, "admin": 4}
+
+type access struct {
+	role     string
+	agentCap string
+	shared   map[string]bool
+}
+
+func accessOf(raw json.RawMessage) access {
 	var st struct {
 		Team *struct {
-			Member bool   `json:"member"`
-			Role   string `json:"role"`
+			Member   bool   `json:"member"`
+			Role     string `json:"role"`
+			AgentCap string `json:"agentCap"`
 		} `json:"team"`
 		Docs []struct {
 			ID string `json:"id"`
 		} `json:"docs"`
 	}
 	if json.Unmarshal(raw, &st) != nil || st.Team == nil || !st.Team.Member {
-		return "", nil
+		return access{}
 	}
 	shared := make(map[string]bool, len(st.Docs))
 	for _, d := range st.Docs {
 		shared[d.ID] = true
 	}
-	return st.Team.Role, shared
+	return access{role: st.Team.Role, agentCap: st.Team.AgentCap, shared: shared}
 }
 
-func (t *Service) guard(docID string, comment bool) error {
+func (t *Service) guard(docID, actor string, comment bool) error {
 	t.mu.Lock()
-	role, shared := t.role, t.shared[docID]
+	a := t.access
 	t.mu.Unlock()
-	if !shared {
+	if !a.shared[docID] {
 		return nil
+	}
+	role, who, fix := a.role, "your role in the team is", "ask a team admin to change your role"
+	if strings.HasPrefix(actor, "agent:") && a.agentCap != "" && roleRank[a.agentCap] < roleRank[role] {
+		role, who, fix = a.agentCap, "agents of this instance are capped at", "the person running this Paprika can lift the cap"
 	}
 	switch {
 	case role == "viewer":
-		return fmt.Errorf("%w: your role in the team is viewer, so this shared workspace is read only for you; ask an admin to change your role", server.ErrReadOnly)
+		return fmt.Errorf("%w: %s viewer, so this shared workspace is read only; %s", server.ErrReadOnly, who, fix)
 	case role == "commenter" && !comment:
-		return fmt.Errorf("%w: your role in the team is commenter, so you can only add and answer comments in this shared workspace; ask an admin to change your role", server.ErrReadOnly)
+		return fmt.Errorf("%w: %s commenter, so only comments and replies can be added in this shared workspace; %s", server.ErrReadOnly, who, fix)
 	}
 	return nil
 }

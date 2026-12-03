@@ -156,7 +156,7 @@ func (s *Store) CreatePin(workspaceID string, in NewPin, author string) (Pin, er
 	if err != nil {
 		return Pin{}, err
 	}
-	if err := s.checkWrite(docID, true); err != nil {
+	if err := s.checkWrite(docID, author, true); err != nil {
 		return Pin{}, err
 	}
 	text := cleanText(in.Text)
@@ -310,7 +310,7 @@ const (
 	deletePinSQL    = `UPDATE pins SET status = 'deleted', updated_at = ?, rev = (SELECT COALESCE(MAX(rev), 0) + 1 FROM pins) WHERE id = ? AND status IN ('open', 'claimed', 'resolved')`
 )
 
-func (s *Store) updatePin(id string, stmt string, args ...any) (Pin, error) {
+func (s *Store) updatePin(id, actor, stmt string, args ...any) (Pin, error) {
 	cur, err := s.GetPin(id)
 	if err != nil {
 		return Pin{}, err
@@ -318,7 +318,7 @@ func (s *Store) updatePin(id string, stmt string, args ...any) (Pin, error) {
 	if cur.Status == PinDeleted {
 		return Pin{}, ErrNoPin
 	}
-	if err := s.checkWrite(cur.WorkspaceID, true); err != nil {
+	if err := s.checkWrite(cur.WorkspaceID, actor, true); err != nil {
 		return Pin{}, err
 	}
 	res, err := s.db.Exec(stmt, append(args, time.Now().UnixMilli(), id)...)
@@ -371,7 +371,7 @@ func (s *Store) ClaimPin(id, actor string) (Pin, error) {
 		}
 		return Pin{}, fmt.Errorf("%w (%s)", ErrPinClaimed, cur.ClaimedBy)
 	}
-	return s.updatePin(id, claimPinSQL, actor)
+	return s.updatePin(id, actor, claimPinSQL, actor)
 }
 
 func (s *Store) anchorArgs(workspaceID, nodeID string) ([]any, error) {
@@ -399,7 +399,7 @@ func (s *Store) ReanchorPin(id, actor, nodeID string) (Pin, error) {
 	if err != nil {
 		return Pin{}, err
 	}
-	return s.updatePin(id, anchorPinSQL, args...)
+	return s.updatePin(id, actor, anchorPinSQL, args...)
 }
 
 func (s *Store) ResolvePin(id, actor, reply string) (Pin, error) {
@@ -418,7 +418,7 @@ func (s *Store) ResolvePinAt(id, actor, reply, nodeID string) (Pin, error) {
 	if err != nil {
 		return Pin{}, err
 	}
-	if err := s.checkWrite(cur.WorkspaceID, true); err != nil {
+	if err := s.checkWrite(cur.WorkspaceID, actor, true); err != nil {
 		return Pin{}, err
 	}
 	stmt, args := resolvePinSQL, []any{reply, actor, actor}
@@ -433,7 +433,7 @@ func (s *Store) ResolvePinAt(id, actor, reply, nodeID string) (Pin, error) {
 	if err != nil {
 		return Pin{}, err
 	}
-	p, err := s.updatePin(id, stmt, args...)
+	p, err := s.updatePin(id, actor, stmt, args...)
 	if err != nil {
 		_, _ = s.db.Exec(`DELETE FROM pin_replies WHERE id = ?`, row.ID)
 		return Pin{}, err
@@ -456,17 +456,17 @@ func (s *Store) ReplyPin(id, actor, text string) (Pin, error) {
 	if cur.Status == PinDeleted {
 		return Pin{}, ErrNoPin
 	}
-	if err := s.checkWrite(cur.WorkspaceID, true); err != nil {
+	if err := s.checkWrite(cur.WorkspaceID, actor, true); err != nil {
 		return Pin{}, err
 	}
 	if _, err := s.insertReply(id, actor, text, time.Now().UnixMilli()); err != nil {
 		return Pin{}, err
 	}
-	return s.updatePin(id, replyPinSQL, text)
+	return s.updatePin(id, actor, replyPinSQL, text)
 }
 
 func (s *Store) ReopenPin(id string) (Pin, error) {
-	return s.updatePin(id, reopenPinSQL)
+	return s.updatePin(id, "user", reopenPinSQL)
 }
 
 func (s *Store) EditPin(id, text string) (Pin, error) {
@@ -477,18 +477,18 @@ func (s *Store) EditPin(id, text string) (Pin, error) {
 	if len([]rune(text)) > MaxPinText {
 		return Pin{}, fmt.Errorf("%w: text is longer than %d characters", ErrPinInput, MaxPinText)
 	}
-	return s.updatePin(id, editPinSQL, text)
+	return s.updatePin(id, "user", editPinSQL, text)
 }
 
 func (s *Store) SetPinTo(id, to string) (Pin, error) {
 	if err := ValidPinTo(to); err != nil {
 		return Pin{}, err
 	}
-	return s.updatePin(id, recipientPinSQL, to)
+	return s.updatePin(id, "user", recipientPinSQL, to)
 }
 
 func (s *Store) DeletePin(id string) (Pin, error) {
-	return s.updatePin(id, deletePinSQL)
+	return s.updatePin(id, "user", deletePinSQL)
 }
 
 func (s *Store) insertReply(pinID, author, text string, at int64) (PinReply, error) {

@@ -404,7 +404,7 @@ func TestWriteGuardRefusesWithForbidden(t *testing.T) {
 	}
 	defer srv.Close()
 	role, active := "commenter", s.DocID()
-	s.SetWriteGuard(func(docID string, comment bool) error {
+	s.SetWriteGuard(func(docID, actor string, comment bool) error {
 		if docID != active || (role == "commenter" && comment) {
 			return nil
 		}

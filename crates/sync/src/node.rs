@@ -133,6 +133,7 @@ struct State {
     presence: HashMap<EndpointId, Value>,
     docs: Option<DocStore>,
     rejected: Vec<Value>,
+    agent_cap: Option<Role>,
 }
 
 impl State {
@@ -228,6 +229,8 @@ impl ProtocolHandler for JoinHandler {
 #[derive(Clone)]
 pub struct Node(Arc<Inner>);
 
+const AGENT_CAP_FILE: &str = "agent-cap";
+
 struct Inner {
     cfg: Config,
     key: SecretKey,
@@ -274,8 +277,9 @@ impl Node {
             Option<TeamFile>,
             Invites,
             Vec<EndpointAddr>,
+            Option<Role>,
         );
-        let (key, docs, team, invites, hint) =
+        let (key, docs, team, invites, hint, agent_cap) =
             tokio::task::spawn_blocking(move || -> Result<Loaded> {
                 std::fs::create_dir_all(&data)
                     .with_context(|| format!("creating {}", data.display()))?;
@@ -293,12 +297,16 @@ impl Node {
                     .and_then(|b| serde_json::from_slice(&b).ok())
                     .unwrap_or_default();
                 let _ = std::fs::remove_file(&hint_path);
+                let agent_cap = std::fs::read_to_string(data.join(AGENT_CAP_FILE))
+                    .ok()
+                    .and_then(|s| Role::parse(s.trim()).ok());
                 Ok((
                     key,
                     DocStore::open(&data)?,
                     team,
                     Invites::load(&data),
                     hint,
+                    agent_cap,
                 ))
             })
             .await??;
@@ -333,6 +341,7 @@ impl Node {
                     docs: Some(docs),
                     team,
                     invites: Some(invites),
+                    agent_cap,
                     ..State::default()
                 }),
                 out,
@@ -807,9 +816,10 @@ impl Node {
             for env in envs {
                 let ok = |m: &EndpointId, e: &Envelope| {
                     let known = roster.members.contains_key(m) || roster.left.contains_key(m);
-                    *m == me
-                        || roster.accepts(m, &e.doc, &e.author, e.seq)
-                        || (!known && allowed.contains(m))
+                    e.cert.as_ref().is_none_or(|c| c.allows(&e.doc))
+                        && (*m == me
+                            || roster.accepts(m, &e.doc, &e.author, e.seq)
+                            || (!known && allowed.contains(m)))
                 };
                 match st.docs().accept(&env, ok) {
                     Ok(Accepted::New) => {
@@ -886,7 +896,8 @@ impl Node {
         match actor.strip_prefix("agent:") {
             Some(name) if !name.is_empty() => {
                 let k = keys::agent_key(&self.0.key, name);
-                let cert = Cert::issue(&self.0.key, &k.public(), name);
+                let cap = self.0.state.lock().unwrap().agent_cap;
+                let cert = Cert::issue(&self.0.key, &k.public(), name, cap);
                 (k, Some(cert))
             }
             _ => (self.0.key.clone(), None),
@@ -1027,7 +1038,8 @@ impl Node {
             let invites: Vec<Value> = st.invites.as_ref().map(|i| i.active().iter().map(|i| json!({"expires": i.expires})).collect()).unwrap_or_default();
             json!({"id": t.id, "name": t.name, "members": members, "removed": removed, "invites": invites,
                    "member": valid.contains_key(&me), "role": st.roster.role(&me).filter(|_| valid.contains_key(&me)),
-                   "canRemove": st.roster.is_admin(&me), "canInvite": st.roster.is_admin(&me), "canChangeRoles": st.roster.is_admin(&me)})
+                   "canRemove": st.roster.is_admin(&me), "canInvite": st.roster.is_admin(&me), "canChangeRoles": st.roster.is_admin(&me),
+                   "agentCap": st.agent_cap})
         });
         json!({"id": self.id().to_string(), "name": self.0.cfg.name, "fingerprint": crate::keys::fingerprint(&self.id()),
                "app": self.0.cfg.app, "format": self.0.cfg.format, "teamFormat": self.0.cfg.team_format,
@@ -1145,6 +1157,26 @@ impl Node {
                 });
                 self.event(json!({"t": "removed", "peer": key.to_string()}));
                 Ok(json!({"removed": key.to_string()}))
+            }
+            "agents.cap" => {
+                let cap = match cmd["role"].as_str() {
+                    None | Some("") => None,
+                    Some(r) => match Role::parse(r)? {
+                        Role::Admin => {
+                            bail!("an agent can be capped at editor, commenter or viewer")
+                        }
+                        r => Some(r),
+                    },
+                };
+                let path = self.0.cfg.data.join(AGENT_CAP_FILE);
+                match cap {
+                    Some(r) => tokio::fs::write(&path, r.as_str()).await?,
+                    None => {
+                        let _ = tokio::fs::remove_file(&path).await;
+                    }
+                }
+                self.0.state.lock().unwrap().agent_cap = cap;
+                Ok(json!({"agentCap": cap}))
             }
             "member.role" => {
                 let key = keys::parse_public(cmd["key"].as_str().context("key")?)?;
