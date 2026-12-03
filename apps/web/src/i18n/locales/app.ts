@@ -20,6 +20,14 @@ export const appEn = {
     invalid: "This workspace is damaged in the database and cannot be opened.",
     notFound: "This workspace does not exist or was deleted.",
   },
+  link: {
+    copied: "Link copied",
+    copyByHand: "Copy the link",
+    missingNode: "This element no longer exists",
+    missingPage: "This page no longer exists",
+    openedItsPage: "We opened the page {{page}}, where it was.",
+    openedFirstPage: "We opened the first page.",
+  },
   overview: {
     loadFailed: "Could not load the workspaces.",
     openFailed: "Could not open the workspace.",
@@ -142,6 +150,7 @@ export const appEn = {
       toFrame: "Convert to frame",
       toFrameCopy: "Edit the component",
       delete: "Delete",
+      copyLink: "Copy link",
     },
     tools: {
       select: "Select",
@@ -309,6 +318,14 @@ export const appPtBR: typeof appEn = {
     invalid: "Este workspace está corrompido no banco e não pode ser aberto.",
     notFound: "Este workspace não existe ou foi excluído.",
   },
+  link: {
+    copied: "Link copiado",
+    copyByHand: "Copie o link",
+    missingNode: "Este elemento não existe mais",
+    missingPage: "Esta página não existe mais",
+    openedItsPage: "Abrimos a página {{page}}, onde ele estava.",
+    openedFirstPage: "Abrimos a primeira página.",
+  },
   overview: {
     loadFailed: "Não foi possível carregar os workspaces.",
     openFailed: "Não foi possível abrir o workspace.",
@@ -431,6 +448,7 @@ export const appPtBR: typeof appEn = {
       toFrame: "Converter em frame",
       toFrameCopy: "Edite o componente",
       delete: "Apagar",
+      copyLink: "Copiar link",
     },
     tools: {
       select: "Selecionar",

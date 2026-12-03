@@ -4,6 +4,11 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- Links to a node or a page (PAP-A-125, part 1). **Copy link** in the canvas right-click menu and in the layers menu, **Copy page link** in a new menu on the pages (right click or Shift+F10), and `Alt+L` (the selection, else the page) copy `<origin>/w/<workspace>?page=<page>&node=<id>[,<id>]`, with a toast that shows the link (and lets you copy it by hand when the clipboard is refused). Opening it switches to the page, selects the nodes and centers the view, without switching the server's active workspace; a node that is gone opens its page (or the first page) with a warning. Copying and opening do not render any canvas node beyond what selecting and changing page already render.
+- The layers panel stayed empty after opening a page whose content had not been loaded yet (a page the tab held only as a stub): it now lists the page's layers as soon as they arrive.
+
 ## 0.2.0 - 2026-12-03
 
 The second release. What it brings:

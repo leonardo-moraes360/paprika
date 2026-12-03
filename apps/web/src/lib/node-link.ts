@@ -1,0 +1,47 @@
+export type LinkSearch = { page?: string; node?: string };
+
+const MAX_IDS = 64;
+
+function text(value: unknown): string | undefined {
+  if (typeof value === "string") return value.trim() || undefined;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+export function parseLinkSearch(search: Record<string, unknown>): LinkSearch {
+  const page = text(search.page);
+  const node = text(search.node);
+  return { ...(page ? { page } : {}), ...(node ? { node } : {}) };
+}
+
+export function linkNodeIds(node: string | undefined): string[] {
+  if (!node) return [];
+  const ids: string[] = [];
+  for (const part of node.split(",")) {
+    const id = part.trim();
+    if (id && !ids.includes(id)) ids.push(id);
+    if (ids.length === MAX_IDS) break;
+  }
+  return ids;
+}
+
+export function nodeLinkPath(
+  workspaceId: string,
+  pageId: string | null | undefined,
+  ids: readonly string[] = [],
+): string {
+  const params: string[] = [];
+  if (pageId) params.push(`page=${encodeURIComponent(pageId)}`);
+  if (ids.length) params.push(`node=${ids.map(encodeURIComponent).join(",")}`);
+  const path = `/w/${encodeURIComponent(workspaceId)}`;
+  return params.length ? `${path}?${params.join("&")}` : path;
+}
+
+export function nodeLinkUrl(
+  origin: string,
+  workspaceId: string,
+  pageId: string | null | undefined,
+  ids: readonly string[] = [],
+): string {
+  return `${origin.replace(/\/+$/, "")}${nodeLinkPath(workspaceId, pageId, ids)}`;
+}

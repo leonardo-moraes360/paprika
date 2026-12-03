@@ -10,6 +10,7 @@ import { useActiveAgents } from "../use-active-agents";
 import { useActivePageId, useCorrectSelection, useActivePageReady } from "../use-active-page";
 import { useAfterFirstPaint } from "../use-after-paint";
 import { useApplyOps } from "../use-apply";
+import { useCopyLink } from "../use-node-link";
 import { useSelectionActions } from "../use-selection-actions";
 
 const noRows: readonly LayerRowData[] = [];
@@ -56,6 +57,7 @@ function LayersBody({ open, onOpenChange, headingId }: LayersProps) {
   const store = useEditorStore();
   const apply = useApplyOps();
   const actions = useSelectionActions();
+  const link = useCopyLink();
   const pageId = useActivePageId();
   const selection = useEditor((s) => s.selection);
   const touched = useActiveAgents((a) => a.nodes);
@@ -121,6 +123,7 @@ function LayersBody({ open, onOpenChange, headingId }: LayersProps) {
       if (nodes.length === 0) return [];
       const valid = (result: ReturnType<typeof groupPlan>) => result !== null && !("error" in result);
       const items: LayerContextItem[] = [
+        { id: "copyLink", label: t("app.shell.layerMenu.copyLink"), shortcut: "alt+l", separatorBefore: true },
         { id: "group", label: t("app.shell.layerMenu.group"), disabled: !valid(groupPlan(doc, ids, () => "x")), separatorBefore: true },
         { id: "wrap", label: t("app.shell.layerMenu.wrap"), disabled: !valid(wrapPlan(doc, ids, () => "x")) },
       ];
@@ -138,10 +141,10 @@ function LayersBody({ open, onOpenChange, headingId }: LayersProps) {
   );
   const onContextAction = useCallback(
     (action: string, ids: readonly string[]) => {
-      const run = { group: actions.group, wrap: actions.wrap, ungroup: actions.ungroup, duplicate: actions.duplicate, center: actions.center, convert: actions.convert, toFrame: actions.toFrame, delete: actions.remove }[action];
+      const run = { copyLink: link.nodes, group: actions.group, wrap: actions.wrap, ungroup: actions.ungroup, duplicate: actions.duplicate, center: actions.center, convert: actions.convert, toFrame: actions.toFrame, delete: actions.remove }[action];
       void run?.(ids);
     },
-    [actions],
+    [actions, link],
   );
 
   return (

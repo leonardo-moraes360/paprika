@@ -24,6 +24,15 @@ function tree(): Document {
 }
 
 describe("deriveLayerRows", () => {
+  it("lists the layers of a page whose nodes arrive after its stub, even when the page object stays the same", () => {
+    const full = tree();
+    const stub = { ...full, nodes: { p: full.nodes.p } } as Document;
+    const cache = createLayerRowsCache();
+    expect(deriveLayerRows(cache, stub, "p", none, noAgents)).toEqual([]);
+    const loaded = { ...stub, nodes: { ...stub.nodes, ...full.nodes } } as Document;
+    expect(deriveLayerRows(cache, loaded, "p", none, noAgents).map((r) => r.id)).toEqual(["A", "a1", "a2", "B", "b1", "C"]);
+  });
+
   it("lists the page in tree order with level, kind, flags and the label of an unnamed text", () => {
     const rows = deriveLayerRows(createLayerRowsCache(), tree(), "p", none, noAgents);
     expect(rows.map((r) => [r.id, r.level, r.kind, r.hasChildren])).toEqual([

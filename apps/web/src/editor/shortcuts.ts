@@ -6,6 +6,7 @@ import { stackStep } from "@/adapters/canvas-keys";
 import { NUDGE, NUDGE_BIG } from "@/adapters/selection-ops";
 import { useHistoryActions } from "./use-history-actions";
 import { usePixelEdit } from "./use-pixel-edit";
+import { useCopyLink } from "./use-node-link";
 import { useSelectionActions } from "./use-selection-actions";
 
 /**
@@ -67,6 +68,7 @@ export const shortcutTable = [
   ["Mod+Shift+G", "ungroup"],
   ["Mod+D", "duplicate"],
   ["Alt+C", "center content"],
+  ["Alt+L", "copy a link to the selection, else to the page"],
   ["Delete, Backspace", "delete"],
   ["Escape", "close history, else close pins, else tool select and parent selected"],
   ["Arrows, Shift+Arrows", "move 1 px, 10 px"],
@@ -128,6 +130,7 @@ export function useEditorShortcuts() {
   const selection = useSelectionActions();
   const history = useHistoryActions();
   const pixels = usePixelEdit();
+  const link = useCopyLink();
 
   const definitions = useMemo(() => {
     const { actions } = editor;
@@ -169,6 +172,7 @@ export function useEditorShortcuts() {
       { hotkey: "Mod+Shift+G", callback: act(() => void selection.ungroup(), "edit") },
       { hotkey: "Mod+D", callback: act(() => void selection.duplicate(), "edit") },
       { hotkey: "Alt+C", callback: act(() => void selection.center(), "edit") },
+      { hotkey: "Alt+L", callback: act(() => void link.selectionOrPage(), "edit") },
       { hotkey: "Delete", callback: act(() => void selection.remove(), "edit") },
       { hotkey: "Backspace", callback: act(() => void selection.remove(), "edit") },
       {
@@ -209,7 +213,7 @@ export function useEditorShortcuts() {
     ];
     const always = new Set(["Mod+Z", "Mod+Shift+Z", "Mod+Y", "Mod+H", "Mod+O", "Mod+E", "Escape", "Shift+I", "Enter", "X", ",", "."]);
     return list.map((item) => (always.has(item.hotkey) ? item : { ...item, callback: design(item.callback) }));
-  }, [editor, selection, history, pixels]);
+  }, [editor, selection, history, pixels, link]);
 
   const tools = useMemo(
     () =>

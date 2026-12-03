@@ -364,7 +364,7 @@ function ExtraItem({ item, onChange }: { item: LayerContextItem; onChange: () =>
     <>
       {item.separatorBefore ? <MenuSeparator /> : null}
       {item.checked === undefined ? (
-        <MenuItem value={`extra:${item.id}`} disabled={item.disabled} icon={item.icon} data-destructive={item.destructive ? "" : undefined}>
+        <MenuItem value={`extra:${item.id}`} disabled={item.disabled} icon={item.icon} shortcut={item.shortcut} data-destructive={item.destructive ? "" : undefined}>
           {item.label}
           {item.hint ? (
             <>

@@ -65,6 +65,7 @@ export function PageRow({ page, active, canDelete, buttons, onOpen, onRename, on
       ref={row}
       selectRef={selectRef}
       role="listitem"
+      data-page-id={page.id}
       name={page.name}
       active={active}
       renaming={renaming}

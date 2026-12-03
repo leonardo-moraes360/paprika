@@ -1,8 +1,10 @@
+import { createMenuController } from "@ui-sdk/react/menu";
 import { Plus } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { IconButton } from "@/components/ui/icon-button";
+import { Menu, MenuContent, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -30,6 +32,7 @@ function PagesPanelView({
   onCreate,
   onRename,
   onDelete,
+  onCopyLink,
   open,
   defaultOpen = true,
   onOpenChange,
@@ -46,6 +49,7 @@ function PagesPanelView({
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const createButton = useRef<HTMLButtonElement>(null);
   const pendingFocus = useRef<PendingFocus | null>(null);
+  const [menu] = useState(() => createMenuController<string>());
   const [storedOpen, setStoredOpen] = usePersistedState(storageKey, defaultOpen, booleanCodec);
   const isOpen = open ?? storedOpen;
 
@@ -78,6 +82,29 @@ function PagesPanelView({
     if (renamingId !== null && !pages.some((page) => page.id === renamingId)) actions.stopRename();
   }, [pages, store, actions]);
 
+  const pageIdOf = (target: EventTarget) => (target instanceof Element ? target.closest<HTMLElement>("[data-page-id]")?.dataset.pageId : undefined);
+  const onContextMenu = (event: MouseEvent<HTMLElement>) => {
+    const id = pageIdOf(event.target);
+    if (!id || renamingOf(id)) return;
+    event.preventDefault();
+    void menu.open({ payload: id, anchor: { x: event.clientX, y: event.clientY } });
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!((event.key === "F10" && event.shiftKey) || event.key === "ContextMenu")) return;
+    const id = pageIdOf(event.target);
+    const button = id ? buttons.current.get(id) : undefined;
+    if (!id || !button || event.target !== button) return;
+    event.preventDefault();
+    void menu.open({ payload: id, anchor: button });
+  };
+  const renamingOf = (id: string) => store.get().renamingId === id;
+  const onMenuAction = (value: unknown) => {
+    const id = menu.getPayload();
+    if (!id) return;
+    if (value === "rename") actions.startRename(id);
+    else if (value === "copy-link") onCopyLink?.(id);
+  };
+
   const deleting = pages.find((page) => page.id === deletingId);
   const canDelete = pages.length > 1;
 
@@ -106,7 +133,7 @@ function PagesPanelView({
         {pages.length === 0 ? (
           <p className="px-3 pb-2 text-sm text-muted">{t("frontends.pagesPanel.empty")}</p>
         ) : (
-          <div role="list" aria-label={t("frontends.pagesPanel.pageList")} className="flex flex-col gap-0.5 pe-3.5 pb-2 ps-2">
+          <div role="list" aria-label={t("frontends.pagesPanel.pageList")} className="flex flex-col gap-0.5 pe-3.5 pb-2 ps-2" onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
             {pages.map((page) => (
               <PageRow
                 key={page.id}
@@ -122,6 +149,21 @@ function PagesPanelView({
           </div>
         )}
       </ScrollArea>
+      <Menu controller={menu} pendingAnnouncement={t("common.working")} onAction={onMenuAction}>
+        <MenuContent aria-label={t("frontends.pagesPanel.menuLabel")}>
+          <MenuItem value="rename" shortcut="f2">
+            {t("frontends.pagesPanel.rename")}
+          </MenuItem>
+          {onCopyLink ? (
+            <>
+              <MenuSeparator />
+              <MenuItem value="copy-link" data-testid="copy-page-link">
+                {t("frontends.pagesPanel.copyLink")}
+              </MenuItem>
+            </>
+          ) : null}
+        </MenuContent>
+      </Menu>
       {deleting ? (
         <AlertDialog
           open
