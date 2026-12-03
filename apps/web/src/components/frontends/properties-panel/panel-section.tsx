@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { SectionHeader } from "@/components/ui/section-header";
-import { useSectionSlot } from "./section-list";
+import { SectionSlotDivider, useSectionSlot } from "./section-list";
 import { PropertiesPanelRegion } from "./store";
 
 /** The body slides open and shut over the measured height (`--collapsible-panel-height`: auto once open), and just appears under reduced motion. */
@@ -20,18 +20,21 @@ export function PanelSection({ id, title, defaultOpen = false, actions, children
   const actionsApi = PropertiesPanelRegion.useRegionActions();
   const domId = useSectionSlot(id, open);
   return (
-    <SectionHeader
-      variant="inspector"
-      headingLevel={3}
-      title={title}
-      actions={actions}
-      open={open}
-      onOpenChange={(next) => actionsApi.setSectionOpen(id, next)}
-      className="flex min-h-0 flex-col border-t border-line group-data-sized/section:flex-1"
-      headingId={domId ? `${domId}-title` : undefined}
-      panelClassName={panelClassName}
-    >
-      {children}
-    </SectionHeader>
+    <>
+      <SectionHeader
+        variant="inspector"
+        headingLevel={3}
+        title={title}
+        actions={actions}
+        open={open}
+        onOpenChange={(next) => actionsApi.setSectionOpen(id, next)}
+        className="flex min-h-0 flex-col border-t border-line group-data-sized/section:flex-1"
+        headingId={domId ? `${domId}-title` : undefined}
+        panelClassName={panelClassName}
+      >
+        {children}
+      </SectionHeader>
+      <SectionSlotDivider id={id} open={open} />
+    </>
   );
 }

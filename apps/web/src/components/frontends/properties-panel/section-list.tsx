@@ -20,6 +20,7 @@ import {
   sectionSizeVar,
   stackPlan,
   type SectionMeasure,
+  type SectionResizePlan,
 } from "@/components/ui/section-divider";
 import { usePlacedOpen, useReorderMotion } from "@/lib/use-reorder-motion";
 import { cn } from "@/lib/utils";
@@ -28,11 +29,15 @@ import { PropertiesPanelRegion } from "./store";
 type Owner = { id: string; open: boolean; placed: boolean };
 
 type SlotContextValue = {
+  key: string;
   register: (owner: Owner) => () => void;
   domId: (id: string) => string;
+  begin: () => SectionResizePlan | null;
+  commit: (sizes: Record<string, number>) => void;
 };
 
 const SlotContext = createContext<SlotContextValue | null>(null);
+const LastContext = createContext<string | undefined>(undefined);
 
 export function useSectionSlot(id: string, open: boolean) {
   const slot = use(SlotContext);
@@ -42,6 +47,32 @@ export function useSectionSlot(id: string, open: boolean) {
     [slot, id, open, placedOpen],
   );
   return slot ? slot.domId(id) : undefined;
+}
+
+export function SectionSlotDivider({
+  id,
+  open,
+}: {
+  id: string;
+  open: boolean;
+}) {
+  const { t } = useTranslation();
+  const slot = use(SlotContext);
+  const last = use(LastContext);
+  const actions = PropertiesPanelRegion.useRegionActions();
+  if (!slot || !open || last === slot.key) return null;
+  const section = slot.domId(id);
+  return (
+    <SectionDivider
+      controls={section}
+      aria-label={t("frontends.propertiesPanel.resizeSection")}
+      aria-labelledby={`${section}-divider ${section}-title`}
+      id={`${section}-divider`}
+      begin={slot.begin}
+      onSizesCommit={slot.commit}
+      onReset={() => actions.resetSectionSize(id)}
+    />
+  );
 }
 
 type Item = { key: string; element: ReactElement };
@@ -80,7 +111,6 @@ export function SectionList({
   className?: string;
   "data-testid"?: string;
 }) {
-  const { t } = useTranslation();
   const prefix = useId();
   const sizes = PropertiesPanelRegion.useRegion((s) => s.sizes);
   const actions = PropertiesPanelRegion.useRegionActions();
@@ -88,13 +118,61 @@ export function SectionList({
   const root = useRef<HTMLDivElement>(null);
   const items = flatten(children);
 
+  const isOpen = (key: string) => owners[key]?.placed !== false;
+  const ordered = [
+    ...items.filter((item) => isOpen(item.key)),
+    ...items.filter((item) => !isOpen(item.key)),
+  ];
+  const latest = useRef({ ordered, owners });
+  latest.current = { ordered, owners };
+
   const slots = useMemo(() => {
     const byKey = new Map<string, SlotContextValue>();
+    const sectionPrefix = `${prefix}section-`;
+    const measure = (key: string) => {
+      const list = root.current;
+      if (!list) return null;
+      const { ordered, owners } = latest.current;
+      const doc = list.ownerDocument;
+      const index = ordered.findIndex((item) => item.key === key);
+      if (index < 0) return null;
+      const sections: SectionMeasure[] = [];
+      for (const item of ordered.slice(index)) {
+        const owner = owners[item.key];
+        if (!owner?.open) continue;
+        const el = doc.getElementById(`${sectionPrefix}${owner.id}`);
+        if (!el) continue;
+        const height = el.getBoundingClientRect().height;
+        sections.push({
+          id: el.id,
+          height,
+          min: Math.min(sectionMinSize, height),
+        });
+      }
+      const [above, ...below] = sections;
+      if (!above) return null;
+      const aboveEl = doc.getElementById(above.id);
+      const viewport = aboveEl ? scrollParent(aboveEl) : null;
+      const top = aboveEl?.getBoundingClientRect().top ?? 0;
+      const bottom =
+        viewport?.getBoundingClientRect().bottom ?? top + above.height;
+      return stackPlan(above, below, bottom - top);
+    };
+    const commit = (domSizes: Record<string, number>) => {
+      const out: Record<string, number> = {};
+      for (const [domId, size] of Object.entries(domSizes))
+        if (domId.startsWith(sectionPrefix))
+          out[domId.slice(sectionPrefix.length)] = size;
+      actions.setSectionSizes(out);
+    };
     return (key: string) => {
       let value = byKey.get(key);
       if (!value) {
         value = {
-          domId: (id) => `${prefix}section-${id}`,
+          key,
+          domId: (id) => `${sectionPrefix}${id}`,
+          begin: () => measure(key),
+          commit,
           register: (owner) => {
             setOwners((current) =>
               current[key]?.id === owner.id &&
@@ -115,13 +193,8 @@ export function SectionList({
       }
       return value;
     };
-  }, [prefix]);
+  }, [prefix, actions]);
 
-  const isOpen = (key: string) => owners[key]?.placed !== false;
-  const ordered = [
-    ...items.filter((item) => isOpen(item.key)),
-    ...items.filter((item) => !isOpen(item.key)),
-  ];
   const orderKey = ordered.map((item) => item.key).join("|");
   const ownersKey = Object.entries(owners)
     .map(([key, owner]) => `${key}=${owner.id}`)
@@ -130,57 +203,21 @@ export function SectionList({
 
   useReorderMotion(root, orderKey, ownersKey);
 
-  const measure =
-    (index: number): (() => ReturnType<typeof stackPlan> | null) =>
-    () => {
-      const list = root.current;
-      if (!list) return null;
-      const doc = list.ownerDocument;
-      const sections: SectionMeasure[] = [];
-      for (const item of ordered.slice(index)) {
-        const owner = owners[item.key];
-        if (!owner?.open) continue;
-        const el = doc.getElementById(`${prefix}section-${owner.id}`);
-        if (!el) continue;
-        const height = el.getBoundingClientRect().height;
-        sections.push({
-          id: el.id,
-          height,
-          min: Math.min(sectionMinSize, height),
-        });
-      }
-      const [above, ...below] = sections;
-      if (!above) return null;
-      const aboveEl = doc.getElementById(above.id);
-      const viewport = aboveEl ? scrollParent(aboveEl) : null;
-      const top = aboveEl?.getBoundingClientRect().top ?? 0;
-      const bottom =
-        viewport?.getBoundingClientRect().bottom ?? top + above.height;
-      return stackPlan(above, below, bottom - top);
-    };
-
-  const toSectionIds = (domSizes: Record<string, number>) => {
-    const out: Record<string, number> = {};
-    const start = `${prefix}section-`;
-    for (const [domId, size] of Object.entries(domSizes))
-      if (domId.startsWith(start)) out[domId.slice(start.length)] = size;
-    return out;
-  };
-
   return (
     <div ref={root} className={cn("flex flex-col", className)} {...rest}>
-      {ordered.map((item, index) => {
-        const id = owners[item.key]?.id;
-        const sectionOpen = id !== undefined && owners[item.key]?.open === true;
-        const size = sectionOpen ? sizes[id] : undefined;
-        const next = ordered[index + 1];
-        const style =
-          size === undefined
-            ? undefined
-            : ({ [sectionSizeVar]: `${size}px` } as CSSProperties);
-        return (
-          <Fragment key={item.key}>
+      <LastContext value={ordered.at(-1)?.key}>
+        {ordered.map((item) => {
+          const id = owners[item.key]?.id;
+          const sectionOpen =
+            id !== undefined && owners[item.key]?.open === true;
+          const size = sectionOpen ? sizes[id] : undefined;
+          const style =
+            size === undefined
+              ? undefined
+              : ({ [sectionSizeVar]: `${size}px` } as CSSProperties);
+          return (
             <div
+              key={item.key}
               data-section-slot={item.key}
               data-motion-key={item.key}
               id={id === undefined ? undefined : `${prefix}section-${id}`}
@@ -190,22 +227,9 @@ export function SectionList({
             >
               <SlotContext value={slots(item.key)}>{item.element}</SlotContext>
             </div>
-            {sectionOpen && next ? (
-              <SectionDivider
-                controls={`${prefix}section-${id}`}
-                aria-label={t("frontends.propertiesPanel.resizeSection")}
-                aria-labelledby={`${prefix}divider-${id} ${prefix}section-${id}-title`}
-                id={`${prefix}divider-${id}`}
-                begin={measure(index)}
-                onSizesCommit={(next) =>
-                  actions.setSectionSizes(toSectionIds(next))
-                }
-                onReset={() => actions.resetSectionSize(id as string)}
-              />
-            ) : null}
-          </Fragment>
-        );
-      })}
+          );
+        })}
+      </LastContext>
     </div>
   );
 }
