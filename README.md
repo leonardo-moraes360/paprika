@@ -120,6 +120,7 @@ The full list of tools and shortcuts is in [Using the canvas](docs/en-US/canvas.
 - Paprika listens only on your own machine (`localhost`) and has **no login**. Don't expose it to a network you don't trust.
 - Screenshots and image exports are drawn by Paprika's own renderer, which the Docker image already includes; no browser is needed.
 - Found a security problem? Please report it privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
+- What works with a keyboard, screen readers and reduced motion, what is still missing, and how to report an accessibility problem: [ACCESSIBILITY.md](ACCESSIBILITY.md).
 
 ## Contributing
 
