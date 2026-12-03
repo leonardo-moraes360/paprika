@@ -29,7 +29,6 @@ type shapeFonts struct {
 	src    *fonts.Source
 	ctx    context.Context
 	faces  map[string]*core.ShapeFace
-	byID   map[string]*fonts.Font
 	failed map[string]error
 }
 
@@ -40,7 +39,7 @@ func newShapeFonts(ctx context.Context, src *fonts.Source) *shapeFonts {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return &shapeFonts{src: src, ctx: ctx, faces: map[string]*core.ShapeFace{}, byID: map[string]*fonts.Font{}, failed: map[string]error{}}
+	return &shapeFonts{src: src, ctx: ctx, faces: map[string]*core.ShapeFace{}, failed: map[string]error{}}
 }
 
 func interFont(weight int) *fonts.Font {
@@ -99,7 +98,6 @@ func (s *shapeFonts) face(f *fonts.Font) *core.ShapeFace {
 	}
 	sf := &core.ShapeFace{ID: f.ID, Face: font.NewFace(parsed)}
 	s.faces[f.ID] = sf
-	s.byID[f.ID] = f
 	return sf
 }
 
@@ -115,13 +113,6 @@ func (s *shapeFonts) Face(family string, weight int, italic bool) *core.ShapeFac
 
 func (s *shapeFonts) Fallback(r rune, lang string, weight int, italic bool) *core.ShapeFace {
 	return s.Face(fonts.FallbackFamily(r, lang), weight, italic)
-}
-
-func (s *shapeFonts) data(id string) []byte {
-	if f := s.byID[id]; f != nil {
-		return f.Data
-	}
-	return nil
 }
 
 func (s *shapeFonts) notes() []string {
