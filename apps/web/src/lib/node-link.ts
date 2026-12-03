@@ -43,5 +43,7 @@ export function nodeLinkUrl(
   pageId: string | null | undefined,
   ids: readonly string[] = [],
 ): string {
-  return `${origin.replace(/\/+$/, "")}${nodeLinkPath(workspaceId, pageId, ids)}`;
+  let end = origin.length;
+  while (end > 0 && origin[end - 1] === "/") end -= 1;
+  return `${origin.slice(0, end)}${nodeLinkPath(workspaceId, pageId, ids)}`;
 }
