@@ -1,6 +1,6 @@
-🇺🇸 English | [🇧🇷 Português](../../pt-BR/adr/0017-papeis-no-time.md)
+🇺🇸 English | [🇧🇷 Português](../../pt-BR/adr/0018-papeis-no-time.md)
 
-# ADR 0017: Roles in a team (who approves, who edits, who only looks)
+# ADR 0018: Roles in a team (who approves, who edits, who only looks)
 
 - **Status:** Proposed
 - **Date:** 2026-12-03

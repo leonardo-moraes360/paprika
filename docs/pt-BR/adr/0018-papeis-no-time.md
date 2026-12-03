@@ -1,6 +1,6 @@
-[🇺🇸 English](../../en-US/adr/0017-team-roles.md) | 🇧🇷 Português
+[🇺🇸 English](../../en-US/adr/0018-team-roles.md) | 🇧🇷 Português
 
-# ADR 0017: Papéis no time (quem aprova, quem edita, quem só olha)
+# ADR 0018: Papéis no time (quem aprova, quem edita, quem só olha)
 
 - **Status:** Proposto
 - **Data:** 2026-12-03
