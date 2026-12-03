@@ -1,0 +1,322 @@
+package core
+
+import (
+	"math"
+	"strings"
+
+	"github.com/go-text/typesetting/di"
+	"github.com/go-text/typesetting/font"
+	"github.com/go-text/typesetting/language"
+	"github.com/go-text/typesetting/shaping"
+	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"golang.org/x/image/math/fixed"
+)
+
+const shapeScale = 64
+
+type ShapeFace struct {
+	ID   string
+	Face *font.Face
+}
+
+type FontSet interface {
+	Face(family string, weight int, italic bool) *ShapeFace
+	Fallback(r rune, lang string, weight int, italic bool) *ShapeFace
+}
+
+type ShapedGlyph struct {
+	Font int
+	GID  uint32
+	X, Y float64
+}
+
+type ShapedLine struct {
+	Baseline float64
+	Glyphs   []ShapedGlyph
+}
+
+type ShapedRun struct {
+	FontSize float64
+	Fonts    []string
+	Lines    []ShapedLine
+	Missing  int
+}
+
+type ShapeStyle struct {
+	family        string
+	weight        int
+	italic        bool
+	fontSize      float64
+	lineHeight    float64
+	letterSpacing float64
+	lang          string
+}
+
+func shapeStyleOf(doc *Document, n *Node) ShapeStyle {
+	mode := ModeOf(doc, n)
+	st := ShapeStyle{fontSize: 16, weight: 400, lineHeight: 1.4}
+	fsRaw, _ := n.Get("fontSize")
+	switch v := ResolveValue(doc, fsRaw, mode).(type) {
+	case float64:
+		st.fontSize = v
+	case string:
+		if f, err := parseFloat(v); err == nil && f != 0 {
+			st.fontSize = f
+		}
+	}
+	fwRaw, _ := n.Get("fontWeight")
+	if v, ok := ResolveValue(doc, fwRaw, mode).(float64); ok {
+		st.weight = int(v)
+	}
+	ffRaw, _ := n.Get("fontFamily")
+	st.family = ResolvedFontFamily(doc, ffRaw, mode)
+	lhRaw, _ := n.Get("lineHeight")
+	if lh, ok := ResolveLength(doc, lhRaw, mode); ok {
+		st.lineHeight = lh
+	}
+	lsRaw, _ := n.Get("letterSpacing")
+	st.letterSpacing, _ = ResolveLength(doc, lsRaw, mode)
+	return st
+}
+
+func FamilyName(stack string) string {
+	for p := range strings.SplitSeq(stack, ",") {
+		name := strings.Trim(strings.TrimSpace(p), `"'`)
+		if name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+func interCovers(text string) bool {
+	f := decodeFace(400)
+	for _, r := range text {
+		if r == '\n' || r == ' ' {
+			continue
+		}
+		if _, ok := f.advances[r]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func primaryShapeFace(doc *Document, n *Node, fonts FontSet) (*ShapeFace, ShapeStyle, bool) {
+	st := shapeStyleOf(doc, n)
+	if fonts == nil {
+		return nil, st, false
+	}
+	kind := TextFaceFor(st.family, float64(st.weight)).kind
+	if kind == "inter" {
+		if interCovers(n.Str("text")) {
+			return nil, st, false
+		}
+		f := fonts.Face("Inter", st.weight, st.italic)
+		return f, st, f != nil
+	}
+	f := fonts.Face(FamilyName(st.family), st.weight, st.italic)
+	return f, st, f != nil
+}
+
+func ShapedTextFace(doc *Document, n *Node, fonts FontSet) bool {
+	if n.Str("type") != "text" {
+		return false
+	}
+	_, _, ok := primaryShapeFace(doc, n, fonts)
+	return ok
+}
+
+type shapeFontmap struct {
+	chain  []*ShapeFace
+	fonts  FontSet
+	st     ShapeStyle
+	byFace map[*font.Face]*ShapeFace
+}
+
+func (m *shapeFontmap) remember(f *ShapeFace) *font.Face {
+	if m.byFace[f.Face] == nil {
+		m.byFace[f.Face] = f
+	}
+	return f.Face
+}
+
+func (m *shapeFontmap) ResolveFace(r rune) *font.Face {
+	for _, f := range m.chain {
+		if _, ok := f.Face.NominalGlyph(r); ok {
+			return m.remember(f)
+		}
+	}
+	if m.fonts != nil {
+		if f := m.fonts.Fallback(r, m.st.lang, m.st.weight, m.st.italic); f != nil {
+			if _, ok := f.Face.NominalGlyph(r); ok {
+				m.chain = append(m.chain, f)
+				return m.remember(f)
+			}
+		}
+	}
+	return m.remember(m.chain[0])
+}
+
+func ShapedRunOf(doc *Document, n *Node, boxWidth, scale float64, fonts FontSet) *ShapedRun {
+	primary, st, ok := primaryShapeFace(doc, n, fonts)
+	if !ok {
+		return nil
+	}
+	w, _ := n.Get("width")
+	return ShapeText(fonts, primary, n.Str("text"), st, boxWidth, w != "hug", n.Str("textAlign"), scale)
+}
+
+func ShapeText(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, boxWidth float64, wrap bool, align string, scale float64) *ShapedRun {
+	if scale <= 0 {
+		scale = 1
+	}
+	chain := []*ShapeFace{primary}
+	if inter := fonts.Face("Inter", st.weight, st.italic); inter != nil && inter.ID != primary.ID {
+		chain = append(chain, inter)
+	}
+	fm := &shapeFontmap{chain: chain, fonts: fonts, st: st, byFace: map[*font.Face]*ShapeFace{}}
+	run := &ShapedRun{FontSize: st.fontSize}
+	index := map[string]int{}
+	fontIndex := func(f *ShapeFace) int {
+		if i, ok := index[f.ID]; ok {
+			return i
+		}
+		index[f.ID] = len(run.Fonts)
+		run.Fonts = append(run.Fonts, f.ID)
+		return len(run.Fonts) - 1
+	}
+
+	size := fixed.Int26_6(math.Round(st.fontSize * 64 * shapeScale))
+	unit := 1 / (64.0 * shapeScale)
+	spacing := fixed.Int26_6(math.Round(st.letterSpacing * 64 * shapeScale))
+	maxWidth := fixed.Int26_6(math.MaxInt32 / 2)
+	if wrap && boxWidth > 0 {
+		maxWidth = fixed.Int26_6(math.Round((boxWidth + textEps) * 64 * shapeScale))
+	}
+	lang := language.NewLanguage("en")
+	if st.lang != "" {
+		lang = language.NewLanguage(st.lang)
+	}
+
+	ascent, descent := faceExtents(primary.Face, st.fontSize, scale)
+	content := ascent + descent
+	lh := math.Floor(st.fontSize*st.lineHeight*scale*64+1e-6) / (scale * 64)
+	shaper := &shaping.HarfbuzzShaper{}
+	var seg shaping.Segmenter
+	var wrapper shaping.LineWrapper
+	top := 0.0
+	for para := range strings.SplitSeq(text, "\n") {
+		runes := []rune(para)
+		if len(runes) == 0 {
+			top += lh
+			continue
+		}
+		input := shaping.Input{
+			Text: runes, RunStart: 0, RunEnd: len(runes),
+			Direction: di.DirectionLTR, Face: primary.Face, Size: size,
+			Script: language.LookupScript(runes[0]), Language: lang,
+		}
+		parts := seg.Split(input, fm)
+		outs := make([]shaping.Output, len(parts))
+		for i, p := range parts {
+			outs[i] = shaper.Shape(p)
+			if spacing != 0 {
+				addLetterSpacing(&outs[i], spacing)
+			}
+		}
+		lines, _ := wrapper.WrapParagraphF(shaping.WrapConfig{Direction: di.DirectionLTR}, maxWidth, runes, shaping.NewSliceIterator(outs))
+		for _, line := range lines {
+			ordered := make([]shaping.Output, len(line))
+			for _, o := range line {
+				if int(o.VisualIndex) < len(ordered) {
+					ordered[o.VisualIndex] = o
+				}
+			}
+			width := fixed.Int26_6(0)
+			for _, o := range ordered {
+				width += o.Advance
+			}
+			offset := 0.0
+			switch align {
+			case "center":
+				offset = (boxWidth - float64(width)*unit) / 2
+			case "right":
+				offset = boxWidth - float64(width)*unit
+			}
+			baseline := top + math.Floor((lh-content)/2*scale+1e-6)/scale + ascent
+			sl := ShapedLine{Baseline: Round4(baseline)}
+			pen := fixed.Int26_6(0)
+			for _, o := range ordered {
+				face := fm.byFace[o.Face]
+				if face == nil {
+					face = primary
+				}
+				fi := fontIndex(face)
+				for _, g := range o.Glyphs {
+					if isSpaceRune(runes, g.ClusterIndex) {
+						pen += g.Advance
+						continue
+					}
+					if g.GlyphID == 0 {
+						run.Missing++
+					}
+					sl.Glyphs = append(sl.Glyphs, ShapedGlyph{
+						Font: fi,
+						GID:  uint32(g.GlyphID),
+						X:    Round4(float64(pen+g.XOffset)*unit + offset),
+						Y:    Round4(baseline - float64(g.YOffset)*unit),
+					})
+					pen += g.Advance
+				}
+			}
+			run.Lines = append(run.Lines, sl)
+			top += lh
+		}
+	}
+	return run
+}
+
+func isSpaceRune(runes []rune, i int) bool {
+	return i >= 0 && i < len(runes) && (runes[i] == ' ' || runes[i] == '\t' || runes[i] == ' ')
+}
+
+func addLetterSpacing(o *shaping.Output, spacing fixed.Int26_6) {
+	for i := range o.Glyphs {
+		last := i == len(o.Glyphs)-1 || o.Glyphs[i+1].ClusterIndex != o.Glyphs[i].ClusterIndex
+		if last {
+			o.Glyphs[i].Advance += spacing
+			o.Glyphs[i].XAdvance += spacing
+			o.Advance += spacing
+		}
+	}
+}
+
+func faceExtents(f *font.Face, fontSize, scale float64) (float64, float64) {
+	upem := float64(f.Upem())
+	ext, ok := f.FontHExtents()
+	if !ok || upem == 0 {
+		return math.Round(InterAscent*fontSize*scale) / scale, math.Round(InterDescent*fontSize*scale) / scale
+	}
+	asc := math.Round(float64(ext.Ascender)/upem*fontSize*scale) / scale
+	desc := math.Round(-float64(ext.Descender)/upem*fontSize*scale) / scale
+	return asc, desc
+}
+
+func encodeShapedRun(run *ShapedRun, fontIndex func(string) int) string {
+	global := make([]int, len(run.Fonts))
+	for i, id := range run.Fonts {
+		global[i] = fontIndex(id)
+	}
+	var b strings.Builder
+	b.WriteString("g " + jsonv.FormatNumber(run.FontSize))
+	for _, l := range run.Lines {
+		vals := make([]float64, 0, 1+len(l.Glyphs)*4)
+		vals = append(vals, l.Baseline)
+		for _, g := range l.Glyphs {
+			vals = append(vals, float64(global[g.Font]), float64(g.GID), g.X, g.Y)
+		}
+		b.WriteString("|" + numList(vals))
+	}
+	return b.String()
+}
