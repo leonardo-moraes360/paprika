@@ -1388,3 +1388,17 @@ Tarefa: desenhar "PAP-A-112 · Exportar sprite" (o diálogo de exportar com um s
 | 316 | Ler o lint só da prancha | Avisos de dentro das instâncias do guia (um `layout-overflow` no "Exportar imagem") vieram misturados aos da prancha | Opção para pular o que está dentro de instâncias, ou agrupar esses avisos sob a instância | P3 |
 
 - Funcionou: as instâncias de Checkbox e Botão do guia aceitaram estado e rótulo por `propValues` (o estado do Checkbox é uma variante, `estado: "marcado"`, não booleano).
+
+## 2026-12-02 · Prancha do aviso de versão nova (Paprika local via Remote Control)
+
+Tarefa: desenhar "Aviso de nova versão" (o menu lateral do overview com a versão, o diálogo Sobre que liga a checagem, o item **Nova versão** e o diálogo de atualizar com um prompt para o agente, escuro e claro) no workspace "Interface · marca (nov/2026)" com `docs/en-US/design/draw-update-notice.mjs` e os componentes do guia, depois aplicar os dois pinos do mantenedor.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 317 | Saber quais campos de nó este servidor aceita | `textDecoration` foi recusado no meio do `create_nodes` ("unknown fields for text: textDecoration") pela imagem local; o script só descobriu pelo erro | Informar a versão do servidor no `get_design_guide` e no erro de campo desconhecido | P3 |
+| 318 | Trocar o ícone de uma instância (um ícone de download no item de navegação do guia) | `override "d" in "<path>" is not allowed`: as cópias só aceitam fill, color, text, src, alt, visible, opacity e runs. O contorno tirou o item do auto layout: um frame com a instância e um path por cima do ícone escondido | Um slot de ícone (ou `d` como override permitido) nos componentes cuja parte se chama "Ícone" | P2 |
+| 319 | Lintar todas as raízes que uma prancha desenha | O script lintava só a primeira raiz e imprimiu `ok: true` enquanto a raiz clara tinha dois erros de contraste; o `lint_design` com `rootIds` mostrou | Nada no servidor: scripts de prancha lintam todas as raízes (corrigido neste script) | P3 |
+| 320 | Confiar no `layout-overflow` em colunas hug | Uma coluna hug com um diálogo hug dentro foi medida 58 px mais baixa que o filho, embora o render mostre tudo | Medir os pais hug depois dos filhos na regra de overflow | P3 |
+| 321 | Redesenhar uma página com segurança | O `redrawBoardPage` apaga a página antes do `create_nodes`; quando a escrita falhou, não ficou claro se a página antiga já tinha ido | Criar a página nova primeiro e apagar a antiga só depois que a escrita der certo | P3 |
+
+- Funcionou: `claim_pin` e `resolve_pin` ancoraram de novo os dois pinos nos nós redesenhados, e o mantenedor os viu resolvidos na página nova.

@@ -178,7 +178,7 @@ function board(c) {
 }
 
 const { pageId, roots } = await redrawBoardPage(call, PAGE, Object.values(THEMES).map((c) => ({ tree: board(c), label: `${PAGE} ${c.suffix}`, suffix: c.suffix })));
-console.log(textOf(await call("lint_design", { rootId: roots[0].id })).slice(0, 1500));
+console.log(textOf(await call("lint_design", { rootIds: roots.map((r) => r.id) })).slice(0, 3000));
 if (args.png === "sim") await saveBoardShots(call, TICKET, roots, (r) => `aviso-de-versao-${r.suffix}.png`);
 console.log(JSON.stringify({ pageId, roots }));
 await close();

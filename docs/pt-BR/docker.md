@@ -59,7 +59,7 @@ PAPRIKA_TEAM_NAME=Ana docker compose -f compose.yaml -f compose.team.yaml up -d 
 - **Dados.** O banco SQLite é `/data/paprika.db` dentro do container (`PAPRIKA_DB`); `/data` é um volume, então documentos, tokens e o histórico de desfazer/refazer sobrevivem a `docker rm` e a atualizações da imagem. Faça backup com `paprika export` (abaixo) ou copiando o volume.
 - **Porta.** Mantenha a porta do host em **4777**. O servidor só aceita requisições cujo `Host`/`Origin` seja `localhost:4777`, `127.0.0.1:4777` ou `[::1]:4777` (a proteção dele contra DNS rebinding: uma página web que você visita não consegue fazer o navegador falar com um Paprika sob outro nome), então `-p 8080:4777` responde `403`. Para usar outra porta, mude os dois lados e a do servidor: `-p 127.0.0.1:5000:5000 paprika serve --host 0.0.0.0 --port 5000` (e a verificação de saúde, acima).
 - **Exposição.** Dentro do container o servidor escuta em `0.0.0.0` (precisa, para o encaminhamento de porta do Docker). Publique no loopback do host (`127.0.0.1:4777:4777`, como acima), a menos que queira compartilhar: não há autenticação.
-- **Variáveis.** `PAPRIKA_DB` (`/data/paprika.db`), `PAPRIKA_WEB_ROOT` (`/app/web`), `PAPRIKA_SYNC` (o `/app/paprika-sync` é achado ao lado do binário), `PAPRIKA_RENDER` (o `/app/paprika-render`, achado do mesmo jeito). `PAPRIKA_MCP_TOKEN` (vazio por padrão; o `compose.yaml` repassa) faz o `/mcp` exigir `Authorization: Bearer <token>` ([mcp](mcp.md#conectar-um-agente)).
+- **Variáveis.** `PAPRIKA_DB` (`/data/paprika.db`), `PAPRIKA_WEB_ROOT` (`/app/web`), `PAPRIKA_SYNC` (o `/app/paprika-sync` é achado ao lado do binário), `PAPRIKA_RENDER` (o `/app/paprika-render`, achado do mesmo jeito). `PAPRIKA_MCP_TOKEN` (vazio por padrão; o `compose.yaml` repassa) faz o `/mcp` exigir `Authorization: Bearer <token>` ([mcp](mcp.md#conectar-um-agente)). `PAPRIKA_UPDATE_CHECK` (`on`/`off`, sem valor por padrão) liga ou desliga o aviso de versão nova para todos os navegadores e trava a escolha no app ([atualizar](instalar.md#atualizar)); `PAPRIKA_INSTALL=docker` vem da imagem, para o aviso mostrar os passos do Docker.
 
 ## Importar, exportar e stdio
 
@@ -116,7 +116,7 @@ Uma imagem só, sobre a distroless `static-debian13:nonroot`. `--target slim` co
 
 Ela roda como uid/gid 65532, como as imagens de antes, então um volume existente continua servindo.
 
-Os rótulos (`org.opencontainers.image.source`, `.licenses`, `.version`, `.revision`, `.created`) vêm de build args: `docker build --build-arg VERSION=1.2.3 --build-arg REVISION=$(git rev-parse HEAD) .` (o Compose lê `PAPRIKA_VERSION` e `PAPRIKA_REVISION`). O `VERSION` também define a versão do binário (`paprika --version`, `serverInfo.version` do MCP); sem ele os dois dizem `dev`. Como cortar uma versão: [lançamentos](lancamento.md).
+Os rótulos (`org.opencontainers.image.source`, `.licenses`, `.version`, `.revision`, `.created`) vêm de build args: `docker build --build-arg VERSION=1.2.3 --build-arg REVISION=$(git rev-parse HEAD) .` (o Compose lê `PAPRIKA_VERSION` e `PAPRIKA_REVISION`). O `VERSION` também define a versão do binário (`paprika --version`, `serverInfo.version` do MCP); sem ele o rótulo diz `dev` e o binário usa a versão do `package.json` da raiz com `+src` (`0.2.0+src`), que o [aviso de versão nova](instalar.md#ser-avisado-quando-houver-versão-nova) compara com as releases. Como cortar uma versão: [lançamentos](lancamento.md).
 
 ## Imagens publicadas
 

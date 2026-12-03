@@ -38,6 +38,35 @@ docker compose up -d  # subir de novo
 
 Os seus designs ficam num volume do Docker, então sobrevivem a reinícios e atualizações.
 
+## Atualizar
+
+Atualizar nunca mexe nos seus designs: eles ficam no volume `paprika-data` (ou no arquivo SQLite, pelo código-fonte), e uma versão mais nova migra o banco na primeira vez que sobe, depois de copiá-lo para `<banco>.v<de>-to-v<para>.<hora UTC>.bak`.
+
+Pelo Compose, como acima:
+
+```bash
+cd paprika
+git pull
+docker compose up -d --build
+```
+
+Pela imagem publicada, troque o container e mantenha o volume:
+
+```bash
+VERSION=0.2.0   # a versão para a qual você vai
+docker pull ghcr.io/leonardo-moraes360/paprika:$VERSION
+docker rm -f paprika
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:$VERSION
+```
+
+Pelo código-fonte: `git pull`, `pnpm install --frozen-lockfile`, `pnpm build` e suba `server/bin/paprika serve` de novo ([rodar sem Docker](desenvolvimento.md#rodar-sem-docker)).
+
+### Ser avisado quando houver versão nova
+
+O Paprika pode avisar quando sai uma versão. O aviso vem **desligado**, então nada sai da sua máquina até você ligar: clique na versão no rodapé do menu lateral (**Paprika 0.2.0**) e marque **Avisar quando houver versão nova**. Ligado, o servidor pergunta ao GitHub pela versão mais nova uma vez por dia (uma consulta anônima à API pública de releases: sem id, nada dos seus workspaces), e um item **Nova versão** aparece no menu lateral quando houver uma. Ele abre os passos acima, com um prompt pronto para colar no seu agente, ou os comandos para rodar você mesmo. **Pular esta versão** esconde o item até a próxima. Nada é baixado nem instalado sozinho.
+
+O servidor pode decidir por todos os navegadores: `PAPRIKA_UPDATE_CHECK=on` ou `off` liga ou desliga e trava a caixa no app. Um build de desenvolvimento (`dev`) não tem versão para comparar, então nunca verifica.
+
 ## Bom saber
 
 - Mantenha a porta **4777**. O servidor só aceita essa porta, como proteção contra outros sites falando com ele.

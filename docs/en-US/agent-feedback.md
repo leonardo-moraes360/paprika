@@ -1385,3 +1385,17 @@ Task: draw "PAP-A-112 · Exportar sprite" (the export dialog with a sprite selec
 | 316 | Read the board's own lint | Warnings from inside the guide's component instances (a `layout-overflow` in "Exportar imagem") came mixed with the board's | An option to skip what lies inside instances, or group those warnings under the instance | P3 |
 
 - Fine: the guide's Checkbox and Button instances took their state and label through `propValues` (the Checkbox state is a variant, `estado: "marcado"`, not a boolean).
+
+## 2026-12-02 · New version notice board (local Paprika over Remote Control)
+
+Task: draw "Aviso de nova versão" (the overview side menu with the version, the About dialog that turns the check on, the **New version** item and the update dialog with an agent prompt, dark and light) in workspace "Interface · marca (nov/2026)" with `docs/en-US/design/draw-update-notice.mjs` and the guide's components, then apply the maintainer's two pins.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 317 | Know which node fields this server takes | `textDecoration` was refused in the middle of `create_nodes` ("unknown fields for text: textDecoration") by the local image; the script found out only from the error | Report the server version in `get_design_guide` and in the unknown-field error | P3 |
+| 318 | Swap the icon of an instance (a download icon on the guide's nav item) | `override "d" in "<path>" is not allowed`: copies take only fill, color, text, src, alt, visible, opacity and runs. The workaround took the item out of auto layout: a frame with the instance and a path laid over its hidden icon | An icon slot (or `d` as an allowed override) on components whose part is named "Ícone" | P2 |
+| 319 | Lint every root a board draws | The script linted only the first root, so it printed `ok: true` while the light root had two contrast errors; `lint_design` with `rootIds` showed them | Nothing in the server: board scripts lint all their roots (fixed in this script) | P3 |
+| 320 | Trust `layout-overflow` on hug columns | A hug column with a hug dialog inside was reported 58 px shorter than its child, though the render shows it whole | Measure hug parents after their children in the overflow rule | P3 |
+| 321 | Redraw a page safely | `redrawBoardPage` deletes the page before `create_nodes`; when the write failed it was unclear whether the old page was gone | Create the new page first and delete the old one only after the write succeeds | P3 |
+
+- Fine: `claim_pin` and `resolve_pin` re-anchored the two pins on the redrawn nodes, so the maintainer saw them resolved on the new page.

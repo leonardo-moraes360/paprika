@@ -59,7 +59,7 @@ PAPRIKA_TEAM_NAME=Ana docker compose -f compose.yaml -f compose.team.yaml up -d 
 - **Data.** The SQLite database is `/data/paprika.db` inside the container (`PAPRIKA_DB`); `/data` is a volume, so documents, tokens and the undo/redo history survive `docker rm` and image upgrades. Back it up with `paprika export` (below) or by copying the volume.
 - **Port.** Keep the host port at **4777**. The server only accepts requests whose `Host`/`Origin` is `localhost:4777`, `127.0.0.1:4777` or `[::1]:4777` (its DNS-rebinding protection: a web page you visit cannot make your browser talk to a Paprika on another name), so `-p 8080:4777` answers `403`. To use another port, change both sides and the server's: `-p 127.0.0.1:5000:5000 paprika serve --host 0.0.0.0 --port 5000` (and the health check, above).
 - **Exposure.** Inside the container the server binds `0.0.0.0` (it has to, for Docker's port forwarding). Publish it on the host's loopback (`127.0.0.1:4777:4777`, as above) unless you mean to share it: there is no authentication.
-- **Variables.** `PAPRIKA_DB` (`/data/paprika.db`), `PAPRIKA_WEB_ROOT` (`/app/web`), `PAPRIKA_SYNC` (`/app/paprika-sync` is found next to the binary), `PAPRIKA_RENDER` (`/app/paprika-render`, found the same way). `PAPRIKA_MCP_TOKEN` (empty by default; `compose.yaml` passes it through) makes `/mcp` require `Authorization: Bearer <token>` ([mcp](mcp.md#connecting-an-agent)).
+- **Variables.** `PAPRIKA_DB` (`/data/paprika.db`), `PAPRIKA_WEB_ROOT` (`/app/web`), `PAPRIKA_SYNC` (`/app/paprika-sync` is found next to the binary), `PAPRIKA_RENDER` (`/app/paprika-render`, found the same way). `PAPRIKA_MCP_TOKEN` (empty by default; `compose.yaml` passes it through) makes `/mcp` require `Authorization: Bearer <token>` ([mcp](mcp.md#connecting-an-agent)). `PAPRIKA_UPDATE_CHECK` (`on`/`off`, unset by default) turns the new version notice on or off for every browser and locks the choice in the app ([update](install.md#update)); `PAPRIKA_INSTALL=docker` is set by the image so the notice shows the Docker steps.
 
 ## Import, export and stdio
 
@@ -116,7 +116,7 @@ One image, on distroless `static-debian13:nonroot`. `--target slim` still builds
 
 It runs as uid/gid 65532, like the images before it, so an existing volume keeps working.
 
-Labels (`org.opencontainers.image.source`, `.licenses`, `.version`, `.revision`, `.created`) come from build arguments: `docker build --build-arg VERSION=1.2.3 --build-arg REVISION=$(git rev-parse HEAD) .` (Compose reads `PAPRIKA_VERSION` and `PAPRIKA_REVISION`). `VERSION` also sets the binary's version (`paprika --version`, MCP `serverInfo.version`); without it both say `dev`. Cutting a release: [releases](release.md).
+Labels (`org.opencontainers.image.source`, `.licenses`, `.version`, `.revision`, `.created`) come from build arguments: `docker build --build-arg VERSION=1.2.3 --build-arg REVISION=$(git rev-parse HEAD) .` (Compose reads `PAPRIKA_VERSION` and `PAPRIKA_REVISION`). `VERSION` also sets the binary's version (`paprika --version`, MCP `serverInfo.version`); without it the label says `dev` and the binary takes the root `package.json` version with `+src` (`0.2.0+src`), which the [new version notice](install.md#be-told-when-there-is-a-new-version) compares with the releases. Cutting a release: [releases](release.md).
 
 ## Published images
 
