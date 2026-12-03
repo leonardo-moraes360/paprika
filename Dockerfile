@@ -166,12 +166,15 @@ RUN go build $(cat /deps.txt)
 
 FROM go-deps AS server
 COPY server/ ./
-# The release tag without the leading v (docs/en-US/release.md); "dev" for every other build.
+COPY package.json /src/package.json
+# The release tag without the leading v (docs/en-US/release.md). A build that does not pass it (docker compose up --build)
+# takes the "version" of the root package.json with "+src", so the update notice can still compare it with the releases.
 ARG VERSION=dev
 # The cache mount starts from the compiled dependencies above and then keeps the server's own
 # packages between local builds.
 RUN --mount=type=cache,target=/root/.cache/go-build,from=go-deps,source=/root/.cache/go-build \
-    go build -ldflags="-s -w -X github.com/leonardo-moraes360/paprika/server/internal/server.Version=${VERSION}" -o /out/paprika ./cmd/paprika \
+    v="${VERSION}"; if [ "$v" = dev ]; then v="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' /src/package.json)+src"; fi; \
+    go build -ldflags="-s -w -X github.com/leonardo-moraes360/paprika/server/internal/server.Version=${v}" -o /out/paprika ./cmd/paprika \
  && mkdir -p /out/data
 
 # `docker` HEALTHCHECK has no curl or shell to call in these images: a 1.2 MB static client of
@@ -266,7 +269,7 @@ COPY --link --chmod=0555 --from=healthcheck /out/healthcheck /app/healthcheck
 COPY --link --from=web /src/apps/web/dist/client/ /app/web/
 COPY --link --chmod=0555 --from=server /out/paprika /app/paprika
 COPY --link --from=server --chown=65532:65532 --chmod=0700 /out/data /data
-ENV PAPRIKA_DB=/data/paprika.db PAPRIKA_WEB_ROOT=/app/web
+ENV PAPRIKA_DB=/data/paprika.db PAPRIKA_WEB_ROOT=/app/web PAPRIKA_INSTALL=docker
 USER 65532:65532
 WORKDIR /data
 VOLUME ["/data"]
