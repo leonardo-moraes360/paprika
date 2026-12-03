@@ -5,6 +5,7 @@ import { chromium, type Browser, type Page, type WebSocketRoute } from "playwrig
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { pinLocale } from "./locale.js";
+import { seedTwoPages } from "./two-pages.js";
 import { startServer, type ExternalServer } from "../harness.js";
 
 const root = resolve(import.meta.dirname, "../../../..");
@@ -19,11 +20,6 @@ describe.skipIf(!existsSync(webRoot))("E2E: reconectar não leva para a primeira
   let active: string;
   let ws: string;
 
-  const call = async (name: string, args: Record<string, unknown>) => {
-    const r = await agent.callTool({ name, arguments: { workspaceId: ws, ...args } });
-    expect(r.isError, JSON.stringify(r.content)).toBeFalsy();
-    return r;
-  };
 
   beforeAll(async () => {
     external = await startServer({ webRoot });
@@ -32,12 +28,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: reconectar não leva para a primeira
     agent = new Client({ name: "reconnect-agent", version: "0" });
     await agent.connect(new StreamableHTTPClientTransport(new URL(`${external.url}/mcp`)));
     await agent.callTool({ name: "create_nodes", arguments: { nodes: [{ type: "frame", id: "ativo-frame", name: "Frame ativo", width: 200, height: 120, fill: "#ffffff" }] } });
-    const made = await agent.callTool({ name: "create_workspace", arguments: { name: "Outro" } });
-    ws = (made as unknown as { structuredContent: { workspace: { id: string } } }).structuredContent.workspace.id;
-    await call("create_page", { id: "pg-um", name: "Um" });
-    await call("create_page", { id: "pg-dois", name: "Dois" });
-    await call("create_nodes", { parentId: "pg-um", nodes: [{ type: "frame", id: "f-um", name: "Frame um", width: 200, height: 120, fill: "#ffffff" }] });
-    await call("create_nodes", { parentId: "pg-dois", nodes: [{ type: "frame", id: "f-dois", name: "Frame dois", width: 200, height: 120, fill: "#ffcc00" }] });
+    ws = (await seedTwoPages(agent, "Outro")).id;
   }, 60_000);
 
   afterAll(async () => {
