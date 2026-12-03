@@ -1329,6 +1329,12 @@ opCases.push(
   ["comp", [DS({ rules: [{ id: "k", text: "", check: { kind: "nope" } }] })]],
   ["themed", [{ op: "set_tokens", tokens: { "font.body": "Inter", "space.2": 8 }, collection: "space" }, DS({ rules: dsFull.rules.slice(2, 4) })]],
   ["paged", [DS({ pages: ["pg2"] })]],
+  ["empty", [{ op: "set_tokens", tokens: { "lib.ink": "#112233", "lib.gap": 8 }, library: { libraryId: "lib1", version: 2 } }]],
+  ["empty", [{ op: "set_tokens", tokens: { ink: "#112233" }, type: "color" }, { op: "set_tokens", tokens: { ink: "#112234" }, library: { libraryId: "lib1", version: 3 } }, { op: "set_tokens", tokens: { ink: "#112235" }, library: null }]],
+  ["empty", [{ op: "set_tokens", tokens: { ink: "#112233" }, library: { libraryId: "lib1", version: 1 } }, { op: "set_tokens", tokens: { ink: null } }]],
+  ["empty", [{ op: "set_tokens", tokens: { ink: "#1" }, library: { libraryId: "", version: 0 } }]],
+  ["empty", [{ op: "create", node: { type: "page", id: "sys", name: "Libraries", system: "libraries" } }, { op: "create", parentId: "sys", node: { type: "frame", id: "cp", component: true, libraryRef: { libraryId: "lib1", key: "btn", version: 2 } } }]],
+  ["empty", [{ op: "create", node: { type: "page", id: "sys", name: "Libraries", system: "other" } }]],
 );
 
 const opResults = opCases.map(([docName, ops]) => {

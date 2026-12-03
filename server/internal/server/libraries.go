@@ -348,10 +348,11 @@ type fingerprintMemo struct {
 }
 
 type libraryCache struct {
-	mu    sync.Mutex
-	fps   map[string]fingerprintMemo
-	snaps map[string]*core.Document
-	order []string
+	mu     sync.Mutex
+	fps    map[string]fingerprintMemo
+	snaps  map[string]*core.Document
+	order  []string
+	grants map[string]unloadGrant
 }
 
 func (c *libraryCache) fingerprint(id string, version int64, doc *core.Document) string {

@@ -302,6 +302,7 @@ export const LibraryTokenSource = z.object({
   libraryId: z.string().min(1).max(64),
   version: z.number().int().min(1),
 });
+export type LibraryTokenSource = z.infer<typeof LibraryTokenSource>;
 
 export const TokenMeta = z
   .object({
@@ -556,6 +557,7 @@ export const PageNode = z.object({
   notes: Base.notes,
   lintIgnore: Base.lintIgnore,
   children: z.array(z.string()).default([]),
+  system: z.enum(["libraries"]).optional(),
 });
 
 export const SPRITE_MAX_GRID = 1024;

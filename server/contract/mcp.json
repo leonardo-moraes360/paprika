@@ -3607,6 +3607,19 @@
             "minLength": 1,
             "maxLength": 200
           },
+          "libraryId": {
+            "description": "Take the component from this library (see search_components): componentId is then the component key there. The first use loads the library and copies the component, with what it depends on and the tokens it uses, as a read-only linked copy on the workspace's \"Libraries\" system page, in the same undo step. The instance goes to the first page unless parentId says otherwise",
+            "type": "string",
+            "minLength": 1
+          },
+          "onConflict": {
+            "type": "string",
+            "enum": [
+              "prefix",
+              "keep-local"
+            ],
+            "description": "What to do when a token the library uses already exists here with another value: \"prefix\" brings the library's token as <library-slug>.<name> and points the copies at it; \"keep-local\" keeps this workspace's value and the copies use it. Without it such a conflict is refused and listed"
+          },
           "workspaceId": {
             "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
             "type": "string",
@@ -3624,6 +3637,51 @@
           "openPins": {"type": "integer", "minimum": 1, "description": "open pins the human left in this workspace (only when there are some): call list_pins, then claim_pin and resolve_pin"},
           "instance": {
             "type": "string"
+          },
+          "component": {
+            "type": "string",
+            "description": "Only with libraryId: id of the linked copy the instance points at"
+          },
+          "library": {
+            "type": "object",
+            "description": "Only with libraryId",
+            "properties": {
+              "libraryId": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Library version the copy came from"
+              },
+              "loaded": {
+                "type": "boolean",
+                "description": "True when this call loaded the library"
+              },
+              "copied": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Linked copies created by this call"
+              },
+              "tokens": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Library tokens written here"
+              }
+            },
+            "required": [
+              "libraryId",
+              "version",
+              "loaded",
+              "copied",
+              "tokens"
+            ],
+            "additionalProperties": false
           },
           "copies": {
             "type": "object",
@@ -17707,6 +17765,673 @@
       },
       "annotations": {
         "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "load_library",
+      "title": "Load library",
+      "description": "Loads a library into a workspace, pinned to its latest published version (or the given one). Loading copies nothing: components arrive as read-only linked copies on the workspace's \"Libraries\" system page the first time create_instance uses them (create_instance with libraryId also loads the library by itself). Returns the library, the version and the tokens that would conflict with this workspace's (conflicts). Loading again moves the pin to another version without touching copies already made; update_library is what refreshes them.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "libraryId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Library to load (see list_libraries)"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Published version to pin. Omit for the latest (or, when already loaded, to keep the current one)"
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Workspace whose loaded libraries are reported in loaded and loadedVersion. Omit it to use the active workspace."
+          }
+        },
+        "required": [
+          "libraryId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Library id: also a workspaceId, so every read and write tool works on it"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "components": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Shared components in the library now (component: true, not libraryHidden)"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Latest published version, 0 when never published"
+              },
+              "publishedAt": {
+                "type": "number",
+                "description": "Unix ms of the latest version, 0 when never published"
+              },
+              "unpublishedChanges": {
+                "type": "boolean",
+                "description": "True when the library changed since its latest version: publish_library makes a new one"
+              },
+              "loadedBy": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "How many workspaces loaded this library"
+              },
+              "loaded": {
+                "type": "boolean",
+                "description": "True when the workspace of this call loaded it"
+              },
+              "loadedVersion": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Version that workspace uses, 0 when not loaded"
+              },
+              "updatedAt": {
+                "type": "number",
+                "description": "Unix ms of the last write"
+              },
+              "active": {
+                "type": "boolean",
+                "description": "True when the library is the document open on the canvas"
+              },
+              "archived": {
+                "type": "boolean"
+              },
+              "cover": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "URL of the cover image, or null"
+              },
+              "preview": {
+                "type": "array",
+                "description": "Live thumbnail: up to 8 shapes on the first page (or the root), in document coordinates",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "w": {
+                      "type": "number"
+                    },
+                    "h": {
+                      "type": "number"
+                    },
+                    "fill": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "w",
+                    "h",
+                    "fill"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "description",
+              "components",
+              "version",
+              "publishedAt",
+              "unpublishedChanges",
+              "loadedBy",
+              "loaded",
+              "loadedVersion",
+              "updatedAt",
+              "active",
+              "archived",
+              "cover",
+              "preview"
+            ],
+            "additionalProperties": false
+          },
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Version this workspace uses now"
+          },
+          "alreadyLoaded": {
+            "type": "boolean"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "token": {
+                  "type": "string"
+                },
+                "local": {
+                  "description": "Value in this workspace"
+                },
+                "library": {
+                  "description": "Value in the library version"
+                }
+              },
+              "required": [
+                "token",
+                "local",
+                "library"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Tokens the library uses that this workspace already has with another value: create_instance and update_library then need onConflict"
+          }
+        },
+        "required": [
+          "library",
+          "version",
+          "alreadyLoaded",
+          "conflicts"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "unload_library",
+      "title": "Unload library",
+      "description": "Removes a library from a workspace in two calls. The first call (no confirmToken) changes nothing: it says how many instances and linked copies are affected and returns a confirmToken. The second call with that token turns every instance of the library's components into plain frames (detach), deletes the linked copies, stops marking their tokens as library tokens (the values stay) and removes the \"Libraries\" system page when it ends up empty. One undo step.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "libraryId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Library to remove from this workspace"
+          },
+          "confirmToken": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Token from the first call for this same workspace and library. Omit it to get the summary and a token"
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Workspace whose loaded libraries are reported in loaded and loadedVersion. Omit it to use the active workspace."
+          }
+        },
+        "required": [
+          "libraryId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "libraryId": {
+            "type": "string"
+          },
+          "instances": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Instances that become plain frames"
+          },
+          "copies": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Linked component copies that leave the workspace"
+          },
+          "confirmToken": {
+            "type": "string",
+            "description": "Only on the first call: pass it back to confirm"
+          },
+          "expiresInMs": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Only on the first call: how long the token is valid"
+          },
+          "unloaded": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": "string",
+            "description": "Only on the first call: what the second call does"
+          }
+        },
+        "required": [
+          "libraryId",
+          "instances",
+          "copies",
+          "unloaded"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_library_updates",
+      "title": "Get library updates",
+      "description": "For each library loaded in the workspace: the version in use, the latest published one, the version the workspace skipped, whether an update is available (a newer version that was not skipped), the notes of every newer version, their combined summary (added, changed, removed, tokens), which linked copies here it changes and how many instances use them. Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Workspace whose loaded libraries are reported in loaded and loadedVersion. Omit it to use the active workspace."
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "libraryId": {
+                  "type": "string"
+                },
+                "libraryName": {
+                  "type": "string"
+                },
+                "current": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Version this workspace uses"
+                },
+                "latest": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Latest published version"
+                },
+                "skipped": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Version the workspace chose to skip, 0 when none"
+                },
+                "available": {
+                  "type": "boolean",
+                  "description": "True when a newer version exists and it is not the skipped one"
+                },
+                "notes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "notes": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "notes"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "summary": {
+                  "type": "object",
+                  "description": "What this version changes against the previous one",
+                  "properties": {
+                    "added": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "description": "Component key (its node id in the library)"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "changed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "description": "Component key (its node id in the library)"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "removed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "description": "Component key (its node id in the library)"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "tokensChanged": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Tokens used by shared components whose value or mode values changed"
+                    },
+                    "rulesChanged": {
+                      "type": "boolean",
+                      "description": "True when the library's design system rules changed"
+                    }
+                  },
+                  "required": [
+                    "added",
+                    "changed",
+                    "removed",
+                    "tokensChanged",
+                    "rulesChanged"
+                  ],
+                  "additionalProperties": false
+                },
+                "affected": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "description": "Component key in the library"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "instances": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Instances of that copy in this workspace"
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "name",
+                      "instances"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Linked copies here that the newer versions change or remove"
+                },
+                "instances": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Instances that would change"
+                },
+                "removedHere": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "description": "Component key (its node id in the library)"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Components used here that the newer versions removed: their copies stay, marked removed"
+                }
+              },
+              "required": [
+                "libraryId",
+                "libraryName",
+                "current",
+                "latest",
+                "skipped",
+                "available",
+                "notes",
+                "summary",
+                "affected",
+                "instances",
+                "removedHere"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "libraries"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "update_library",
+      "title": "Update library",
+      "description": "Moves the workspace to a newer published version of a loaded library (the latest, or the given one) and refreshes its linked copies in one undo step: instances follow the new component and keep their props, overrides and slots, except overrides on layers the component no longer has (lostOverrides). Copies of components the library removed stay, marked libraryRef.removed. skip: true keeps the current version and stops offering that one in get_library_updates.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "libraryId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Loaded library to update (see get_library_updates)"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Version to move to. Omit for the latest"
+          },
+          "skip": {
+            "type": "boolean",
+            "description": "true skips that version instead of applying it"
+          },
+          "onConflict": {
+            "type": "string",
+            "enum": [
+              "prefix",
+              "keep-local"
+            ],
+            "description": "What to do when a token the library uses already exists here with another value: \"prefix\" brings the library's token as <library-slug>.<name> and points the copies at it; \"keep-local\" keeps this workspace's value and the copies use it. Without it such a conflict is refused and listed"
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Workspace whose loaded libraries are reported in loaded and loadedVersion. Omit it to use the active workspace."
+          }
+        },
+        "required": [
+          "libraryId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "libraryId": {
+            "type": "string"
+          },
+          "from": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "to": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "skipped": {
+            "type": "boolean"
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Linked copies refreshed"
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Linked copies now marked removed"
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Library tokens written or refreshed here"
+          },
+          "lostOverrides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "instance": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "instance",
+                "path",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "workspaceVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "libraryId",
+          "from",
+          "to",
+          "skipped",
+          "updated",
+          "removed",
+          "tokens",
+          "lostOverrides",
+          "workspaceId",
+          "workspaceVersion"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
       },
       "execution": {
         "taskSupport": "forbidden"

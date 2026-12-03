@@ -35,7 +35,7 @@ func clearTokenMeta(doc *Document, name string) {
 	}
 }
 
-func writeTokenMeta(doc *Document, name string, typ any, hasType bool, collection any, hasCollection bool) {
+func writeTokenMeta(doc *Document, name string, typ any, hasType bool, collection any, hasCollection bool, library any, hasLibrary bool) {
 	meta := TokenMeta(doc)
 	if meta == nil {
 		meta = jsonv.NewObject()
@@ -59,6 +59,13 @@ func writeTokenMeta(doc *Document, name string, typ any, hasType bool, collectio
 			next.Delete("collection")
 		} else {
 			next.Set("collection", collection)
+		}
+	}
+	if hasLibrary {
+		if library == nil {
+			next.Delete("library")
+		} else {
+			next.Set("library", jsonv.Clone(library))
 		}
 	}
 	if next.Len() == 0 {
@@ -187,7 +194,8 @@ func applySetTokens(doc *Document, op *jsonv.Object, i int) (any, error) {
 	}
 	_, hasType := op.Get("type")
 	_, hasCollection := op.Get("collection")
-	if hasType || hasCollection {
+	library, hasLibrary := op.Get("library")
+	if hasType || hasCollection || hasLibrary {
 		var typ, collection any
 		if hasType {
 			typ, _ = op.Get("type")
@@ -200,7 +208,7 @@ func applySetTokens(doc *Document, op *jsonv.Object, i int) (any, error) {
 			if v == nil {
 				continue
 			}
-			writeTokenMeta(doc, k, typ, hasType, collection, hasCollection)
+			writeTokenMeta(doc, k, typ, hasType, collection, hasCollection, library, hasLibrary)
 		}
 	}
 	for _, k := range keys {
@@ -233,7 +241,7 @@ func applySetTokens(doc *Document, op *jsonv.Object, i int) (any, error) {
 			doc.Delete("modes")
 		}
 	}
-	split := hasType || hasCollection
+	split := hasType || hasCollection || hasLibrary
 	if !split {
 		for _, k := range keys {
 			if prevMeta[k] != nil {
@@ -270,6 +278,13 @@ func applySetTokens(doc *Document, op *jsonv.Object, i int) (any, error) {
 				inv.Set("collection", c)
 			} else {
 				inv.Set("collection", nil)
+			}
+		}
+		if hasLibrary || (died && was != nil && was.Obj("library") != nil) {
+			if was != nil && was.Obj("library") != nil {
+				inv.Set("library", jsonv.Clone(was.Obj("library")))
+			} else {
+				inv.Set("library", nil)
 			}
 		}
 		inverse = append(inverse, inv)

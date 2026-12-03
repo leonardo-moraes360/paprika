@@ -37582,6 +37582,152 @@
    "result": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {},\n  \"rootIds\": [\n    \"pg1\",\n    \"pg2\"\n  ],\n  \"nodes\": {\n    \"board\": {\n      \"id\": \"board\",\n      \"name\": \"Board\",\n      \"parentId\": \"pg1\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 400,\n      \"height\": 300,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"#fbf8f4\",\n      \"radius\": 0,\n      \"type\": \"frame\",\n      \"children\": [\n        \"g1\",\n        \"t1\",\n        \"p1\"\n      ],\n      \"clip\": true\n    },\n    \"r1\": {\n      \"id\": \"r1\",\n      \"name\": \"\",\n      \"parentId\": \"g1\",\n      \"x\": 0,\n      \"y\": 35.2404,\n      \"width\": 20,\n      \"height\": 10,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"#c43d27\",\n      \"radius\": 0,\n      \"type\": \"rect\"\n    },\n    \"e1\": {\n      \"id\": \"e1\",\n      \"name\": \"\",\n      \"parentId\": \"g1\",\n      \"x\": 60.5,\n      \"y\": 5.4904,\n      \"width\": 30,\n      \"height\": 30,\n      \"rotation\": 30,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"#1e2336\",\n      \"radius\": 0,\n      \"type\": \"ellipse\"\n    },\n    \"t1\": {\n      \"id\": \"t1\",\n      \"name\": \"\",\n      \"parentId\": \"board\",\n      \"x\": 10,\n      \"y\": 200,\n      \"width\": \"hug\",\n      \"height\": \"hug\",\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"radius\": 0,\n      \"type\": \"text\",\n      \"text\": \"Livre\",\n      \"color\": \"#1e2336\",\n      \"fontFamily\": \"Inter, system-ui, sans-serif\",\n      \"fontSize\": 16,\n      \"fontWeight\": 400,\n      \"lineHeight\": 1.4,\n      \"letterSpacing\": 0,\n      \"textAlign\": \"left\"\n    },\n    \"p1\": {\n      \"id\": \"p1\",\n      \"name\": \"\",\n      \"parentId\": \"board\",\n      \"x\": 200,\n      \"y\": 91.3397,\n      \"width\": 80,\n      \"height\": 18,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"stroke\": {\n        \"color\": \"#c43d27\",\n        \"width\": 3\n      },\n      \"radius\": 0,\n      \"type\": \"path\",\n      \"d\": \"M0 8.66 C20 -21.34 60 38.66 80 8.66\",\n      \"fillRule\": \"nonzero\",\n      \"strokeCap\": \"round\",\n      \"strokeJoin\": \"round\"\n    },\n    \"g1\": {\n      \"id\": \"g1\",\n      \"name\": \"Par\",\n      \"parentId\": \"board\",\n      \"type\": \"group\",\n      \"x\": 40,\n      \"y\": 14.7596,\n      \"width\": 95.9904,\n      \"height\": 45.2404,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"children\": [\n        \"r1\",\n        \"e1\"\n      ]\n    },\n    \"pg1\": {\n      \"id\": \"pg1\",\n      \"name\": \"Page 1\",\n      \"parentId\": null,\n      \"type\": \"page\",\n      \"children\": [\n        \"board\"\n      ]\n    },\n    \"pg2\": {\n      \"id\": \"pg2\",\n      \"name\": \"Rascunhos\",\n      \"parentId\": null,\n      \"type\": \"page\",\n      \"fill\": \"#101418\",\n      \"children\": [\n        \"f2\"\n      ]\n    },\n    \"f2\": {\n      \"id\": \"f2\",\n      \"name\": \"\",\n      \"parentId\": \"pg2\",\n      \"x\": 500,\n      \"y\": 600,\n      \"width\": 120,\n      \"height\": 80,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"#ffffff\",\n      \"radius\": 0,\n      \"type\": \"frame\",\n      \"children\": [\n        \"g2\"\n      ],\n      \"clip\": true\n    },\n    \"g2\": {\n      \"id\": \"g2\",\n      \"name\": \"\",\n      \"parentId\": \"f2\",\n      \"type\": \"group\",\n      \"x\": 10,\n      \"y\": 10,\n      \"width\": 30,\n      \"height\": 20,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"children\": [\n        \"r2\"\n      ]\n    },\n    \"r2\": {\n      \"id\": \"r2\",\n      \"name\": \"\",\n      \"parentId\": \"g2\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 30,\n      \"height\": 20,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"#c43d27\",\n      \"radius\": 0,\n      \"type\": \"rect\"\n    }\n  },\n  \"designSystem\": {\n    \"pages\": [\n      \"pg2\"\n    ]\n  }\n}",
    "inverse": "[{\"op\":\"set_design_system\",\"designSystem\":null}]",
    "created": []
+  },
+  {
+   "doc": "empty",
+   "ops": [
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "lib.ink": "#112233",
+      "lib.gap": 8
+     },
+     "library": {
+      "libraryId": "lib1",
+      "version": 2
+     }
+    }
+   ],
+   "ok": true,
+   "result": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {\n    \"lib.ink\": \"#112233\",\n    \"lib.gap\": 8\n  },\n  \"rootIds\": [],\n  \"nodes\": {},\n  \"tokenMeta\": {\n    \"lib.ink\": {\n      \"library\": {\n        \"libraryId\": \"lib1\",\n        \"version\": 2\n      }\n    },\n    \"lib.gap\": {\n      \"library\": {\n        \"libraryId\": \"lib1\",\n        \"version\": 2\n      }\n    }\n  }\n}",
+   "inverse": "[{\"op\":\"set_tokens\",\"tokens\":{\"lib.ink\":null},\"library\":null},{\"op\":\"set_tokens\",\"tokens\":{\"lib.gap\":null},\"library\":null}]",
+   "created": []
+  },
+  {
+   "doc": "empty",
+   "ops": [
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "ink": "#112233"
+     },
+     "type": "color"
+    },
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "ink": "#112234"
+     },
+     "library": {
+      "libraryId": "lib1",
+      "version": 3
+     }
+    },
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "ink": "#112235"
+     },
+     "library": null
+    }
+   ],
+   "ok": true,
+   "result": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {\n    \"ink\": \"#112235\"\n  },\n  \"rootIds\": [],\n  \"nodes\": {},\n  \"tokenMeta\": {\n    \"ink\": {\n      \"type\": \"color\"\n    }\n  }\n}",
+   "inverse": "[{\"op\":\"set_tokens\",\"tokens\":{\"ink\":\"#112234\"},\"library\":{\"libraryId\":\"lib1\",\"version\":3}},{\"op\":\"set_tokens\",\"tokens\":{\"ink\":\"#112233\"},\"library\":null},{\"op\":\"set_tokens\",\"tokens\":{\"ink\":null},\"type\":null}]",
+   "created": []
+  },
+  {
+   "doc": "empty",
+   "ops": [
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "ink": "#112233"
+     },
+     "library": {
+      "libraryId": "lib1",
+      "version": 1
+     }
+    },
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "ink": null
+     }
+    }
+   ],
+   "ok": true,
+   "result": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {},\n  \"rootIds\": [],\n  \"nodes\": {}\n}",
+   "inverse": "[{\"op\":\"set_tokens\",\"tokens\":{\"ink\":\"#112233\"},\"library\":{\"libraryId\":\"lib1\",\"version\":1}},{\"op\":\"set_tokens\",\"tokens\":{\"ink\":null},\"library\":null}]",
+   "created": []
+  },
+  {
+   "doc": "empty",
+   "ops": [
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "ink": "#1"
+     },
+     "library": {
+      "libraryId": "",
+      "version": 0
+     }
+    }
+   ],
+   "ok": false,
+   "error": "op[0]: invalid operation: library.libraryId: Too small: expected string to have >=1 characters; library.version: Too small: expected number to be >=1"
+  },
+  {
+   "doc": "empty",
+   "ops": [
+    {
+     "op": "create",
+     "node": {
+      "type": "page",
+      "id": "sys",
+      "name": "Libraries",
+      "system": "libraries"
+     }
+    },
+    {
+     "op": "create",
+     "parentId": "sys",
+     "node": {
+      "type": "frame",
+      "id": "cp",
+      "component": true,
+      "libraryRef": {
+       "libraryId": "lib1",
+       "key": "btn",
+       "version": 2
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "result": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {},\n  \"rootIds\": [\n    \"sys\"\n  ],\n  \"nodes\": {\n    \"sys\": {\n      \"id\": \"sys\",\n      \"name\": \"Libraries\",\n      \"parentId\": null,\n      \"type\": \"page\",\n      \"children\": [\n        \"cp\"\n      ],\n      \"system\": \"libraries\"\n    },\n    \"cp\": {\n      \"id\": \"cp\",\n      \"name\": \"\",\n      \"parentId\": \"sys\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 100,\n      \"height\": 100,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"radius\": 0,\n      \"type\": \"frame\",\n      \"children\": [],\n      \"clip\": true,\n      \"component\": true,\n      \"libraryRef\": {\n        \"libraryId\": \"lib1\",\n        \"key\": \"btn\",\n        \"version\": 2\n      }\n    }\n  }\n}",
+   "inverse": "[{\"op\":\"delete\",\"id\":\"cp\"},{\"op\":\"delete\",\"id\":\"sys\"}]",
+   "created": [
+    "sys",
+    "cp"
+   ]
+  },
+  {
+   "doc": "empty",
+   "ops": [
+    {
+     "op": "create",
+     "node": {
+      "type": "page",
+      "id": "sys",
+      "name": "Libraries",
+      "system": "other"
+     }
+    }
+   ],
+   "ok": false,
+   "error": "op[0]: invalid node: system: Invalid input: expected \"libraries\""
   }
  ],
  "diagrams": [
@@ -79526,6 +79672,203 @@
      "e1",
      "t1",
      "p1"
+    ]
+   }
+  },
+  {
+   "name": "op543",
+   "doc": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {\n    \"lib.ink\": \"#112233\",\n    \"lib.gap\": 8\n  },\n  \"tokenMeta\": {\n    \"lib.ink\": {\n      \"library\": {\n        \"libraryId\": \"lib1\",\n        \"version\": 2\n      }\n    },\n    \"lib.gap\": {\n      \"library\": {\n        \"libraryId\": \"lib1\",\n        \"version\": 2\n      }\n    }\n  },\n  \"rootIds\": [],\n  \"nodes\": {}\n}",
+   "outline": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "outlineDepth0": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "outlineDepth1": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "lint": "[]",
+   "designSystem": "{\"tokens\":[{\"name\":\"lib.ink\",\"value\":\"#112233\",\"source\":{\"libraryId\":\"lib1\",\"version\":2}},{\"name\":\"lib.gap\",\"value\":8,\"source\":{\"libraryId\":\"lib1\",\"version\":2}}],\"components\":[],\"rules\":[],\"groups\":[],\"pages\":[],\"warnings\":[]}",
+   "lintRoots": {},
+   "html": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body></body></html>",
+   "htmlRoots": {},
+   "htmlPages": {},
+   "react": {},
+   "htmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{--lib\\.ink:#112233;--lib\\.gap:8px}</style>\n</head><body></body></html>",
+   "htmlVarsRoots": {},
+   "reactVars": {},
+   "tailwind": {},
+   "tailwindVars": {},
+   "tailwindHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n</head><body class=\"relative w-[800px] h-[600px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"></body></html>",
+   "tailwindHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n<style>:root{--lib\\.ink:#112233;--lib\\.gap:8px}</style>\n</head><body class=\"relative w-[800px] h-[600px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"></body></html>",
+   "tailwindHtmlRoots": {},
+   "cssModules": {},
+   "cssModulesVars": {},
+   "angular": {},
+   "angularVars": {},
+   "svelte": {},
+   "svelteVars": {},
+   "frameworkHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body></body></html>",
+   "frameworkHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{--lib\\.ink:#112233;--lib\\.gap:8px}</style>\n</head><body></body></html>",
+   "describe": {},
+   "style": {},
+   "find": {
+    "text": [],
+    "nameA": [],
+    "textE": [],
+    "within": []
+   }
+  },
+  {
+   "name": "op544",
+   "doc": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {\n    \"ink\": \"#112235\"\n  },\n  \"tokenMeta\": {\n    \"ink\": {\n      \"type\": \"color\"\n    }\n  },\n  \"rootIds\": [],\n  \"nodes\": {}\n}",
+   "outline": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "outlineDepth0": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "outlineDepth1": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "lint": "[]",
+   "designSystem": "{\"tokens\":[{\"name\":\"ink\",\"value\":\"#112235\",\"type\":\"color\",\"source\":\"local\"}],\"components\":[],\"rules\":[],\"groups\":[],\"pages\":[],\"warnings\":[]}",
+   "lintRoots": {},
+   "html": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body></body></html>",
+   "htmlRoots": {},
+   "htmlPages": {},
+   "react": {},
+   "htmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{--ink:#112235}</style>\n</head><body></body></html>",
+   "htmlVarsRoots": {},
+   "reactVars": {},
+   "tailwind": {},
+   "tailwindVars": {},
+   "tailwindHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n</head><body class=\"relative w-[800px] h-[600px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"></body></html>",
+   "tailwindHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n<style>:root{--ink:#112235}</style>\n</head><body class=\"relative w-[800px] h-[600px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"></body></html>",
+   "tailwindHtmlRoots": {},
+   "cssModules": {},
+   "cssModulesVars": {},
+   "angular": {},
+   "angularVars": {},
+   "svelte": {},
+   "svelteVars": {},
+   "frameworkHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body></body></html>",
+   "frameworkHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{--ink:#112235}</style>\n</head><body></body></html>",
+   "describe": {},
+   "style": {},
+   "find": {
+    "text": [],
+    "nameA": [],
+    "textE": [],
+    "within": []
+   }
+  },
+  {
+   "name": "op545",
+   "doc": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {},\n  \"rootIds\": [],\n  \"nodes\": {}\n}",
+   "outline": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "outlineDepth0": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "outlineDepth1": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "lint": "[]",
+   "designSystem": "{\"tokens\":[],\"components\":[],\"rules\":[],\"groups\":[],\"pages\":[],\"warnings\":[]}",
+   "lintRoots": {},
+   "html": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body></body></html>",
+   "htmlRoots": {},
+   "htmlPages": {},
+   "react": {},
+   "htmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{}</style>\n</head><body></body></html>",
+   "htmlVarsRoots": {},
+   "reactVars": {},
+   "tailwind": {},
+   "tailwindVars": {},
+   "tailwindHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n</head><body class=\"relative w-[800px] h-[600px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"></body></html>",
+   "tailwindHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n<style>:root{}</style>\n</head><body class=\"relative w-[800px] h-[600px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"></body></html>",
+   "tailwindHtmlRoots": {},
+   "cssModules": {},
+   "cssModulesVars": {},
+   "angular": {},
+   "angularVars": {},
+   "svelte": {},
+   "svelteVars": {},
+   "frameworkHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body></body></html>",
+   "frameworkHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{}</style>\n</head><body></body></html>",
+   "describe": {},
+   "style": {},
+   "find": {
+    "text": [],
+    "nameA": [],
+    "textE": [],
+    "within": []
+   }
+  },
+  {
+   "name": "op547",
+   "doc": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {},\n  \"rootIds\": [\n    \"sys\"\n  ],\n  \"nodes\": {\n    \"sys\": {\n      \"id\": \"sys\",\n      \"name\": \"Libraries\",\n      \"parentId\": null,\n      \"type\": \"page\",\n      \"children\": [\n        \"cp\"\n      ],\n      \"system\": \"libraries\"\n    },\n    \"cp\": {\n      \"id\": \"cp\",\n      \"name\": \"\",\n      \"parentId\": \"sys\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 100,\n      \"height\": 100,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"radius\": 0,\n      \"type\": \"frame\",\n      \"children\": [],\n      \"clip\": true,\n      \"component\": true,\n      \"libraryRef\": {\n        \"libraryId\": \"lib1\",\n        \"key\": \"btn\",\n        \"version\": 2\n      }\n    }\n  }\n}",
+   "outline": "page#sys \"Libraries\"\n  frame#cp 100×100 @0,0 component\ncontent: page=sys x=0 y=0 w=100 h=100\nnext: x=180 y=0",
+   "outlineDepth0": "page#sys \"Libraries\"\n  … 1 filho(s)\ncontent: page=sys x=0 y=0 w=100 h=100\nnext: x=180 y=0",
+   "outlineDepth1": "page#sys \"Libraries\"\n  frame#cp 100×100 @0,0 component\ncontent: page=sys x=0 y=0 w=100 h=100\nnext: x=180 y=0",
+   "lint": "[{\"rule\":\"unnamed-frame\",\"severity\":\"info\",\"nodeId\":\"cp\",\"message\":\"top-level frame without a name\"}]",
+   "designSystem": "{\"tokens\":[],\"components\":[{\"id\":\"cp\",\"name\":\"\",\"page\":\"sys\",\"width\":100,\"height\":100,\"props\":[],\"slots\":[],\"source\":{\"libraryId\":\"lib1\",\"version\":2}}],\"rules\":[],\"groups\":[],\"pages\":[],\"warnings\":[]}",
+   "lintRoots": {
+    "sys": "[{\"rule\":\"unnamed-frame\",\"severity\":\"info\",\"nodeId\":\"cp\",\"message\":\"top-level frame without a name\"}]"
+   },
+   "html": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden\"></div></body></html>",
+   "htmlRoots": {
+    "sys": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:transparent;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden\"></div></body></html>"
+   },
+   "htmlPages": {
+    "sys": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden\"></div></body></html>"
+   },
+   "react": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)",
+    "cp": "export function Cp() {\n  return (\n    <div style={{ boxSizing: \"border-box\", position: \"absolute\", left: \"0px\", top: \"0px\", width: \"100px\", flexShrink: 0, height: \"100px\", overflow: \"hidden\" }} />\n  );\n}\n"
+   },
+   "htmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden\"></div></body></html>",
+   "htmlVarsRoots": {
+    "sys": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden\"></div></body></html>",
+    "cp": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden\"></div></body></html>"
+   },
+   "reactVars": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)",
+    "cp": "export const tokensCss = \":root{}\";\n\nexport function Cp() {\n  return (\n    <div style={{ boxSizing: \"border-box\", position: \"absolute\", left: \"0px\", top: \"0px\", width: \"100px\", flexShrink: 0, height: \"100px\", overflow: \"hidden\" }} />\n  );\n}\n"
+   },
+   "tailwind": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)",
+    "cp": "export function Cp() {\n  return (\n    <div className=\"box-border absolute left-[0px] top-[0px] w-[100px] shrink-0 h-[100px] overflow-hidden\" />\n  );\n}\n"
+   },
+   "tailwindVars": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "tailwindHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n</head><body class=\"relative w-[100px] h-[100px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" class=\"box-border absolute left-[0px] top-[0px] w-[100px] shrink-0 h-[100px] overflow-hidden\"></div></body></html>",
+   "tailwindHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n<style>:root{}</style>\n</head><body class=\"relative w-[100px] h-[100px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" class=\"box-border absolute left-[0px] top-[0px] w-[100px] shrink-0 h-[100px] overflow-hidden\"></div></body></html>",
+   "tailwindHtmlRoots": {
+    "sys": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n<style>:root{}</style>\n</head><body class=\"relative w-[100px] h-[100px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" class=\"box-border absolute left-[0px] top-[0px] w-[100px] shrink-0 h-[100px] overflow-hidden\"></div></body></html>"
+   },
+   "cssModules": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "cssModulesVars": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "angular": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "angularVars": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "svelte": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "svelteVars": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "frameworkHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}.cp{box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" class=\"cp\"></div></body></html>",
+   "frameworkHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{}\n.cp{box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" class=\"cp\"></div></body></html>",
+   "describe": {
+    "sys": "page#sys \"Libraries\"",
+    "cp": "frame#cp 100×100 @0,0 component"
+   },
+   "style": {
+    "sys": "",
+    "cp": "box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden"
+   },
+   "find": {
+    "text": [],
+    "nameA": [
+     "sys"
+    ],
+    "textE": [],
+    "within": [
+     "sys",
+     "cp"
     ]
    }
   }

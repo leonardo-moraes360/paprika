@@ -216,6 +216,7 @@ describe("API: MCP", () => {
         "create_sprite", "paint_pixels", "get_pixels", "set_palette", "edit_frames", "export_sprite", "import_sprite",
         "claim_pin", "list_pins", "reply_pin", "resolve_pin", "update_pin", "wait_for_pins",
         "create_library", "list_libraries", "publish_library", "search_components", "get_component",
+        "load_library", "unload_library", "get_library_updates", "update_library",
       ].sort(),
     );
     for (const t of tools) expect(t.inputSchema.type).toBe("object");
@@ -2758,6 +2759,59 @@ describe("API: MCP", () => {
 
     const res = await fetch(`${srv.url}/api/workspaces/${library.id}`, { method: "DELETE" });
     expect(res.status).toBe(200);
+  });
+
+  it("bibliotecas: carregar, instanciar cópia só leitura, atualizar e descarregar (PAP-A-147)", async () => {
+    type Out<T> = ToolResult & { structuredContent: T };
+    const made = (await call(client, "create_library", { name: "Kit e2e" })) as Out<{ library: { id: string }; pageId: string }>;
+    const lib = made.structuredContent.library.id;
+    await call(client, "set_tokens", { workspaceId: lib, tokens: { kitAccent: "#e5484d" }, type: "color" });
+    const drawn = await call(client, "create_nodes", {
+      workspaceId: lib, parentId: made.structuredContent.pageId,
+      nodes: [{ type: "frame", id: "kitBtn", name: "Kit/Botão", width: 120, height: 40, fill: "$kitAccent", component: true }],
+    });
+    expect(drawn.isError, textOf(drawn)).toBeFalsy();
+    await call(client, "publish_library", { libraryId: lib, notes: "v1" });
+    const ws = (await call(client, "create_workspace", { name: "Usa o kit", page: "Tela" })) as Out<{ workspace: { id: string }; pageId: string }>;
+    const wsId = ws.structuredContent.workspace.id;
+
+    const loaded = (await call(client, "load_library", { libraryId: lib, workspaceId: wsId })) as Out<{ version: number }>;
+    expect(loaded.isError, textOf(loaded)).toBeFalsy();
+    assertOutput("load_library", loaded.structuredContent);
+    expect(loaded.structuredContent.version).toBe(1);
+
+    const inst = (await call(client, "create_instance", { libraryId: lib, componentId: "kitBtn", workspaceId: wsId, id: "kitUse" })) as Out<{
+      component: string; library: { version: number };
+    }>;
+    expect(inst.isError, textOf(inst)).toBeFalsy();
+    assertOutput("create_instance", inst.structuredContent);
+    const copy = inst.structuredContent.component;
+    const refused = await call(client, "update_nodes", { workspaceId: wsId, updates: [{ id: copy, props: { width: 10 } }] });
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toContain("read-only copy");
+
+    await call(client, "update_nodes", { workspaceId: lib, updates: [{ id: "kitBtn", props: { height: 48 } }] });
+    await call(client, "publish_library", { libraryId: lib, notes: "mais alto" });
+    const ups = (await call(client, "get_library_updates", { workspaceId: wsId })) as Out<{ libraries: { available: boolean; latest: number }[] }>;
+    assertOutput("get_library_updates", ups.structuredContent);
+    expect(ups.structuredContent.libraries[0]).toMatchObject({ available: true, latest: 2 });
+    const upd = (await call(client, "update_library", { libraryId: lib, workspaceId: wsId })) as Out<{ to: number }>;
+    expect(upd.isError, textOf(upd)).toBeFalsy();
+    assertOutput("update_library", upd.structuredContent);
+    const nodes = JSON.parse(textOf(await call(client, "get_nodes", { workspaceId: wsId, ids: ["kitUse"] })));
+    expect(nodes[0].height).toBe(48);
+
+    const ask = (await call(client, "unload_library", { libraryId: lib, workspaceId: wsId })) as Out<{ confirmToken: string; instances: number }>;
+    assertOutput("unload_library", ask.structuredContent);
+    expect(ask.structuredContent.instances).toBe(1);
+    const done = (await call(client, "unload_library", { libraryId: lib, workspaceId: wsId, confirmToken: ask.structuredContent.confirmToken })) as Out<{ unloaded: boolean }>;
+    assertOutput("unload_library", done.structuredContent);
+    expect(done.structuredContent.unloaded).toBe(true);
+
+    for (const id of [wsId, lib]) {
+      const res = await fetch(`${srv.url}/api/workspaces/${id}`, { method: "DELETE" });
+      expect(res.status).toBe(200);
+    }
   });
 
   it("posicionamento segue a intenção do agente (PAP-A-008)", async () => {
