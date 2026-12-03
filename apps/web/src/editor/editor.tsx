@@ -7,9 +7,8 @@ import { Export } from "./regions/export";
 import { Header } from "./regions/header";
 import { History } from "./regions/history";
 import { Import } from "./regions/import";
-import { Layers } from "./regions/layers";
+import { LeftPanel } from "./regions/left-panel";
 import { Notice } from "./regions/notice";
-import { Pages } from "./regions/pages";
 import { Pins } from "./regions/pins";
 import { RightPanel } from "./regions/right-panel";
 import { Stage } from "./regions/stage";
@@ -29,16 +28,7 @@ export function Editor() {
           <div className="min-h-0 flex-1">
             <EditorLayout
               storageKey="layout"
-              left={
-                <div className="flex h-full min-h-0 flex-col">
-                  <RegionProfiler id="pages">
-                    <Pages />
-                  </RegionProfiler>
-                  <RegionProfiler id="layers">
-                    <Layers />
-                  </RegionProfiler>
-                </div>
-              }
+              left={<LeftPanel />}
               center={
                 <RegionProfiler id="stage">
                   <Stage />

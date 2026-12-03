@@ -1,6 +1,7 @@
 export const propertiesPanelEn = {
   unknownError: "Unknown error",
   region: "Properties",
+  resizeSection: "Resize",
   nothingSelected: "Nothing selected.",
   identity: { name: "Name" },
   kinds: {
@@ -530,6 +531,7 @@ export const propertiesPanelEn = {
 export const propertiesPanelPtBR = {
   unknownError: "Erro desconhecido",
   region: "Propriedades",
+  resizeSection: "Redimensionar",
   nothingSelected: "Nada selecionado.",
   identity: { name: "Nome" },
   kinds: {
