@@ -2,9 +2,11 @@
 
 # Paprika desktop (prototype)
 
-A Tauri 2 shell that starts the `paprika` Go server as a sidecar and opens the web app in a window. This is the prototype from the [desktop spike](../../docs/en-US/research/desktop-tauri.md); the decision is [ADR 0017](../../docs/en-US/adr/0017-desktop-app-tauri.md) (Proposed). It is not part of the pnpm workspace, `pnpm build` or CI.
+A Tauri 2 shell that starts the `paprika` Go server as a sidecar and opens the web app in a window. This is the prototype from the [desktop spike](../../docs/en-US/research/desktop-tauri.md); the decision is [ADR 0017](../../docs/en-US/adr/0017-desktop-app-tauri.md) (Proposed). It is not part of the pnpm workspace or `pnpm build`; CI builds it only at a release.
 
 ## Build (Linux)
+
+Local packaging is how the app is tested between releases: `pnpm desktop:package` from the repository root runs the steps below. CI builds it only at a release (`.github/workflows/release-desktop.yml`: the release PR and the tag).
 
 Needs Go, Rust and the WebKitGTK headers (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev`).
 

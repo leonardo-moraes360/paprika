@@ -17,7 +17,7 @@ Base: `main` em 78b712d, Tauri CLI 2.13.0 (lançado em 2026-11-28), WebKitGTK 2.
 
 ## O que o protótipo faz
 
-`apps/desktop/` (sem `package.json`, então fica fora do workspace pnpm e da CI):
+`apps/desktop/` (sem `package.json`, então fica fora do workspace pnpm; o empacotamento local é `pnpm desktop:package`, e a CI só o monta num release, veja abaixo):
 
 | Peça | O que faz |
 | --- | --- |
@@ -178,7 +178,7 @@ O que precisa ser compilado por alvo, e onde:
 | `paprika-render`, `paprika-sync` | Cargo | Nativo por runner | wgpu/vello e Iroh puxam crates de plataforma; compilar em cruz não compensa enquanto há runner hospedado para cada SO. |
 | Shell + pacote | `tauri-action` | Nativo por runner | O empacotamento usa ferramentas do SO (`dpkg`/`appimagetool`, `hdiutil`/`codesign`/`notarytool`, NSIS/WiX/`signtool`). |
 
-Matriz de um `release-desktop.yml` (envio de tag, mais `workflow_dispatch` com dry run, como o `release-image.yml`):
+O `release-desktop.yml` existe desde este spike só com a linha de Linux (PR de versão, tag e `workflow_dispatch`; artefato, sem publicar). A matriz completa:
 
 | Runner | Alvo Rust | Pacotes | Assinatura |
 | --- | --- | --- | --- |
@@ -193,7 +193,7 @@ Detalhes que mordem:
 - **macOS universal.** O shell, o `paprika` (dois `go build` + `lipo`) e o `paprika-render` (os dois alvos Rust) precisam ser universais, senão o pacote é recusado numa das arquiteturas. O Tauri assina os sidecars `externalBin` dentro do `.app`; a notarização falha se algum binário estiver sem assinatura ou sem hardened runtime.
 - **Nomes no Windows.** Os sidecars precisam se chamar `paprika-x86_64-pc-windows-msvc.exe` e assim por diante. O NSIS não substitui um sidecar de mesma versão ao reinstalar (Tauri #15134): todo build precisa de versão nova.
 - **WebView2.** O instalador embute por padrão o bootstrapper da WebView2 (online); um instalador offline soma cerca de 130 MB. O Windows 11 já traz a WebView2, e o Windows 10 quase sempre também.
-- **Tempo e cache.** O shell levou 2m26s a frio aqui; com o `paprika-render` e três SOs, conte 15–25 min por release, então `Swatinem/rust-cache` por alvo e o cache de build do Go importam. Em pull requests, só o `.deb` de Linux é montado, quando `apps/desktop/**`, `server/**` ou `apps/web/**` mudam (mais uma entrada no `ci-plan.mjs`), e nunca com assinatura.
+- **Tempo e cache.** O shell levou 2m26s a frio aqui; com o `paprika-render` e três SOs, conte 15–25 min por release, então `Swatinem/rust-cache` por alvo e o cache de build do Go importam. Pull requests comuns não montam o app (decisão do mantenedor, 2026-12-03): o `release-desktop.yml` só roda no PR de versão e na tag, e o empacotamento local (`pnpm desktop:package`) cobre o meio-tempo.
 - **Smoke test por SO.** Depois de empacotar: instalar, subir sem tela (Xvfb no Linux), esperar `canvas:`, chamar `initialize` e `tools/list` do MCP por HTTP, fechar o stdin e esperar saída 0, como conferido à mão neste spike.
 
 ## Tamanho

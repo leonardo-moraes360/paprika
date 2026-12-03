@@ -1,0 +1,192 @@
+# Builds the desktop app (apps/desktop, ADR 0017 proposed) for Linux: .deb and AppImage.
+# Not a check: it gates nothing and publishes nothing. It runs only at a release:
+# - the cut: the release PR, the one that changes the root package.json version (docs/en-US/release.md);
+#   any other PR that touches package.json stops at the first job;
+# - the tag the maintainer pushes (v*);
+# - by hand, for an existing tag.
+# The bundles, with SHA256SUMS, are kept as a workflow artifact for the maintainer to attach to the
+# GitHub release. Day-to-day testing is local packaging (`pnpm desktop:package`).
+name: Release desktop
+
+on:
+  pull_request:
+    paths: [package.json]
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build (v0.3.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-desktop-${{ github.event.pull_request.number || github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.26"
+  TAURI_CLI_VERSION: "2.13.0"
+
+jobs:
+  resolve:
+    name: Release cut or tag?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.resolve.outputs.build }}
+      ref: ${{ steps.resolve.outputs.ref }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # A dispatch input and a PR's package.json are untrusted text: only a strict semver passes.
+      - name: Resolve
+        id: resolve
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+          if [ "$EVENT" = pull_request ]; then
+            base=$(git show "$BASE_SHA:package.json" | jq -r .version)
+            head=$(git show "$HEAD_SHA:package.json" | jq -r .version)
+            if [ "$base" = "$head" ]; then
+              echo "package.json version unchanged ($head): not a release cut, nothing to build"
+              echo "build=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            version=$head
+            ref=$HEAD_SHA
+          else
+            tag=$REF_NAME
+            [ "$EVENT" = workflow_dispatch ] && tag=$INPUT_TAG
+            version=${tag#v}
+            ref=refs/tags/$tag
+            if [ "$tag" = "$version" ]; then echo "::error::'$tag' is not a release tag (v<version>)"; exit 1; fi
+          fi
+          if ! printf '%s' "$version" | grep -Eq "$semver"; then
+            echo "::error::'$version' is not a release version"
+            exit 1
+          fi
+          {
+            echo "build=true"
+            echo "ref=$ref"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux bundles (.deb, AppImage)
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    # The oldest Ubuntu the bundles support: they run only on a glibc at least as new as the builder's.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+          persist-credentials: false
+
+      - name: The package.json version matches the release
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          got=$(jq -r .version package.json)
+          if [ "$got" != "$VERSION" ]; then echo "::error::package.json says $got, the release is $VERSION"; exit 1; fi
+
+      - name: System packages (WebKitGTK, AppImage tools, Xvfb)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev libfuse2 file xvfb
+
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache-dependency-path: server/go.sum
+      # Stable Rust + wasm-bindgen: the web build carries the WASM canvas renderer, and the shell is Rust.
+      - uses: ./.github/actions/setup-rust-wasm
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: desktop
+
+      - name: Build the web app (with the WASM renderer)
+        env:
+          PAPRIKA_REQUIRE_WASM: "1"
+        run: pnpm build
+
+      - name: Build the Go sidecar
+        env:
+          PAPRIKA_VERSION: ${{ needs.resolve.outputs.version }}
+        run: node apps/desktop/scripts/prepare.mjs
+
+      - name: Bundle
+        working-directory: apps/desktop/src-tauri
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          pnpm dlx "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --bundles deb,appimage \
+            --config "$(jq -nc --arg v "$VERSION" '{version: $v}')"
+
+      # The same check as the spike: install, start under Xvfb, MCP answers with the release version,
+      # and killing the shell leaves no server behind (paprika serve --exit-on-stdin-close).
+      - name: Smoke test
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          sudo apt-get install -y ./apps/desktop/src-tauri/target/release/bundle/deb/*.deb
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1280x800x24 &
+          sleep 1
+          data="$HOME/.local/share/org.paprikaspice.desktop"
+          paprika-desktop > "$RUNNER_TEMP/desktop.log" 2>&1 &
+          shell=$!
+          for _ in $(seq 1 60); do [ -s "$data/mcp-url.txt" ] && break; sleep 0.5; done
+          url=$(cat "$data/mcp-url.txt")
+          answer=$(curl -sS -X POST "$url" -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"release-smoke","version":"0"}}}')
+          got=$(printf '%s' "$answer" | jq -r .result.serverInfo.version)
+          if [ "$got" != "$VERSION" ]; then echo "::error::MCP reports '$got', expected $VERSION"; cat "$RUNNER_TEMP/desktop.log"; exit 1; fi
+          kill -9 "$shell"
+          for _ in $(seq 1 20); do pgrep -x paprika > /dev/null || break; sleep 0.5; done
+          if pgrep -x paprika > /dev/null; then echo "::error::the server outlived the shell"; exit 1; fi
+          if [ -e "$data/paprika.db-wal" ]; then echo "::error::the database was not closed (WAL left)"; exit 1; fi
+
+      - name: Collect bundles
+        id: out
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          out="$RUNNER_TEMP/paprika-desktop-$VERSION"
+          mkdir -p "$out"
+          cp apps/desktop/src-tauri/target/release/bundle/deb/*.deb apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage "$out/"
+          (cd "$out" && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+          {
+            echo "### Paprika desktop $VERSION (Linux)"
+            echo
+            echo '```'
+            cat "$out/SHA256SUMS"
+            echo '```'
+            ls -la "$out" | tail -n +2 | awk '{print "- " $9 ": " $5 " bytes"}'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "dir=$out" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paprika-desktop-${{ needs.resolve.outputs.version }}-linux
+          retention-days: 30
+          if-no-files-found: error
+          path: ${{ steps.out.outputs.dir }}
