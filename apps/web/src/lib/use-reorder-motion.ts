@@ -63,12 +63,13 @@ export function useReorderMotion(
 export function usePlacedOpen(open: boolean, closeMs = 200) {
   const [placed, setPlaced] = useState(open);
   useLayoutEffect(() => {
+    if (open === placed) return;
     if (open || reducedMotion()) {
       setPlaced(open);
       return;
     }
     const timer = setTimeout(() => setPlaced(false), closeMs);
     return () => clearTimeout(timer);
-  }, [open, closeMs]);
+  }, [open, placed, closeMs]);
   return open || placed;
 }
