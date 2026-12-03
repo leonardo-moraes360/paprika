@@ -3,43 +3,57 @@ use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use iroh::{PublicKey, SecretKey};
 use serde::{Deserialize, Serialize};
 
-use crate::{crdt, keys};
+use crate::{crdt, keys, team::Role};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cert {
     pub member: String,
     pub agent: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cap: Option<Role>,
     pub sig: String,
 }
 
 impl Cert {
-    fn bytes(member: &str, agent: &str, name: &str) -> Vec<u8> {
-        [
-            b"paprika-cert/1".as_slice(),
+    fn bytes(member: &str, agent: &str, name: &str, cap: Option<Role>) -> Vec<u8> {
+        let mut parts = vec![
+            if cap.is_some() {
+                b"paprika-cert/2".as_slice()
+            } else {
+                b"paprika-cert/1".as_slice()
+            },
             member.as_bytes(),
             agent.as_bytes(),
             name.as_bytes(),
-        ]
-        .join(&b'\n')
+        ];
+        if let Some(c) = cap {
+            parts.push(c.as_str().as_bytes());
+        }
+        parts.join(&b'\n')
     }
 
-    pub fn issue(member: &SecretKey, agent: &PublicKey, name: &str) -> Self {
+    pub fn issue(member: &SecretKey, agent: &PublicKey, name: &str, cap: Option<Role>) -> Self {
         let (m, a) = (member.public().to_string(), agent.to_string());
-        let sig = hex::encode(member.sign(&Self::bytes(&m, &a, name)).to_bytes());
+        let sig = hex::encode(member.sign(&Self::bytes(&m, &a, name, cap)).to_bytes());
         Cert {
             member: m,
             agent: a,
             name: name.to_string(),
+            cap,
             sig,
         }
+    }
+
+    pub fn allows(&self, doc: &str) -> bool {
+        self.cap.is_none_or(|c| c.writes(doc))
     }
 
     pub fn verify(&self) -> Result<PublicKey> {
         let member = keys::parse_public(&self.member)?;
         keys::verify(
             &member,
-            &Self::bytes(&self.member, &self.agent, &self.name),
+            &Self::bytes(&self.member, &self.agent, &self.name, self.cap),
             &self.sig,
         )
         .context("agent certificate")?;
@@ -164,11 +178,28 @@ mod tests {
     fn agent_envelope_carries_its_members_delegation() {
         let member = SecretKey::from_bytes(&[1; 32]);
         let agent = keys::agent_key(&member, "codex");
-        let cert = Cert::issue(&member, &agent.public(), "codex");
+        let cert = Cert::issue(&member, &agent.public(), "codex", None);
         let env = Envelope::sign("d", &agent, 1, &blob_by(&agent), Some(cert.clone()));
         assert_eq!(env.verify().unwrap().1, member.public());
         let other = keys::agent_key(&member, "gemini");
         let env = Envelope::sign("d", &other, 1, &blob_by(&other), Some(cert));
+        assert!(env.verify().is_err());
+    }
+
+    #[test]
+    fn an_agent_cap_is_signed_and_limits_what_it_writes() {
+        let member = SecretKey::from_bytes(&[1; 32]);
+        let agent = keys::agent_key(&member, "codex");
+        let cert = Cert::issue(&member, &agent.public(), "codex", Some(Role::Commenter));
+        assert!(cert.allows("d/pins") && !cert.allows("d"));
+        let env = Envelope::sign("d", &agent, 1, &blob_by(&agent), Some(cert.clone()));
+        assert_eq!(env.verify().unwrap().1, member.public());
+        let mut raised = cert;
+        raised.cap = Some(Role::Editor);
+        let env = Envelope::sign("d", &agent, 1, &blob_by(&agent), Some(raised.clone()));
+        assert!(env.verify().is_err());
+        raised.cap = None;
+        let env = Envelope::sign("d", &agent, 1, &blob_by(&agent), Some(raised));
         assert!(env.verify().is_err());
     }
 }

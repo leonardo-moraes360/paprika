@@ -147,8 +147,12 @@ Os ALPNs continuam versionados como hoje (`paprika/sync/1`, `paprika/join/1`). E
 - `sig` cobre `paprika-env/1`, `doc`, `author`, `seq` e o SHA-256 de `blob`.
 - O peer id Loro de cada mudança em `blob` vem de `author` (primeiros 8 bytes); quem recebe confere com
   `decode_import_blob_meta` antes de importar, então ninguém assina mudanças feitas com outro peer id.
-- `cert` aparece quando o autor é um agente: `{member, agent, name, sig}`, assinado pelo membro que o roda. A
-  chave do agente é derivada da chave do membro e do nome do cliente MCP.
+- `cert` aparece quando o autor é um agente: `{member, agent, name, cap?, sig}`, assinado pelo membro que o roda.
+  A chave do agente é derivada da chave do membro e do nome do cliente MCP. `cap` (`editor`, `commenter` ou
+  `viewer`) é o limite que o membro põe nos seus agentes, definido com `agents.cap` / `PUT /api/team/agents/cap`;
+  um certificado com `cap` é assinado sobre `paprika-cert/2` (os campos do `/1` mais o limite). Todo peer recusa o
+  envelope de um agente que o limite não permite, além do papel do próprio membro, e o servidor do membro recusa
+  a escrita antes, com o mesmo `403` de um papel.
 - Um envelope é aceito quando o autor é membro, ou um agente com certificado válido de um membro. Senão é
   descartado e contado em `status.rejected`.
 
@@ -268,6 +272,7 @@ carregam como estão):
 | `DELETE /api/team/members/{key}` | Remove um membro (só admins; não quem fundou). |
 | `PUT /api/team/members/{key}/role` `{role}` | Muda o papel de um membro (só admins). |
 | `POST /api/team/handover` `{key}` | Passa a fundação para um admin (só quem fundou). |
+| `PUT /api/team/agents/cap` `{role}` | Limita os agentes desta instância a `editor`, `commenter` ou `viewer`; `role` vazio tira o limite. O `GET /api/team` informa em `team.agentCap`. |
 | `POST /api/team/leave` | Este membro sai do time. Quem fundou passa a fundação antes. |
 | `POST /api/team/rotate` | Troca a chave desta instância e reinicia o sidecar. |
 

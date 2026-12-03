@@ -221,6 +221,18 @@ func TestRolesDecideWhoWritesAndTheFounderHandsOver(t *testing.T) {
 		}
 		return false
 	})
+	call(t, a, map[string]any{"t": "agents.cap", "role": "commenter"})
+	eventually(t, "Ana's agents only comment", func() bool {
+		_, err := a.store.Apply(paint, "agent:codex", "agente")
+		return errors.Is(err, server.ErrReadOnly) && strings.Contains(err.Error(), "capped")
+	})
+	if _, err := a.store.CreatePin("", server.NewPin{Text: "do agente"}, "agent:codex"); err != nil {
+		t.Fatalf("capped agent pin: %v", err)
+	}
+	if _, err := a.store.Apply(ops(t, `[{"op":"update","id":"card","props":{"fill":"#111111"}}]`), "user", "Ana"); err != nil {
+		t.Fatalf("the member is not capped: %v", err)
+	}
+	call(t, a, map[string]any{"t": "agents.cap"})
 	call(t, a, map[string]any{"t": "member.role", "key": me.ID, "role": "admin"})
 	eventually(t, "Bruno is admin", func() bool {
 		var st struct {

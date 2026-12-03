@@ -147,8 +147,12 @@ ALPNs stay versioned as today (`paprika/sync/1`, `paprika/join/1`). On every syn
 - `sig` covers `paprika-env/1`, `doc`, `author`, `seq` and the SHA-256 of `blob`.
 - The Loro peer id of every change in `blob` is derived from `author` (first 8 bytes); the receiver checks it
   with `decode_import_blob_meta` before importing, so nobody can sign changes made under another peer id.
-- `cert` is present when the author is an agent: `{member, agent, name, sig}`, signed by the member that runs
-  it. An agent's key is derived from its member's key and its MCP client name.
+- `cert` is present when the author is an agent: `{member, agent, name, cap?, sig}`, signed by the member that
+  runs it. An agent's key is derived from its member's key and its MCP client name. `cap` (`editor`, `commenter`
+  or `viewer`) is the member's limit for its agents, set with `agents.cap` / `PUT /api/team/agents/cap`; a
+  certificate with `cap` is signed over `paprika-cert/2` (the `/1` fields plus the cap). Every peer refuses an
+  agent's envelope that its cap does not allow, on top of the member's own role, and the member's own server
+  refuses the write first with the same `403` as a role.
 - An envelope is accepted when its author is a member, or an agent with a valid certificate from a member.
   Otherwise it is dropped and counted in `status.rejected`.
 
@@ -261,6 +265,7 @@ as they are):
 | `DELETE /api/team/members/{key}` | Remove a member (admins only; not the founder). |
 | `PUT /api/team/members/{key}/role` `{role}` | Change a member's role (admins only). |
 | `POST /api/team/handover` `{key}` | Hand the founder role to an admin (founder only). |
+| `PUT /api/team/agents/cap` `{role}` | Cap this instance's agents at `editor`, `commenter` or `viewer`; an empty `role` lifts the cap. `GET /api/team` reports it as `team.agentCap`. |
 | `POST /api/team/leave` | This member leaves the team. The founder hands over first. |
 | `POST /api/team/rotate` | Rotate this instance's key and restart the sidecar. |
 
