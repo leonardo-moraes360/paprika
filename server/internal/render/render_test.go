@@ -161,3 +161,47 @@ func TestMissingBinary(t *testing.T) {
 		t.Fatal("want an error without a binary")
 	}
 }
+
+func TestLoadsMissingFontsAndRetries(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	inter, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../export/fonts/Inter-Bold.ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := New(binary(t))
+	defer c.Close()
+	asked := 0
+	c.FontData = func(id string) []byte {
+		asked++
+		if id == "inter-bold" {
+			return inter
+		}
+		return nil
+	}
+	req := request(renderv1.Format_FORMAT_RGBA)
+	text := make([]float32, stride)
+	copy(text, []float32{5, 0, 0, 64, 64, 0, 0, 1, 0, 0, 0, 1})
+	req.Items = text
+	req.Texts = "g 40|40 0 300 4 40"
+	req.Fonts = []string{"inter-bold"}
+	res, err := c.Render(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dark := 0
+	for i := 0; i+3 < len(res.GetData()); i += 4 {
+		if res.GetData()[i] < 128 {
+			dark++
+		}
+	}
+	if dark == 0 || asked != 1 {
+		t.Fatalf("dark pixels %d, fonts asked %d", dark, asked)
+	}
+	if _, err := c.Render(context.Background(), req); err != nil || asked != 1 {
+		t.Fatalf("second render reloaded the font: %v, asked %d", err, asked)
+	}
+	req.Fonts = []string{"unknown"}
+	if _, err := c.Render(context.Background(), req); err == nil || MissingFonts(err) != nil && false {
+		t.Fatal("an unknown font should fail")
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -50,8 +51,9 @@ func FindBinary() (string, error) {
 }
 
 type Client struct {
-	Bin    string
-	Stderr io.Writer
+	Bin      string
+	Stderr   io.Writer
+	FontData func(id string) []byte
 
 	mu   sync.Mutex
 	proc *process
@@ -83,11 +85,43 @@ func (c *Client) Render(ctx context.Context, req *renderv1.RenderRequest) (*rend
 		if err == nil {
 			return res, nil
 		}
+		if missing := MissingFonts(err); missing != nil && attempt < 2 {
+			if lerr := c.loadFonts(ctx, p, missing); lerr != nil {
+				return nil, lerr
+			}
+			continue
+		}
 		if status.Code(err) != codes.Unavailable || attempt > 0 || ctx.Err() != nil {
 			return nil, err
 		}
 		c.drop(p)
 	}
+}
+
+const missingFontsPrefix = "fonts not loaded: "
+
+func MissingFonts(err error) []string {
+	st, ok := status.FromError(err)
+	if !ok || st.Code() != codes.NotFound || !strings.HasPrefix(st.Message(), missingFontsPrefix) {
+		return nil
+	}
+	return strings.Split(strings.TrimPrefix(st.Message(), missingFontsPrefix), ",")
+}
+
+func (c *Client) loadFonts(ctx context.Context, p *process, ids []string) error {
+	for _, id := range ids {
+		var data []byte
+		if c.FontData != nil {
+			data = c.FontData(id)
+		}
+		if data == nil {
+			return fmt.Errorf("font %s is not known to the server", id)
+		}
+		if _, err := p.client.LoadFont(ctx, &renderv1.LoadFontRequest{Id: id, Data: data}); err != nil {
+			return fmt.Errorf("load font %s: %w", id, err)
+		}
+	}
+	return nil
 }
 
 func (c *Client) Close() {

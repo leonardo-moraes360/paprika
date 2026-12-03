@@ -19,7 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	RenderService_Render_FullMethodName = "/render.v1.RenderService/Render"
+	RenderService_Render_FullMethodName   = "/render.v1.RenderService/Render"
+	RenderService_LoadFont_FullMethodName = "/render.v1.RenderService/LoadFont"
 )
 
 // RenderServiceClient is the client API for RenderService service.
@@ -27,6 +28,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type RenderServiceClient interface {
 	Render(ctx context.Context, in *RenderRequest, opts ...grpc.CallOption) (*RenderResponse, error)
+	LoadFont(ctx context.Context, in *LoadFontRequest, opts ...grpc.CallOption) (*LoadFontResponse, error)
 }
 
 type renderServiceClient struct {
@@ -47,11 +49,22 @@ func (c *renderServiceClient) Render(ctx context.Context, in *RenderRequest, opt
 	return out, nil
 }
 
+func (c *renderServiceClient) LoadFont(ctx context.Context, in *LoadFontRequest, opts ...grpc.CallOption) (*LoadFontResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LoadFontResponse)
+	err := c.cc.Invoke(ctx, RenderService_LoadFont_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RenderServiceServer is the server API for RenderService service.
 // All implementations must embed UnimplementedRenderServiceServer
 // for forward compatibility.
 type RenderServiceServer interface {
 	Render(context.Context, *RenderRequest) (*RenderResponse, error)
+	LoadFont(context.Context, *LoadFontRequest) (*LoadFontResponse, error)
 	mustEmbedUnimplementedRenderServiceServer()
 }
 
@@ -64,6 +77,9 @@ type UnimplementedRenderServiceServer struct{}
 
 func (UnimplementedRenderServiceServer) Render(context.Context, *RenderRequest) (*RenderResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Render not implemented")
+}
+func (UnimplementedRenderServiceServer) LoadFont(context.Context, *LoadFontRequest) (*LoadFontResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method LoadFont not implemented")
 }
 func (UnimplementedRenderServiceServer) mustEmbedUnimplementedRenderServiceServer() {}
 func (UnimplementedRenderServiceServer) testEmbeddedByValue()                       {}
@@ -104,6 +120,24 @@ func _RenderService_Render_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RenderService_LoadFont_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LoadFontRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RenderServiceServer).LoadFont(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RenderService_LoadFont_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RenderServiceServer).LoadFont(ctx, req.(*LoadFontRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RenderService_ServiceDesc is the grpc.ServiceDesc for RenderService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -114,6 +148,10 @@ var RenderService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Render",
 			Handler:    _RenderService_Render_Handler,
+		},
+		{
+			MethodName: "LoadFont",
+			Handler:    _RenderService_LoadFont_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

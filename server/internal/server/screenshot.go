@@ -25,6 +25,7 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
 	"github.com/leonardo-moraes360/paprika/server/internal/export"
+	"github.com/leonardo-moraes360/paprika/server/internal/fonts"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
 	"github.com/leonardo-moraes360/paprika/server/internal/render"
 )
@@ -40,6 +41,7 @@ type Chrome struct {
 	Fonts      *WebFonts
 	Log        func(string)
 	Render     *render.Client
+	Shapes     *fonts.Source
 }
 
 const maxSide = 4096.0

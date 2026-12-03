@@ -134,6 +134,25 @@ impl Painter<'_> {
                     else {
                         continue;
                     };
+                    if !run.shaped.is_empty() {
+                        self.ctx.set_paint(AlphaColor::<Srgb>::new(it.fill));
+                        for glyphs in run.font_runs() {
+                            let Some(data) = scene.fonts.get(glyphs[0].font) else {
+                                continue;
+                            };
+                            let _ = self
+                                .ctx
+                                .glyph_run(self.resources, data)
+                                .font_size(run.size)
+                                .hint(false)
+                                .fill_glyphs(glyphs.iter().map(|g| vello_cpu::Glyph {
+                                    id: g.id,
+                                    x: g.x,
+                                    y: crate::text::snap_baseline(t.as_coeffs(), g.baseline) + g.dy,
+                                }));
+                        }
+                        continue;
+                    }
                     let Some(face) = self.fonts.face(run.weight) else {
                         continue;
                     };

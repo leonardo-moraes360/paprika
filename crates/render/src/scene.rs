@@ -28,11 +28,27 @@ pub struct PathData {
     pub join: vello::kurbo::Join,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShapedGlyph {
+    pub font: usize,
+    pub id: u32,
+    pub x: f32,
+    pub baseline: f32,
+    pub dy: f32,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct TextData {
     pub weight: u16,
     pub size: f32,
     pub glyphs: Vec<(u32, f32, f32)>,
+    pub shaped: Vec<ShapedGlyph>,
+}
+
+impl TextData {
+    pub fn font_runs(&self) -> impl Iterator<Item = &[ShapedGlyph]> {
+        self.shaped.chunk_by(|a, b| a.font == b.font)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -146,6 +162,7 @@ pub struct Scene {
     pub texts: Vec<TextData>,
     pub gradients: Vec<GradientData>,
     pub images: Vec<Option<std::sync::Arc<Picture>>>,
+    pub fonts: Vec<vello::peniko::FontData>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -497,6 +514,9 @@ pub fn parse_texts(table: &str) -> Vec<TextData> {
     table
         .lines()
         .map(|line| {
+            if let Some(rest) = line.strip_prefix("g ") {
+                return parse_shaped(rest);
+            }
             let mut groups = line.split('|');
             let head: Vec<f32> = groups
                 .next()
@@ -521,9 +541,46 @@ pub fn parse_texts(table: &str) -> Vec<TextData> {
                 weight: head.first().copied().unwrap_or(400.0) as u16,
                 size: head.get(1).copied().unwrap_or(16.0),
                 glyphs,
+                shaped: Vec::new(),
             }
         })
         .collect()
+}
+
+fn parse_shaped(line: &str) -> TextData {
+    let mut groups = line.split('|');
+    let size = groups
+        .next()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(16.0);
+    let mut shaped = Vec::new();
+    for g in groups {
+        let nums: Vec<f32> = g
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        let Some((&baseline, rest)) = nums.split_first() else {
+            continue;
+        };
+        for [font, id, x, y] in rest.as_chunks::<4>().0 {
+            if *font < 0.0 || *id < 0.0 {
+                continue;
+            }
+            shaped.push(ShapedGlyph {
+                font: *font as usize,
+                id: *id as u32,
+                x: *x,
+                baseline,
+                dy: *y - baseline,
+            });
+        }
+    }
+    TextData {
+        weight: 400,
+        size,
+        glyphs: Vec::new(),
+        shaped,
+    }
 }
 
 pub fn parse_gradients(table: &str) -> Vec<GradientData> {
@@ -582,6 +639,7 @@ impl Scene {
             texts,
             gradients,
             images: Vec::new(),
+            fonts: Vec::new(),
         }
     }
 
@@ -632,6 +690,31 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                 let Some(run) = s.texts.get(it.path_index) else {
                     continue;
                 };
+                if !run.shaped.is_empty() {
+                    if it.fill[3] <= 0.0 {
+                        continue;
+                    }
+                    for glyphs in run.font_runs() {
+                        let Some(data) = s.fonts.get(glyphs[0].font) else {
+                            continue;
+                        };
+                        scene
+                            .draw_glyphs(data)
+                            .font_size(run.size)
+                            .transform(t)
+                            .hint(false)
+                            .brush(Color::new(it.fill))
+                            .draw(
+                                Fill::NonZero,
+                                glyphs.iter().map(|g| vello::Glyph {
+                                    id: g.id,
+                                    x: g.x,
+                                    y: crate::text::snap_baseline(t.as_coeffs(), g.baseline) + g.dy,
+                                }),
+                            );
+                    }
+                    continue;
+                }
                 let Some(face) = fonts.face(run.weight) else {
                     continue;
                 };

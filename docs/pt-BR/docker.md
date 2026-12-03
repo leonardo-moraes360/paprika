@@ -104,7 +104,13 @@ mkdir -p import && cp ~/art/hero.aseprite import/
 
 O `render_screenshot` (os dois renderizadores), o `/api/screenshot`, o `export_image` em PNG, JPEG, WebP e AVIF, o `compare_reference` e o `fit_to_reference` são desenhados pelo `paprika-render` a partir de uma display list montada pelo core Go ([ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)). O resultado traz `painter: "paprika-render"`. Ele bate com o Chrome em 0,997 ou mais em toda prancha de fixture. O que ele não desenha, `warnings` cita, agrupado por regra:
 
-- **Texto fora da Inter.** Só os pesos embutidos da Inter são desenhados; texto em outra família, com runs de rich text ou link fica de fora. O Google Fonts não é consultado.
+- **Texto em outras fontes** ([ADR 0016](adr/0016-texto-no-servidor-alem-da-inter.md)).
+  - **Como é desenhado.** Texto numa família que não é a Inter é desenhado com o arquivo da fonte dessa família, buscado no Google Fonts no primeiro uso e guardado em `/data/fonts/cache`. Os caracteres que faltam na família caem na Inter e depois na família Noto da escrita deles: CJK (japonês por padrão), árabe, hebraico, escritas índicas, tailandês e assim por diante. Emoji usam a Noto Color Emoji.
+  - **Nomes genéricos.** `serif` usa a Noto Serif e `monospace` usa a Noto Sans Mono.
+  - **Offline.** Coloque arquivos TTF ou OTF em `/data/fonts/local`, ou nas pastas listadas em `PAPRIKA_FONT_DIRS`. Eles são reconhecidos pelo nome da família dentro do arquivo. `PAPRIKA_WEB_FONTS=off` desliga os downloads.
+  - **O que o `warnings` aponta.** Uma família que não carregou, com o motivo e a pasta a usar, e caracteres que nenhuma fonte cobre (desenhados como caixas vazias).
+  - **Ainda não desenhados.** Runs de rich text e links continuam de fora.
+  - **Tamanho das caixas.** Continua com a estimativa que o canvas usa (PAP-A-133).
 - **Filtros de cor.** `saturate`, `grayscale`, `brightness`, `sepia`, `invert` e `hue-rotate` (em `filter` ou `backdropFilter`) saem sem o efeito; o desfoque fica.
 - **Algumas formas.** Backdrop filter em elipse ou path, e imagens remotas, GIF e SVG.
 
