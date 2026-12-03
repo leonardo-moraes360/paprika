@@ -19,6 +19,46 @@ pub fn now() -> u64 {
         .unwrap_or(0)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Viewer,
+    Commenter,
+    Editor,
+    Admin,
+}
+
+impl Role {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Role::Viewer => "viewer",
+            Role::Commenter => "commenter",
+            Role::Editor => "editor",
+            Role::Admin => "admin",
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<Self> {
+        match s {
+            "viewer" => Ok(Role::Viewer),
+            "commenter" => Ok(Role::Commenter),
+            "editor" => Ok(Role::Editor),
+            "admin" => Ok(Role::Admin),
+            _ => bail!("unknown role {s:?}: use admin, editor, commenter or viewer"),
+        }
+    }
+
+    pub fn writes(self, doc: &str) -> bool {
+        match self {
+            Role::Admin | Role::Editor => true,
+            Role::Commenter => doc.ends_with(PINS_SUFFIX),
+            Role::Viewer => false,
+        }
+    }
+}
+
+pub const PINS_SUFFIX: &str = "/pins";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberEntry {
@@ -26,6 +66,8 @@ pub struct MemberEntry {
     pub name: String,
     pub added_by: String,
     pub at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<Role>,
     pub sig: String,
 }
 
@@ -55,6 +97,35 @@ pub struct Rotation {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleGrant {
+    pub key: String,
+    pub role: Role,
+    pub by: String,
+    pub at: u64,
+    #[serde(default)]
+    pub upto: Upto,
+    pub sig: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Handover {
+    pub from: String,
+    pub to: String,
+    pub at: u64,
+    pub sig: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RolesSince {
+    pub by: String,
+    pub at: u64,
+    pub sig: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TeamFile {
     pub id: String,
     pub name: String,
@@ -65,6 +136,16 @@ pub struct TeamFile {
     pub removals: Vec<Removal>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rotations: Vec<Rotation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<RoleGrant>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub handovers: Vec<Handover>,
+    #[serde(
+        default,
+        rename = "rolesSince",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub roles_since: Option<Box<RolesSince>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,6 +174,8 @@ pub struct Roster {
     pub members: HashMap<PublicKey, MemberEntry>,
     pub left: HashMap<PublicKey, (MemberEntry, Left)>,
     pub founders: Vec<PublicKey>,
+    pub roles: HashMap<PublicKey, Role>,
+    history: HashMap<PublicKey, Vec<(Role, Upto)>>,
 }
 
 impl Roster {
@@ -100,16 +183,43 @@ impl Roster {
         self.founders.last()
     }
 
-    pub fn accepts(&self, member: &PublicKey, doc: &str, author: &str, seq: u64) -> bool {
-        if self.members.contains_key(member) {
-            return true;
+    pub fn role(&self, key: &PublicKey) -> Option<Role> {
+        if self.members.contains_key(key) || self.left.contains_key(key) {
+            self.roles.get(key).copied()
+        } else {
+            None
         }
-        self.left.get(member).is_some_and(|(_, l)| {
-            l.upto()
-                .get(doc)
-                .and_then(|a| a.get(author))
-                .is_some_and(|max| seq <= *max)
-        })
+    }
+
+    pub fn is_admin(&self, key: &PublicKey) -> bool {
+        self.members.contains_key(key) && self.role(key) == Some(Role::Admin)
+    }
+
+    fn role_for(&self, member: &PublicKey, doc: &str, author: &str, seq: u64) -> Option<Role> {
+        let mut role = self.role(member)?;
+        if let Some(steps) = self.history.get(member) {
+            for (before, upto) in steps.iter().rev() {
+                match upto.get(doc).and_then(|a| a.get(author)) {
+                    Some(max) if seq <= *max => role = *before,
+                    _ => break,
+                }
+            }
+        }
+        Some(role)
+    }
+
+    pub fn accepts(&self, member: &PublicKey, doc: &str, author: &str, seq: u64) -> bool {
+        let inside = self.members.contains_key(member)
+            || self.left.get(member).is_some_and(|(_, l)| {
+                l.upto()
+                    .get(doc)
+                    .and_then(|a| a.get(author))
+                    .is_some_and(|max| seq <= *max)
+            });
+        inside
+            && self
+                .role_for(member, doc, author, seq)
+                .is_some_and(|r| r.writes(doc))
     }
 }
 
@@ -117,16 +227,24 @@ fn team_id(founder: &str, nonce: &str) -> String {
     hex::encode(&keys::sha256(&[b"paprika-team/1", founder.as_bytes(), nonce.as_bytes()])[..16])
 }
 
-fn member_bytes(team: &str, key: &str, name: &str, added_by: &str, at: u64) -> Vec<u8> {
-    [
-        b"paprika-member/1".as_slice(),
+fn member_bytes(team: &str, e: &MemberEntry) -> Vec<u8> {
+    let at = e.at.to_string();
+    let mut parts: Vec<&[u8]> = vec![
+        if e.role.is_some() {
+            b"paprika-member/2".as_slice()
+        } else {
+            b"paprika-member/1".as_slice()
+        },
         team.as_bytes(),
-        key.as_bytes(),
-        name.as_bytes(),
-        added_by.as_bytes(),
-        at.to_string().as_bytes(),
-    ]
-    .join(&b'\n')
+        e.key.as_bytes(),
+        e.name.as_bytes(),
+        e.added_by.as_bytes(),
+        at.as_bytes(),
+    ];
+    if let Some(r) = e.role {
+        parts.push(r.as_str().as_bytes());
+    }
+    parts.join(&b'\n')
 }
 
 fn upto_json(upto: &Upto) -> Vec<u8> {
@@ -157,16 +275,51 @@ fn rotation_bytes(team: &str, old: &str, new: &str, at: u64, upto: &Upto) -> Vec
     .join(&b'\n')
 }
 
+fn grant_bytes(team: &str, g: &RoleGrant) -> Vec<u8> {
+    [
+        b"paprika-role/1".as_slice(),
+        team.as_bytes(),
+        g.key.as_bytes(),
+        g.role.as_str().as_bytes(),
+        g.by.as_bytes(),
+        g.at.to_string().as_bytes(),
+        &upto_json(&g.upto),
+    ]
+    .join(&b'\n')
+}
+
+fn handover_bytes(team: &str, from: &str, to: &str, at: u64) -> Vec<u8> {
+    [
+        b"paprika-handover/1".as_slice(),
+        team.as_bytes(),
+        from.as_bytes(),
+        to.as_bytes(),
+        at.to_string().as_bytes(),
+    ]
+    .join(&b'\n')
+}
+
+fn since_bytes(team: &str, by: &str, at: u64) -> Vec<u8> {
+    [
+        b"paprika-roles/1".as_slice(),
+        team.as_bytes(),
+        by.as_bytes(),
+        at.to_string().as_bytes(),
+    ]
+    .join(&b'\n')
+}
+
+fn signed_by(by: &str, bytes: &[u8], sig: &str) -> bool {
+    keys::parse_public(by).is_ok_and(|k| keys::verify(&k, bytes, sig).is_ok())
+}
+
 impl Removal {
     fn verifies(&self, team: &str) -> bool {
-        keys::parse_public(&self.by).is_ok_and(|by| {
-            keys::verify(
-                &by,
-                &removal_bytes(team, &self.key, &self.by, self.at, &self.upto),
-                &self.sig,
-            )
-            .is_ok()
-        }) && keys::parse_public(&self.key).is_ok()
+        signed_by(
+            &self.by,
+            &removal_bytes(team, &self.key, &self.by, self.at, &self.upto),
+            &self.sig,
+        ) && keys::parse_public(&self.key).is_ok()
     }
 }
 
@@ -183,6 +336,172 @@ impl Rotation {
     }
 }
 
+impl RoleGrant {
+    fn verifies(&self, team: &str) -> bool {
+        signed_by(&self.by, &grant_bytes(team, self), &self.sig)
+            && keys::parse_public(&self.key).is_ok()
+    }
+}
+
+impl Handover {
+    fn verifies(&self, team: &str) -> bool {
+        self.from != self.to
+            && signed_by(
+                &self.from,
+                &handover_bytes(team, &self.from, &self.to, self.at),
+                &self.sig,
+            )
+            && keys::parse_public(&self.to).is_ok()
+    }
+}
+
+enum Event<'a> {
+    Rotate(&'a Rotation),
+    Handover(&'a Handover),
+    Grant(&'a RoleGrant),
+    Remove(&'a Removal),
+}
+
+impl Event<'_> {
+    fn order(&self) -> (u64, u8, &str) {
+        match self {
+            Event::Rotate(x) => (x.at, 0, &x.sig_old),
+            Event::Handover(x) => (x.at, 1, &x.sig),
+            Event::Grant(x) => (x.at, 2, &x.sig),
+            Event::Remove(x) => (x.at, 3, &x.sig),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Authority<'a> {
+    chain: Vec<(String, u64)>,
+    explicit: HashMap<String, Role>,
+    admin_since: HashMap<String, Vec<(u64, bool)>>,
+    ended: HashMap<String, u64>,
+    removed: HashMap<String, &'a Removal>,
+    rotated: HashMap<String, &'a Rotation>,
+    grants: HashMap<String, Vec<&'a RoleGrant>>,
+    inherited: HashMap<String, String>,
+}
+
+impl<'a> Authority<'a> {
+    fn founder(&self) -> &str {
+        &self.chain.last().unwrap().0
+    }
+
+    fn admin(&self, k: &str) -> bool {
+        !self.ended.contains_key(k)
+            && (self.founder() == k || self.explicit.get(k) == Some(&Role::Admin))
+    }
+
+    fn set_admin(&mut self, k: &str, at: u64, on: bool) {
+        self.admin_since
+            .entry(k.to_string())
+            .or_default()
+            .push((at, on));
+    }
+
+    fn admin_at(&self, k: &str, at: u64) -> bool {
+        if self.ended.get(k).is_some_and(|end| at > *end) {
+            return false;
+        }
+        let founder = self
+            .chain
+            .iter()
+            .rev()
+            .find(|(_, since)| *since <= at)
+            .map(|(f, _)| f.as_str());
+        founder == Some(k)
+            || self.admin_since.get(k).is_some_and(|steps| {
+                steps
+                    .iter()
+                    .rev()
+                    .find(|(since, _)| *since <= at)
+                    .is_some_and(|(_, on)| *on)
+            })
+    }
+
+    fn replay(team: &'a TeamFile, founder: &str) -> Self {
+        let mut a = Authority {
+            chain: vec![(founder.to_string(), 0)],
+            ..Default::default()
+        };
+        let mut events: Vec<Event> = team
+            .rotations
+            .iter()
+            .filter(|x| x.verifies(&team.id))
+            .map(Event::Rotate)
+            .chain(
+                team.handovers
+                    .iter()
+                    .filter(|x| x.verifies(&team.id))
+                    .map(Event::Handover),
+            )
+            .chain(
+                team.roles
+                    .iter()
+                    .filter(|x| x.verifies(&team.id))
+                    .map(Event::Grant),
+            )
+            .chain(
+                team.removals
+                    .iter()
+                    .filter(|x| x.verifies(&team.id))
+                    .map(Event::Remove),
+            )
+            .collect();
+        events.sort_by(|x, y| x.order().cmp(&y.order()));
+        for ev in events {
+            match ev {
+                Event::Rotate(x) => {
+                    if a.ended.contains_key(&x.old) || a.chain.iter().any(|(k, _)| *k == x.new) {
+                        continue;
+                    }
+                    if a.founder() == x.old {
+                        a.chain.push((x.new.clone(), x.at));
+                    }
+                    if let Some(r) = a.explicit.get(&x.old).copied() {
+                        a.explicit.insert(x.new.clone(), r);
+                        a.set_admin(&x.new, x.at, r == Role::Admin);
+                    }
+                    a.inherited.insert(x.new.clone(), x.old.clone());
+                    a.ended.insert(x.old.clone(), x.at);
+                    a.rotated.insert(x.old.clone(), x);
+                }
+                Event::Handover(x) => {
+                    if a.founder() != x.from || !a.admin(&x.to) {
+                        continue;
+                    }
+                    a.explicit.insert(x.from.clone(), Role::Admin);
+                    a.set_admin(&x.from, x.at, true);
+                    a.chain.push((x.to.clone(), x.at));
+                }
+                Event::Grant(x) => {
+                    if !a.admin(&x.by) || a.founder() == x.key || a.ended.contains_key(&x.key) {
+                        continue;
+                    }
+                    a.explicit.insert(x.key.clone(), x.role);
+                    a.set_admin(&x.key, x.at, x.role == Role::Admin);
+                    a.grants.entry(x.key.clone()).or_default().push(x);
+                }
+                Event::Remove(x) => {
+                    if a.founder() == x.key || a.ended.contains_key(&x.key) {
+                        continue;
+                    }
+                    let by_admin = a.admin(&x.by) && (x.by != x.key);
+                    if !by_admin && x.by != x.key {
+                        continue;
+                    }
+                    a.ended.insert(x.key.clone(), x.at);
+                    a.removed.insert(x.key.clone(), x);
+                }
+            }
+        }
+        a
+    }
+}
+
 impl TeamFile {
     pub fn create(founder: &SecretKey, team_name: &str, member_name: &str) -> Self {
         let f = founder.public().to_string();
@@ -196,25 +515,58 @@ impl TeamFile {
             members: vec![],
             removals: vec![],
             rotations: vec![],
+            roles: vec![],
+            handovers: vec![],
+            roles_since: None,
         };
-        let entry = t.sign_entry(founder, &founder.public(), member_name);
+        let entry = t.sign_entry(founder, &founder.public(), member_name, None);
         t.members.push(entry);
+        t.ensure_roles(founder);
         t
     }
 
-    fn sign_entry(&self, by: &SecretKey, key: &PublicKey, name: &str) -> MemberEntry {
-        let (k, b, at) = (key.to_string(), by.public().to_string(), now());
-        let sig = hex::encode(
-            by.sign(&member_bytes(&self.id, &k, name, &b, at))
-                .to_bytes(),
-        );
-        MemberEntry {
-            key: k,
+    fn stamp(&self) -> u64 {
+        let latest = self
+            .members
+            .iter()
+            .map(|e| e.at)
+            .chain(self.removals.iter().map(|x| x.at))
+            .chain(self.rotations.iter().map(|x| x.at))
+            .chain(self.roles.iter().map(|x| x.at))
+            .chain(self.handovers.iter().map(|x| x.at))
+            .chain(self.roles_since.iter().map(|x| x.at))
+            .max()
+            .map_or(0, |m| m + 1);
+        now().max(latest)
+    }
+
+    fn sign_entry(
+        &self,
+        by: &SecretKey,
+        key: &PublicKey,
+        name: &str,
+        role: Option<Role>,
+    ) -> MemberEntry {
+        let mut e = MemberEntry {
+            key: key.to_string(),
             name: name.to_string(),
-            added_by: b,
-            at,
-            sig,
+            added_by: by.public().to_string(),
+            at: self.stamp(),
+            role,
+            sig: String::new(),
+        };
+        e.sig = hex::encode(by.sign(&member_bytes(&self.id, &e)).to_bytes());
+        e
+    }
+
+    pub fn ensure_roles(&mut self, me: &SecretKey) -> bool {
+        if self.roles_since.is_some() || self.roster().founder() != Some(&me.public()) {
+            return false;
         }
+        let (by, at) = (me.public().to_string(), self.stamp());
+        let sig = hex::encode(me.sign(&since_bytes(&self.id, &by, at)).to_bytes());
+        self.roles_since = Some(Box::new(RolesSince { by, at, sig }));
+        true
     }
 
     pub fn check_id(&self) -> Result<()> {
@@ -236,63 +588,21 @@ impl TeamFile {
         let Ok(founder) = keys::parse_public(&self.founder) else {
             return r;
         };
-        let mut rots: Vec<&Rotation> = self
-            .rotations
+        let auth = Authority::replay(self, &self.founder);
+        r.founders = auth
+            .chain
             .iter()
-            .filter(|x| x.verifies(&self.id))
+            .filter_map(|(k, _)| keys::parse_public(k).ok())
             .collect();
-        rots.sort_by(|a, b| (a.at, &a.new).cmp(&(b.at, &b.new)));
-        r.founders.push(founder);
-        loop {
-            let cur = r.founders.last().unwrap().to_string();
-            let Some(next) = rots
-                .iter()
-                .find(|x| x.old == cur)
-                .and_then(|x| keys::parse_public(&x.new).ok())
-            else {
-                break;
-            };
-            if r.founders.contains(&next) {
-                break;
-            }
-            r.founders.push(next);
-        }
-        let chain: HashSet<String> = r.founders.iter().map(|k| k.to_string()).collect();
-        let mut removed: HashMap<String, &Removal> = HashMap::new();
-        for x in &self.removals {
-            if chain.contains(&x.key) || !x.verifies(&self.id) {
-                continue;
-            }
-            let founder_remove = chain.contains(&x.by);
-            let self_leave = x.by == x.key;
-            if !founder_remove && !self_leave {
-                continue;
-            }
-            match removed.get(&x.key) {
-                Some(prev) if prev.at <= x.at => {}
-                _ => {
-                    removed.insert(x.key.clone(), x);
-                }
-            }
-        }
-        let mut rotated: HashMap<String, &Rotation> = HashMap::new();
-        for x in &rots {
-            if rotated.contains_key(&x.old) || removed.get(&x.old).is_some_and(|d| d.at <= x.at) {
-                continue;
-            }
-            rotated.insert(x.old.clone(), x);
-        }
-        let ended = |k: &str| -> Option<u64> {
-            let a = removed.get(k).map(|x| x.at);
-            let b = rotated.get(k).map(|x| x.at);
-            match (a, b) {
-                (Some(a), Some(b)) => Some(a.min(b)),
-                (a, b) => a.or(b),
-            }
-        };
+        let since = self.roles_since.as_ref().and_then(|s| {
+            (auth.chain.iter().any(|(k, _)| *k == s.by)
+                && signed_by(&s.by, &since_bytes(&self.id, &s.by, s.at), &s.sig))
+            .then_some(s.at)
+        });
+        let gated = |e: &MemberEntry| e.role.is_some() || since.is_some_and(|s| e.at >= s);
         let mut valid: HashMap<PublicKey, MemberEntry> = HashMap::new();
         let active_at = |valid: &HashMap<PublicKey, MemberEntry>, k: &PublicKey, at: u64| {
-            valid.contains_key(k) && ended(&k.to_string()).is_none_or(|end| at <= end)
+            valid.contains_key(k) && auth.ended.get(&k.to_string()).is_none_or(|end| at <= *end)
         };
         loop {
             let before = valid.len();
@@ -302,26 +612,19 @@ impl TeamFile {
                 else {
                     continue;
                 };
-                if valid.contains_key(&key) {
+                if valid.contains_key(&key) || e.role == Some(Role::Admin) {
                     continue;
                 }
                 let signer_ok = if by == founder && e.key == self.founder {
                     true
                 } else {
-                    active_at(&valid, &by, e.at)
+                    active_at(&valid, &by, e.at) && (!gated(e) || auth.admin_at(&e.added_by, e.at))
                 };
-                if signer_ok
-                    && keys::verify(
-                        &by,
-                        &member_bytes(&self.id, &e.key, &e.name, &e.added_by, e.at),
-                        &e.sig,
-                    )
-                    .is_ok()
-                {
+                if signer_ok && keys::verify(&by, &member_bytes(&self.id, e), &e.sig).is_ok() {
                     valid.insert(key, e.clone());
                 }
             }
-            for x in rotated.values() {
+            for x in auth.rotated.values() {
                 let (Ok(old), Ok(new)) = (keys::parse_public(&x.old), keys::parse_public(&x.new))
                 else {
                     continue;
@@ -329,9 +632,7 @@ impl TeamFile {
                 if valid.contains_key(&new) {
                     continue;
                 }
-                if let Some(prev) = valid.get(&old).cloned()
-                    && removed.get(&x.old).is_none_or(|d| x.at < d.at)
-                {
+                if let Some(prev) = valid.get(&old).cloned() {
                     valid.insert(
                         new,
                         MemberEntry {
@@ -339,6 +640,7 @@ impl TeamFile {
                             name: prev.name.clone(),
                             added_by: x.old.clone(),
                             at: x.at,
+                            role: prev.role,
                             sig: x.sig_old.clone(),
                         },
                     );
@@ -348,9 +650,45 @@ impl TeamFile {
                 break;
             }
         }
+        let chain: HashSet<&str> = auth.chain.iter().map(|(k, _)| k.as_str()).collect();
         for (k, e) in valid {
             let ks = k.to_string();
-            let left = match (removed.get(&ks), rotated.get(&ks)) {
+            let role = if auth.founder() == ks
+                || (chain.contains(ks.as_str()) && auth.rotated.contains_key(&ks))
+            {
+                Role::Admin
+            } else {
+                auth.explicit
+                    .get(&ks)
+                    .copied()
+                    .unwrap_or(e.role.unwrap_or(Role::Editor))
+            };
+            r.roles.insert(k, role);
+            let mut steps: Vec<(Role, Upto)> = Vec::new();
+            let mut lineage = vec![ks.clone()];
+            while let Some(prev) = auth.inherited.get(lineage.last().unwrap()) {
+                lineage.push(prev.clone());
+            }
+            let mut base = e.role.unwrap_or(Role::Editor);
+            if let Some(origin) = lineage.last()
+                && let Some(first) = self.members.iter().find(|m| m.key == *origin)
+            {
+                base = first.role.unwrap_or(Role::Editor);
+            }
+            let mut all: Vec<&RoleGrant> = lineage
+                .iter()
+                .flat_map(|l| auth.grants.get(l).into_iter().flatten().copied())
+                .collect();
+            all.sort_by_key(|g| g.at);
+            let mut current = base;
+            for g in all {
+                steps.push((current, g.upto.clone()));
+                current = g.role;
+            }
+            if !steps.is_empty() {
+                r.history.insert(k, steps);
+            }
+            let left = match (auth.removed.get(&ks), auth.rotated.get(&ks)) {
                 (Some(d), Some(x)) if x.at < d.at => Some(Left::Rotated((*x).clone())),
                 (Some(d), _) => Some(Left::Removed((*d).clone())),
                 (None, Some(x)) => Some(Left::Rotated((*x).clone())),
@@ -372,16 +710,91 @@ impl TeamFile {
         self.members().contains_key(key)
     }
 
-    pub fn add(&mut self, by: &SecretKey, key: &PublicKey, name: &str) -> Result<MemberEntry> {
-        if !self.is_member(&by.public()) {
+    pub fn add(
+        &mut self,
+        by: &SecretKey,
+        key: &PublicKey,
+        name: &str,
+        role: Role,
+    ) -> Result<MemberEntry> {
+        let r = self.roster();
+        if !r.members.contains_key(&by.public()) {
             bail!("only a member can add members");
         }
-        if let Some(e) = self.members().get(key) {
+        if !r.is_admin(&by.public()) {
+            bail!("only an admin invites");
+        }
+        if role == Role::Admin {
+            bail!("an invite cannot make an admin: invite as editor, then change the role");
+        }
+        if let Some(e) = r.members.get(key) {
             return Ok(e.clone());
         }
-        let entry = self.sign_entry(by, key, name);
+        let entry = self.sign_entry(by, key, name, Some(role));
         self.members.push(entry.clone());
+        if !self.is_member(key) {
+            self.members.pop();
+            bail!("the new member entry did not validate");
+        }
         Ok(entry)
+    }
+
+    pub fn set_role(
+        &mut self,
+        by: &SecretKey,
+        key: &PublicKey,
+        role: Role,
+        upto: Upto,
+    ) -> Result<RoleGrant> {
+        let r = self.roster();
+        if !r.is_admin(&by.public()) {
+            bail!("only an admin changes roles");
+        }
+        if r.founder() == Some(key) {
+            bail!("the founder is always an admin");
+        }
+        let Some(current) = r.role(key).filter(|_| r.members.contains_key(key)) else {
+            bail!("{} is not a member", key.fmt_short());
+        };
+        let mut g = RoleGrant {
+            key: key.to_string(),
+            role,
+            by: by.public().to_string(),
+            at: self.stamp(),
+            upto: if role < current { upto } else { Upto::new() },
+            sig: String::new(),
+        };
+        g.sig = hex::encode(by.sign(&grant_bytes(&self.id, &g)).to_bytes());
+        self.roles.push(g.clone());
+        if self.roster().role(key) != Some(role) {
+            self.roles.pop();
+            bail!("the role change did not validate");
+        }
+        Ok(g)
+    }
+
+    pub fn handover(&mut self, from: &SecretKey, to: &PublicKey) -> Result<Handover> {
+        let r = self.roster();
+        if r.founder() != Some(&from.public()) {
+            bail!("only the founder hands the team over");
+        }
+        if !r.is_admin(to) {
+            bail!("hand the team over to an admin: make them admin first");
+        }
+        let (f, t, at) = (from.public().to_string(), to.to_string(), self.stamp());
+        let sig = hex::encode(from.sign(&handover_bytes(&self.id, &f, &t, at)).to_bytes());
+        let x = Handover {
+            from: f,
+            to: t,
+            at,
+            sig,
+        };
+        self.handovers.push(x.clone());
+        if self.roster().founder() != Some(to) {
+            self.handovers.pop();
+            bail!("the handover did not validate");
+        }
+        Ok(x)
     }
 
     pub fn merge(&mut self, other: &TeamFile) -> Result<bool> {
@@ -408,6 +821,25 @@ impl TeamFile {
                 changed = true;
             }
         }
+        for x in &other.roles {
+            if !self.roles.contains(x) && x.verifies(&self.id) {
+                self.roles.push(x.clone());
+                changed = true;
+            }
+        }
+        for x in &other.handovers {
+            if !self.handovers.contains(x) && x.verifies(&self.id) {
+                self.handovers.push(x.clone());
+                changed = true;
+            }
+        }
+        if let Some(s) = &other.roles_since
+            && signed_by(&s.by, &since_bytes(&self.id, &s.by, s.at), &s.sig)
+            && self.roles_since.as_ref().is_none_or(|mine| s.at < mine.at)
+        {
+            self.roles_since = Some(s.clone());
+            changed = true;
+        }
         if changed {
             let r = self.roster();
             self.members.retain(|e| {
@@ -421,16 +853,16 @@ impl TeamFile {
 
     pub fn remove(&mut self, by: &SecretKey, key: &PublicKey, upto: Upto) -> Result<Removal> {
         let r = self.roster();
-        if r.founder() != Some(&by.public()) {
-            bail!("only the founder removes members");
+        if !r.is_admin(&by.public()) {
+            bail!("only an admin removes members");
         }
-        if r.founders.contains(key) {
+        if r.founder() == Some(key) {
             bail!("the founder cannot be removed");
         }
         if !r.members.contains_key(key) {
             bail!("{} is not a member", key.fmt_short());
         }
-        let (k, b, at) = (key.to_string(), by.public().to_string(), now());
+        let (k, b, at) = (key.to_string(), by.public().to_string(), self.stamp());
         let sig = hex::encode(
             by.sign(&removal_bytes(&self.id, &k, &b, at, &upto))
                 .to_bytes(),
@@ -449,13 +881,13 @@ impl TeamFile {
     pub fn leave(&mut self, me: &SecretKey, upto: Upto) -> Result<Removal> {
         let r = self.roster();
         let key = me.public();
-        if r.founders.contains(&key) {
-            bail!("the founder cannot leave the team");
+        if r.founder() == Some(&key) {
+            bail!("the founder cannot leave the team: hand it over to another admin first");
         }
         if !r.members.contains_key(&key) {
             bail!("this instance is not a member of the team");
         }
-        let (k, at) = (key.to_string(), now());
+        let (k, at) = (key.to_string(), self.stamp());
         let sig = hex::encode(
             me.sign(&removal_bytes(&self.id, &k, &k, at, &upto))
                 .to_bytes(),
@@ -479,7 +911,11 @@ impl TeamFile {
         if !self.is_member(&old.public()) {
             bail!("only a member can rotate its key");
         }
-        let (o, n, at) = (old.public().to_string(), new.public().to_string(), now());
+        let (o, n, at) = (
+            old.public().to_string(),
+            new.public().to_string(),
+            self.stamp(),
+        );
         let bytes = rotation_bytes(&self.id, &o, &n, at, &upto);
         let x = Rotation {
             old: o,
@@ -526,6 +962,12 @@ pub struct Invite {
     pub hash: String,
     pub expires: u64,
     pub used: bool,
+    #[serde(default = "default_invite_role")]
+    pub role: Role,
+}
+
+fn default_invite_role() -> Role {
+    Role::Editor
 }
 
 pub struct Invites {
@@ -552,7 +994,7 @@ impl Invites {
         )
     }
 
-    pub fn create(&mut self, ttl_secs: u64) -> (Vec<u8>, u64) {
+    pub fn create(&mut self, ttl_secs: u64, role: Role) -> (Vec<u8>, u64) {
         let secret = keys::random32().to_vec();
         let expires = now() + ttl_secs.clamp(60, 30 * 24 * 3600);
         self.list.retain(|i| !i.used && i.expires > now());
@@ -560,11 +1002,12 @@ impl Invites {
             hash: secret_hash(&secret),
             expires,
             used: false,
+            role,
         });
         (secret, expires)
     }
 
-    pub fn redeem(&mut self, secret: &[u8]) -> Result<()> {
+    pub fn redeem(&mut self, secret: &[u8]) -> Result<Role> {
         let h = secret_hash(secret);
         let Some(inv) = self.list.iter_mut().find(|i| i.hash == h) else {
             bail!("invite revoked or unknown")
@@ -576,7 +1019,7 @@ impl Invites {
             bail!("invite expired");
         }
         inv.used = true;
-        Ok(())
+        Ok(inv.role)
     }
 
     pub fn revoke_all(&mut self) -> usize {
@@ -665,11 +1108,20 @@ mod tests {
     fn membership_chains_to_the_founder() {
         let (ana, bruno, carla, eve) = (key(1), key(2), key(3), key(9));
         let mut t = TeamFile::create(&ana, "Estúdio", "Ana");
-        t.add(&ana, &bruno.public(), "Bruno").unwrap();
-        t.add(&bruno, &carla.public(), "Carla").unwrap();
+        t.add(&ana, &bruno.public(), "Bruno", Role::Editor).unwrap();
+        assert_eq!(
+            t.add(&bruno, &carla.public(), "Carla", Role::Editor)
+                .unwrap_err()
+                .to_string(),
+            "only an admin invites"
+        );
+        t.set_role(&ana, &bruno.public(), Role::Admin, Upto::new())
+            .unwrap();
+        t.add(&bruno, &carla.public(), "Carla", Role::Editor)
+            .unwrap();
         assert!(t.is_member(&carla.public()));
         assert!(
-            t.add(&eve, &eve.public(), "Eve").is_err(),
+            t.add(&eve, &eve.public(), "Eve", Role::Editor).is_err(),
             "a stranger cannot add itself"
         );
 
@@ -679,6 +1131,7 @@ mod tests {
             name: "Eve".into(),
             added_by: ana.public().to_string(),
             at: 1,
+            role: None,
             sig: hex::encode(eve.sign(b"x").to_bytes()),
         });
         assert!(!forged.is_member(&eve.public()));
@@ -703,13 +1156,13 @@ mod tests {
     fn the_founder_removes_a_member() {
         let (ana, bruno, carla) = (key(1), key(2), key(3));
         let mut t = TeamFile::create(&ana, "Estúdio", "Ana");
-        t.add(&ana, &bruno.public(), "Bruno").unwrap();
-        t.add(&ana, &carla.public(), "Carla").unwrap();
+        t.add(&ana, &bruno.public(), "Bruno", Role::Editor).unwrap();
+        t.add(&ana, &carla.public(), "Carla", Role::Editor).unwrap();
         assert_eq!(
             t.remove(&bruno, &carla.public(), Upto::new())
                 .unwrap_err()
                 .to_string(),
-            "only the founder removes members"
+            "only an admin removes members"
         );
         assert!(t.remove(&ana, &ana.public(), Upto::new()).is_err());
         t.remove(&ana, &bruno.public(), upto("d", &bruno, 3))
@@ -722,7 +1175,10 @@ mod tests {
         assert!(r.accepts(&bruno.public(), "d", &b, 3));
         assert!(!r.accepts(&bruno.public(), "d", &b, 4));
         assert!(!r.accepts(&bruno.public(), "e", &b, 1));
-        assert!(t.add(&bruno, &key(4).public(), "Dani").is_err());
+        assert!(
+            t.add(&bruno, &key(4).public(), "Dani", Role::Editor)
+                .is_err()
+        );
 
         let mut other = TeamFile {
             removals: vec![],
@@ -748,7 +1204,7 @@ mod tests {
     fn a_member_leaves_on_their_own() {
         let (ana, bruno) = (key(1), key(2));
         let mut t = TeamFile::create(&ana, "Estúdio", "Ana");
-        t.add(&ana, &bruno.public(), "Bruno").unwrap();
+        t.add(&ana, &bruno.public(), "Bruno", Role::Editor).unwrap();
         assert!(
             t.leave(&ana, Upto::new())
                 .unwrap_err()
@@ -767,7 +1223,9 @@ mod tests {
     fn a_member_rotates_its_key() {
         let (ana, bruno, bruno2, eve) = (key(1), key(2), key(5), key(9));
         let mut t = TeamFile::create(&ana, "Estúdio", "Ana");
-        t.add(&ana, &bruno.public(), "Bruno").unwrap();
+        t.add(&ana, &bruno.public(), "Bruno", Role::Editor).unwrap();
+        t.set_role(&ana, &bruno.public(), Role::Admin, Upto::new())
+            .unwrap();
         assert!(
             t.rotate(&eve, &key(8), Upto::new()).is_err(),
             "a stranger cannot rotate"
@@ -775,11 +1233,16 @@ mod tests {
         t.rotate(&bruno, &bruno2, upto("d", &bruno, 7)).unwrap();
         let r = t.roster();
         assert_eq!(r.members[&bruno2.public()].name, "Bruno");
+        assert_eq!(r.role(&bruno2.public()), Some(Role::Admin));
         assert!(!r.members.contains_key(&bruno.public()));
         assert!(r.accepts(&bruno.public(), "d", &bruno.public().to_string(), 7));
         assert!(!r.accepts(&bruno.public(), "d", &bruno.public().to_string(), 8));
-        t.add(&bruno2, &key(3).public(), "Carla").unwrap();
-        assert!(t.add(&bruno, &key(4).public(), "Dani").is_err());
+        t.add(&bruno2, &key(3).public(), "Carla", Role::Editor)
+            .unwrap();
+        assert!(
+            t.add(&bruno, &key(4).public(), "Dani", Role::Editor)
+                .is_err()
+        );
         let mut half = t.clone();
         let mut bad = t.rotations[0].clone();
         bad.new = eve.public().to_string();
@@ -791,7 +1254,7 @@ mod tests {
     fn the_founder_rotates_and_keeps_founding() {
         let (ana, ana2, bruno) = (key(1), key(6), key(2));
         let mut t = TeamFile::create(&ana, "Estúdio", "Ana");
-        t.add(&ana, &bruno.public(), "Bruno").unwrap();
+        t.add(&ana, &bruno.public(), "Bruno", Role::Editor).unwrap();
         t.rotate(&ana, &ana2, Upto::new()).unwrap();
         let r = t.roster();
         assert_eq!(r.founder(), Some(&ana2.public()));
@@ -809,6 +1272,146 @@ mod tests {
     }
 
     #[test]
+    fn roles_decide_what_each_member_writes() {
+        let (ana, bruno, carla, dani) = (key(1), key(2), key(3), key(4));
+        let mut t = TeamFile::create(&ana, "Estúdio", "Ana");
+        assert!(t.roles_since.is_some());
+        t.add(&ana, &bruno.public(), "Bruno", Role::Editor).unwrap();
+        t.add(&ana, &carla.public(), "Carla", Role::Commenter)
+            .unwrap();
+        t.add(&ana, &dani.public(), "Dani", Role::Viewer).unwrap();
+        assert!(t.add(&ana, &key(5).public(), "Eva", Role::Admin).is_err());
+        let r = t.roster();
+        assert_eq!(r.role(&ana.public()), Some(Role::Admin));
+        let at = |k: &SecretKey, doc: &str| r.accepts(&k.public(), doc, &k.public().to_string(), 1);
+        assert!(at(&bruno, "d"));
+        assert!(!at(&carla, "d"));
+        assert!(at(&carla, "d/pins"));
+        assert!(!at(&dani, "d") && !at(&dani, "d/pins"));
+        assert!(
+            t.set_role(&bruno, &carla.public(), Role::Editor, Upto::new())
+                .is_err(),
+            "an editor cannot change roles"
+        );
+        assert!(
+            t.set_role(&ana, &ana.public(), Role::Viewer, Upto::new())
+                .is_err()
+        );
+        assert!(t.remove(&bruno, &dani.public(), Upto::new()).is_err());
+    }
+
+    #[test]
+    fn taking_rights_away_keeps_what_came_before_the_cut() {
+        let (ana, bruno) = (key(1), key(2));
+        let mut t = TeamFile::create(&ana, "Estúdio", "Ana");
+        t.add(&ana, &bruno.public(), "Bruno", Role::Editor).unwrap();
+        t.set_role(&ana, &bruno.public(), Role::Viewer, upto("d", &bruno, 4))
+            .unwrap();
+        let r = t.roster();
+        let b = bruno.public().to_string();
+        assert!(r.accepts(&bruno.public(), "d", &b, 4));
+        assert!(!r.accepts(&bruno.public(), "d", &b, 5));
+        assert!(!r.accepts(&bruno.public(), "e", &b, 1));
+        t.set_role(&ana, &bruno.public(), Role::Editor, upto("d", &bruno, 9))
+            .unwrap();
+        assert!(
+            t.roles.last().unwrap().upto.is_empty(),
+            "giving rights needs no cut"
+        );
+        assert!(t.roster().accepts(&bruno.public(), "d", &b, 7));
+    }
+
+    #[test]
+    fn admins_share_the_work_and_the_founder_hands_over() {
+        let (ana, bruno, carla) = (key(1), key(2), key(3));
+        let mut t = TeamFile::create(&ana, "Estúdio", "Ana");
+        t.add(&ana, &bruno.public(), "Bruno", Role::Editor).unwrap();
+        t.add(&ana, &carla.public(), "Carla", Role::Editor).unwrap();
+        assert!(
+            t.handover(&ana, &bruno.public()).is_err(),
+            "only to an admin"
+        );
+        t.set_role(&ana, &bruno.public(), Role::Admin, Upto::new())
+            .unwrap();
+        t.set_role(&bruno, &carla.public(), Role::Commenter, Upto::new())
+            .unwrap();
+        assert!(t.leave(&ana, Upto::new()).is_err());
+        assert!(t.remove(&bruno, &ana.public(), Upto::new()).is_err());
+        t.handover(&ana, &bruno.public()).unwrap();
+        let r = t.roster();
+        assert_eq!(r.founder(), Some(&bruno.public()));
+        assert_eq!(r.role(&ana.public()), Some(Role::Admin));
+        assert!(
+            t.set_role(&ana, &bruno.public(), Role::Editor, Upto::new())
+                .is_err()
+        );
+        let mut other = TeamFile {
+            handovers: vec![],
+            ..t.clone()
+        };
+        t.leave(&ana, Upto::new()).unwrap();
+        assert!(!t.is_member(&ana.public()));
+        assert!(t.is_member(&bruno.public()));
+        other.merge(&t).unwrap();
+        assert_eq!(other.roster().founder(), Some(&bruno.public()));
+        assert!(!other.is_member(&ana.public()));
+    }
+
+    #[test]
+    fn an_old_team_keeps_its_members_and_closes_invites_after_the_upgrade() {
+        let (ana, bruno, carla, dani) = (key(1), key(2), key(3), key(4));
+        let mut t = TeamFile::create(&ana, "Estúdio", "Ana");
+        t.roles_since = None;
+        t.add(&ana, &bruno.public(), "Bruno", Role::Editor).unwrap();
+        let legacy = |t: &TeamFile, by: &SecretKey, k: &SecretKey, name: &str, at: u64| {
+            let mut e = MemberEntry {
+                key: k.public().to_string(),
+                name: name.into(),
+                added_by: by.public().to_string(),
+                at,
+                role: None,
+                sig: String::new(),
+            };
+            e.sig = hex::encode(by.sign(&member_bytes(&t.id, &e)).to_bytes());
+            e
+        };
+        let e = legacy(&t, &bruno, &carla, "Carla", t.stamp());
+        t.members.push(e);
+        assert!(
+            t.is_member(&carla.public()),
+            "before the upgrade an editor's old invite counts"
+        );
+        assert!(!t.ensure_roles(&bruno), "only the founder upgrades");
+        assert!(t.ensure_roles(&ana));
+        assert!(!t.ensure_roles(&ana));
+        let e = legacy(&t, &bruno, &dani, "Dani", t.stamp());
+        t.members.push(e);
+        let r = t.roster();
+        assert!(r.members.contains_key(&carla.public()));
+        assert!(!r.members.contains_key(&dani.public()));
+        assert_eq!(r.role(&carla.public()), Some(Role::Editor));
+    }
+
+    #[test]
+    fn a_grant_from_a_non_admin_does_not_count() {
+        let (ana, bruno, carla) = (key(1), key(2), key(3));
+        let mut t = TeamFile::create(&ana, "Estúdio", "Ana");
+        t.add(&ana, &bruno.public(), "Bruno", Role::Editor).unwrap();
+        t.add(&ana, &carla.public(), "Carla", Role::Editor).unwrap();
+        let mut g = RoleGrant {
+            key: carla.public().to_string(),
+            role: Role::Viewer,
+            by: bruno.public().to_string(),
+            at: t.stamp(),
+            upto: Upto::new(),
+            sig: String::new(),
+        };
+        g.sig = hex::encode(bruno.sign(&grant_bytes(&t.id, &g)).to_bytes());
+        t.roles.push(g);
+        assert_eq!(t.roster().role(&carla.public()), Some(Role::Editor));
+    }
+
+    #[test]
     fn nobody_else_can_claim_a_team_id() {
         let (ana, eve) = (key(1), key(9));
         let t = TeamFile::create(&ana, "Estúdio", "Ana");
@@ -821,16 +1424,16 @@ mod tests {
     #[test]
     fn invites_are_single_use_and_expire() {
         let mut inv = Invites { list: vec![] };
-        let (secret, _) = inv.create(3600);
+        let (secret, _) = inv.create(3600, Role::Editor);
         inv.redeem(&secret).unwrap();
         assert_eq!(
             inv.redeem(&secret).unwrap_err().to_string(),
             "invite already used"
         );
-        let (old, _) = inv.create(3600);
+        let (old, _) = inv.create(3600, Role::Editor);
         inv.list.last_mut().unwrap().expires = now() - 1;
         assert_eq!(inv.redeem(&old).unwrap_err().to_string(), "invite expired");
-        let (revoked, _) = inv.create(3600);
+        let (revoked, _) = inv.create(3600, Role::Editor);
         inv.revoke_all();
         assert_eq!(
             inv.redeem(&revoked).unwrap_err().to_string(),

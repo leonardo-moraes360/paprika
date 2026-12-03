@@ -319,7 +319,8 @@ func (t *Service) Routes(r gin.IRoutes) {
 	})
 	r.POST("/api/team/invites", func(c *gin.Context) {
 		var body struct {
-			TTLSecs int `json:"ttlSecs"`
+			TTLSecs int    `json:"ttlSecs"`
+			Role    string `json:"role"`
 		}
 		if err := readJSON(c.Request, &body); err != nil {
 			errJSON(c.Writer, 400, err)
@@ -328,7 +329,11 @@ func (t *Service) Routes(r gin.IRoutes) {
 		if body.TTLSecs <= 0 {
 			body.TTLSecs = 3600
 		}
-		t.call(c.Writer, c.Request, map[string]any{"t": "invite.create", "ttlSecs": body.TTLSecs})
+		cmd := map[string]any{"t": "invite.create", "ttlSecs": body.TTLSecs}
+		if body.Role != "" {
+			cmd["role"] = body.Role
+		}
+		t.call(c.Writer, c.Request, cmd)
 	})
 	r.DELETE("/api/team/invites", func(c *gin.Context) {
 		t.call(c.Writer, c.Request, map[string]any{"t": "invite.revoke"})
@@ -345,6 +350,26 @@ func (t *Service) Routes(r gin.IRoutes) {
 	})
 	r.DELETE("/api/team/members/:key", func(c *gin.Context) {
 		t.call(c.Writer, c.Request, map[string]any{"t": "member.remove", "key": c.Param("key")})
+	})
+	r.PUT("/api/team/members/:key/role", func(c *gin.Context) {
+		var body struct {
+			Role string `json:"role"`
+		}
+		if err := readJSON(c.Request, &body); err != nil {
+			errJSON(c.Writer, 400, err)
+			return
+		}
+		t.call(c.Writer, c.Request, map[string]any{"t": "member.role", "key": c.Param("key"), "role": body.Role})
+	})
+	r.POST("/api/team/handover", func(c *gin.Context) {
+		var body struct {
+			Key string `json:"key"`
+		}
+		if err := readJSON(c.Request, &body); err != nil {
+			errJSON(c.Writer, 400, err)
+			return
+		}
+		t.call(c.Writer, c.Request, map[string]any{"t": "team.handover", "key": body.Key})
 	})
 	r.POST("/api/team/leave", func(c *gin.Context) {
 		t.call(c.Writer, c.Request, map[string]any{"t": "member.leave"})

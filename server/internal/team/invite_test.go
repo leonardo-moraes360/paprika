@@ -163,3 +163,66 @@ func TestRemoveMemberAndRotateKey(t *testing.T) {
 		t.Fatal("an edit of the removed member got in")
 	}
 }
+
+func TestRolesDecideWhoWritesAndTheFounderHandsOver(t *testing.T) {
+	a, b := newInstance(t, "Ana"), newInstance(t, "Bruno")
+	call(t, a, map[string]any{"t": "team.create", "name": "T"})
+	var inv struct {
+		Link string `json:"link"`
+		Role string `json:"role"`
+	}
+	_ = json.Unmarshal(call(t, a, map[string]any{"t": "invite.create", "ttlSecs": 600, "role": "viewer"}), &inv)
+	if inv.Role != "viewer" {
+		t.Fatalf("invite role %q", inv.Role)
+	}
+	call(t, b, map[string]any{"t": "join", "link": inv.Link})
+	if err := a.team.Share(""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.store.Apply(ops(t, `[{"op":"create","node":{"type":"frame","id":"card","width":80,"height":40}}]`), "user", "card"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "B gets the card", func() bool { return core.GetNode(b.store.Doc(), "card") != nil })
+	if _, err := b.store.Apply(ops(t, `[{"op":"update","id":"card","props":{"fill":"#000000"}}]`), "user", "leitor"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if a.store.Doc().Obj("nodes").Obj("card").Str("fill") == "#000000" {
+			t.Fatal("a viewer's edit got in")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	var me struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(call(t, b, map[string]any{"t": "status"}), &me)
+	ctx := t.Context()
+	if _, err := b.team.Sidecar().Call(ctx, map[string]any{"t": "invite.create", "ttlSecs": 600}); err == nil || !strings.Contains(err.Error(), "only an admin") {
+		t.Fatalf("viewer invite: %v", err)
+	}
+	call(t, a, map[string]any{"t": "member.role", "key": me.ID, "role": "admin"})
+	eventually(t, "Bruno is admin", func() bool {
+		var st struct {
+			Team struct {
+				Role string `json:"role"`
+			} `json:"team"`
+		}
+		_ = json.Unmarshal(call(t, b, map[string]any{"t": "status"}), &st)
+		return st.Team.Role == "admin"
+	})
+	call(t, a, map[string]any{"t": "team.handover", "key": me.ID})
+	call(t, a, map[string]any{"t": "member.leave"})
+	eventually(t, "Ana left and Bruno founds", func() bool {
+		var st struct {
+			Team struct {
+				Members []struct {
+					Name    string `json:"name"`
+					Founder bool   `json:"founder"`
+				} `json:"members"`
+			} `json:"team"`
+		}
+		_ = json.Unmarshal(call(t, b, map[string]any{"t": "status"}), &st)
+		return len(st.Team.Members) == 1 && st.Team.Members[0].Name == "Bruno" && st.Team.Members[0].Founder
+	})
+}

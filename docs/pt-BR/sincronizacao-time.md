@@ -117,7 +117,7 @@ ALPN `paprika/sync/1`, um stream bidirecional, frames de tamanho `u32` big-endia
 
 | Mensagem `t` | Campos | Quando |
 | --- | --- | --- |
-| `hello` | `name`, `addr`, `peers` (endereços dos outros membros), `team`, `have` (`{doc: {autor: seq}}`), `app` (semver do paprika-sync), `format` (formato do documento, ex. `paprika/1`) | Primeiro frame de cada lado. |
+| `hello` | `name`, `addr`, `peers` (endereços dos outros membros), `team`, `have` (`{doc: {autor: seq}}`), `app` (semver do paprika-sync), `format` (formato do documento, ex. `paprika/1`), `teamFormat` (`paprika-team/2`) | Primeiro frame de cada lado. |
 | `envs` | `envs: [envelope]` | Envelopes que faltam ao outro lado (depois do `hello`), e cada novo ao vivo. Quem recebe repassa envelopes novos aos outros peers. |
 | `team` | `team` | O arquivo de time mudou (alguém entrou). |
 | `presence` | `data` | Efêmero; nunca gravado. |
@@ -132,6 +132,7 @@ Os ALPNs continuam versionados como hoje (`paprika/sync/1`, `paprika/join/1`). E
 | --- | --- |
 | Mesmo `format`, mesmo `app` | Sync / join como de costume. |
 | Mesmo `format`, `app` diferente | Sync / join segue; os dois lados emitem um warn com quem, as duas versões de app e que o formato bate. |
+| `teamFormat` diferente, ou ausente (um build sem papéis no time) | Recusado do mesmo jeito, com `incompatible team format`: todo membro precisa entender os papéis antes que eles valham. |
 | `format` diferente, ou o peer omitiu `format` | Sync / join é recusado. Os dois lados recebem um erro acionável (quem, format/app local vs do peer, como atualizar: mesmo build / imagem Docker, depois reconectar). A conexão de sync fecha com código de aplicação `3`. |
 
 `GET /api/team` (e o payload WebSocket `{type: "team", status}`) expõem `app` / `format` locais no status e o último `app` / `format` conhecido de cada entrada em `peers`.
@@ -170,6 +171,46 @@ Os ALPNs continuam versionados como hoje (`paprika/sync/1`, `paprika/join/1`). E
   arquivo de time, os endereços dos membros e o próprio `app` / `format`. Quem entra confere as versões de quem
   convidou antes de gravar o arquivo de time.
 
+### Papéis
+
+Todo membro tem um papel ([ADR 0018](adr/0018-papeis-no-time.md)): **admin**, **editor**, **comentarista**
+(`commenter`) ou **leitor** (`viewer`). Todo peer o confere ao aceitar um envelope, então um papel é uma
+permissão, não uma dica de interface:
+
+| Papel | Escreve o documento do canvas | Escreve `<doc>/pins` | Convida, remove, muda papéis |
+| --- | --- | --- | --- |
+| admin | sim | sim | sim |
+| editor | sim | sim | não |
+| comentarista | não | sim | não |
+| leitor | não | não | não |
+
+```json
+"members":    [{"key": "<chave>", "name": "Bruno", "addedBy": "<chave de admin>", "at": 1795300000, "role": "commenter", "sig": "<hex>"}],
+"roles":      [{"key": "<chave>", "role": "viewer", "by": "<chave de admin>", "at": 1795300700, "upto": {"<doc>": {"<autor>": 12}}, "sig": "<hex>"}],
+"handovers":  [{"from": "<chave de quem fundou>", "to": "<chave de admin>", "at": 1795300800, "sig": "<hex>"}],
+"rolesSince": {"by": "<chave de quem fundou>", "at": 1795300100, "sig": "<hex>"}
+```
+
+- **O convite leva um papel** (editor por padrão, nunca admin) e só um admin o cria. Uma entrada de membro com
+  `role` é assinada sobre `paprika-member/2` (os campos do `/1` mais o papel) e só conta se quem assinou era admin
+  no `at` dela.
+- **`rolesSince`** é assinado por quem fundou na primeira vez que um build com papéis abre o time. Entradas sem
+  papel feitas antes continuam valendo, então times que já existem mantêm os membros; qualquer entrada depois
+  precisa de um admin.
+- **Mudanças de papel** (`paprika-role/1`) são assinadas por um admin. O papel de um membro é a última mudança
+  válida; sem nenhuma, é o papel do convite, ou editor para entradas antigas. Quem fundou é sempre admin. Tirar
+  direitos leva um corte `upto` tirado do log de quem assina, como numa remoção: envelopes até o corte são
+  julgados pelo papel antigo, os seguintes pelo novo. Dar direitos não precisa de corte.
+- **Passagem** (`paprika-handover/1`, assinada por quem fundou) move a cadeia de fundação para outro admin. Quem
+  fundou continua admin e pode então sair.
+- A autoridade (cadeia de fundação, admins, remoções, trocas, passagens) é reproduzida em ordem de `at`, então
+  uma mudança só conta se quem assinou tinha o direito naquele momento. Uma assinatura nova sempre leva um `at`
+  depois de tudo o que está no arquivo do time, então uma ação que segue uma promoção nunca fica datada antes
+  dela, mesmo com relógios desencontrados.
+- O documento do canvas de um workspace aceita envelopes de editores e admins; `<doc>/pins` (comentários, parte 2
+  do ADR 0018) também de comentaristas. Um envelope recusado conta em `rejected` com o motivo
+  `may not write <doc>`.
+
 ### Remover membro, trocar chave
 
 O arquivo de time também leva `removals` e `rotations` (fora do JSON enquanto vazios, então arquivos antigos
@@ -180,9 +221,9 @@ carregam como estão):
 "rotations": [{"old": "<chave>", "new": "<chave>", "at": 1795300600, "upto": {…}, "sigOld": "<hex>", "sigNew": "<hex>"}]
 ```
 
-- **Cadeia de fundação:** a chave de quem fundou e cada chave para a qual ela foi trocada. Só a última chave da
-  cadeia remove membros, e nenhuma chave da cadeia pode ser removida.
-- **Remoção** (assinada por quem fundou sobre `paprika-remove/1`, time, chave, by, at e o JSON canônico de
+- **Cadeia de fundação:** a chave de quem fundou e cada chave para a qual ela foi trocada ou passada. Qualquer
+  admin remove membros; quem funda no momento não pode ser removido e só sai depois de passar a fundação.
+- **Remoção** (assinada por um admin, ou por quem sai, sobre `paprika-remove/1`, time, chave, by, at e o JSON canônico de
   `upto`): a chave deixa de ser membro. **Troca** (assinada pela chave antiga *e* pela nova sobre
   `paprika-rotate/1`, …): a chave nova herda nome e direitos, a antiga é aposentada. Vale a primeira troca de
   cada chave antiga; uma troca depois da remoção não conta.
@@ -208,13 +249,15 @@ carregam como estão):
 | `GET /api/team/addr` | Endereço Iroh desta instância. |
 | `POST /api/team/peers` `{addr}` | Permite e disca um peer pelo endereço. |
 | `POST /api/team` `{name}` | Cria um time. |
-| `POST /api/team/invites` `{ttlSecs}` | Cria um link de convite. |
+| `POST /api/team/invites` `{ttlSecs, role?}` | Cria um link de convite (só admins). `role`: `editor` (padrão), `commenter` ou `viewer`. |
 | `DELETE /api/team/invites` | Revoga os convites ativos. |
 | `POST /api/team/invites/inspect` `{link}` | Prévia de um link (time, quem convida, impressão digital, validade). |
 | `POST /api/team/join` `{link}` | Entra num time. |
 | `POST /api/team/share` `{doc}` | Compartilha um workspace com o time. |
-| `DELETE /api/team/members/{key}` | Remove um membro (só quem fundou). |
-| `POST /api/team/leave` | Este membro sai do time. Quem fundou não sai. |
+| `DELETE /api/team/members/{key}` | Remove um membro (só admins; não quem fundou). |
+| `PUT /api/team/members/{key}/role` `{role}` | Muda o papel de um membro (só admins). |
+| `POST /api/team/handover` `{key}` | Passa a fundação para um admin (só quem fundou). |
+| `POST /api/team/leave` | Este membro sai do time. Quem fundou passa a fundação antes. |
 | `POST /api/team/rotate` | Troca a chave desta instância e reinicia o sidecar. |
 
 O `/ws` manda `{type: "team", status}` sempre que o status muda. Agentes remotos chegam como mensagens
@@ -235,9 +278,11 @@ Com `--team`, a barra superior mostra um chip com o pior estado entre os peers (
 
 ## Limites (v1)
 
-- Um time por instância. Quem não fundou sai por conta própria (`POST /api/team/leave`, uma remoção assinada por si). Quem fundou não sai: a cadeia de fundador não pode ser removida. Papéis de aprovação não estão implementados.
+- Um time por instância. Quem não fundou sai por conta própria (`POST /api/team/leave`, uma remoção assinada por si). Quem fundou passa a fundação para outro admin antes.
 - Remoção e troca se ordenam pelo `at` do relógio de quem assina; um membro removido poderia antedatar uma
-  entrada que ele assina. Papéis (aprovação por revisor/editor) não estão implementados.
+  entrada que ele assina, e um admin poderia antedatar uma mudança de papel. Um peer que importou envelopes
+  depois de um corte antes de saber da mudança fica com eles. Papéis não escondem nada: todo membro, leitores
+  incluídos, recebe todo workspace compartilhado.
 - O undo reverte só transações locais; pode falhar em parte quando um peer apagou o que ele toca.
 - Um merge que o core recusa (raro: edições estruturais concorrentes que quebram as regras de páginas) é
   aplicado op por op e o resto é informado; a próxima edição que o torne válido conserta.

@@ -117,7 +117,7 @@ ALPN `paprika/sync/1`, one bidirectional stream, frames of `u32` big-endian leng
 
 | Message `t` | Fields | When |
 | --- | --- | --- |
-| `hello` | `name`, `addr`, `peers` (addresses of other members), `team`, `have` (`{doc: {author: seq}}`), `app` (paprika-sync semver), `format` (document format, e.g. `paprika/1`) | First frame on each side. |
+| `hello` | `name`, `addr`, `peers` (addresses of other members), `team`, `have` (`{doc: {author: seq}}`), `app` (paprika-sync semver), `format` (document format, e.g. `paprika/1`), `teamFormat` (`paprika-team/2`) | First frame on each side. |
 | `envs` | `envs: [envelope]` | Envelopes the other side lacks (after `hello`), then each new one live. Receivers forward new envelopes to their other peers. |
 | `team` | `team` | The team file changed (a member joined). |
 | `presence` | `data` | Ephemeral; never stored. |
@@ -132,6 +132,7 @@ ALPNs stay versioned as today (`paprika/sync/1`, `paprika/join/1`). On every syn
 | --- | --- |
 | Same `format`, same `app` | Sync / join as usual. |
 | Same `format`, different `app` | Sync / join continues; both sides emit a warn log naming who, both app versions, and that the format matches. |
+| Different `teamFormat`, or none (a build without team roles) | Refused the same way, with `incompatible team format`: every member must understand the roles before they are enforced. |
 | Different `format`, or peer omitted `format` | Sync / join is refused. Both sides get an actionable error (who, local vs peer format and app, how to update: same build / Docker image, then reconnect). The sync connection is closed with application error code `3`. |
 
 `GET /api/team` (and the `{type: "team", status}` WebSocket payload) expose local `app` / `format` on the status object and each peer's last known `app` / `format` on every entry in `peers`.
@@ -168,6 +169,43 @@ ALPNs stay versioned as today (`paprika/sync/1`, `paprika/join/1`). On every syn
   single use and format compatibility, signs the joiner's member entry and answers with the team file, the members'
   addresses and its own `app` / `format`. The joiner checks the inviter's versions before saving the team file.
 
+### Roles
+
+Every member has a role ([ADR 0018](adr/0018-team-roles.md)): **admin**, **editor**, **commenter** or **viewer**.
+Every peer checks it when it accepts an envelope, so a role is a permission, not a UI hint:
+
+| Role | Writes the canvas document | Writes `<doc>/pins` | Invites, removes, changes roles |
+| --- | --- | --- | --- |
+| admin | yes | yes | yes |
+| editor | yes | yes | no |
+| commenter | no | yes | no |
+| viewer | no | no | no |
+
+```json
+"members":    [{"key": "<key>", "name": "Bruno", "addedBy": "<admin key>", "at": 1795300000, "role": "commenter", "sig": "<hex>"}],
+"roles":      [{"key": "<key>", "role": "viewer", "by": "<admin key>", "at": 1795300700, "upto": {"<doc>": {"<author>": 12}}, "sig": "<hex>"}],
+"handovers":  [{"from": "<founder key>", "to": "<admin key>", "at": 1795300800, "sig": "<hex>"}],
+"rolesSince": {"by": "<founder key>", "at": 1795300100, "sig": "<hex>"}
+```
+
+- **Invites carry a role** (editor by default, never admin) and only an admin creates them. A member entry with a
+  `role` is signed over `paprika-member/2` (the `/1` fields plus the role) and counts only if its signer was an
+  admin at its `at`.
+- **`rolesSince`** is signed by the founder the first time a build with roles opens the team. Entries without a
+  role made before it keep counting, so existing teams keep their members; any entry after it needs an admin.
+- **Role changes** (`paprika-role/1`) are signed by an admin. A member's role is its latest valid change; with
+  none it is the role of its invite, or editor for older entries. The founder is always admin. Taking rights
+  away carries an `upto` cut taken from the signer's log, as a removal does: envelopes up to the cut are judged by
+  the old role, later ones by the new. Giving rights needs no cut.
+- **Handover** (`paprika-handover/1`, signed by the founder) moves the founder chain to another admin. The old
+  founder stays admin and can then leave.
+- Authority (founder chain, admins, removals, rotations, handovers) is replayed in `at` order, so a change counts
+  only if its signer had the right at that moment. A new signature always takes an `at` later than everything in
+  the team file, so an action that follows a promotion is never dated before it, even across clock skew.
+- The canvas document of a workspace takes envelopes from editors and admins; `<doc>/pins` (comments, part 2 of
+  ADR 0018) also from commenters. A refused envelope is counted in `rejected` with the reason
+  `may not write <doc>`.
+
 ### Removing a member, rotating a key
 
 The team file also carries `removals` and `rotations` (left out of the JSON while empty, so older files load
@@ -178,9 +216,9 @@ as they are):
 "rotations": [{"old": "<key>", "new": "<key>", "at": 1795300600, "upto": {…}, "sigOld": "<hex>", "sigNew": "<hex>"}]
 ```
 
-- **Founder chain:** the founder key, then each key it rotated to. Only the last key of the chain removes
-  members, and no key of the chain can be removed.
-- **Removal** (signed by the founder over `paprika-remove/1`, team, key, by, at and the canonical JSON of
+- **Founder chain:** the founder key, then each key it rotated or handed over to. Any admin removes members;
+  the current founder cannot be removed and cannot leave until it hands over.
+- **Removal** (signed by an admin, or by the member leaving, over `paprika-remove/1`, team, key, by, at and the canonical JSON of
   `upto`): the key stops being a member. **Rotation** (signed by the old *and* the new key over
   `paprika-rotate/1`, …): the new key takes the old one's name and rights, the old one is retired. The first
   rotation per old key wins; a rotation after the key was removed does not count.
@@ -206,13 +244,15 @@ as they are):
 | `GET /api/team/addr` | This instance's Iroh address. |
 | `POST /api/team/peers` `{addr}` | Allow and dial a peer by address. |
 | `POST /api/team` `{name}` | Create a team. |
-| `POST /api/team/invites` `{ttlSecs}` | Create an invite link. |
+| `POST /api/team/invites` `{ttlSecs, role?}` | Create an invite link (admins only). `role`: `editor` (default), `commenter` or `viewer`. |
 | `DELETE /api/team/invites` | Revoke the active invites. |
 | `POST /api/team/invites/inspect` `{link}` | Preview a link (team, inviter, fingerprint, expiry). |
 | `POST /api/team/join` `{link}` | Join a team. |
 | `POST /api/team/share` `{doc}` | Share a workspace with the team. |
-| `DELETE /api/team/members/{key}` | Remove a member (founder only). |
-| `POST /api/team/leave` | This member leaves the team. The founder cannot leave. |
+| `DELETE /api/team/members/{key}` | Remove a member (admins only; not the founder). |
+| `PUT /api/team/members/{key}/role` `{role}` | Change a member's role (admins only). |
+| `POST /api/team/handover` `{key}` | Hand the founder role to an admin (founder only). |
+| `POST /api/team/leave` | This member leaves the team. The founder hands over first. |
 | `POST /api/team/rotate` | Rotate this instance's key and restart the sidecar. |
 
 `/ws` sends `{type: "team", status}` whenever the status changes. Remote agents arrive as ordinary
@@ -233,9 +273,11 @@ With `--team`, the top bar shows one chip with the worst state across peers (onl
 
 ## Limits (v1)
 
-- One team per instance. A member who is not the founder leaves on their own (`POST /api/team/leave`, a self-signed removal). The founder cannot leave: the founder chain cannot be removed. Approval roles are not implemented.
+- One team per instance. A member who is not the founder leaves on their own (`POST /api/team/leave`, a self-signed removal). The founder hands over to another admin first.
 - Removal and rotation order by the `at` of the signer's clock; a removed member could backdate an entry it
-  signs. Roles (approval by reviewer/editor) are not implemented.
+  signs, and an admin could backdate a role change. A peer that imported envelopes past a cut before it learned
+  of the change keeps them. Roles do not hide anything: every member, viewers included, receives every shared
+  workspace.
 - Undo reverts local transactions only; it can fail in part when a peer deleted what it touches.
 - A merge that the core rejects (rare: concurrent structural edits that break page rules) is applied op by op
   and the rest is reported; the next edit that makes it valid heals it.

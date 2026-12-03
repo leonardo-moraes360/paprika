@@ -6,6 +6,7 @@ pub const ALPN_SYNC: &[u8] = b"paprika/sync/1";
 pub const ALPN_JOIN: &[u8] = b"paprika/join/1";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const FORMAT_VERSION: &str = "paprika/1";
+pub const TEAM_FORMAT: &str = "paprika-team/2";
 const MAX_FRAME: usize = 64 << 20;
 
 fn peer_label(peer_name: &str, peer_id_short: &str) -> String {
@@ -41,6 +42,26 @@ pub fn check_versions(
         ));
     }
     Ok(())
+}
+
+pub fn check_team_format(
+    local: &str,
+    peer_name: &str,
+    peer_id_short: &str,
+    peer_team_format: &str,
+) -> Result<(), String> {
+    if peer_team_format == local {
+        return Ok(());
+    }
+    let peer_label = peer_label(peer_name, peer_id_short);
+    let theirs = if peer_team_format.is_empty() {
+        "a build without team roles".to_string()
+    } else {
+        format!("team format {peer_team_format}")
+    };
+    Err(format!(
+        "incompatible team format with peer {peer_label}: local team format {local}, peer runs {theirs}. Every member of a team must run a Paprika build with the same team format; update both instances (same build or Docker image), then reconnect."
+    ))
 }
 
 pub fn app_version_warn(
@@ -113,6 +134,15 @@ mod tests {
             check_versions("0.0.1", "paprika/1", "ana", "abcd", "0.0.1", "paprika/2").unwrap_err();
         assert!(e.contains("incompatible document format"));
         assert!(e.contains("paprika/2"));
+    }
+
+    #[test]
+    fn team_format_must_match() {
+        assert!(check_team_format(TEAM_FORMAT, "ana", "abcd", TEAM_FORMAT).is_ok());
+        let e = check_team_format(TEAM_FORMAT, "ana", "abcd", "").unwrap_err();
+        assert!(e.contains("without team roles"));
+        let e = check_team_format(TEAM_FORMAT, "", "abcd", "paprika-team/3").unwrap_err();
+        assert!(e.contains("paprika-team/3") && e.contains(TEAM_FORMAT));
     }
 
     #[test]

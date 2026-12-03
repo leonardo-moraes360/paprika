@@ -122,3 +122,34 @@ async fn strangers_are_refused() {
     assert_eq!(r["peer"], b.id().to_string());
     assert_eq!(a.status()["peers"].as_array().unwrap().len(), 0);
 }
+
+#[tokio::test]
+async fn a_peer_without_team_roles_is_refused() {
+    let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (a, mut ea) = start_with(da.path(), "ana", APP_VERSION, FORMAT_VERSION).await;
+    let (tx, mut eb) = tokio::sync::mpsc::unbounded_channel();
+    let mut cfg = paprika_sync::node::Config::test(db.path().to_path_buf(), "bruno");
+    cfg.team_format = String::new();
+    let b = paprika_sync::node::Node::start(cfg, tx).await.unwrap();
+    connect_peers(&a, &b).await;
+    let ra = wait_for(&mut ea, |v| {
+        v["t"] == "rejected"
+            && v["reason"]
+                .as_str()
+                .is_some_and(|r| r.contains("incompatible team format"))
+    })
+    .await;
+    assert!(
+        ra["reason"]
+            .as_str()
+            .unwrap()
+            .contains("without team roles")
+    );
+    wait_for(&mut eb, |v| {
+        v["t"] == "rejected"
+            && v["reason"]
+                .as_str()
+                .is_some_and(|r| r.contains("incompatible team format"))
+    })
+    .await;
+}

@@ -118,7 +118,7 @@ desligados, pelo loopback.
 - A semântica do undo só muda em time: ele reverte transações locais, e uma reversão pode falhar em parte se
   um peer apagou os nós que ela toca (informado, não silencioso).
 - Remover membro e trocar chaves vieram depois (2026-11-22), como `removals`/`rotations` assinadas no arquivo
-  de time com um corte por autor (`upto`), ver docs/pt-BR/sincronizacao-time.md. Papéis de aprovação ainda não
-  estão cobertos.
+  de time com um corte por autor (`upto`), ver docs/pt-BR/sincronizacao-time.md. Os papéis vieram com o
+  [ADR 0018](0018-papeis-no-time.md).
 - Presença (cursores dos agentes, pessoas online) viaja como mensagens efêmeras nas mesmas conexões e nunca é
   gravada.

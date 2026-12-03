@@ -58,6 +58,16 @@ async fn invite_join_and_sync() {
     assert!(err.to_string().contains("already used"), "{err}");
     wait_for(&mut ea, |v| v["t"] == "rejected").await;
 
+    let err = b
+        .command(&json!({"t": "invite.create", "ttlSecs": 600}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.to_string(), "only an admin invites");
+    assert_eq!(b.status()["team"]["role"], "editor");
+    a.command(&json!({"t": "member.role", "key": b.id().to_string(), "role": "admin"}))
+        .await
+        .unwrap();
+    until("Bruno is admin", || b.status()["team"]["role"] == "admin").await;
     let link2 = b
         .command(&json!({"t": "invite.create", "ttlSecs": 600}))
         .await
@@ -198,7 +208,7 @@ async fn the_founder_removes_a_member() {
         .command(&json!({"t": "member.remove", "key": b.id().to_string()}))
         .await
         .unwrap_err();
-    assert!(err.to_string().contains("only the founder"), "{err}");
+    assert!(err.to_string().contains("only an admin"), "{err}");
     a.command(&json!({"t": "member.remove", "key": b.id().to_string()}))
         .await
         .unwrap();
@@ -270,4 +280,37 @@ async fn a_member_rotates_its_key_and_keeps_syncing() {
     })
     .await;
     assert_eq!(members(&a), vec!["Ana", "Carla"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_viewer_receives_but_its_edits_are_refused() {
+    let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (a, mut ea) = start(da.path(), "Ana").await;
+    let (b, mut eb) = start(db.path(), "Bruno").await;
+    a.command(&json!({"t": "team.create", "name": "T"}))
+        .await
+        .unwrap();
+    let link = a
+        .command(&json!({"t": "invite.create", "ttlSecs": 600, "role": "viewer"}))
+        .await
+        .unwrap();
+    assert_eq!(link["role"], "viewer");
+    b.command(&json!({"t": "join", "link": link["link"]}))
+        .await
+        .unwrap();
+    wait_for(&mut eb, |v| v["t"] == "peer" && v["state"] == "connected").await;
+    assert_eq!(b.status()["team"]["role"], "viewer");
+    assert_eq!(b.status()["team"]["canInvite"], false);
+    a.command(&json!({"t": "share", "doc": "w1", "author": "user", "state": doc()}))
+        .await
+        .unwrap();
+    wait_for(&mut eb, |v| v["t"] == "remote" && v["doc"] == "w1").await;
+    b.command(&set_text("de Bruno")).await.unwrap();
+    let r = wait_for(&mut ea, |v| {
+        v["t"] == "rejected" && v["author"] == b.id().to_string()
+    })
+    .await;
+    assert_eq!(r["doc"], "w1");
+    assert_eq!(text(&a), "Oi");
+    assert_eq!(text(&b), "de Bruno");
 }
