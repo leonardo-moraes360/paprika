@@ -9,37 +9,18 @@
 //     node docs/en-US/design/draw-update-notice.mjs --url http://127.0.0.1:4777/mcp --workspace <id> [--png sim]
 //
 // Escreve só no workspace indicado; nunca troca o workspace ativo. Redesenhar apaga a página da prancha e a refaz.
-import { readFileSync } from "node:fs";
-import { boardArgs, col, connectBoard, redrawBoardPage, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
+import { boardArgs, col, connectBoard, row, T } from "./board-mcp.mjs";
+import { drawBoard, guideKit, THEMES } from "./guide-kit.mjs";
 
 const TICKET = "update-notice";
 const PAGE = "Aviso de nova versão";
-const guidePath = process.env.PAPRIKA_GUIDE_EXPORT;
 const args = boardArgs("PAPRIKA_GUIDE_EXPORT=<export do guia .paprika.json> draw-update-notice.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
-if (!guidePath) {
-  console.error("PAPRIKA_GUIDE_EXPORT é obrigatório (export do guia .paprika.json)");
-  process.exit(2);
-}
-
-const guide = JSON.parse(readFileSync(guidePath, "utf8")).nodes;
-const LIB = ["campo-busca", "item-nav", "perfil", "tema", "pilula", "botao", "alternador"];
-const P7 = ["checkbox"];
-const compId = (dark, key) => (LIB.includes(key) ? `lib-${dark ? "d" : "l"}-${key}` : `${dark ? "p7d" : "p7l"}-${key}`);
-for (const key of [...LIB, ...P7])
-  for (const dark of [true, false]) if (!guide[compId(dark, key)]) throw new Error(`o export do guia não tem ${compId(dark, key)}`);
+const { dark, inst, note, hr, button, dialog, kv, board: boardRoot } = guideKit(["campo-busca", "item-nav", "perfil", "tema", "pilula", "botao", "alternador"], ["checkbox"]);
 
 const { call, close } = await connectBoard(TICKET, args.url, args.workspace);
 
-const THEMES = {
-  dark: { suffix: "escuro", bg: "#141827", panel: "#191E2F", tile: "#1E2336", line: "#2C3350", ink: "#EEF0F7", muted: "#9AA3BF", sel: "#4CC7D8", code: "#10131F", link: "#4CC7D8", shadow: "rgba(0,0,0,0.45)" },
-  light: { suffix: "claro", bg: "#FBF4E6", panel: "#F6EDDC", tile: "#FFFFFF", line: "#EADFC9", ink: "#2A1A14", muted: "#6B5A50", sel: "#177A87", code: "#F4EBDA", link: "#0F5F6A", shadow: "rgba(42,26,20,0.16)" },
-};
-const dark = (c) => c.suffix !== "claro";
-const inst = (c, key, name, props, extra = {}) => ({ type: "frame", name, instanceOf: compId(dark(c), key), ...(props ? { propValues: props } : {}), ...extra });
-const note = (c, name, text, o = {}) => T(name, text, { width: "fill", fontSize: 12, lineHeight: 1.45, color: c.muted, ...o });
 // Ícone de download (lucide "download") no lugar do ícone padrão do Item de navegação (pino #20).
 const DOWNLOAD = "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3";
-const hr = (c, name) => ({ type: "rect", name, width: "fill", height: 1, fill: c.line });
 
 // ------------------------------------------------------------------ barra lateral do overview
 function sidebar(c, name, { update } = {}) {
@@ -78,19 +59,6 @@ function sidebar(c, name, { update } = {}) {
 }
 
 // ------------------------------------------------------------------ diálogos
-const closeButton = (c, name) => ({
-  type: "frame", name: `${name} (novo: ícone X)`, width: 32, height: 32, radius: 8,
-  layout: { mode: "row", gap: 0, padding: 7, align: "center", justify: "center", wrap: false },
-  children: [{ type: "path", name: `${name} · X`, width: 18, height: 18, viewBox: [0, 0, 24, 24], d: "M18 6 L6 18 M6 6 L18 18", stroke: { color: c.muted, width: 2 } }],
-});
-function dialog(c, name, title, body, actions) {
-  return col(name, { w: 440, gap: 16, pad: 24, fill: c.tile, radius: 12, stroke: { color: c.line, width: 1 }, shadow: { x: 0, y: 12, blur: 32, color: c.shadow } }, [
-    row(`${name} · topo`, { w: "fill", gap: 8 }, [T(`${name} · título`, title, { fontSize: 17, fontWeight: 700, color: c.ink, width: "fill" }), closeButton(c, `${name} · Fechar`)]),
-    ...body,
-    row(`${name} · ações`, { w: "fill", gap: 8 }, [{ type: "frame", name: `${name} · ações · espaço`, width: "fill", height: 1 }, ...actions]),
-  ]);
-}
-const button = (c, name, rotulo, estilo = "primario") => inst(c, "botao", name, { estilo, rotulo });
 const block = (c, name, title, action, lines, mono) =>
   col(`${name} (novo: bloco ${mono ? "de código" : "de prompt"})`, { w: "fill", gap: 4, pad: 12, fill: c.code, radius: 8, stroke: { color: c.line, width: 1 } }, [
     row(`${name} · topo`, { w: "fill", gap: 8 }, [
@@ -101,7 +69,6 @@ const block = (c, name, title, action, lines, mono) =>
       ? { width: "fill", fontFamily: "JetBrains Mono", fontSize: 12, lineHeight: 1.5, color: c.ink }
       : { width: "fill", fontSize: 13, lineHeight: 1.5, color: c.ink })),
   ]);
-const kv = (c, name, k, v) => row(name, { w: "fill", gap: 8 }, [T(`${name} · chave`, k, { width: 120, fontSize: 13, color: c.muted }), T(`${name} · valor`, v, { width: "fill", fontSize: 13, fontWeight: 600, color: c.ink })]);
 const status = (c, name, text, tone) =>
   row(name, { w: "fill", gap: 8 }, [
     { type: "ellipse", name: `${name} · ponto`, width: 8, height: 8, fill: tone },
@@ -160,25 +127,13 @@ function scenarios(c) {
   ];
 }
 
-function board(c) {
-  return col(`${PAGE} · ${c.suffix}`, { w: "hug", gap: 28, pad: 48, fill: c.bg }, [
-    col("Cabeçalho", { w: 1400, gap: 8 }, [
-      T("Cabeçalho · rótulo", `AVISO DE VERSÃO · ${c.suffix.toUpperCase()}`, { fontSize: 12, fontWeight: 700, color: c.sel, letterSpacing: 1 }),
-      T("Cabeçalho · título", "Avisar quando houver versão nova", { fontSize: 28, fontWeight: 700, color: c.ink }),
-      note(c, "Cabeçalho · texto", "Checagem desligada por padrão (opt-in). O servidor consulta a última release do GitHub uma vez por dia e o app só mostra o aviso; nada se atualiza sozinho. Componentes do guia (p.07): Campo de busca, Item de navegação, Perfil, Seletor de tema, Pílula, Checkbox, Botão e Alternador. Novos: blocos de prompt e de código e X de fechar. Item Nova versão com ícone de download."),
-    ]),
-    row("Cenários", { gap: 40, align: "start" }, scenarios(c).map((s, i) =>
-      col(`Cenário ${i + 1}`, { w: 440, gap: 12 }, [
-        T(`Cenário ${i + 1} · título`, s.title, { fontSize: 14, fontWeight: 700, color: c.ink, width: "fill" }),
-        note(c, `Cenário ${i + 1} · texto`, s.text),
-        s.node,
-      ]),
-    )),
-  ]);
-}
+const board = (c) =>
+  boardRoot(c, {
+    page: PAGE,
+    label: "AVISO DE VERSÃO",
+    title: "Avisar quando houver versão nova",
+    text: "Checagem desligada por padrão (opt-in). O servidor consulta a última release do GitHub uma vez por dia e o app só mostra o aviso; nada se atualiza sozinho. Componentes do guia (p.07): Campo de busca, Item de navegação, Perfil, Seletor de tema, Pílula, Checkbox, Botão e Alternador. Novos: blocos de prompt e de código e X de fechar. Item Nova versão com ícone de download.",
+  }, scenarios(c));
 
-const { pageId, roots } = await redrawBoardPage(call, PAGE, Object.values(THEMES).map((c) => ({ tree: board(c), label: `${PAGE} ${c.suffix}`, suffix: c.suffix })));
-console.log(textOf(await call("lint_design", { rootIds: roots.map((r) => r.id) })).slice(0, 3000));
-if (args.png === "sim") await saveBoardShots(call, TICKET, roots, (r) => `aviso-de-versao-${r.suffix}.png`);
-console.log(JSON.stringify({ pageId, roots }));
+await drawBoard(call, { page: PAGE, ticket: TICKET, png: args.png, file: "aviso-de-versao" }, Object.values(THEMES), board);
 await close();

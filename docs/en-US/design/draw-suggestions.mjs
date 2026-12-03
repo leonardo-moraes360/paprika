@@ -10,26 +10,15 @@
 //     node docs/en-US/design/draw-suggestions.mjs --url http://127.0.0.1:4777/mcp --workspace <id> [--png sim]
 //
 // Escreve só no workspace indicado; nunca troca o workspace ativo. Redesenhar apaga a página da prancha e a refaz.
-import { readFileSync } from "node:fs";
-import { boardArgs, col, connectBoard, redrawBoardPage, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
+import { boardArgs, col, connectBoard, row, T } from "./board-mcp.mjs";
+import { drawBoard, guideKit, THEMES } from "./guide-kit.mjs";
 
 const TICKET = "suggestions";
 const PAGE = "Enviar sugestão";
-const guidePath = process.env.PAPRIKA_GUIDE_EXPORT;
 const args = boardArgs("PAPRIKA_GUIDE_EXPORT=<export do guia .paprika.json> draw-suggestions.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
-if (!guidePath) {
-  console.error("PAPRIKA_GUIDE_EXPORT é obrigatório (export do guia .paprika.json)");
-  process.exit(2);
-}
-
-const guide = JSON.parse(readFileSync(guidePath, "utf8")).nodes;
-const LIB = ["secao", "item-nav", "perfil", "tema", "pilula", "botao", "alternador", "area-texto", "nota-inspector"];
-const P7 = ["checkbox"];
-const compId = (dark, key) => (LIB.includes(key) ? `lib-${dark ? "d" : "l"}-${key}` : `${dark ? "p7d" : "p7l"}-${key}`);
-for (const key of [...LIB, ...P7])
-  for (const dark of [true, false]) if (!guide[compId(dark, key)]) throw new Error(`o export do guia não tem ${compId(dark, key)}`);
-const navIconId = (dark) => {
-  const icon = guide[`lib-${dark ? "d" : "l"}-item-nav--icone`];
+const { guide, dark, inst, note, hr, button, dialog, kv, board: boardRoot } = guideKit(["secao", "item-nav", "perfil", "tema", "pilula", "botao", "alternador", "area-texto", "nota-inspector"], ["checkbox"]);
+const navIconId = (isDark) => {
+  const icon = guide[`lib-${isDark ? "d" : "l"}-item-nav--icone`];
   const id = icon?.children?.[0];
   if (!id) throw new Error("o export do guia não tem o ícone padrão do Item de navegação");
   return id;
@@ -37,15 +26,12 @@ const navIconId = (dark) => {
 
 const { call, close } = await connectBoard(TICKET, args.url, args.workspace);
 
-const THEMES = {
-  dark: { suffix: "escuro", bg: "#141827", panel: "#191E2F", tile: "#1E2336", line: "#2C3350", ink: "#EEF0F7", muted: "#9AA3BF", sel: "#4CC7D8", code: "#10131F", link: "#4CC7D8", shadow: "rgba(0,0,0,0.45)", gh: "#0D1117", ghLine: "#30363D", ghInk: "#E6EDF3", ghMuted: "#9198A1", ghField: "#010409" },
-  light: { suffix: "claro", bg: "#FBF4E6", panel: "#F6EDDC", tile: "#FFFFFF", line: "#EADFC9", ink: "#2A1A14", muted: "#6B5A50", sel: "#177A87", code: "#F4EBDA", link: "#0F5F6A", shadow: "rgba(42,26,20,0.16)", gh: "#FFFFFF", ghLine: "#D1D9E0", ghInk: "#1F2328", ghMuted: "#59636E", ghField: "#F6F8FA" },
+// Cores da ilustração do formulário do GitHub (não é UI do Paprika).
+const GH = {
+  dark: { gh: "#0D1117", ghLine: "#30363D", ghInk: "#E6EDF3", ghMuted: "#9198A1", ghField: "#010409" },
+  light: { gh: "#FFFFFF", ghLine: "#D1D9E0", ghInk: "#1F2328", ghMuted: "#59636E", ghField: "#F6F8FA" },
 };
-const dark = (c) => c.suffix !== "claro";
-const inst = (c, key, name, props, extra = {}) => ({ type: "frame", name, instanceOf: compId(dark(c), key), ...(props ? { propValues: props } : {}), ...extra });
-const note = (c, name, text, o = {}) => T(name, text, { width: "fill", fontSize: 12, lineHeight: 1.45, color: c.muted, ...o });
-const hr = (c, name) => ({ type: "rect", name, width: "fill", height: 1, fill: c.line });
-const button = (c, name, rotulo, estilo = "primario") => inst(c, "botao", name, { estilo, rotulo });
+const themes = [{ ...THEMES.dark, ...GH.dark }, { ...THEMES.light, ...GH.light }];
 
 // lucide "lightbulb" e "upload"
 const LIGHTBULB = "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5 M9 18h6 M10 22h4";
@@ -92,20 +78,6 @@ function sidebar(c, name, { hover } = {}) {
 }
 
 // ------------------------------------------------------------------ diálogos
-const closeButton = (c, name) => ({
-  type: "frame", name: `${name} (novo: ícone X)`, width: 32, height: 32, radius: 8,
-  layout: { mode: "row", gap: 0, padding: 7, align: "center", justify: "center", wrap: false },
-  children: [{ type: "path", name: `${name} · X`, width: 18, height: 18, viewBox: [0, 0, 24, 24], d: "M18 6 L6 18 M6 6 L18 18", stroke: { color: c.muted, width: 2 } }],
-});
-function dialog(c, name, title, body, actions) {
-  return col(name, { w: 440, gap: 16, pad: 24, fill: c.tile, radius: 12, stroke: { color: c.line, width: 1 }, shadow: { x: 0, y: 12, blur: 32, color: c.shadow } }, [
-    row(`${name} · topo`, { w: "fill", gap: 8 }, [T(`${name} · título`, title, { fontSize: 17, fontWeight: 700, color: c.ink, width: "fill" }), closeButton(c, `${name} · Fechar`)]),
-    ...body,
-    row(`${name} · ações`, { w: "fill", gap: 8 }, [{ type: "frame", name: `${name} · ações · espaço`, width: "fill", height: 1 }, ...actions]),
-  ]);
-}
-const kv = (c, name, k, v, size = 13) => row(name, { w: "fill", gap: 8 }, [T(`${name} · chave`, k, { width: 120, fontSize: size, color: c.muted }), T(`${name} · valor`, v, { width: "fill", fontSize: size, fontWeight: 600, color: c.ink })]);
-
 function about(c) {
   return dialog(c, "Sobre", "Sobre o Paprika", [
     kv(c, "Sobre · versão", "Versão", "0.3.0"),
@@ -218,25 +190,13 @@ function scenarios(c) {
   ];
 }
 
-function board(c) {
-  return col(`${PAGE} · ${c.suffix}`, { w: "hug", gap: 28, pad: 48, fill: c.bg }, [
-    col("Cabeçalho", { w: 1400, gap: 8 }, [
-      T("Cabeçalho · rótulo", `SUGESTÕES · ${c.suffix.toUpperCase()}`, { fontSize: 12, fontWeight: 700, color: c.sel, letterSpacing: 1 }),
-      T("Cabeçalho · título", "Enviar sugestão pelo GitHub", { fontSize: 28, fontWeight: 700, color: c.ink }),
-      note(c, "Cabeçalho · texto", "O app só monta uma URL de issue form e abre numa aba nova: sem servidor, sem conta do Paprika, sem telemetria. Vai junto só versão, tipo de instalação, navegador e sistema (nome e versão maior), e idioma; nunca nomes de workspace, caminhos, chaves do time, nome do perfil ou IP. Componentes do guia (p.07): Cabeçalho de seção, Item de navegação, Perfil, Seletor de tema, Pílula, Alternador, Área de texto, Checkbox, Nota do inspector e Botão. Novos: lista do que vai junto, X de fechar e a ilustração do GitHub."),
-    ]),
-    row("Cenários", { gap: 40, align: "start" }, scenarios(c).map((s, i) =>
-      col(`Cenário ${i + 1}`, { w: 440, gap: 12 }, [
-        T(`Cenário ${i + 1} · título`, s.title, { fontSize: 14, fontWeight: 700, color: c.ink, width: "fill" }),
-        note(c, `Cenário ${i + 1} · texto`, s.text),
-        s.node,
-      ]),
-    )),
-  ]);
-}
+const board = (c) =>
+  boardRoot(c, {
+    page: PAGE,
+    label: "SUGESTÕES",
+    title: "Enviar sugestão pelo GitHub",
+    text: "O app só monta uma URL de issue form e abre numa aba nova: sem servidor, sem conta do Paprika, sem telemetria. Vai junto só versão, tipo de instalação, navegador e sistema (nome e versão maior), e idioma; nunca nomes de workspace, caminhos, chaves do time, nome do perfil ou IP. Componentes do guia (p.07): Cabeçalho de seção, Item de navegação, Perfil, Seletor de tema, Pílula, Alternador, Área de texto, Checkbox, Nota do inspector e Botão. Novos: lista do que vai junto, X de fechar e a ilustração do GitHub.",
+  }, scenarios(c));
 
-const { pageId, roots } = await redrawBoardPage(call, PAGE, Object.values(THEMES).map((c) => ({ tree: board(c), label: `${PAGE} ${c.suffix}`, suffix: c.suffix })));
-console.log(textOf(await call("lint_design", { rootIds: roots.map((r) => r.id) })).slice(0, 3000));
-if (args.png === "sim") await saveBoardShots(call, TICKET, roots, (r) => `enviar-sugestao-${r.suffix}.png`);
-console.log(JSON.stringify({ pageId, roots }));
+await drawBoard(call, { page: PAGE, ticket: TICKET, png: args.png, file: "enviar-sugestao" }, themes, board);
 await close();
