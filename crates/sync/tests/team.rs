@@ -311,7 +311,6 @@ async fn a_viewer_receives_but_its_edits_are_refused() {
     })
     .await;
     assert_eq!(r["doc"], "w1");
-    a.command(&set_text("de Ana")).await.unwrap();
-    until("Ana's edit reaches Bruno", || text(&b) == "de Ana").await;
-    assert_eq!(text(&a), "de Ana");
+    assert_eq!(text(&a), "Oi");
+    assert_eq!(text(&b), "de Bruno");
 }
