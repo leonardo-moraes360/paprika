@@ -146,3 +146,32 @@ func BenchmarkGetDesignSystemWorstCase(b *testing.B) {
 		designSystemResult(head, nil, nil)
 	}
 }
+
+func TestLintDesignEnforcesDesignRules(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	if _, err := s.Apply([]any{
+		obj("op", "set_tokens", "tokens", obj("red", "#ee4a35", "ink", "#1d1a1f"), "collection", "color"),
+		obj("op", "create", "node", obj("type", "frame", "id", "card", "name", "Card", "width", 100.0, "height", 40.0, "fill", "#EE4A35")),
+	}, "test", "setup"); err != nil {
+		t.Fatal(err)
+	}
+	callJSONObj(t, m, "set_design_rules", obj("rules", []any{obj("id", "r2", "text", "Colors come from tokens.", "check", obj("kind", "token-only", "props", []any{"fill"}))}))
+	out := callJSONObj(t, m, "lint_design", nil)
+	var found *jsonv.Object
+	for _, v := range out.Arr("issues") {
+		if i := v.(*jsonv.Object); i.Str("rule") == "design-rule" {
+			found = i
+		}
+	}
+	want := `{"rule":"design-rule","severity":"warning","nodeId":"card","message":"rule r2 (token-only): fill \"#EE4A35\" is not a token; use $red","ruleId":"r2","check":"token-only","prop":"fill","value":"#EE4A35","source":"local","text":"Colors come from tokens.","suggest":"$red"}`
+	if found == nil || jsonv.Stringify(found, "") != want {
+		t.Fatalf("design-rule issue: %s", jsonv.Stringify(out.Arr("issues"), ""))
+	}
+	skipped := callJSONObj(t, m, "lint_design", obj("ignoreRules", []any{"design-rule"}))
+	for _, v := range skipped.Arr("issues") {
+		if v.(*jsonv.Object).Str("rule") == "design-rule" {
+			t.Fatalf("ignoreRules kept it: %s", jsonv.Stringify(skipped, ""))
+		}
+	}
+}

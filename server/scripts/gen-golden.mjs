@@ -1329,6 +1329,17 @@ opCases.push(
   ["comp", [DS({ rules: [{ id: "k", text: "", check: { kind: "nope" } }] })]],
   ["themed", [{ op: "set_tokens", tokens: { "font.body": "Inter", "space.2": 8 }, collection: "space" }, DS({ rules: dsFull.rules.slice(2, 4) })]],
   ["paged", [DS({ pages: ["pg2"] })]],
+  ["themed", [
+    { op: "set_tokens", tokens: { "space.4": 4, "space.8": 8, "font.body": "Inter", red: "#ee4a35", ink: "#1d1a1f" }, collection: "space" },
+    { op: "create", node: { type: "frame", id: "dsA", name: "Save Button", width: 120, height: 40, fill: "#EE4A35", radius: [4, 6, 0, "$space.4"], stroke: { color: "#abc", width: 3 }, shadow: { x: 0, y: 2, blur: 4, color: "#00000033" }, layout: { mode: "row", gap: 7, padding: [4, 8, 13, 0] } } },
+    { op: "create", parentId: "dsA", node: { type: "text", id: "dsT", text: "Go", fontFamily: "'Comic Sans MS', cursive", color: "$ink", fontSize: 15, runs: [{ start: 0, end: 1, color: "rgb(1,2,3)", fontSize: 9 }] } },
+    { op: "create", node: { type: "frame", id: "dsB", name: "Hug", width: 10, height: 10, fill: "$ink", layout: { mode: "column", gap: "$space.4", padding: 12 } } },
+    DS({ rules: [
+      ...dsFull.rules.slice(0, 4),
+      { id: "r7", text: "Raios e sombras de tokens.", check: { kind: "token-only", props: ["radius", "shadow", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "fontFamily"] } },
+      { id: "r8", text: "Escala por lista.", check: { kind: "scale", props: ["strokeWidth", "radius", "fontSize"], tokens: ["space.4", "space.8", "nope"] } },
+    ] }),
+  ]],
 );
 
 const opResults = opCases.map(([docName, ops]) => {

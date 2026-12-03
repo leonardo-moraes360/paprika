@@ -130,7 +130,7 @@ function usePanelShortcuts(): PropertiesPanelShortcuts {
 export function Properties({ header }: { header?: ReactNode } = {}) {
   const { t } = useTranslation();
   const { apply } = useLiveActions();
-  const { select, beginSampling, beginPicking, endPicking } = useEditorActions();
+  const { select, beginSampling, beginPicking, endPicking, openDesignSystem } = useEditorActions();
   const picking = useEditor((s) => s.picker !== null);
   const pickNode = useMemo(() => ({ begin: beginPicking, cancel: endPicking, active: picking }), [beginPicking, endPicking, picking]);
   useState(migrateSectionsKey);
@@ -217,6 +217,7 @@ export function Properties({ header }: { header?: ReactNode } = {}) {
         activity={activity}
         activityMarker={marker}
         onSelectActivity={onSelectActivity}
+        onOpenDesignSystem={openDesignSystem}
         header={header}
         renderFontPicker={renderFontPicker}
         onApply={onApply}

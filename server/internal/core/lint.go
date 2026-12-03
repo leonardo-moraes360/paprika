@@ -183,6 +183,13 @@ type LintIssue struct {
 	Severity string `json:"severity"`
 	NodeID   string `json:"nodeId"`
 	Message  string `json:"message"`
+	RuleID   string `json:"ruleId,omitempty"`
+	Check    string `json:"check,omitempty"`
+	Prop     string `json:"prop,omitempty"`
+	Value    any    `json:"value,omitempty"`
+	Source   any    `json:"source,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Suggest  string `json:"suggest,omitempty"`
 }
 
 func tokenRefs(n *Node) []string {
@@ -320,6 +327,7 @@ type LintOpts struct {
 	MinSeverity string
 	MinFontSize float64
 	Contrast    *[]ContrastPair
+	Inherited   []InheritedDesignSystem
 }
 
 type ContrastPair struct {
@@ -372,7 +380,7 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 		}
 	}
 	add := func(rule, sev, id, msg string) {
-		issues = append(issues, LintIssue{rule, sev, id, msg})
+		issues = append(issues, LintIssue{Rule: rule, Severity: sev, NodeID: id, Message: msg})
 	}
 	boxes := laidOut(doc)
 
@@ -524,6 +532,7 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 	issues = append(issues, layoutLint(doc, ids, boxes)...)
 	issues = append(issues, gridLint(doc, ids)...)
 	issues = append(issues, geometryLint(doc, ids, boxes)...)
+	issues = append(issues, DesignLint(doc, ids, opts.Inherited)...)
 	return finishLint(doc, issues, opts)
 }
 

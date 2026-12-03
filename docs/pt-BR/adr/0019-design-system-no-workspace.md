@@ -106,6 +106,14 @@ Onde o código difere do esboço acima, e por quê:
 - **Regras herdadas** vêm de `(*Store).LoadedLibraries(docID)`, o método que o trabalho das bibliotecas (PAP-A-146..147) adiciona; o `get_design_system` usa quando ele existe. Componentes com `libraryRef` e tokens com `tokenMeta.library` levam essa biblioteca como `source`.
 - **Ainda não:** o sync do time não leva o `designSystem` (como hoje não leva o `tokenMeta`); ele entra no modo time junto com as bibliotecas (PAP-A-149).
 
+## Notas de implementação (PAP-A-143 e PAP-A-144, 2026-12-03)
+
+- **Uma regra de lint, `design-rule`,** em vez dos códigos `off-token-color`, `off-scale-spacing` e `off-system-font` que o backlog citava: o aviso leva o `check` e o `ruleId` da regra, então um código cobre todas as checagens e o formato é o da prancha (`ruleId`, `check`, `prop`, `value`, `source`, `text`, `suggest`). Severidade `warning`; `lintIgnore: ["design-rule"]` e `ignoreRules` silenciam.
+- **O que passa:** `token-only` aceita um `$token` e valores neutros (0, transparent, none, auto, normal); `scale` aceita um token da escala ou um literal igual a um dos valores dela; `font` compara a primeira família da pilha (`Inter, system-ui` passa com `font.sans = Inter`); `prefer-component` ignora o componente, as instâncias dele e o que estiver dentro delas. Cópias de instância (`sourceId`) e nós de biblioteca (`libraryRef`) não são checados: o aviso fica no componente.
+- **A sugestão** é o token mais próximo do conjunto permitido cujo `tokenMeta.type` combina com a prop (token sem tipo combina com qualquer uma): distância RGB para cores, diferença absoluta para números, mesma primeira família para fontes.
+- **Onde o app mostra:** na Revisão (painel de propriedades do documento), não no campo do próprio nó como a prancha desenhou, porque a Revisão é onde o lint já mora; a página Design system conta os avisos locais por regra.
+- **As partes herdadas da página** ficam vazias até as bibliotecas serem carregadas no app; o `lint_design` já cobra as regras herdadas no servidor.
+
 ## Consequências
 
 - O agente ganha uma chamada no lugar de ler o outline, procurar nós e adivinhar as regras.

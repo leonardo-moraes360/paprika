@@ -12,6 +12,7 @@ export type DocPatch = {
   modes: Document["modes"];
   tokenMeta: Document["tokenMeta"];
   assets: Document["assets"];
+  designSystem: Document["designSystem"];
 };
 
 export type LintRequest = { type: "reset"; doc: Document } | { type: "patch"; id: string; patch: DocPatch };
@@ -40,7 +41,7 @@ export function diffDocuments(prev: Document, next: Document, prevCount = countN
     if (before === undefined) added = true;
   }
   if (added || count !== prevCount) for (const id in prev.nodes) if (!Object.hasOwn(next.nodes, id)) del.push(id);
-  return { name: next.name, rootIds: next.rootIds, nodes: { set, del }, tokens: next.tokens, modes: next.modes, tokenMeta: next.tokenMeta, assets: next.assets };
+  return { name: next.name, rootIds: next.rootIds, nodes: { set, del }, tokens: next.tokens, modes: next.modes, tokenMeta: next.tokenMeta, assets: next.assets, designSystem: next.designSystem };
 }
 
 export const patchSize = (patch: DocPatch) => Object.keys(patch.nodes.set).length + patch.nodes.del.length;
@@ -49,7 +50,7 @@ export function applyPatch(doc: Document, patch: DocPatch): Document {
   const nodes = { ...doc.nodes, ...patch.nodes.set } as Document["nodes"];
   for (const id of patch.nodes.del) Reflect.deleteProperty(nodes, id);
   const next: Record<string, unknown> = { ...doc, name: patch.name, rootIds: patch.rootIds, nodes, tokens: patch.tokens };
-  for (const key of ["modes", "tokenMeta", "assets"] as const) {
+  for (const key of ["modes", "tokenMeta", "assets", "designSystem"] as const) {
     if (patch[key] === undefined) Reflect.deleteProperty(next, key);
     else next[key] = patch[key];
   }

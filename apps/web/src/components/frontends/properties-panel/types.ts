@@ -44,6 +44,8 @@ export type PropertiesPanelProps = {
   onSelect: (ids: string[]) => void;
   /** Goes to the nodes of an activity entry (`ActivityEntry.goes`). */
   onSelectActivity?: (id: string) => void;
+  /** Opens the Design system page, from a design-rule finding in Review. */
+  onOpenDesignSystem?: () => void;
   onError?: (message: string) => void;
   /** Lets a colour picker read a colour from the canvas when the browser has no eyedropper of its own (the picker closes and the next click on the canvas is the colour). */
   onSampleColor?: (onColor: (color: string) => void) => void;

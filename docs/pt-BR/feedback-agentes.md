@@ -1418,6 +1418,16 @@ Tarefa: desenhar "Enviar sugestão" (um item novo na seção Comunidade do overv
 
 - Funcionou: importar o export do guia com `paprika import` num banco descartável deixou o script rodar inteiro na nuvem antes de mexer no Paprika do mantenedor.
 
+## 2026-12-03 · Montar um design system para as telas do PAP-A-143/144 (nuvem, MCP por HTTP)
+
+Tarefa: encher o workspace de demonstração com tokens, dois componentes e quatro regras por `apply_ops` e `set_design_rules`, e depois capturar a página Design system e a Revisão.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 334 | Centralizar o rótulo de um componente com `align`/`justify` no `create` | `unknown fields for frame: align, justify`; eles ficam dentro de `layout` | O erro poderia dizer "você quis dizer layout.align / layout.justify", como já faz com argumentos desconhecidos | P3 |
+| 335 | Um token em `layout.gap` num caso de teste | `token "$font.body" resolved to "Inter", expected a length` foi claro e nomeou o campo | Está bom assim | - |
+
+- Funcionou: `set_design_rules` aceitou quatro regras com checagem numa chamada e o `get_design_system` devolveu na hora com `source: "local"` e `version` nova.
 ## 2026-12-03 · Pranchas de design system e bibliotecas (Paprika local por Remote Control)
 
 Tarefa: desenhar "ADR 0019 · Página de design system" (`docs/en-US/design/draw-design-system.mjs`) e "ADR 0007 · Bibliotecas" (`docs/en-US/design/draw-libraries.mjs`), escuro e claro, como páginas novas do workspace unificado "Paprika" (ybtt2h84fl), com os componentes do guia (página 07) em todo controle.

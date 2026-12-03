@@ -1415,6 +1415,17 @@ Task: draw "Enviar sugestão" (a new item in the overview's Community section, a
 
 - Fine: importing the guide export with `paprika import` into a throwaway database let the script run end to end in the cloud before touching the maintainer's Paprika.
 
+## 2026-12-03 · Seeding a design system for the PAP-A-143/144 screenshots (cloud, MCP over HTTP)
+
+Task: fill the demo workspace with tokens, two components and four rules through `apply_ops` and `set_design_rules`, then capture the Design system page and Review.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 334 | Center a component's label with `align`/`justify` on `create` | `unknown fields for frame: align, justify`; they live under `layout` | The error could say "did you mean layout.align / layout.justify" as it does for unknown arguments | P3 |
+| 335 | A `layout.gap` token in a test case | `token "$font.body" resolved to "Inter", expected a length` was clear and named the field | Fine as is | - |
+
+- Fine: `set_design_rules` took four rules with checks in one call and `get_design_system` returned them with `source: "local"` and a new `version` right away.
+
 ## 2026-12-03 · Design system and libraries boards (local Paprika over Remote Control)
 
 Task: draw "ADR 0019 · Página de design system" (`docs/en-US/design/draw-design-system.mjs`) and "ADR 0007 · Bibliotecas" (`docs/en-US/design/draw-libraries.mjs`), dark and light, as new pages of the merged "Paprika" workspace (ybtt2h84fl), with the guide's components (page 07) for every control.
