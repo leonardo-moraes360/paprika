@@ -40,7 +40,8 @@ export function guideKit(lib, p7) {
   const kv = (c, name, k, v, size = 13) =>
     row(name, { w: "fill", gap: 8 }, [T(`${name} · chave`, k, { width: 120, fontSize: size, color: c.muted }), T(`${name} · valor`, v, { width: "fill", fontSize: size, fontWeight: 600, color: c.ink })]);
 
-  /** Raiz da prancha: rótulo, título e texto do cabeçalho, depois os cenários lado a lado (título, texto e nó de cada um). */
+  /** Raiz da prancha: rótulo, título e texto do cabeçalho, depois os cenários lado a lado (título, texto e nó de cada um);
+   * uma lista de listas desenha uma fileira de cenários por lista. */
   const board = (c, { page, label, title, text }, scenarios) =>
     col(`${page} · ${c.suffix}`, { w: "hug", gap: 28, pad: 48, fill: c.bg }, [
       col("Cabeçalho", { w: 1400, gap: 8 }, [
@@ -48,13 +49,18 @@ export function guideKit(lib, p7) {
         T("Cabeçalho · título", title, { fontSize: 28, fontWeight: 700, color: c.ink }),
         note(c, "Cabeçalho · texto", text),
       ]),
-      row("Cenários", { gap: 40, align: "start" }, scenarios.map((s, i) =>
-        col(`Cenário ${i + 1}`, { w: 440, gap: 12 }, [
-          T(`Cenário ${i + 1} · título`, s.title, { fontSize: 14, fontWeight: 700, color: c.ink, width: "fill" }),
-          note(c, `Cenário ${i + 1} · texto`, s.text),
-          s.node,
-        ]),
-      )),
+      ...(Array.isArray(scenarios[0])
+        ? [col("Cenários", { gap: 56 }, scenarios.map((list, r) =>
+            row(`Cenários · linha ${r + 1}`, { gap: 40, align: "start" }, list.map((s) => scenario(c, s, scenarios.flat().indexOf(s)))),
+          ))]
+        : [row("Cenários", { gap: 40, align: "start" }, scenarios.map((s, i) => scenario(c, s, i)))]),
+    ]);
+  /** Um cenário: título, texto e nó; `w` muda a largura da coluna (padrão 440). */
+  const scenario = (c, s, i) =>
+    col(`Cenário ${i + 1}`, { w: s.w ?? 440, gap: 12 }, [
+      T(`Cenário ${i + 1} · título`, s.title, { fontSize: 14, fontWeight: 700, color: c.ink, width: "fill" }),
+      note(c, `Cenário ${i + 1} · texto`, s.text),
+      s.node,
     ]);
 
   return { guide, dark, compId, inst, note, hr, button, closeButton, dialog, kv, board };

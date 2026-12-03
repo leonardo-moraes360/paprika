@@ -1417,3 +1417,17 @@ Tarefa: desenhar "Enviar sugestão" (um item novo na seção Comunidade do overv
 | 327 | Desenhar a prancha de papéis do Time no Paprika do mantenedor | Uma coluna em hug com uma faixa de texto quebrado mediu 450 px enquanto o `paprika-render` desenhou ~468 px e cortou o rodapé do painel; o "⋯" (U+22EF) saiu como caixa vazia sem aviso do `lint_design` | Mesma raiz da PAP-A-133 (altura em hug com texto quebrado); o `lint_design` deve apontar caracteres que nenhuma fonte embutida cobre, como o `render_screenshot` já faz | P3 |
 
 - Funcionou: importar o export do guia com `paprika import` num banco descartável deixou o script rodar inteiro na nuvem antes de mexer no Paprika do mantenedor.
+
+## 2026-12-03 · Pranchas de design system e bibliotecas (Paprika local por Remote Control)
+
+Tarefa: desenhar "ADR 0019 · Página de design system" (`docs/en-US/design/draw-design-system.mjs`) e "ADR 0007 · Bibliotecas" (`docs/en-US/design/draw-libraries.mjs`), escuro e claro, como páginas novas do workspace unificado "Paprika" (ybtt2h84fl), com os componentes do guia (página 07) em todo controle.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 328 | Conhecer os componentes do guia e suas props antes de desenhar | Nenhuma chamada do MCP lista componentes com props, variantes e partes; o script leu com Python um export de 38 MB do workspace unificado (50.882 nós) para achar chaves, nomes de props e ids de partes | `get_design_system` com `include: ["components"]` (ADR 0019) | P1 |
+| 329 | Deixar mais estreita uma instância de largura fixa (Campo numérico 160 px, Menu dropdown 280 px) | `width` na raiz da instância foi aceito sem erro e ignorado: as instâncias mantiveram o tamanho e vazaram da linha (só `layout-overflow`) | Respeitar `width` na raiz da instância, ou recusar com o motivo, como já acontece com overrides nas partes | P2 |
+| 330 | Um item de menu sem atalho e com rótulo longo ("Carregar biblioteca…") | O rótulo do Item de menu do guia tem 100 px fixos; `width` não é override permitido numa parte ("root: fill; copies: fill, color, text, …"), então o rótulo quebrou. Contorno: esconder a parte do atalho, deixar o rótulo transparente e pôr um texto por cima | Rótulo com `width: "fill"` no componente do guia; permitir `width` (fill/hug) como override de cópia | P2 |
+| 331 | Uma instância de altura hug cujo texto quebra mais que o padrão do componente | Um Toast de status com descrição mais longa saiu cortado embaixo, e colunas hug com instâncias de notas quebradas acusaram `layout-overflow` enquanto o render as mostrava inteiras | Mesma raiz do #320 e da PAP-A-133: medir de novo instâncias hug depois dos overrides de texto | P3 |
+| 332 | Ler o lint da própria prancha | 120 avisos `non-text-contrast` de traços dentro das instâncias do guia | Igual ao #316/#325 | P3 |
+
+- Funcionou: toda ferramenta aceitou `workspaceId`, então as duas páginas foram desenhadas em ybtt2h84fl sem trocar o workspace ativo, e preenchimentos como `$docs.dark.bg` resolveram contra os tokens reais do workspace.
