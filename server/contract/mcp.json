@@ -17,6 +17,7 @@
         "additionalProperties": false,
         "properties": {
           "language": {
+            "description": "Language of the returned guide: \"en\" (default) or \"pt-BR\".",
             "default": "en",
             "type": "string",
             "enum": [
@@ -25,6 +26,7 @@
             ]
           },
           "topic": {
+            "description": "\"guide\" (default) for the node model and flow, or \"styles\" for the visual style recipes.",
             "default": "guide",
             "type": "string",
             "enum": [
@@ -84,6 +86,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Ids of the nodes to read (or Paprika links copied from the app).",
             "minItems": 1,
             "maxItems": 200,
             "type": "array",
@@ -144,6 +147,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Only these nodes; the page of each id is laid out. Omit for every node of the page or subtree.",
             "type": "array",
             "minItems": 1,
             "maxItems": 500,
@@ -152,6 +156,7 @@
             }
           },
           "rootId": {
+            "description": "Only this subtree; a page id selects that page. Omit for the first page.",
             "type": "string"
           },
           "painted": {
@@ -313,6 +318,7 @@
         "additionalProperties": false,
         "properties": {
           "type": {
+            "description": "Only nodes of this type.",
             "type": "string",
             "enum": [
               "frame",
@@ -328,12 +334,15 @@
             ]
           },
           "name": {
+            "description": "Substring of the node name to match (case-insensitive; the whole name when exact is true).",
             "type": "string"
           },
           "text": {
+            "description": "Substring of a text node's content to match (case-insensitive).",
             "type": "string"
           },
           "within": {
+            "description": "Id of a node or page; only its subtree is searched.",
             "type": "string"
           },
           "exact": {
@@ -341,6 +350,7 @@
             "description": "With name: match the whole name, case-sensitive, instead of a case-insensitive substring."
           },
           "limit": {
+            "description": "Maximum number of matches returned (default 50); truncated says when there were more.",
             "default": 50,
             "type": "integer",
             "minimum": 1,
@@ -405,6 +415,7 @@
             "description": "SVG path data: at most 200000 characters and 10000 segments (a segment is one command: M, L, C, …)"
           },
           "id": {
+            "description": "Id of a path node to inspect (alternative to d).",
             "type": "string"
           },
           "workspaceId": {
@@ -618,6 +629,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "Id of the path node to edit.",
             "type": "string"
           },
           "index": {
@@ -791,6 +803,7 @@
         "additionalProperties": false,
         "properties": {
           "parentId": {
+            "description": "Id of the frame, group or page that receives the nodes; null or omitted puts them on the canvas.",
             "type": [
               "string",
               "null"
@@ -803,6 +816,7 @@
             "maximum": 9007199254740991
           },
           "nodes": {
+            "description": "Nodes to create, each with type and fields; frames, groups and pages may carry nested children.",
             "minItems": 1,
             "maxItems": 500,
             "type": "array",
@@ -1156,6 +1170,7 @@
         "additionalProperties": false,
         "properties": {
           "updates": {
+            "description": "One entry per node: {id, props}, where props holds the fields to set (null removes one; \"field.key\" changes one key of an object field).",
             "minItems": 1,
             "maxItems": 500,
             "type": "array",
@@ -1180,6 +1195,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -1275,6 +1291,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Ids of the nodes to delete, with their subtrees.",
             "minItems": 1,
             "maxItems": 500,
             "type": "array",
@@ -1283,6 +1300,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -1378,6 +1396,7 @@
         "additionalProperties": false,
         "properties": {
           "moves": {
+            "description": "One entry per node: {id, parentId (null = canvas), index (position or \"front\" | \"back\" | \"forward\" | \"backward\")}.",
             "minItems": 1,
             "type": "array",
             "items": {
@@ -1417,6 +1436,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -1512,6 +1532,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Ids of the sibling nodes to group.",
             "minItems": 1,
             "maxItems": 500,
             "type": "array",
@@ -1520,6 +1541,7 @@
             }
           },
           "name": {
+            "description": "Name of the new group.",
             "type": "string",
             "maxLength": 200
           },
@@ -1528,6 +1550,7 @@
             "type": "string"
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -1627,6 +1650,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Ids of the 2+ sibling path, rect, ellipse or shape nodes to combine (single-step form, with operation).",
             "minItems": 2,
             "maxItems": 500,
             "type": "array",
@@ -1635,6 +1659,7 @@
             }
           },
           "operation": {
+            "description": "Boolean operation for the single-step form.",
             "type": "string",
             "enum": [
               "union",
@@ -1679,6 +1704,7 @@
             "description": "Which source the result's style comes from: bottom (default, lowest z-order), top, first or last (in order of appearance in ids / operations), or {from: id, fill?, gradient?, stroke?, opacity?, shadow?, outline?, filter?, backdropFilter?} to copy from one node and override fields. Setting fill without gradient drops the copied gradient"
           },
           "name": {
+            "description": "Name of the resulting path node.",
             "type": "string",
             "maxLength": 200
           },
@@ -1687,6 +1713,7 @@
             "type": "string"
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -1783,6 +1810,7 @@
         "type": "object",
         "properties": {
           "id": {
+            "description": "Id of the path node whose stroke becomes a filled outline.",
             "type": "string",
             "minLength": 1
           },
@@ -1791,6 +1819,7 @@
             "type": "boolean"
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -1913,6 +1942,7 @@
         "type": "object",
         "properties": {
           "id": {
+            "description": "Id of the node to repeat (its whole subtree is copied).",
             "type": "string",
             "minLength": 1
           },
@@ -1923,6 +1953,7 @@
             "maximum": 500
           },
           "mode": {
+            "description": "How copies are placed: radial (around center), linear (by step) or grid (columns with gap).",
             "type": "string",
             "enum": [
               "radial",
@@ -1987,6 +2018,7 @@
             "maximum": 1000000
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -2178,6 +2210,7 @@
         "type": "object",
         "properties": {
           "id": {
+            "description": "Id of a path node to round in place (alternative to d).",
             "type": "string"
           },
           "d": {
@@ -2186,11 +2219,13 @@
             "description": "SVG path data: at most 200000 characters and 10000 segments (a segment is one command: M, L, C, …)"
           },
           "radius": {
+            "description": "Radius applied to every vertex.",
             "type": "number",
             "minimum": 0,
             "maximum": 1000000
           },
           "radii": {
+            "description": "One radius per vertex, in the order written; null leaves that vertex sharp.",
             "type": "array",
             "maxItems": 10000,
             "items": {
@@ -2203,6 +2238,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -2325,6 +2361,7 @@
         "type": "object",
         "properties": {
           "kind": {
+            "description": "Parametric shape to build: star, polygon, ring, arc or sector.",
             "type": "string",
             "enum": [
               "star",
@@ -2401,9 +2438,11 @@
             "description": "Arc: finish both ends with a half circle"
           },
           "id": {
+            "description": "Id for the new path node (generated when omitted).",
             "type": "string"
           },
           "name": {
+            "description": "Name of the new path node.",
             "type": "string"
           },
           "props": {
@@ -2412,6 +2451,7 @@
             "additionalProperties": {}
           },
           "parentId": {
+            "description": "Id of the frame, group or page that receives the node; null or omitted puts it on the canvas.",
             "type": [
               "string",
               "null"
@@ -2424,6 +2464,7 @@
             "maximum": 9007199254740991
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -2645,6 +2686,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Ids of the rect or ellipse nodes to convert.",
             "minItems": 1,
             "maxItems": 500,
             "type": "array",
@@ -2653,6 +2695,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -2763,6 +2806,7 @@
             "minLength": 1
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -2883,6 +2927,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Ids of the groups to remove.",
             "minItems": 1,
             "maxItems": 500,
             "type": "array",
@@ -2891,6 +2936,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -2993,6 +3039,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Ids of the 2+ sibling nodes to align.",
             "minItems": 2,
             "maxItems": 500,
             "type": "array",
@@ -3001,10 +3048,12 @@
             }
           },
           "edge": {
+            "description": "Edge or center line of the selection box to align to.",
             "type": "string",
             "enum": ["left", "center", "right", "top", "middle", "bottom"]
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3053,13 +3102,14 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Ids of the 3+ sibling nodes to space evenly.",
             "minItems": 3,
             "maxItems": 500,
             "type": "array",
             "items": {"type": "string"}
           },
-          "axis": {"type": "string", "enum": ["horizontal", "vertical"]},
-          "label": {"type": "string", "maxLength": 200},
+          "axis": {"description": "Direction of the spacing.", "type": "string", "enum": ["horizontal", "vertical"]},
+          "label": {"description": "Optional label for this change in the undo history (get_history and the canvas History panel).", "type": "string", "maxLength": 200},
           "batch": {
             "description": "Undo batch: consecutive writes from this agent with the same batch become one undo step (and one history entry, labeled with the batch)",
             "type": "string",
@@ -3105,14 +3155,15 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Ids of the sibling nodes to wrap in a new frame.",
             "minItems": 1,
             "maxItems": 500,
             "type": "array",
             "items": {"type": "string"}
           },
-          "name": {"type": "string", "maxLength": 200},
+          "name": {"description": "Name of the new frame.", "type": "string", "maxLength": 200},
           "id": {"description": "Frame id (default: generated)", "type": "string"},
-          "label": {"type": "string", "maxLength": 200},
+          "label": {"description": "Optional label for this change in the undo history (get_history and the canvas History panel).", "type": "string", "maxLength": 200},
           "batch": {
             "description": "Undo batch: consecutive writes from this agent with the same batch become one undo step (and one history entry, labeled with the batch)",
             "type": "string",
@@ -3159,7 +3210,7 @@
         "additionalProperties": false,
         "properties": {
           "pageId": {"description": "Page to reveal. Omit it to cover the whole document.", "type": "string"},
-          "label": {"type": "string", "maxLength": 200},
+          "label": {"description": "Optional label for this change in the undo history (get_history and the canvas History panel).", "type": "string", "maxLength": 200},
           "batch": {
             "description": "Undo batch: consecutive writes from this agent with the same batch become one undo step (and one history entry, labeled with the batch)",
             "type": "string",
@@ -3205,7 +3256,7 @@
         "additionalProperties": false,
         "properties": {
           "pageId": {"description": "Page to unlock. Omit it to cover the whole document.", "type": "string"},
-          "label": {"type": "string", "maxLength": 200},
+          "label": {"description": "Optional label for this change in the undo history (get_history and the canvas History panel).", "type": "string", "maxLength": 200},
           "batch": {
             "description": "Undo batch: consecutive writes from this agent with the same batch become one undo step (and one history entry, labeled with the batch)",
             "type": "string",
@@ -3251,6 +3302,7 @@
         "additionalProperties": false,
         "properties": {
           "name": {
+            "description": "Name of the new page.",
             "type": "string",
             "maxLength": 200
           },
@@ -3263,6 +3315,7 @@
             "type": "boolean"
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3363,6 +3416,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "Id of the frame to mark as a component.",
             "type": "string"
           },
           "props": {
@@ -3381,6 +3435,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3480,6 +3535,7 @@
         "additionalProperties": false,
         "properties": {
           "componentId": {
+            "description": "Id of the component to instantiate.",
             "type": "string"
           },
           "parentId": {
@@ -3490,17 +3546,21 @@
             ]
           },
           "x": {
+            "description": "X of the instance in its parent's coordinates (default: 40px right of the component).",
             "type": "number"
           },
           "y": {
+            "description": "Y of the instance in its parent's coordinates (default: the component's y).",
             "type": "number"
           },
           "scale": {
+            "description": "Scale of the instance relative to the component (default 1).",
             "type": "number",
             "minimum": 0.01,
             "maximum": 100
           },
           "name": {
+            "description": "Name of the new instance.",
             "type": "string",
             "maxLength": 200
           },
@@ -3537,6 +3597,7 @@
             "type": "string"
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3646,6 +3707,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Ids of the instances to turn into plain frames.",
             "minItems": 1,
             "maxItems": 500,
             "type": "array",
@@ -3654,6 +3716,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3756,6 +3819,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Ids of the nodes whose token references become literal values.",
             "minItems": 1,
             "maxItems": 500,
             "type": "array",
@@ -3773,6 +3837,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3888,6 +3953,7 @@
         "additionalProperties": false,
         "properties": {
           "ops": {
+            "description": "Operations applied in order, all or nothing; each has an op name and that operation's fields.",
             "minItems": 1,
             "maxItems": 1000,
             "type": "array",
@@ -6500,6 +6566,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -6778,6 +6845,7 @@
         "additionalProperties": false,
         "properties": {
           "tokens": {
+            "description": "Map of token name to value (string or number); null removes the token.",
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -6815,6 +6883,7 @@
             "type": "string"
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -6910,6 +6979,7 @@
         "additionalProperties": false,
         "properties": {
           "assets": {
+            "description": "Map of asset name to image URL (http(s) or data:image/); null removes the asset.",
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -6922,6 +6992,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -7189,6 +7260,7 @@
         "additionalProperties": false,
         "properties": {
           "limit": {
+            "description": "Maximum number of transactions returned (default 20).",
             "default": 20,
             "type": "integer",
             "minimum": 1,
@@ -7447,6 +7519,7 @@
         "additionalProperties": false,
         "properties": {
           "limit": {
+            "description": "Maximum number of entries returned (default 20).",
             "default": 20,
             "type": "integer",
             "minimum": 1,
@@ -8849,18 +8922,22 @@
         "additionalProperties": false,
         "properties": {
           "rootId": {
+            "description": "Node or page to render; omit for the canvas (or the first page).",
             "type": "string"
           },
           "scale": {
+            "description": "Pixel scale of the PNG (default 1, up to 4).",
             "default": 1,
             "type": "number",
             "minimum": 0.1,
             "maximum": 4
           },
           "path": {
+            "description": "Write the PNG to this path under the screenshot directory instead of returning the bytes.",
             "type": "string"
           },
           "mode": {
+            "description": "Theme mode to paint the subtree in (for example light or dark); omit to keep the inherited mode.",
             "type": "string"
           },
           "renderer": {
@@ -9040,6 +9117,7 @@
             "description": "Node or page; omit for the canvas of the first page"
           },
           "format": {
+            "description": "Output format (default png).",
             "type": "string",
             "enum": [
               "png",
@@ -9052,6 +9130,7 @@
             "default": "png"
           },
           "scale": {
+            "description": "Raster scale (default 1, up to 4; each side capped at 4096 px). Ignored for svg.",
             "type": "number",
             "minimum": 0.1,
             "maximum": 4,
@@ -9125,9 +9204,11 @@
         "additionalProperties": false,
         "properties": {
           "rootId": {
+            "description": "Node (or page) to export.",
             "type": "string"
           },
           "format": {
+            "description": "Code format to generate (default react).",
             "default": "react",
             "type": "string",
             "enum": [
@@ -9215,6 +9296,7 @@
             "type": "boolean"
           },
           "nodes": {
+            "description": "Diagram shapes: {id, text, shape, x?, y?, ...}; shapes without x and y are laid out automatically.",
             "default": [],
             "maxItems": 500,
             "type": "array",
@@ -9235,6 +9317,7 @@
             }
           },
           "edges": {
+            "description": "Connectors between shapes: {from, to, id?, label?, ...}.",
             "default": [],
             "maxItems": 1000,
             "type": "array",
@@ -9355,6 +9438,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -9461,11 +9545,13 @@
         "additionalProperties": false,
         "properties": {
           "svg": {
+            "description": "SVG markup to import.",
             "type": "string",
             "minLength": 1,
             "maxLength": 2000000
           },
           "name": {
+            "description": "Name of the root node created for the SVG.",
             "type": "string",
             "maxLength": 200
           },
@@ -9477,12 +9563,15 @@
             ]
           },
           "x": {
+            "description": "X offset of the SVG origin; omit with y to let place choose the spot.",
             "type": "number"
           },
           "y": {
+            "description": "Y offset of the SVG origin; omit with x to let place choose the spot.",
             "type": "number"
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -9681,6 +9770,7 @@
         "additionalProperties": false,
         "properties": {
           "html": {
+            "description": "HTML with inline styles to import.",
             "type": "string",
             "minLength": 1,
             "maxLength": 2000000
@@ -9697,12 +9787,15 @@
             ]
           },
           "x": {
+            "description": "X of the imported root; omit with y to let place choose the spot.",
             "type": "number"
           },
           "y": {
+            "description": "Y of the imported root; omit with x to let place choose the spot.",
             "type": "number"
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -9913,6 +10006,7 @@
             "maximum": 100000
           },
           "fit": {
+            "description": "How the image fills its node box: cover, contain or fill.",
             "type": "string",
             "enum": [
               "cover",
@@ -9947,12 +10041,15 @@
             ]
           },
           "x": {
+            "description": "X of the image node; omit with y to let place choose the spot.",
             "type": "number"
           },
           "y": {
+            "description": "Y of the image node; omit with x to let place choose the spot.",
             "type": "number"
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -11848,6 +11945,7 @@
             "description": "Theme mode to render in, as in render_screenshot"
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -12756,6 +12854,7 @@
             ]
           },
           "fit": {
+            "description": "contain (default) keeps the ratio inside the box, cover fills and center-crops, fill stretches.",
             "type": "string",
             "enum": [
               "cover",
@@ -12772,12 +12871,15 @@
             ]
           },
           "x": {
+            "description": "X of the node created from src.",
             "type": "number"
           },
           "y": {
+            "description": "Y of the node created from src.",
             "type": "number"
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -12936,6 +13038,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
+            "description": "Ids of the nodes to duplicate, with their subtrees.",
             "minItems": 1,
             "maxItems": 500,
             "type": "array",
@@ -12969,6 +13072,7 @@
             "additionalProperties": {}
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -13184,6 +13288,7 @@
         "additionalProperties": false,
         "properties": {
           "status": {
+            "description": "Which pins to list: open (default, open and claimed), claimed, resolved or all.",
             "default": "open",
             "type": "string",
             "enum": [
@@ -13418,6 +13523,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "Id of the pin to claim.",
             "type": "string",
             "minLength": 1
           }
@@ -13606,10 +13712,12 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "Id of the pin to resolve.",
             "type": "string",
             "minLength": 1
           },
           "reply": {
+            "description": "Short reply for the human saying what you changed.",
             "type": "string",
             "minLength": 1,
             "maxLength": 2000
@@ -13775,6 +13883,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "Id of the pin to re-point.",
             "type": "string",
             "minLength": 1
           },
@@ -13939,6 +14048,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "Id of the pin whose thread receives the message.",
             "type": "string",
             "minLength": 1
           },
@@ -14118,12 +14228,14 @@
         "additionalProperties": false,
         "properties": {
           "timeoutMs": {
+            "description": "How long to wait in milliseconds (default 30000, max 60000).",
             "default": 30000,
             "type": "integer",
             "minimum": 0,
             "maximum": 60000
           },
           "since": {
+            "description": "rev from list_pins or the previous wait; 0 returns the open pins at once.",
             "default": 0,
             "type": "integer",
             "minimum": 0
@@ -14325,20 +14437,24 @@
         "additionalProperties": false,
         "properties": {
           "name": {
+            "description": "Name of the sprite node.",
             "type": "string",
             "maxLength": 200
           },
           "gridWidth": {
+            "description": "Width of the pixel grid, in pixels (1 to 1024).",
             "type": "integer",
             "minimum": 1,
             "maximum": 1024
           },
           "gridHeight": {
+            "description": "Height of the pixel grid, in pixels (1 to 1024).",
             "type": "integer",
             "minimum": 1,
             "maximum": 1024
           },
           "colorMode": {
+            "description": "indexed (default) stores palette indexes; rgba stores colors directly.",
             "type": "string",
             "enum": [
               "indexed",
@@ -14347,6 +14463,7 @@
             "default": "indexed"
           },
           "palette": {
+            "description": "Palette colors (\"#rrggbb\", \"#rrggbbaa\", \"$token\" or {color, name}); index 0 is transparent unless the first color already is.",
             "type": "array",
             "maxItems": 256,
             "items": {
@@ -14378,6 +14495,7 @@
             }
           },
           "frames": {
+            "description": "Number of animation frames (default 1).",
             "type": "integer",
             "minimum": 1,
             "maximum": 512,
@@ -14402,6 +14520,7 @@
             "description": "Layer names, bottom to top (default [\"Layer 1\"])"
           },
           "tags": {
+            "description": "Named frame ranges: {name, from, to, direction}.",
             "type": "array",
             "maxItems": 256,
             "items": {
@@ -14454,9 +14573,11 @@
             ]
           },
           "x": {
+            "description": "X of the sprite node; omit with y to let place choose the spot.",
             "type": "number"
           },
           "y": {
+            "description": "Y of the sprite node; omit with x to let place choose the spot.",
             "type": "number"
           },
           "place": {
@@ -14498,6 +14619,7 @@
             ]
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -14709,16 +14831,19 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "Id of a sprite_layer, or of a sprite (its top layer is painted).",
             "type": "string",
             "minLength": 1
           },
           "frame": {
+            "description": "Frame index to paint, from 0 (default 0).",
             "type": "integer",
             "minimum": 0,
             "maximum": 511,
             "default": 0
           },
           "shapes": {
+            "description": "Shapes to draw first: line, rect, ellipse, fill (flood fill) or clear, each with a color.",
             "type": "array",
             "maxItems": 1000,
             "items": {
@@ -14790,6 +14915,7 @@
             }
           },
           "rows": {
+            "description": "One string per row, one symbol per pixel, starting at x, y; symbols map through legend, \".\" is transparent and a space keeps the pixel.",
             "type": "array",
             "minItems": 1,
             "maxItems": 1024,
@@ -14836,6 +14962,7 @@
             "description": "Row of the first string of rows"
           },
           "points": {
+            "description": "Single pixels as [x, y, color], applied last.",
             "type": "array",
             "maxItems": 65536,
             "items": {
@@ -14872,9 +14999,11 @@
             }
           },
           "unlink": {
+            "description": "Allow painting a linked cel: it gets its own copy of the pixels first.",
             "type": "boolean"
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -14998,16 +15127,19 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "Id of a sprite_layer (that layer) or a sprite (the composite of its visible layers).",
             "type": "string",
             "minLength": 1
           },
           "frame": {
+            "description": "Frame index to read, from 0 (default 0).",
             "type": "integer",
             "minimum": 0,
             "maximum": 511,
             "default": 0
           },
           "region": {
+            "description": "Area to read: {x, y, w, h}; rows cover at most 128×128 pixels.",
             "type": "object",
             "properties": {
               "x": {
@@ -15040,6 +15172,7 @@
             "additionalProperties": false
           },
           "format": {
+            "description": "rows (default, strings plus legend) or png (an image of the region).",
             "type": "string",
             "enum": [
               "rows",
@@ -15048,6 +15181,7 @@
             "default": "rows"
           },
           "scale": {
+            "description": "Scale of the png output, nearest neighbour (1 to 32, default 1).",
             "type": "integer",
             "minimum": 1,
             "maximum": 32,
@@ -15124,10 +15258,12 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "Id of the sprite (or one of its layers).",
             "type": "string",
             "minLength": 1
           },
           "colors": {
+            "description": "Replaces the whole palette with these colors.",
             "type": "array",
             "maxItems": 256,
             "items": {
@@ -15159,6 +15295,7 @@
             }
           },
           "set": {
+            "description": "Edits entries in place: {index, color, name?}; index equal to the length appends.",
             "type": "array",
             "maxItems": 256,
             "items": {
@@ -15187,6 +15324,7 @@
             }
           },
           "add": {
+            "description": "Appends these colors; their indexes come back in added.",
             "type": "array",
             "maxItems": 256,
             "items": {
@@ -15218,6 +15356,7 @@
             }
           },
           "remap": {
+            "description": "Pairs [from, to] of palette indexes rewritten in every layer and frame.",
             "type": "array",
             "maxItems": 256,
             "items": {
@@ -15239,6 +15378,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -15356,10 +15496,12 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "Id of the sprite (or one of its layers).",
             "type": "string",
             "minLength": 1
           },
           "action": {
+            "description": "Frame action: insert, delete, move or duplicate.",
             "type": "string",
             "enum": [
               "insert",
@@ -15369,21 +15511,25 @@
             ]
           },
           "at": {
+            "description": "Frame index the action starts at, from 0.",
             "type": "integer",
             "minimum": 0,
             "maximum": 512
           },
           "count": {
+            "description": "Number of frames affected (default 1).",
             "type": "integer",
             "minimum": 1,
             "maximum": 512
           },
           "to": {
+            "description": "Destination index for move.",
             "type": "integer",
             "minimum": 0,
             "maximum": 511
           },
           "durations": {
+            "description": "Durations in ms for the frames inserted (default 100 each).",
             "type": "array",
             "minItems": 1,
             "maxItems": 512,
@@ -15394,6 +15540,7 @@
             }
           },
           "frameDurations": {
+            "description": "Durations in ms set after the action: one number for every frame, or one per frame.",
             "oneOf": [
               {
                 "type": "integer",
@@ -15413,6 +15560,7 @@
             ]
           },
           "tags": {
+            "description": "Replaces the sprite's tags: {name, from, to, direction}.",
             "type": "array",
             "maxItems": 256,
             "items": {
@@ -15452,6 +15600,7 @@
             }
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -15558,10 +15707,12 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "description": "Id of the sprite (or one of its layers).",
             "type": "string",
             "minLength": 1
           },
           "format": {
+            "description": "sheet (default, PNG plus JSON), gif, webp or frames (a .zip with one PNG per frame).",
             "type": "string",
             "enum": [
               "sheet",
@@ -15572,11 +15723,13 @@
             "default": "sheet"
           },
           "tag": {
+            "description": "Only the frames of this tag, played in its direction.",
             "type": "string",
             "minLength": 1,
             "maxLength": 100
           },
           "layout": {
+            "description": "Sheet layout: rows (default), columns or packed.",
             "type": "string",
             "enum": [
               "rows",
@@ -15586,18 +15739,21 @@
             "default": "rows"
           },
           "padding": {
+            "description": "Pixels between frames in the sheet (0 to 64, default 0).",
             "type": "integer",
             "minimum": 0,
             "maximum": 64,
             "default": 0
           },
           "scale": {
+            "description": "Output pixels per grid pixel (default 1).",
             "type": "integer",
             "minimum": 1,
             "maximum": 64,
             "default": 1
           },
           "json": {
+            "description": "Sheet JSON flavor: paprika (default) or aseprite.",
             "type": "string",
             "enum": [
               "paprika",
@@ -15610,6 +15766,7 @@
             "description": "Play the animation once instead of looping"
           },
           "name": {
+            "description": "Base name of the exported files (default: the sprite name).",
             "type": "string",
             "minLength": 1,
             "maxLength": 120
@@ -15725,6 +15882,7 @@
             ]
           },
           "name": {
+            "description": "Name of the sprite node (default: the file name).",
             "type": "string",
             "maxLength": 200
           },
@@ -16018,9 +16176,11 @@
             ]
           },
           "x": {
+            "description": "X of the sprite node; omit with y to let place choose the spot.",
             "type": "number"
           },
           "y": {
+            "description": "Y of the sprite node; omit with x to let place choose the spot.",
             "type": "number"
           },
           "place": {
@@ -16062,6 +16222,7 @@
             ]
           },
           "label": {
+            "description": "Optional label for this change in the undo history (get_history and the canvas History panel).",
             "type": "string",
             "maxLength": 200
           },

@@ -49,6 +49,7 @@ type DisplayList struct {
 	Texts      string
 	Gradients  string
 	Images     []string
+	Fonts      []string
 	Count      int
 	Painted    map[string]bool
 	DOMPainted map[string]bool
@@ -61,6 +62,7 @@ type DisplayListOptions struct {
 	Standalone  bool
 	Backdrop    *Node
 	BackdropBox LayoutBox
+	Fonts       FontSet
 }
 
 type WASMRule struct {
@@ -322,10 +324,12 @@ func StandalonePaintable(doc *Document, n *Node) bool {
 	return StandaloneRule(doc, n) == nil
 }
 
-func StandaloneRule(doc *Document, n *Node) *WASMRule {
+func StandaloneRule(doc *Document, n *Node) *WASMRule { return StandaloneRuleWith(doc, n, nil) }
+
+func StandaloneRuleWith(doc *Document, n *Node, fonts FontSet) *WASMRule {
 	for i := range WASMFallbackRules {
 		r := &WASMFallbackRules[i]
-		if r.blocks(doc, n) && !ColorOnlyRule(r.ID, n) {
+		if r.blocks(doc, n) && !ColorOnlyRule(r.ID, n) && (r.ID != "text-font" || !ShapedTextFace(doc, n, fonts)) {
 			return r
 		}
 	}
@@ -534,6 +538,16 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 	var out []float64
 	var paths, texts, gradients, images []string
 	imageIndex := map[string]int{}
+	var fontIDs []string
+	fontSlots := map[string]int{}
+	fontIndex := func(id string) int {
+		if i, ok := fontSlots[id]; ok {
+			return i
+		}
+		fontSlots[id] = len(fontIDs)
+		fontIDs = append(fontIDs, id)
+		return len(fontIDs) - 1
+	}
 	painted := map[string]bool{}
 	domPainted := map[string]bool{}
 	var regions, clips []aabb
@@ -839,7 +853,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		off := (t == "text" && opts.NoText) || opts.Hidden[id]
 		paintable := WASMPaintable(doc, n)
 		if opts.Standalone {
-			paintable, blocked = StandalonePaintable(doc, n), false
+			paintable, blocked = StandaloneRuleWith(doc, n, opts.Fonts) == nil, false
 		}
 		onWASM := !off && paintable && inside && !blocked
 		if isDisplayShape(n) {
@@ -932,8 +946,17 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				if boxPainted(n) {
 					paintShape(kindRect, n, pb, o)
 				}
-				run := TextGlyphRunOf(doc, n, b.Width, scale)
 				color, ok := fieldColor(doc, n, "color", ModeOf(doc, n))
+				if shaped := ShapedRunOf(doc, n, b.Width, scale, opts.Fonts); shaped != nil {
+					if len(shaped.Lines) > 0 && ok && color[3] > 0 {
+						texts = append(texts, encodeShapedRun(shaped, fontIndex))
+						out = append(out, kindText, b.X, b.Y, b.Width, b.Height, float64(len(texts)-1), n.Num("rotation"), o, color[0], color[1], color[2], color[3])
+						out = append(out, make([]float64, DisplayStride-12)...)
+					}
+					outlineItem(n, pb, o)
+					break
+				}
+				run := TextGlyphRunOf(doc, n, b.Width, scale)
 				if run != nil && len(run.Lines) > 0 && ok && color[3] > 0 {
 					var line strings.Builder
 					line.WriteString(strconv.Itoa(run.Weight) + " " + jsonv.FormatNumber(run.FontSize))
@@ -962,7 +985,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 	for i, v := range out {
 		data[i] = float32(v)
 	}
-	return DisplayList{data, strings.Join(paths, "\n"), strings.Join(texts, "\n"), strings.Join(gradients, "\n"), images, len(out) / DisplayStride, painted, domPainted}
+	return DisplayList{data, strings.Join(paths, "\n"), strings.Join(texts, "\n"), strings.Join(gradients, "\n"), images, fontIDs, len(out) / DisplayStride, painted, domPainted}
 }
 
 type GlyphLine struct {
