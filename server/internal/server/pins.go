@@ -210,10 +210,12 @@ type PinFilter struct {
 }
 
 const listPinsSQL = `SELECT id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev FROM pins
-	WHERE doc_id = ? AND status IN (?, ?, ?) AND (? = '' OR page_id = ?) AND rev > ? AND ` + pinToSQL + `
+	WHERE doc_id = ? AND status IN (?, ?, ?) AND (? = '' OR page_id = ?) AND rev > ? AND (? = 'all'
+	OR (? = 'agents' AND (recipient = '' OR (recipient LIKE 'agent:%' AND (? = '' OR recipient = ?))))
+	OR (? = 'people' AND recipient != '' AND recipient NOT LIKE 'agent:%'))
 	ORDER BY n`
 
-const pinToSQL = `(? = 'all'
+const countOpenPinsSQL = `SELECT COUNT(*) FROM pins WHERE doc_id = ? AND status = 'open' AND (? = 'all'
 	OR (? = 'agents' AND (recipient = '' OR (recipient LIKE 'agent:%' AND (? = '' OR recipient = ?))))
 	OR (? = 'people' AND recipient != '' AND recipient NOT LIKE 'agent:%'))`
 
@@ -277,7 +279,7 @@ func (s *Store) CountOpenPins(workspaceID, agent string) int {
 	}
 	toArgs, _ := pinToArgs("agents", agent)
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pins WHERE doc_id = ? AND status = 'open' AND `+pinToSQL, append([]any{docID}, toArgs...)...).Scan(&n); err != nil {
+	if err := s.db.QueryRow(countOpenPinsSQL, append([]any{docID}, toArgs...)...).Scan(&n); err != nil {
 		return 0
 	}
 	return n

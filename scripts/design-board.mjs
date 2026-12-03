@@ -84,7 +84,7 @@ export async function openDesignPage(name, { workspaceName = "Paprica · UI", pa
   if (!pageBlock) throw new Error(`${pageName} page not in outline:\n${outline.slice(0, 500)}`);
   const pageId = (pageBlock.match(/^page#([A-Za-z0-9]+)/) ?? [])[1];
   const ys = [...pageBlock.matchAll(/@-?\d+(?:\.\d+)?,\s*(-?\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
-  const heights = [...pageBlock.matchAll(/(\d+(?:\.\d+)?)×(\d+(?:\.\d+)?)\s+@/g)].map((m) => Number(m[2]));
+  const heights = [...pageBlock.matchAll(/(?<![\d.])(\d+(?:\.\d+)?)×(\d+(?:\.\d+)?)\s+@/g)].map((m) => Number(m[2]));
   const maxBottom = ys.reduce((m, y, i) => Math.max(m, y + (heights[i] ?? 0)), 0);
   const Y = Math.ceil((maxBottom + gap) / 40) * 40;
   console.log("page", pageId, "y", Y, "maxBottom", maxBottom);

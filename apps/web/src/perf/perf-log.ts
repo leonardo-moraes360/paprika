@@ -85,8 +85,10 @@ declare global {
   }
 }
 
+const BUILD_MODE = { dev: import.meta.env.DEV, test: import.meta.env.MODE === "test" };
+
 /** On only with `?perf=1`, and only in `vite dev` or tests: production builds never profile (React disables the Profiler there anyway). */
-export function perfRequested(search: string = typeof location === "undefined" ? "" : location.search, mode: { dev: boolean; test: boolean } = { dev: import.meta.env.DEV, test: import.meta.env.MODE === "test" }) {
+export function perfRequested(search: string = typeof location === "undefined" ? "" : location.search, mode: { dev: boolean; test: boolean } = BUILD_MODE) {
   return (mode.dev || mode.test) && new URLSearchParams(search).get("perf") === "1";
 }
 

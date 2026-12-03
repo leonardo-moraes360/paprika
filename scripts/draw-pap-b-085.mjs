@@ -73,7 +73,7 @@ let pageId = pageIds.find((id) => id === "interfaces") ?? pageIds[0];
 if (!pageId) throw new Error("no page in outline");
 const pageOutline = (await call("get_document_outline", { workspaceId, rootId: pageId, depth: 1 })).text;
 const bottoms = [];
-for (const m of pageOutline.matchAll(/(\d+(?:\.\d+)?)×(\d+(?:\.\d+)?)\s+@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)) {
+for (const m of pageOutline.matchAll(/(?<![\d.])(\d+(?:\.\d+)?)×(\d+(?:\.\d+)?)\s+@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)) {
   bottoms.push(Number(m[4]) + Number(m[2]));
 }
 const y = bottoms.length ? Math.ceil((Math.max(...bottoms) + 160) / 40) * 40 : 4000;

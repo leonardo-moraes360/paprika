@@ -202,6 +202,7 @@ export function PixelEditOverlay() {
       ref={box}
       data-testid="pixel-edit"
       data-pixel-edit={pixel.spriteId}
+      aria-hidden
       className="pointer-events-none absolute hidden"
       style={{
         transformOrigin: "center",
@@ -213,19 +214,16 @@ export function PixelEditOverlay() {
       <canvas
         ref={onion}
         data-pixel-onion=""
-        aria-hidden
         style={{ ...LAYER_CSS, opacity: 0.25 }}
       />
       <canvas
         ref={main}
         data-pixel-frame={pixel.frame}
-        aria-hidden
         style={LAYER_CSS}
       />
       {pixel.grid && (
         <div
           data-pixel-grid=""
-          aria-hidden
           style={{
             ...LAYER_CSS,
             backgroundImage: `linear-gradient(to right, ${line} ${width}, transparent ${width}), linear-gradient(to bottom, ${line} ${width}, transparent ${width})`,
@@ -234,7 +232,6 @@ export function PixelEditOverlay() {
         />
       )}
       <div
-        aria-hidden
         style={{ ...LAYER_CSS, ...ring(1.5, "var(--color-select-brand)") }}
       />
     </div>

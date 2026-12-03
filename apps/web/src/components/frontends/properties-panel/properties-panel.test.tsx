@@ -1227,7 +1227,7 @@ describe("Layout of the node panel", () => {
 describe("Typed property names", () => {
   it("refuses a property that no node has", () => {
     const set: SetProps = () => undefined;
-    set({ x: 1, layout: null });
+    expect(set({ x: 1, layout: null })).toBeUndefined();
     // @ts-expect-error a misspelled property name does not compile
     set({ widht: 1 });
   });

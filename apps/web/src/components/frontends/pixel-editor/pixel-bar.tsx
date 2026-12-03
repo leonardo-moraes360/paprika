@@ -4,7 +4,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { NumberField } from "@/components/ui/number-field";
 import { Pill } from "@/components/ui/pill";
 import { Toolbar, ToolbarSeparator } from "@/components/ui/toolbar-group";
-import { ToolbarButton } from "@/components/ui/toolbar-button";
 import { cn } from "@/lib/utils";
 import { PIXEL_MAX_BRUSH, type PixelBarProps } from "./types";
 

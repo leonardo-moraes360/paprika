@@ -78,7 +78,11 @@ function SpriteCanvas({ doc, node, hidden }: { doc: Document; node: SpriteNode; 
     canvas.height = raster.height;
     ctx.putImageData(new ImageData(new Uint8ClampedArray(raster.data), raster.width, raster.height), 0, 0);
   });
-  return <canvas ref={ref} data-sprite-canvas="" aria-hidden style={hidden ? { ...SPRITE_CANVAS_CSS, opacity: 0 } : SPRITE_CANVAS_CSS} />;
+  return (
+    <div aria-hidden className="contents">
+      <canvas ref={ref} data-sprite-canvas="" style={hidden ? { ...SPRITE_CANVAS_CSS, opacity: 0 } : SPRITE_CANVAS_CSS} />
+    </div>
+  );
 }
 
 /** The border `nodeStyle` writes: `<width> <style> <colour>` (the colour may hold spaces). */

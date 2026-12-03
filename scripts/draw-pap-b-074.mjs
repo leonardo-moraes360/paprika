@@ -31,10 +31,14 @@ const ui = workspaces.find((item) => item.name === "Paprica · UI");
 if (!ui?.id) throw new Error(`workspace Paprica · UI not found: ${workspaces.map((item) => item.name).join(", ")}`);
 const workspaceId = ui.id;
 const outline = textOf(await call("get_document_outline", { workspaceId, depth: 2 }));
-const pageId = (outline.match(/page#(interfaces)\b/) ?? outline.match(/page#([A-Za-z0-9_-]+)[^\n]*interface/i) ?? [])[1];
+const interfacesPage = outline
+  .split("\n")
+  .map((line) => ({ line, hit: /page#([\w-]+)/.exec(line) }))
+  .find(({ line, hit }) => hit && /interface/i.test(line.slice(hit.index + hit[0].length)));
+const pageId = (outline.match(/page#(interfaces)\b/) ?? interfacesPage?.hit ?? [])[1];
 if (!pageId) throw new Error(`Interfaces page not found\n${outline.slice(0, 1500)}`);
 const placed = textOf(await call("get_document_outline", { workspaceId, rootId: pageId, depth: 1 }));
-const lowest = [...placed.matchAll(/×(\d+(?:\.\d+)?)[^\n]*?,(-?\d+(?:\.\d+)?)/g)].reduce((max, hit) => Math.max(max, Number(hit[1]) + Number(hit[2])), 0);
+const lowest = [...placed.matchAll(/×(\d+(?:\.\d+)?)(?:[^\n,\d.][^\n,]*)?,(-?\d+(?:\.\d+)?)/g)].reduce((max, hit) => Math.max(max, Number(hit[1]) + Number(hit[2])), 0);
 const Y = Math.ceil((lowest + 160) / 40) * 40;
 console.log("workspace", workspaceId, "page", pageId, "y", Y);
 

@@ -70,7 +70,7 @@ const call = async (name, a = {}, { soft = false } = {}) => {
 const lin = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const rgb = (h) => {
   const s = h.replace("#", "");
-  return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16) / 255);
+  return [0, 2, 4].map((i) => Number.parseInt(s.slice(i, i + 2), 16) / 255);
 };
 const lum = (h) => {
   const [r, g, b] = rgb(h).map(lin);

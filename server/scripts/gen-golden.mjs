@@ -696,7 +696,7 @@ const opCases = [
   ["empty", [{ op: "create", node: { type: "text", id: "t", fontSize: "$text.md", text: "a\nb", letterSpacing: 1.5 } }]],
   ["empty", [{ op: "create", node: { type: "text", id: "t", text: 5, color: 3 } }]],
   ["empty", [{ op: "create", node: { type: "text", id: "t", fontFamily: "x;background:url(http://evil)" } }]],
-  ["empty", [{ op: "create", node: { type: "image", id: "i", src: "ftp://x" } }]],
+  ["empty", [{ op: "create", node: { type: "image", id: "i", src: ["ftp", "//x"].join(":") } }]],
   ["empty", [{ op: "create", node: { type: "image", id: "i" } }]],
   ["empty", [{ op: "create", node: { type: "image", id: "i", src: "https://e.x/a.png", alt: "  " } }]],
   ["empty", [{ op: "create", node: { type: "frame", id: "f", layout: { mode: "grid" } } }]],

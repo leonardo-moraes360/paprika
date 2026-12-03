@@ -195,6 +195,7 @@ function TextSurface({ node }: { node: TextNode }) {
     <div
       ref={shell}
       data-testid="text-editor"
+      role="presentation"
       className="pointer-events-none absolute"
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
@@ -211,6 +212,7 @@ function TextSurface({ node }: { node: TextNode }) {
     >
       <div
         ref={bar}
+        role="presentation"
         className="pointer-events-auto absolute top-0 left-0 w-max origin-top-left"
         style={{ transform: `scale(calc(1 / var(--view-zoom))) translateY(calc(-100% - ${BAR_GAP}px))` }}
         onMouseDown={(e) => {
@@ -304,6 +306,7 @@ function TextSurface({ node }: { node: TextNode }) {
         role="textbox"
         aria-multiline="true"
         aria-label={text("field")}
+        tabIndex={0}
         contentEditable
         suppressContentEditableWarning
         className="whitespace-pre-wrap scheme-light"

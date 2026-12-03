@@ -28,11 +28,13 @@ export type ViewStore = {
   dispose: () => void;
 };
 
+const HOME_VIEW: View = { x: 0, y: 0, zoom: 1 };
+
 /**
  * The camera of ONE canvas, outside React: pan and zoom write `transform` on the world element and never set state, so
  * not one node renders. `set` coalesces into one write per animation frame.
  */
-export function createViewStore(initial: View = { x: 0, y: 0, zoom: 1 }): ViewStore {
+export function createViewStore(initial: View = HOME_VIEW): ViewStore {
   let applied = initial;
   let target = initial;
   let targets: ViewTargets | null = null;

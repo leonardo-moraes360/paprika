@@ -3,7 +3,7 @@ import type { Document, ShadowSpec } from "./schema.js";
 export type ShadowParse = { shadows: ShadowSpec[] } | { error: string };
 
 const TOKEN_REF = /^\$[\w.-]+$/;
-const LENGTH = /^(-?(?:\d+\.?\d*|\.\d+))(px)?$/;
+const LENGTH = /^(-?(?:\d+(?:\.\d*)?|\.\d+))(px)?$/;
 const COLOR_FN = /^(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color)\(/i;
 const HEX = /^#[0-9a-f]{3,8}$/i;
 const NAMED = /^[a-z]+$/i;

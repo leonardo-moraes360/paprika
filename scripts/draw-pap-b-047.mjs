@@ -26,7 +26,7 @@ if (ui?.id) {
 
 const outline = textOf(await call("get_document_outline", { depth: 1 }));
 const ys = [...outline.matchAll(/@-?\d+(?:\.\d+)?,\s*(-?\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
-const heights = [...outline.matchAll(/(\d+(?:\.\d+)?)×(\d+(?:\.\d+)?)\s+@/g)].map((m) => Number(m[2]));
+const heights = [...outline.matchAll(/(?<![\d.])(\d+(?:\.\d+)?)×(\d+(?:\.\d+)?)\s+@/g)].map((m) => Number(m[2]));
 const bottoms = ys.map((y, i) => y + (heights[i] ?? 0));
 const maxBottom = bottoms.length ? Math.max(...bottoms) : 0;
 const Y = Number(process.env.BOARD_Y ?? String(Math.ceil((maxBottom + 200) / 100) * 100 || 14000));
