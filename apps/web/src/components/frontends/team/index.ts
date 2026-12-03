@@ -6,6 +6,7 @@ export type { TeamDialog, TeamRegionActions, TeamRegionState } from "./store";
 export { useTeamStore, useTeamDialog, useCreateTeamStore } from "./hooks";
 export type {
   TeamActions,
+  TeamAgentCap,
   TeamAgentEntry,
   TeamChipProps,
   TeamConnection,
@@ -15,5 +16,6 @@ export type {
   TeamMemberEntry,
   TeamProps,
   TeamRemovedEntry,
+  TeamRole,
   TeamStatus,
 } from "./types";

@@ -17,13 +17,16 @@ const status = (over: Record<string, unknown> = {}) => ({
     id: "a3f9b71c44d2e5f6",
     name: "North Studio",
     members: [
-      { key: "K1", name: "Leonardo", fingerprint: "A3F9·B71C", addedBy: "K1", addedByName: null, at: 1_700_000_000, founder: true, you: true, agents: [] },
+      { key: "K1", name: "Leonardo", fingerprint: "A3F9·B71C", addedBy: "K1", addedByName: null, at: 1_700_000_000, founder: true, role: "admin", you: true, agents: [] },
       { key: "K2", name: "Marina", fingerprint: "7F3K·92QA", addedBy: "K1", addedByName: "Leonardo", at: 1_700_100_000, founder: false, you: false, agents: ["cursor"] },
     ],
     removed: [],
     invites: [],
     member: true,
     canRemove: true,
+    canInvite: true,
+    canChangeRoles: true,
+    role: "admin",
   },
   peers: [{ id: "K2", name: "Marina", state: "direct", rttMs: 18 }],
   docs: [],
@@ -103,8 +106,22 @@ describe("Team region", () => {
     panel = await screen.findByTestId("team-panel");
     await user.click(await within(panel).findByRole("button", { name: /invite/i }));
     expect(await screen.findByDisplayValue("paprika://join/abc")).toBeInTheDocument();
-    expect(calls.find((c) => c.url === "/api/team/invites")?.body).toEqual({ ttlSecs: 3600 });
+    expect(calls.find((c) => c.url === "/api/team/invites")?.body).toEqual({ ttlSecs: 3600, role: "editor" });
     expect(await screen.findByText(/\b(59|60):\d\d/)).toBeInTheDocument();
+  });
+
+  it("sends a role change and the cap of the agents to their routes", async () => {
+    const calls = fakeHttp({ "PUT /api/team/members/K2/role": () => jsonResponse({ key: "K2", role: "admin" }), "PUT /api/team/agents/cap": () => jsonResponse({ agentCap: "commenter" }) });
+    const view = await renderRegions({ regions: [["team", <RightPanel key="t" />]], initial: flag });
+    serve(view.rig, view.doc);
+    view.rig.push({ type: "team", status: status() });
+    const panel = await screen.findByTestId("team-panel");
+    const user = userEvent.setup();
+    await user.click(within(panel).getByRole("button", { name: "Options for Marina" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Admin/ }));
+    await waitFor(() => expect(calls.find((c) => c.url === "/api/team/members/K2/role")?.body).toEqual({ role: "admin" }));
+    await user.click(within(panel).getByRole("radio", { name: /Only comment/ }));
+    await waitFor(() => expect(calls.find((c) => c.url === "/api/team/agents/cap")?.body).toEqual({ role: "commenter" }));
   });
 
   it("the live client asks /api/team for the first status and keeps null when the answer is not JSON", async () => {

@@ -282,7 +282,7 @@ With `--team`, the top bar shows one chip with the worst state across peers (onl
 - **Convidar**: a link and its QR, expiry (15 min, 1 h, 24 h, 7 days), countdown, the team fingerprint to read aloud, revoke;
 - **Entrar**: paste a link, preview (team, fingerprint, your key) before joining, clear errors for expired or used links;
 - **Chaves do time**: members' keys, who added them, the agents each one runs, removed members, rejected operations; **Gerar nova chave** on your own row and **Remover** on the others (founder only), each with a confirmation;
-- **Remover** also sits next to each person in the Time tab for the founder; a removed instance shows a notice and no longer offers invites.
+- In the Team tab, admins open the **…** menu of a person to change the role (taking rights away asks first), hand the founding over (founder only, to an admin) or **Remove from the team**. **Invite** picks the role the person joins as, and your own row sets **Your agents can**. A removed instance shows a notice and no longer offers invites.
 - **Sair do time** sits on your own row when you are not the founder. It signs your removal. The founder does not get that button.
 
 ## Limits (v1)

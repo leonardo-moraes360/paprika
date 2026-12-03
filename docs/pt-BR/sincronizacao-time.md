@@ -289,7 +289,7 @@ Com `--team`, a barra superior mostra um chip com o pior estado entre os peers (
 - **Convidar**: link e QR, validade (15 min, 1 h, 24 h, 7 dias), contagem regressiva, a impressão digital do time para ler em voz alta, revogar;
 - **Entrar**: colar um link, prévia (time, impressão digital, sua chave) antes de entrar, erros claros para link vencido ou usado;
 - **Chaves do time**: chaves dos membros, quem adicionou cada uma, os agentes de cada um, membros removidos, operações rejeitadas; **Gerar nova chave** na sua linha e **Remover** nas outras (só quem fundou), cada um com confirmação;
-- **Remover** também aparece ao lado de cada pessoa na aba Time para quem fundou; uma instância removida mostra um aviso e deixa de oferecer convites.
+- Na aba Time, admins abrem o menu **…** de uma pessoa para mudar o papel (tirar direitos pede confirmação), passar a fundação (só quem fundou, para um admin) ou **Remover do time**. **Convidar** escolhe o papel com que a pessoa entra, e a sua linha define **Seus agentes podem**. Uma instância removida mostra um aviso e deixa de oferecer convites.
 - **Sair do time** fica na sua própria linha quando você não fundou o time. Assina a sua saída. Quem fundou não vê esse botão.
 
 ## Limites (v1)

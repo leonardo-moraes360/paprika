@@ -98,6 +98,35 @@ describe("toTeamStatus", () => {
   });
 });
 
+describe("roles", () => {
+  const withRoles = (team: Record<string, unknown>) => {
+    const base = raw().team as Record<string, unknown>;
+    const members = (base.members as Record<string, unknown>[]).map((member, index) => ({ ...member, role: ["admin", "commenter", "viewer"][index] }));
+    return raw({ team: { ...base, members, ...team } });
+  };
+
+  it("reads each role, yours, the admin rights and the cap of the agents", () => {
+    const team = toTeamStatus(withRoles({ role: "admin", canInvite: true, canChangeRoles: true, agentCap: "commenter" }), { docId: "doc-1" })!.team!;
+    expect(team.members.map((member) => member.role)).toEqual(["admin", "commenter", "viewer"]);
+    expect(team).toMatchObject({ role: "admin", canInvite: true, canChangeRoles: true, agentCap: "commenter" });
+  });
+
+  it("falls back for a sidecar from before roles: the founder is admin, everyone else editor, and no cap", () => {
+    const team = toTeamStatus(raw(), { docId: "doc-1" })!.team!;
+    expect(team.members.map((member) => member.role)).toEqual(["admin", "editor", "editor"]);
+    expect(team).toMatchObject({ role: null, canInvite: false, canChangeRoles: false, agentCap: null });
+    expect(toTeamStatus(withRoles({ agentCap: "admin" }), { docId: "d" })!.team!.agentCap).toBeNull();
+  });
+
+  it("shows the read-only badge only in a shared workspace and only for commenters and viewers", () => {
+    expect(headerTeam(toTeamStatus(withRoles({ role: "commenter" }), { docId: "doc-1" }))).toMatchObject({ access: "commenter" });
+    expect(headerTeam(toTeamStatus(withRoles({ role: "viewer" }), { docId: "doc-1" }))).toMatchObject({ access: "viewer" });
+    expect(headerTeam(toTeamStatus(withRoles({ role: "commenter" }), { docId: "not-shared" }))).not.toHaveProperty("access");
+    expect(headerTeam(toTeamStatus(withRoles({ role: "editor" }), { docId: "doc-1" }))).not.toHaveProperty("access");
+    expect(headerTeam(toTeamStatus(withRoles({ role: "viewer", member: false }), { docId: "doc-1" }))).not.toHaveProperty("access");
+  });
+});
+
 describe("helpers", () => {
   it("converts seconds to milliseconds on the invites too", () => {
     expect(secondsToMs(1.5)).toBe(1500);

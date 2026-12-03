@@ -7,6 +7,7 @@ const tones = {
   red: "bg-red-soft text-red-soft-ink",
   select: "bg-select-soft text-select-soft-ink",
   neutral: "bg-surface text-muted",
+  action: "bg-action text-on-action",
 };
 
 export type TagProps = ComponentProps<"span"> & {

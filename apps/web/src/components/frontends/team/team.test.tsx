@@ -8,12 +8,12 @@ import { summarizeTeam, countdown, Team, TeamChip, type TeamMemberEntry, type Te
 const NOW = 1_700_000_000_000;
 
 const members: TeamMemberEntry[] = [
-  { id: "k1", name: "Leonardo", fingerprint: "a3f9…0c1e", founder: true, you: true, at: NOW - 14 * 86400000, connection: "local", agents: [{ id: "g1", name: "claude", tool: "update_nodes" }, { id: "g2", name: "codex" }] },
-  { id: "k2", name: "Marina", fingerprint: "7f3k…92qa", founder: false, you: false, addedByName: "Leonardo", at: NOW - 6 * 86400000, connection: "direct", rttMs: 18, agents: [{ id: "g3", name: "cursor" }] },
+  { id: "k1", name: "Leonardo", fingerprint: "a3f9…0c1e", founder: true, role: "admin", you: true, at: NOW - 14 * 86400000, connection: "local", agents: [{ id: "g1", name: "claude", tool: "update_nodes" }, { id: "g2", name: "codex" }] },
+  { id: "k2", name: "Marina", fingerprint: "7f3k…92qa", founder: false, role: "editor", you: false, addedByName: "Leonardo", at: NOW - 6 * 86400000, connection: "direct", rttMs: 18, agents: [{ id: "g3", name: "cursor" }] },
 ];
 
 const status = (overrides: Partial<TeamStatus> = {}): TeamStatus => ({
-  team: { id: "A3F9B71C44D2", name: "North Studio", shortId: "a3·f9", voiceFingerprint: "7F3K · 92QA · LM0X", members, removed: [{ id: "k9", name: "Rafa", fingerprint: "c0de…7a11", at: NOW - 40 * 86400000, byName: "Leonardo", you: false }], canRemove: true, member: true },
+  team: { id: "A3F9B71C44D2", name: "North Studio", shortId: "a3·f9", voiceFingerprint: "7F3K · 92QA · LM0X", members, removed: [{ id: "k9", name: "Rafa", fingerprint: "c0de…7a11", at: NOW - 40 * 86400000, byName: "Leonardo", you: false }], canRemove: true, canInvite: true, canChangeRoles: true, role: "admin", agentCap: null, member: true },
   peers: { direct: 1, relay: 0, connecting: 0, offline: 0 },
   rejected: 0,
   device: { name: "laptop", fingerprint: "a3f9…0c1e" },
@@ -30,6 +30,9 @@ function actions() {
     onInspectInvite: vi.fn(() => Promise.resolve({ name: "Studio", fingerprint: "7F3K · 92QA", expiresAt: NOW + 600_000, expired: false })),
     onJoin: vi.fn(() => Promise.resolve()),
     onRemoveMember: vi.fn(() => Promise.resolve()),
+    onSetRole: vi.fn(() => Promise.resolve()),
+    onHandover: vi.fn(() => Promise.resolve()),
+    onSetAgentCap: vi.fn(() => Promise.resolve()),
     onLeave: vi.fn(() => Promise.resolve()),
     onRotateKey: vi.fn(() => Promise.resolve({ fingerprint: "9d2e…11aa" })),
   };
@@ -39,6 +42,11 @@ function setup(props: Partial<TeamProps> = {}) {
   const handlers = actions();
   const view = render(<Team status={status()} now={NOW} {...handlers} {...props} />);
   return { ...handlers, ...props, ...view } as ReturnType<typeof actions> & typeof view;
+}
+
+async function removeFromMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole("button", { name: `Options for ${name}` }));
+  await user.click(await screen.findByRole("menuitem", { name: "Remove from the team" }));
 }
 
 const emptyFailures: [string, () => unknown][] = [["an empty message", () => new Error("")], ["no error value", () => undefined]];
@@ -90,10 +98,9 @@ describe("Team panel", () => {
     expect(within(sync).getByText("workspace a4dsy2qnvp · 128 envelopes")).toBeInTheDocument();
     const people = screen.getAllByRole("listitem");
     expect(within(people[0] as HTMLElement).getByText("Leonardo (you)")).toBeInTheDocument();
-    expect(within(people[0] as HTMLElement).getByText("this device · founder")).toBeInTheDocument();
+    expect(within(people[0] as HTMLElement).getByText("this device")).toBeInTheDocument();
     expect(within(people[0] as HTMLElement).getByText("update_nodes")).toBeInTheDocument();
     expect(within(people[1] as HTMLElement).getByText("QUIC direct · 18 ms")).toBeInTheDocument();
-    expect(screen.getByText("Only the founder can remove people.")).toBeInTheDocument();
     expect(screen.getByTestId("team-removed-count")).toHaveTextContent("1 removed: Rafa");
   });
 
@@ -105,9 +112,76 @@ describe("Team panel", () => {
     expect(onShareWorkspace).toHaveBeenCalledOnce();
   });
 
-  it("hides the remove button for people who cannot remove", () => {
-    setup({ status: status({ team: { ...(status().team as NonNullable<TeamStatus["team"]>), canRemove: false } }) });
-    expect(screen.queryByRole("button", { name: "Remove Marina" })).not.toBeInTheDocument();
+  it("hides the member menu and the invite from people who are not admins", () => {
+    setup({ status: status({ team: { ...(status().team as NonNullable<TeamStatus["team"]>), canRemove: false, canInvite: false, canChangeRoles: false, role: "editor" } }) });
+    expect(screen.queryByRole("button", { name: "Options for Marina" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Invite" })).not.toBeInTheDocument();
+    expect(screen.getByText("Only admins invite, change roles and remove people.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Team keys" })).toBeInTheDocument();
+  });
+
+  it("shows the role of each person and the founder label", () => {
+    setup();
+    const rows = screen.getAllByTestId("member-role").map((tag) => tag.textContent);
+    expect(rows).toEqual(["Admin", "Editor"]);
+    expect(screen.getAllByTestId("member-founder")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Options for Leonardo" })).not.toBeInTheDocument();
+  });
+
+  it("gives rights at once and asks before taking them away", async () => {
+    const user = userEvent.setup();
+    const { onSetRole } = setup();
+    await user.click(screen.getByRole("button", { name: "Options for Marina" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Admin/ }));
+    expect(onSetRole).toHaveBeenLastCalledWith("k2", "admin");
+    await user.click(screen.getByRole("button", { name: "Options for Marina" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Viewer/ }));
+    expect(onSetRole).toHaveBeenCalledTimes(1);
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Make Marina viewer?");
+    await user.click(within(dialog).getAllByRole("button").at(-1) as HTMLElement);
+    expect(onSetRole).toHaveBeenLastCalledWith("k2", "viewer");
+  });
+
+  it("hands the founding over only to an admin", async () => {
+    const user = userEvent.setup();
+    const team = status().team as NonNullable<TeamStatus["team"]>;
+    const { onHandover, rerender } = setup();
+    await user.click(screen.getByRole("button", { name: "Options for Marina" }));
+    expect(await screen.findByRole("menuitem", { name: "Hand the founding over…" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("Only to an admin. Make Marina admin first.")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    const admins = [members[0] as TeamMemberEntry, { ...(members[1] as TeamMemberEntry), role: "admin" as const }];
+    const handlers = actions();
+    rerender(<Team status={status({ team: { ...team, members: admins } })} now={NOW} {...handlers} />);
+    await user.click(screen.getByRole("button", { name: "Options for Marina" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Hand the founding over…" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Hand the founding over to Marina?");
+    await user.click(within(dialog).getAllByRole("button").at(-1) as HTMLElement);
+    expect(handlers.onHandover).toHaveBeenCalledWith("k2");
+    expect(onHandover).not.toHaveBeenCalled();
+  });
+
+  it("caps the agents of this instance from your own row", async () => {
+    const user = userEvent.setup();
+    const { onSetAgentCap, rerender } = setup();
+    const cap = screen.getByTestId("team-agent-cap");
+    expect(within(cap).getByRole("radio", { name: /The same as you/ })).toBeChecked();
+    await user.click(within(cap).getByRole("radio", { name: /Only comment/ }));
+    expect(onSetAgentCap).toHaveBeenLastCalledWith("commenter");
+    const team = status().team as NonNullable<TeamStatus["team"]>;
+    rerender(<Team status={status({ team: { ...team, agentCap: "commenter" } })} now={NOW} {...actions()} />);
+    expect(within(screen.getByTestId("team-agent-cap")).getByRole("radio", { name: /Only comment/ })).toBeChecked();
+  });
+
+  it("tells a commenter what the role allows and keeps leave in the footer", () => {
+    const team = status().team as NonNullable<TeamStatus["team"]>;
+    const mine = [{ ...(members[1] as TeamMemberEntry), role: "commenter" as const, you: true }, { ...(members[0] as TeamMemberEntry), you: false }];
+    setup({ status: status({ team: { ...team, members: mine, role: "commenter", canRemove: false, canInvite: false, canChangeRoles: false } }) });
+    expect(screen.getByTestId("team-limited")).toHaveTextContent("You are a commenter");
+    expect(screen.getByRole("button", { name: "Leave the team" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Invite" })).not.toBeInTheDocument();
   });
 
   it("warns the person that was removed and hides the invite", () => {
@@ -150,7 +224,7 @@ describe("invite dialog", () => {
     await user.click(screen.getByRole("button", { name: "Invite" }));
     await screen.findByRole("img", { name: "Invite QR code" });
     expect(onCreateInvite).toHaveBeenCalledTimes(1);
-    expect(onCreateInvite).toHaveBeenCalledWith(3600);
+    expect(onCreateInvite).toHaveBeenCalledWith(3600, "editor");
     expect(screen.getByRole("textbox", { name: "Invite link" })).toHaveValue("paprika://join/3600");
     expect(screen.getByText(/60:00 left · single use/)).toBeInTheDocument();
     expect(screen.getByText("7F3K · 92QA · LM0X")).toBeInTheDocument();
@@ -163,7 +237,7 @@ describe("invite dialog", () => {
     setup({ onCreateInvite });
     await user.click(screen.getByRole("button", { name: "Invite" }));
     await user.click(screen.getByRole("radio", { name: "24 h" }));
-    expect(onCreateInvite).toHaveBeenLastCalledWith(86400);
+    expect(onCreateInvite).toHaveBeenLastCalledWith(86400, "editor");
     await act(async () => {
       resolvers[1]?.({ link: "paprika://join/new", expiresAt: NOW + 86_400_000 });
       resolvers[0]?.({ link: "paprika://join/old", expiresAt: NOW + 3_600_000 });
@@ -315,7 +389,6 @@ describe("keys dialog and confirmations", () => {
     expect(within(table).getAllByText("derived from the key of Leonardo")).toHaveLength(2);
     expect(within(table).getByText("removed by Leonardo")).toBeInTheDocument();
     expect(within(table).getByText("Leonardo (invite)")).toBeInTheDocument();
-    expect(within(dialog).getByText("Approval of changes by role (reviewer, editor) comes as a layer over these keys.")).toBeInTheDocument();
   });
 
   it("shows the rejected operations", async () => {
@@ -340,7 +413,7 @@ describe("keys dialog and confirmations", () => {
   it("keeps the confirmation open with the error when the removal fails", async () => {
     const user = userEvent.setup();
     setup({ onRemoveMember: vi.fn(() => Promise.reject(new Error("not founder"))) });
-    await user.click(screen.getByRole("button", { name: "Remove Marina" }));
+    await removeFromMenu(user, "Marina");
     await user.click(within(screen.getByRole("alertdialog")).getAllByRole("button").at(-1) as HTMLElement);
     expect(await screen.findByRole("alert")).toHaveTextContent("not founder");
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
@@ -350,7 +423,7 @@ describe("keys dialog and confirmations", () => {
     const user = userEvent.setup();
     const handlers = actions();
     const { rerender } = render(<Team status={status()} now={NOW} {...handlers} />);
-    await user.click(screen.getByRole("button", { name: "Remove Marina" }));
+    await removeFromMenu(user, "Marina");
     const dialog = screen.getByRole("alertdialog");
     const confirm = within(dialog).getAllByRole("button").at(-1) as HTMLElement;
     await user.click(confirm);
@@ -404,7 +477,8 @@ describe("Team elsewhere", () => {
       setup();
       expect(screen.getByText("Time a3·f9 · 2 pessoas · 3 agentes")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Chaves do time" })).toBeInTheDocument();
-      expect(screen.getByText("Só quem fundou o time remove pessoas.")).toBeInTheDocument();
+      expect(screen.getByText("Fundador")).toBeInTheDocument();
+      expect(screen.getByText("Seus agentes podem")).toBeInTheDocument();
       expect(screen.getByText("Leonardo (você)")).toBeInTheDocument();
     } finally {
       await i18n.changeLanguage("en");
