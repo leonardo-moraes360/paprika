@@ -638,6 +638,62 @@ export const AssetSrc = z
   .max(5_000_000)
   .refine((v) => /^(https?:|data:image\/)/.test(v), "asset must be http(s) or data:image/");
 
+export const DesignRuleId = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,40}$/, "rule id must be [A-Za-z0-9_-]{1,40}")
+  .refine((v) => v !== "__proto__", "rule id cannot be __proto__");
+
+const DesignNodeId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "id must be [A-Za-z0-9_-]{1,64}");
+
+export const DESIGN_TOKEN_PROPS = [
+  "fill",
+  "stroke",
+  "color",
+  "fontFamily",
+  "fontSize",
+  "fontWeight",
+  "lineHeight",
+  "letterSpacing",
+  "radius",
+  "gap",
+  "padding",
+  "shadow",
+] as const;
+export const DESIGN_SCALE_PROPS = ["gap", "padding", "radius", "fontSize", "lineHeight", "letterSpacing", "strokeWidth"] as const;
+
+export const DesignCheck = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("token-only"), props: z.array(z.enum(DESIGN_TOKEN_PROPS)).min(1).max(12) }),
+  z
+    .object({
+      kind: z.literal("scale"),
+      props: z.array(z.enum(DESIGN_SCALE_PROPS)).min(1).max(7),
+      collection: CollectionName.optional(),
+      tokens: z.array(TokenName).min(1).max(100).optional(),
+    })
+    .refine((c) => c.collection !== undefined || c.tokens !== undefined, "scale check needs a collection or tokens"),
+  z.object({ kind: z.literal("font"), tokens: z.array(TokenName).min(1).max(40) }),
+  z.object({ kind: z.literal("prefer-component"), component: DesignNodeId, match: z.string().min(1).max(80) }),
+]);
+
+export const DesignRule = z.object({
+  id: DesignRuleId,
+  text: z.string().min(1).max(500),
+  check: DesignCheck.optional(),
+});
+
+export const DesignGroup = z.object({
+  name: z.string().min(1).max(80),
+  components: z.array(DesignNodeId).max(200),
+});
+
+export const DesignSystem = z
+  .object({
+    pages: z.array(DesignNodeId).max(50).optional(),
+    groups: z.array(DesignGroup).max(50).optional(),
+    rules: z.array(DesignRule).max(200).optional(),
+  })
+  .refine((d) => new Set((d.rules ?? []).map((r) => r.id)).size === (d.rules ?? []).length, "rule ids must be unique");
+
 export const Document = z.object({
   format: z.literal(FORMAT),
   id: z.string(),
@@ -646,6 +702,7 @@ export const Document = z.object({
   modes: z.record(ModeName, z.record(TokenName, TokenValue)).optional(),
   tokenMeta: z.record(TokenName, TokenMeta).optional(),
   assets: z.record(AssetName, AssetSrc).optional(),
+  designSystem: DesignSystem.optional(),
   rootIds: z.array(z.string()).default([]),
   nodes: z.record(z.string(), Node).default({}),
 });
@@ -683,6 +740,10 @@ export type Document = z.infer<typeof Document>;
 export type TokenValue = z.infer<typeof TokenValue>;
 export type TokenTypeName = z.infer<typeof TokenTypeName>;
 export type TokenMeta = z.infer<typeof TokenMeta>;
+export type DesignSystem = z.infer<typeof DesignSystem>;
+export type DesignRule = z.infer<typeof DesignRule>;
+export type DesignCheck = z.infer<typeof DesignCheck>;
+export type DesignGroup = z.infer<typeof DesignGroup>;
 
 export const IMMUTABLE_KEYS = new Set(["id", "type", "parentId", "children"]);
 

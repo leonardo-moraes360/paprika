@@ -97,9 +97,9 @@ func ListDocuments(db *sql.DB) ([]DocInfo, error) {
 }
 
 func LoadDocument(q querier, id string) (*core.Document, int64, error) {
-	var format, name, roots string
+	var format, name, roots, designSystem string
 	var version int64
-	err := q.QueryRow(`SELECT format, name, root_ids, version FROM documents WHERE id = ?`, id).Scan(&format, &name, &roots, &version)
+	err := q.QueryRow(`SELECT format, name, root_ids, version, design_system FROM documents WHERE id = ?`, id).Scan(&format, &name, &roots, &version, &designSystem)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, 0, fmt.Errorf(`documento "%s" não existe no banco`, id)
 	}
@@ -156,6 +156,13 @@ func LoadDocument(q querier, id string) (*core.Document, int64, error) {
 	raw.Set("nodes", nodes)
 	if assets != nil {
 		raw.Set("assets", assets)
+	}
+	if designSystem != "" {
+		ds, err := jsonv.Parse([]byte(designSystem))
+		if err != nil {
+			return nil, 0, err
+		}
+		raw.Set("designSystem", ds)
 	}
 	doc, err := core.ParseDocument(raw)
 	if err != nil {
@@ -328,10 +335,10 @@ func writeDocument(tx querier, doc, prev *core.Document, version int64, now int6
 		dd.begin(doc, prev)
 	}
 	roots := jsonv.Stringify(doc.Arr("rootIds"), "")
-	if _, err := tx.Exec(`INSERT INTO documents(id, format, name, root_ids, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+	if _, err := tx.Exec(`INSERT INTO documents(id, format, name, root_ids, version, created_at, updated_at, design_system) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET format = excluded.format, name = excluded.name, root_ids = excluded.root_ids,
-		version = excluded.version, updated_at = excluded.updated_at`,
-		id, doc.Str("format"), doc.Str("name"), roots, version, now, now); err != nil {
+		version = excluded.version, updated_at = excluded.updated_at, design_system = excluded.design_system`,
+		id, doc.Str("format"), doc.Str("name"), roots, version, now, now, designSystemColumn(doc)); err != nil {
 		return err
 	}
 	if err := syncDocMaps(tx, id, doc, prev, dd); err != nil {
@@ -345,6 +352,13 @@ func writeDocument(tx querier, doc, prev *core.Document, version int64, now int6
 		}
 	}
 	return syncRows(tx, `nodes`, id, core.Nodes(doc), prevObj(prev, core.Nodes), dbOrd, upsertNode(tx, id), `DELETE FROM nodes WHERE doc_id = ? AND id = ?`, dd.map_("nodes"))
+}
+
+func designSystemColumn(doc *core.Document) string {
+	if ds := core.DesignSystemOf(doc); ds != nil {
+		return jsonv.Stringify(ds, "")
+	}
+	return ""
 }
 
 func upsertNode(tx querier, docID string) func(string, any, int) error {
@@ -457,8 +471,8 @@ func writeJournaled(tx querier, doc, prev *core.Document, version int64, now int
 		}
 	}
 	id := doc.Str("id")
-	res, err := tx.Exec(`UPDATE documents SET name = ?, root_ids = ?, version = ?, updated_at = ? WHERE id = ?`,
-		doc.Str("name"), jsonv.Stringify(doc.Arr("rootIds"), ""), version, now, id)
+	res, err := tx.Exec(`UPDATE documents SET name = ?, root_ids = ?, version = ?, updated_at = ?, design_system = ? WHERE id = ?`,
+		doc.Str("name"), jsonv.Stringify(doc.Arr("rootIds"), ""), version, now, designSystemColumn(doc), id)
 	if err != nil {
 		return 0, false, err
 	}

@@ -159,6 +159,10 @@ func init() {
 			z.Field{Name: "op", Schema: z.Literal("set_assets")},
 			z.Field{Name: "assets", Schema: z.Record(AssetNameSchema, z.Nullable(AssetSrcSchema))},
 		)),
+		z.Option("set_design_system", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("set_design_system")},
+			z.Field{Name: "designSystem", Schema: z.Nullable(DesignSystemSchema)},
+		)),
 		z.Option("paint", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("paint")},
 			z.Field{Name: "id", Schema: z.String()},
@@ -1240,6 +1244,18 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 			doc.Delete("assets")
 		}
 		return jsonv.NewObject("op", "set_assets", "assets", prev), nil
+
+	case "set_design_system":
+		var prev any
+		if cur := DesignSystemOf(doc); cur != nil {
+			prev = jsonv.Clone(cur)
+		}
+		if next := op.Obj("designSystem"); !designSystemEmpty(next) {
+			doc.Set("designSystem", jsonv.Clone(next))
+		} else {
+			doc.Delete("designSystem")
+		}
+		return jsonv.NewObject("op", "set_design_system", "designSystem", prev), nil
 
 	case "rename_document":
 		prev := doc.Str("name")

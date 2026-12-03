@@ -200,6 +200,8 @@ func Footprint(ops, inverse []any, doc *Document) ([]string, bool) {
 			f.add("assets")
 		case "rename_document":
 			f.add("name")
+		case "set_design_system":
+			f.add("designSystem")
 		default:
 			f.wide = true
 		}

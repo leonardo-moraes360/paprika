@@ -16,6 +16,7 @@ import {
   AssetSrc,
   ModeName,
   CollectionName,
+  DesignSystem,
   TokenName,
   TokenTypeName,
   TokenValue,
@@ -263,6 +264,11 @@ export const SetAssetsOp = z.object({
   assets: z.record(AssetName, AssetSrc.nullable()),
 });
 
+export const SetDesignSystemOp = z.object({
+  op: z.literal("set_design_system"),
+  designSystem: DesignSystem.nullable(),
+});
+
 export const RestoreOp = z.object({
   op: z.literal("restore"),
   nodes: z.array(Node),
@@ -293,6 +299,7 @@ export const Op = z.discriminatedUnion("op", [
   ConvertToFrameOp,
   ConvertToShapeOp,
   SetAssetsOp,
+  SetDesignSystemOp,
   PaintOp,
   SpriteFramesOp,
 ]);
@@ -810,6 +817,12 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       if (Object.keys(target).length === 0) delete doc.assets;
       return [{ op: "set_assets", assets: prev }];
     }
+    case "set_design_system": {
+      const prev = doc.designSystem ? structuredClone(doc.designSystem) : null;
+      if (op.designSystem && !designSystemEmpty(op.designSystem)) doc.designSystem = structuredClone(op.designSystem);
+      else delete doc.designSystem;
+      return [{ op: "set_design_system", designSystem: prev }];
+    }
     case "convert_to_frame": {
       const node = nodeAt(doc, op.id);
       if (!node) throw new OpError(`node "${op.id}" does not exist`, i);
@@ -894,6 +907,10 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
 function tokenAlive(doc: DocumentT, name: string): boolean {
   if (Object.hasOwn(doc.tokens, name)) return true;
   return Object.values(doc.modes ?? {}).some((m) => Object.hasOwn(m, name));
+}
+
+function designSystemEmpty(ds: NonNullable<DocumentT["designSystem"]>): boolean {
+  return ds.pages === undefined && ds.groups === undefined && ds.rules === undefined;
 }
 
 function clearTokenMeta(doc: DocumentT, name: string) {

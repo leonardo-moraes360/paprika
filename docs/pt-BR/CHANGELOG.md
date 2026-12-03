@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Design system para agentes** ([ADR 0019](adr/0019-design-system-no-workspace.md), PAP-A-142): um workspace pode escrever as regras de design ("Ações primárias usam o Botão primário; uma por tela"), agrupar os componentes e dizer em quais páginas mora o sistema. Ferramentas MCP novas: `get_design_system` devolve, numa chamada, os tokens (com todos os modos), os componentes (props, variantes, slots, tamanho), as regras e um hash de versão, cada item marcado com a origem; `set_design_rules` adiciona, edita ou remove regras num passo de desfazer. Uma regra pode levar uma checagem (`token-only`, `scale`, `font`, `prefer-component`) que o lint vai cobrar em seguida. Op nova `set_design_system` no `apply_ops`. O banco ganha a coluna `documents.design_system` (migração 4).
+
 ## 0.4.0 - 2026-12-03
 
 A quarta versão. O que ela traz:

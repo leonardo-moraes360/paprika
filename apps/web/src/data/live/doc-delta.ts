@@ -104,6 +104,8 @@ export function applyDelta(doc: Document, delta: DeltaMessage, owned: Set<object
     }
   }
   if (delta.name !== undefined) next.name = delta.name;
+  if (delta.designSystem === null) delete next.designSystem;
+  else if (delta.designSystem !== undefined) next.designSystem = delta.designSystem;
   if (delta.rootIds) next.rootIds = delta.rootIds;
   if (nodes) patchMap(owned, next, "nodes", nodes);
   if (delta.tokens) patchMap(owned, next, "tokens", delta.tokens);

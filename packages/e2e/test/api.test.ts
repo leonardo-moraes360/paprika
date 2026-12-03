@@ -211,7 +211,7 @@ describe("API: MCP", () => {
         "get_bounds",
         "create_folder", "rename_folder", "move_workspace", "place_reference",
         "lint_design", "list_workspace_ops", "list_workspaces", "move_nodes", "open_workspace", "path_info", "edit_path", "redo", "release_nodes",
-        "rename_workspace", "render_screenshot", "resize_image", "analyze_image", "compare_reference", "fit_to_reference", "trace_image", "propose_tokens", "set_assets", "set_tokens", "set_workspace_cover", "unarchive_workspace", "undo", "ungroup_nodes", "update_nodes",
+        "rename_workspace", "render_screenshot", "resize_image", "analyze_image", "compare_reference", "fit_to_reference", "trace_image", "propose_tokens", "set_assets", "set_tokens", "get_design_system", "set_design_rules", "set_workspace_cover", "unarchive_workspace", "undo", "ungroup_nodes", "update_nodes",
         "duplicate_nodes",
         "create_sprite", "paint_pixels", "get_pixels", "set_palette", "edit_frames", "export_sprite", "import_sprite",
         "claim_pin", "list_pins", "reply_pin", "resolve_pin", "update_pin", "wait_for_pins",
@@ -640,6 +640,43 @@ describe("API: MCP", () => {
     expect(ln).toMatchObject({ type: "path", fill: "#112233", d: "M0 10 L100 10 L100 0 L0 0 Z" });
     expect(ln.stroke).toBeUndefined();
     expect(textOf(await call(c, "outline_stroke", { id: "ln" }))).toMatch(/no stroke/);
+  });
+
+  it("design system: get_design_system lê tokens, componentes e regras; set_design_rules grava num passo de desfazer", async () => {
+    const c = client;
+    await call(c, "set_tokens", { tokens: { "ds.accent": "#c43d27" }, type: "color", collection: "ds" });
+    await call(c, "set_tokens", { mode: "dark", tokens: { "ds.accent": "#ff7a5c" } });
+    await call(c, "create_nodes", { nodes: [{ type: "frame", id: "ds-btn", name: "Primary button", component: true, width: 120, height: 40, fill: "$ds.accent" }] });
+    const before = (await c.callTool({ name: "get_design_system", arguments: {} })) as ToolResult & { structuredContent?: any };
+    assertOutput("get_design_system", before.structuredContent);
+    const token = before.structuredContent.tokens.find((t: any) => t.name === "ds.accent");
+    expect(token).toMatchObject({ value: "#c43d27", type: "color", collection: "ds", modes: { dark: "#ff7a5c" }, source: "local" });
+    expect(before.structuredContent.components.find((x: any) => x.id === "ds-btn")).toMatchObject({ name: "Primary button", width: 120, source: "local" });
+
+    const wrote = (await c.callTool({ name: "set_design_rules", arguments: {
+      rules: [
+        { id: "primary", text: "Primary actions use the Primary button; one per view.", check: { kind: "prefer-component", component: "ds-btn", match: "button" } },
+        { id: "colors", text: "Colors come from tokens.", check: { kind: "token-only", props: ["fill", "stroke", "color"] } },
+      ],
+      groups: [{ name: "Buttons", components: ["ds-btn"] }],
+    } })) as ToolResult & { structuredContent?: any };
+    expect(wrote.isError).toBeFalsy();
+    assertOutput("set_design_rules", wrote.structuredContent);
+
+    const after = (await c.callTool({ name: "get_design_system", arguments: { include: ["rules"] } })) as ToolResult & { structuredContent?: any };
+    assertOutput("get_design_system", after.structuredContent);
+    expect(after.structuredContent.version).not.toBe(before.structuredContent.version);
+    expect(after.structuredContent.tokens).toBeUndefined();
+    expect(after.structuredContent.rules.map((r: any) => [r.id, r.source])).toEqual([["primary", "local"], ["colors", "local"]]);
+    expect(after.structuredContent.groups).toEqual([{ name: "Buttons", components: ["ds-btn"] }]);
+
+    expect(textOf(await call(c, "set_design_rules", { rules: [{ id: "x", text: "t", check: { kind: "scale", props: ["gap"] } }] }))).toMatch(/scale check needs a collection or tokens/);
+    expect(textOf(await call(c, "set_design_rules", { rules: [{ id: "nova" }] }))).toMatch(/needs a text/);
+
+    expect(textOf(await call(c, "undo"))).toMatch(/"undone": true/);
+    const undone = (await c.callTool({ name: "get_design_system", arguments: {} })) as ToolResult & { structuredContent?: any };
+    expect(undone.structuredContent.rules).toEqual([]);
+    expect(undone.structuredContent.version).toBe(before.structuredContent.version);
   });
 
   it("semântica web e converter em caminho", async () => {
