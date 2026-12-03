@@ -2,9 +2,9 @@
 
 > English: [docs/en-US/ci.md](../en-US/ci.md)
 
-O CI do Paprika roda **apenas em pull requests** (`opened`, `synchronize`, `reopened`, `ready_for_review`). Nada roda em push nem depois do merge: a execução da PR é o gate. Um novo push na mesma PR cancela a execução que ainda está em andamento.
+O CI do Paprika roda **apenas em pull requests** (`opened`, `synchronize`, `reopened`, `ready_for_review`). A execução da PR é o gate; depois do merge só rodam as verificações leves abaixo. Um novo push na mesma PR cancela a execução que ainda está em andamento.
 
-O único workflow que roda em push é o [`pages.yml`](../../.github/workflows/pages.yml): é um deploy, não uma verificação. Quando uma mudança no site ou nas docs chega na `main`, ele gera o `apps/site` e publica no GitHub Pages ([apps/site/README.pt-BR.md](../../apps/site/README.pt-BR.md)). O [`docker-cache.yml`](../../.github/workflows/docker-cache.yml) também roda em push, só quando muda algo que a imagem Docker empacota: também não é verificação, só grava o cache de camadas do Docker que o job do PR lê (veja [Caches](#caches)). O [`release-image.yml`](../../.github/workflows/release-image.yml) só roda quando uma tag `v*` é enviada ou à mão: publica a imagem de uma versão, assinada e com SBOM ([docker.md](docker.md#imagens-publicadas)).
+Além do [`main-health.yml`](../../.github/workflows/main-health.yml) (verificações leves, abaixo), o [`pages.yml`](../../.github/workflows/pages.yml) roda em push: é um deploy, não uma verificação. Quando uma mudança no site ou nas docs chega na `main`, ele gera o `apps/site` e publica no GitHub Pages ([apps/site/README.pt-BR.md](../../apps/site/README.pt-BR.md)). O [`docker-cache.yml`](../../.github/workflows/docker-cache.yml) também roda em push, só quando muda algo que a imagem Docker empacota: também não é verificação, só grava o cache de camadas do Docker que o job do PR lê (veja [Caches](#caches)). O [`release-image.yml`](../../.github/workflows/release-image.yml) só roda quando uma tag `v*` é enviada ou à mão: publica a imagem de uma versão, assinada e com SBOM ([docker.md](docker.md#imagens-publicadas)).
 
 Tudo fica em um workflow, [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), mais o [`.github/dependabot.yml`](../../.github/dependabot.yml).
 
@@ -121,4 +121,4 @@ Atualizações de segurança (PRs para dependências vulneráveis fora do calend
 
 Para bloquear merge com CI vermelho, crie uma regra (ou ruleset) para a `main` em **Settings → Rules** exigindo o status check **CI OK**. Os alertas do CodeQL também aparecem como o check `CodeQL` quando o code scanning está ativo.
 
-Como o CodeQL só roda em PRs, não há análise da própria `main`: os alertas aparecem na PR, e não numa linha de base da branch padrão.
+O [`main-health.yml`](../../.github/workflows/main-health.yml) roda a cada push na `main`, toda semana (segunda, 06:17 UTC) e à mão: CodeQL para actions, JavaScript/TypeScript, Go e Rust, mais `go vet` e `govulncheck`. Ele dá à `main` uma linha de base própria de code scanning e um status de checagem, que diretórios de MCP como o Glama leem para a nota de manutenção. Não bloqueia nada; o gate continua sendo a PR.
