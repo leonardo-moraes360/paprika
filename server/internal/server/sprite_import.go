@@ -524,7 +524,7 @@ func registerSpriteImportTool(k spriteToolKit) {
 		}
 		scale := int(a.Num("pixelScale"))
 		if scale == 0 {
-			scale = max(1, min(32, (128+max(s.w, s.h)-1)/max(s.w, s.h)))
+			scale = defaultPixelScale(s.w, s.h)
 		}
 		node := jsonv.NewObject("type", "sprite", "name", s.name, "gridWidth", float64(s.w), "gridHeight", float64(s.h),
 			"colorMode", s.mode, "palette", jsonv.FromGo(s.palette), "transparentIndex", s.transp, "frames", s.frames,

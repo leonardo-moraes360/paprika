@@ -27,6 +27,13 @@ func spriteColorSchema() z.Schema {
 	return z.Union(z.Int().Min(0).Max(core.SpriteMaxPalette-1), z.String().Min(1).Max(64))
 }
 
+func defaultPixelScale(w, h int) int {
+	side := max(w, h)
+	return max(1, min(32, (spriteMinSide+side-1)/side))
+}
+
+const spriteMinSide = 256
+
 func spriteArgLabel(a *jsonv.Object, def string) string {
 	if a.Has("label") {
 		return a.Str("label")
@@ -93,7 +100,7 @@ func registerSpriteTools(k spriteToolKit) {
 		}
 		scale := int(a.Num("pixelScale"))
 		if scale == 0 {
-			scale = max(1, min(32, (128+max(gw, gh)-1)/max(gw, gh)))
+			scale = defaultPixelScale(gw, gh)
 		}
 		frames := make([]any, int(a.Num("frames")))
 		for i := range frames {
