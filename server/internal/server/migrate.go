@@ -30,6 +30,7 @@ var ErrNewerDatabase = errors.New("banco gravado por uma versão mais nova do Pa
 var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(2, &goose.GoFunc{RunTx: legacyColumns}, nil),
 	goose.NewGoMigration(3, &goose.GoFunc{RunTx: pinRecipientColumn}, nil),
+	goose.NewGoMigration(5, &goose.GoFunc{RunTx: libraryTables}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -46,6 +47,54 @@ func pinRecipientColumn(ctx context.Context, tx *sql.Tx) error {
 	return addColumns(ctx, tx, []columnAdd{
 		{"pins", "recipient", `ALTER TABLE pins ADD COLUMN recipient TEXT NOT NULL DEFAULT ''`},
 	})
+}
+
+func libraryTables(ctx context.Context, tx *sql.Tx) error {
+	if err := addColumns(ctx, tx, []columnAdd{
+		{"documents", "kind", `ALTER TABLE documents ADD COLUMN kind TEXT NOT NULL DEFAULT 'workspace' CHECK (kind IN ('workspace', 'library'))`},
+		{"documents", "description", `ALTER TABLE documents ADD COLUMN description TEXT NOT NULL DEFAULT ''`},
+	}); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS library_versions (
+  library_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  version    INTEGER NOT NULL,
+  notes      TEXT NOT NULL,
+  summary    TEXT NOT NULL,
+  snapshot   TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  actor      TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (library_id, version)
+);
+CREATE TABLE IF NOT EXISTS library_components (
+  library_id  TEXT NOT NULL,
+  version     INTEGER NOT NULL,
+  key         TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  description TEXT NOT NULL,
+  spec        TEXT NOT NULL,
+  PRIMARY KEY (library_id, version, key),
+  FOREIGN KEY (library_id, version) REFERENCES library_versions(library_id, version) ON DELETE CASCADE
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS library_components_fts USING fts5(
+  library_id UNINDEXED, version UNINDEXED, key UNINDEXED, name, description, props,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS library_components_fts_delete AFTER DELETE ON library_components BEGIN
+  DELETE FROM library_components_fts WHERE library_id = old.library_id AND version = old.version AND key = old.key;
+END;
+CREATE TABLE IF NOT EXISTS library_loads (
+  doc_id          TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  library_id      TEXT NOT NULL REFERENCES documents(id) ON DELETE RESTRICT,
+  version         INTEGER NOT NULL,
+  skipped_version INTEGER NOT NULL DEFAULT 0,
+  loaded_at       INTEGER NOT NULL,
+  PRIMARY KEY (doc_id, library_id)
+);
+CREATE INDEX IF NOT EXISTS library_loads_library ON library_loads(library_id);`)
+	return err
 }
 
 func addColumns(ctx context.Context, tx *sql.Tx, cols []columnAdd) error {

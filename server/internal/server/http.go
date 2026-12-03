@@ -552,6 +552,10 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 				send(c.Writer, 404, errBody(`workspace "`+id+`" does not exist`), "")
 			case errors.Is(err, ErrLastWorkspace):
 				send(c.Writer, 409, errBody("cannot delete the only workspace"), "")
+			case errors.As(err, new(*LibraryInUseError)):
+				var inUse *LibraryInUseError
+				errors.As(err, &inUse)
+				send(c.Writer, 409, jsonv.NewObject("error", err.Error(), "loadedBy", jsonv.FromGo(inUse.Users)), "")
 			case err != nil:
 				send(c.Writer, 500, errBody(err.Error()), "")
 			default:

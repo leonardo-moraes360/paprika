@@ -6,6 +6,8 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- Component libraries, part 1 ([ADR 0007](docs/en-US/adr/0007-component-libraries.md)): a library is a document of its own kind, created with `create_library` and listed with `list_libraries` (not among workspaces). It works like a workspace on the canvas and in the MCP; every component in it is shared unless marked `libraryHidden`. `publish_library` makes an immutable version with a summary of what was added, changed or removed, and `search_components` / `get_component` let agents find a component to reuse before drawing one. Loading a library into a workspace comes in the next change. The database gains the library tables (migration 5).
+
 ## 0.4.0 - 2026-12-03
 
 The fourth release. What it brings:

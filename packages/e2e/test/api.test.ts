@@ -215,6 +215,7 @@ describe("API: MCP", () => {
         "duplicate_nodes",
         "create_sprite", "paint_pixels", "get_pixels", "set_palette", "edit_frames", "export_sprite", "import_sprite",
         "claim_pin", "list_pins", "reply_pin", "resolve_pin", "update_pin", "wait_for_pins",
+        "create_library", "list_libraries", "publish_library", "search_components", "get_component",
       ].sort(),
     );
     for (const t of tools) expect(t.inputSchema.type).toBe("object");
@@ -2660,6 +2661,66 @@ describe("API: MCP", () => {
     expect(drawn.isError, textOf(drawn)).toBeFalsy();
     const bare = (await call(client, "create_workspace", { name: "Sem página" })) as Made;
     expect(bare.structuredContent.pageId).toBeUndefined();
+  });
+
+  it("bibliotecas: criar, publicar versão, buscar e ler componente (PAP-A-146)", async () => {
+    type Lib = { id: string; version: number; components: number; unpublishedChanges: boolean; loaded: boolean };
+    const made = (await call(client, "create_library", { name: "Marca e2e", description: "Controles da marca" })) as ToolResult & {
+      structuredContent: { library: Lib; pageId: string };
+    };
+    expect(made.isError, textOf(made)).toBeFalsy();
+    assertOutput("create_library", made.structuredContent);
+    const { library, pageId } = made.structuredContent;
+    const listedWs = (await call(client, "list_workspaces")) as ToolResult & { structuredContent: { workspaces: { id: string }[] } };
+    expect(listedWs.structuredContent.workspaces.map((w) => w.id)).not.toContain(library.id);
+
+    const drawn = await call(client, "create_nodes", {
+      workspaceId: library.id, parentId: pageId,
+      nodes: [{
+        type: "frame", id: "e2eBtn", name: "Botão primário", notes: "Ação principal", width: 120, height: 40, component: true,
+        componentProps: [{ name: "label", type: "text", default: "OK" }],
+        children: [{ type: "text", id: "e2eLbl", text: "OK", bind: { text: "label" } }],
+      }],
+    });
+    expect(drawn.isError, textOf(drawn)).toBeFalsy();
+
+    const dry = (await call(client, "publish_library", { libraryId: library.id, dryRun: true })) as ToolResult & { structuredContent: { version: number } };
+    expect(dry.isError, textOf(dry)).toBeFalsy();
+    assertOutput("publish_library", dry.structuredContent);
+    const pub = (await call(client, "publish_library", { libraryId: library.id, notes: "v1" })) as ToolResult & {
+      structuredContent: { version: number; summary: { added: { key: string }[] } };
+    };
+    expect(pub.isError, textOf(pub)).toBeFalsy();
+    assertOutput("publish_library", pub.structuredContent);
+    expect(pub.structuredContent.version).toBe(1);
+    expect(pub.structuredContent.summary.added.map((a) => a.key)).toEqual(["e2eBtn"]);
+    const again = await call(client, "publish_library", { libraryId: library.id });
+    expect(again.isError).toBe(true);
+    expect(textOf(again)).toContain("nothing changed");
+
+    const libs = (await call(client, "list_libraries", { query: "marca" })) as ToolResult & { structuredContent: { libraries: Lib[] } };
+    assertOutput("list_libraries", libs.structuredContent);
+    const listed = libs.structuredContent.libraries.find((l) => l.id === library.id)!;
+    expect(listed).toMatchObject({ version: 1, components: 1, unpublishedChanges: false, loaded: false });
+
+    const found = (await call(client, "search_components", { query: "botao", includeLocal: false })) as ToolResult & {
+      structuredContent: { components: { key: string; libraryId: string; link: string }[] };
+    };
+    assertOutput("search_components", found.structuredContent);
+    const hit = found.structuredContent.components.find((c) => c.libraryId === library.id)!;
+    expect(hit.key).toBe("e2eBtn");
+    expect(hit.link).toContain(`/w/${library.id}?`);
+
+    const spec = (await call(client, "get_component", { libraryId: library.id, key: "e2eBtn" })) as ToolResult & {
+      structuredContent: { published: boolean; version: number; props: { name: string }[] };
+    };
+    expect(spec.isError, textOf(spec)).toBeFalsy();
+    assertOutput("get_component", spec.structuredContent);
+    expect(spec.structuredContent).toMatchObject({ published: true, version: 1 });
+    expect(spec.structuredContent.props.map((p) => p.name)).toEqual(["label"]);
+
+    const res = await fetch(`${srv.url}/api/workspaces/${library.id}`, { method: "DELETE" });
+    expect(res.status).toBe(200);
   });
 
   it("posicionamento segue a intenção do agente (PAP-A-008)", async () => {

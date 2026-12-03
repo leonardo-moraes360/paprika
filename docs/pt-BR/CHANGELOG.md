@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- Bibliotecas de componentes, parte 1 ([ADR 0007](adr/0007-bibliotecas-de-componentes.md)): uma biblioteca é um documento de tipo próprio, criado com `create_library` e listado com `list_libraries` (fora da lista de workspaces). Funciona como um workspace no canvas e no MCP; todo componente nela é compartilhado, a menos que esteja marcado com `libraryHidden`. `publish_library` cria uma versão imutável com o resumo do que entrou, mudou ou saiu, e `search_components` / `get_component` deixam o agente achar um componente para reutilizar antes de desenhar outro. Carregar uma biblioteca num workspace vem na próxima mudança. O banco ganha as tabelas de biblioteca (migração 5).
+
 ## 0.4.0 - 2026-12-03
 
 A quarta versão. O que ela traz:

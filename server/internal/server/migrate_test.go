@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	_ "embed"
 	"errors"
+	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -37,6 +39,19 @@ func dbVersion(t *testing.T, db *sql.DB) int64 {
 	return v
 }
 
+func migrationCount(t *testing.T) (int64, int) {
+	t.Helper()
+	latest, err := latestMigration(migrationFiles, goMigrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := fs.Glob(migrationFiles, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return latest, len(files) + len(goMigrations)
+}
+
 func backups(t *testing.T, path string) []string {
 	t.Helper()
 	m, err := filepath.Glob(path + ".v*-to-v*.bak")
@@ -53,14 +68,15 @@ func TestMigrateFreshDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run.From != 0 || run.To != 3 || run.Applied != 3 || run.Backup != "" {
+	latest, steps := migrationCount(t)
+	if run.From != 0 || run.To != latest || run.Applied != steps || run.Backup != "" {
 		t.Fatalf("run = %+v", run)
 	}
 	if got := backups(t, path); len(got) != 0 {
 		t.Fatalf("backup on a fresh database: %v", got)
 	}
 	again, err := migrateDB(context.Background(), db, path, migrationFiles, goMigrations)
-	if err != nil || again.Applied != 0 || again.From != 3 || again.To != 3 {
+	if err != nil || again.Applied != 0 || again.From != latest || again.To != latest {
 		t.Fatalf("second run = %+v, %v", again, err)
 	}
 }
@@ -80,7 +96,8 @@ func TestMigrateV010Database(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	if v := dbVersion(t, s.DB()); v != 3 {
+	latest, _ := migrationCount(t)
+	if v := dbVersion(t, s.DB()); v != latest {
 		t.Fatalf("version = %d", v)
 	}
 	ws, err := s.ListWorkspaces()
@@ -91,7 +108,7 @@ func TestMigrateV010Database(t *testing.T) {
 		t.Fatalf("doc_changes = %v, %v", ok, err)
 	}
 	got := backups(t, path)
-	if len(got) != 1 || !strings.Contains(got[0], ".v0-to-v3.") {
+	if len(got) != 1 || !strings.Contains(got[0], fmt.Sprintf(".v0-to-v%d.", latest)) {
 		t.Fatalf("backups = %v", got)
 	}
 	bak := rawDB(t, got[0])
@@ -126,7 +143,8 @@ func TestMigrateFailureRollsBackAndRetries(t *testing.T) {
 	if _, err := migrateDB(context.Background(), db, path, migrationFiles, goMigrations); err != nil {
 		t.Fatal(err)
 	}
-	broken := append(append([]*goose.Migration{}, goMigrations...), goose.NewGoMigration(4, &goose.GoFunc{RunTx: func(ctx context.Context, tx *sql.Tx) error {
+	latest, _ := migrationCount(t)
+	broken := append(append([]*goose.Migration{}, goMigrations...), goose.NewGoMigration(latest+1, &goose.GoFunc{RunTx: func(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `ALTER TABLE documents ADD COLUMN extra TEXT NOT NULL DEFAULT ''`); err != nil {
 			return err
 		}
@@ -141,18 +159,18 @@ func TestMigrateFailureRollsBackAndRetries(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('documents') WHERE name = 'extra'`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("partial migration kept: %d %v", n, err)
 	}
-	if v := dbVersion(t, db); v != 3 {
+	if v := dbVersion(t, db); v != latest {
 		t.Fatalf("version after failure = %d", v)
 	}
 	if err := db.QueryRow(`SELECT COUNT(*) FROM paprika_migration_lock`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("lock left behind: %d %v", n, err)
 	}
-	fixed := append(append([]*goose.Migration{}, goMigrations...), goose.NewGoMigration(4, &goose.GoFunc{RunTx: func(ctx context.Context, tx *sql.Tx) error {
+	fixed := append(append([]*goose.Migration{}, goMigrations...), goose.NewGoMigration(latest+1, &goose.GoFunc{RunTx: func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `ALTER TABLE documents ADD COLUMN extra TEXT NOT NULL DEFAULT ''`)
 		return err
 	}}, nil))
 	run, err = migrateDB(context.Background(), db, path, migrationFiles, fixed)
-	if err != nil || run.From != 3 || run.To != 4 || run.Applied != 1 {
+	if err != nil || run.From != latest || run.To != latest+1 || run.Applied != 1 {
 		t.Fatalf("retry = %+v, %v", run, err)
 	}
 }
@@ -180,7 +198,8 @@ func TestMigrateConcurrentOpen(t *testing.T) {
 	}
 	db := rawDB(t, path)
 	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM goose_db_version WHERE version_id > 0`).Scan(&n); err != nil || n != 3 {
+	_, steps := migrationCount(t)
+	if err := db.QueryRow(`SELECT COUNT(*) FROM goose_db_version WHERE version_id > 0`).Scan(&n); err != nil || n != int(steps) {
 		t.Fatalf("version rows = %d, %v", n, err)
 	}
 }
