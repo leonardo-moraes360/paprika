@@ -9,7 +9,7 @@ import (
 
 func TestSidecarImagesDecodeEveryEmbeddedFormat(t *testing.T) {
 	doc := fixtureDoc(t, "wasm-images.paprika.json")
-	s, err := buildSidecarScene(doc, "board")
+	s, err := buildSidecarScene(doc, "board", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestSidecarImagesDecodeEveryEmbeddedFormat(t *testing.T) {
 func TestSidecarImagesLeaveABrokenPictureEmptyAndSaySo(t *testing.T) {
 	doc := fixtureDoc(t, "wasm-images.paprika.json")
 	core.GetNode(doc, "small").Set("src", "data:image/png;base64,iVBORw0KGgo=")
-	s, err := buildSidecarScene(doc, "board")
+	s, err := buildSidecarScene(doc, "board", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

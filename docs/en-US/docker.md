@@ -104,7 +104,13 @@ mkdir -p import && cp ~/art/hero.aseprite import/
 
 `render_screenshot` (both renderers), `/api/screenshot`, `export_image` in PNG, JPEG, WebP and AVIF, `compare_reference` and `fit_to_reference` are drawn by `paprika-render` from a display list the Go core builds ([ADR 0012](adr/0012-server-render-without-chromium.md)). The result has `painter: "paprika-render"`. It matches Chrome at 0.997 or more on every fixture board. What it does not draw, `warnings` names, grouped by rule:
 
-- **Text outside Inter.** Only the embedded Inter weights are drawn; text in another family, with rich runs or a link is left out. Google Fonts are not fetched.
+- **Text in other fonts** ([ADR 0016](adr/0016-server-text-beyond-inter.md)).
+  - **How it is drawn.** Text in a family other than Inter is drawn with that family's font file, fetched from Google Fonts the first time it is used and cached in `/data/fonts/cache`. Characters the family lacks fall back to Inter and then to the Noto family of their script: CJK (Japanese by default), Arabic, Hebrew, Indic scripts, Thai and so on. Emoji use Noto Color Emoji.
+  - **Generic names.** `serif` uses Noto Serif and `monospace` uses Noto Sans Mono.
+  - **Offline.** Put TTF or OTF files in `/data/fonts/local`, or in the folders listed in `PAPRIKA_FONT_DIRS`. They are matched by the family name inside the file. `PAPRIKA_WEB_FONTS=off` stops the downloads.
+  - **What `warnings` names.** A family that could not be loaded, with the reason and the folder to use, and characters no font covers (drawn as empty boxes).
+  - **Not drawn yet.** Rich runs and links are still left out.
+  - **Box sizes.** They keep the estimate the canvas uses (PAP-A-133).
 - **Color filters.** `saturate`, `grayscale`, `brightness`, `sepia`, `invert` and `hue-rotate` (in `filter` or `backdropFilter`) are drawn without their effect; the blur is kept.
 - **A few shapes.** A backdrop filter on an ellipse or a path, and remote, GIF and SVG images.
 

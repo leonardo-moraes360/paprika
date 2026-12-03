@@ -84,6 +84,7 @@ type RenderRequest struct {
 	Texts         string                 `protobuf:"bytes,10,opt,name=texts,proto3" json:"texts,omitempty"`
 	Gradients     string                 `protobuf:"bytes,11,opt,name=gradients,proto3" json:"gradients,omitempty"`
 	Images        []*Image               `protobuf:"bytes,12,rep,name=images,proto3" json:"images,omitempty"`
+	Fonts         []string               `protobuf:"bytes,13,rep,name=fonts,proto3" json:"fonts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -202,6 +203,101 @@ func (x *RenderRequest) GetImages() []*Image {
 	return nil
 }
 
+func (x *RenderRequest) GetFonts() []string {
+	if x != nil {
+		return x.Fonts
+	}
+	return nil
+}
+
+type LoadFontRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoadFontRequest) Reset() {
+	*x = LoadFontRequest{}
+	mi := &file_render_v1_render_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoadFontRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoadFontRequest) ProtoMessage() {}
+
+func (x *LoadFontRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_render_v1_render_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoadFontRequest.ProtoReflect.Descriptor instead.
+func (*LoadFontRequest) Descriptor() ([]byte, []int) {
+	return file_render_v1_render_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *LoadFontRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *LoadFontRequest) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+type LoadFontResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoadFontResponse) Reset() {
+	*x = LoadFontResponse{}
+	mi := &file_render_v1_render_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoadFontResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoadFontResponse) ProtoMessage() {}
+
+func (x *LoadFontResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_render_v1_render_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoadFontResponse.ProtoReflect.Descriptor instead.
+func (*LoadFontResponse) Descriptor() ([]byte, []int) {
+	return file_render_v1_render_proto_rawDescGZIP(), []int{2}
+}
+
 type Image struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Width         uint32                 `protobuf:"varint,1,opt,name=width,proto3" json:"width,omitempty"`
@@ -213,7 +309,7 @@ type Image struct {
 
 func (x *Image) Reset() {
 	*x = Image{}
-	mi := &file_render_v1_render_proto_msgTypes[1]
+	mi := &file_render_v1_render_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -225,7 +321,7 @@ func (x *Image) String() string {
 func (*Image) ProtoMessage() {}
 
 func (x *Image) ProtoReflect() protoreflect.Message {
-	mi := &file_render_v1_render_proto_msgTypes[1]
+	mi := &file_render_v1_render_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -238,7 +334,7 @@ func (x *Image) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Image.ProtoReflect.Descriptor instead.
 func (*Image) Descriptor() ([]byte, []int) {
-	return file_render_v1_render_proto_rawDescGZIP(), []int{1}
+	return file_render_v1_render_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Image) GetWidth() uint32 {
@@ -275,7 +371,7 @@ type RenderResponse struct {
 
 func (x *RenderResponse) Reset() {
 	*x = RenderResponse{}
-	mi := &file_render_v1_render_proto_msgTypes[2]
+	mi := &file_render_v1_render_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -287,7 +383,7 @@ func (x *RenderResponse) String() string {
 func (*RenderResponse) ProtoMessage() {}
 
 func (x *RenderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_render_v1_render_proto_msgTypes[2]
+	mi := &file_render_v1_render_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -300,7 +396,7 @@ func (x *RenderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenderResponse.ProtoReflect.Descriptor instead.
 func (*RenderResponse) Descriptor() ([]byte, []int) {
-	return file_render_v1_render_proto_rawDescGZIP(), []int{2}
+	return file_render_v1_render_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *RenderResponse) GetData() []byte {
@@ -342,7 +438,7 @@ var File_render_v1_render_proto protoreflect.FileDescriptor
 
 const file_render_v1_render_proto_rawDesc = "" +
 	"\n" +
-	"\x16render/v1/render.proto\x12\trender.v1\"\xc6\x02\n" +
+	"\x16render/v1/render.proto\x12\trender.v1\"\xdc\x02\n" +
 	"\rRenderRequest\x12\x14\n" +
 	"\x05items\x18\x01 \x03(\x02R\x05items\x12\x14\n" +
 	"\x05paths\x18\x02 \x01(\tR\x05paths\x12\x14\n" +
@@ -358,7 +454,12 @@ const file_render_v1_render_proto_rawDesc = "" +
 	"\x05texts\x18\n" +
 	" \x01(\tR\x05texts\x12\x1c\n" +
 	"\tgradients\x18\v \x01(\tR\tgradients\x12(\n" +
-	"\x06images\x18\f \x03(\v2\x10.render.v1.ImageR\x06images\"I\n" +
+	"\x06images\x18\f \x03(\v2\x10.render.v1.ImageR\x06images\x12\x14\n" +
+	"\x05fonts\x18\r \x03(\tR\x05fonts\"5\n" +
+	"\x0fLoadFontRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\"\x12\n" +
+	"\x10LoadFontResponse\"I\n" +
 	"\x05Image\x12\x14\n" +
 	"\x05width\x18\x01 \x01(\rR\x05width\x12\x16\n" +
 	"\x06height\x18\x02 \x01(\rR\x06height\x12\x12\n" +
@@ -373,9 +474,10 @@ const file_render_v1_render_proto_rawDesc = "" +
 	"\x12FORMAT_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
 	"FORMAT_PNG\x10\x01\x12\x0f\n" +
-	"\vFORMAT_RGBA\x10\x022N\n" +
+	"\vFORMAT_RGBA\x10\x022\x93\x01\n" +
 	"\rRenderService\x12=\n" +
-	"\x06Render\x12\x18.render.v1.RenderRequest\x1a\x19.render.v1.RenderResponseBGZEgithub.com/leonardo-moraes360/paprika/server/internal/render/renderv1b\x06proto3"
+	"\x06Render\x12\x18.render.v1.RenderRequest\x1a\x19.render.v1.RenderResponse\x12C\n" +
+	"\bLoadFont\x12\x1a.render.v1.LoadFontRequest\x1a\x1b.render.v1.LoadFontResponseBGZEgithub.com/leonardo-moraes360/paprika/server/internal/render/renderv1b\x06proto3"
 
 var (
 	file_render_v1_render_proto_rawDescOnce sync.Once
@@ -390,21 +492,25 @@ func file_render_v1_render_proto_rawDescGZIP() []byte {
 }
 
 var file_render_v1_render_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_render_v1_render_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_render_v1_render_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_render_v1_render_proto_goTypes = []any{
-	(Format)(0),            // 0: render.v1.Format
-	(*RenderRequest)(nil),  // 1: render.v1.RenderRequest
-	(*Image)(nil),          // 2: render.v1.Image
-	(*RenderResponse)(nil), // 3: render.v1.RenderResponse
+	(Format)(0),              // 0: render.v1.Format
+	(*RenderRequest)(nil),    // 1: render.v1.RenderRequest
+	(*LoadFontRequest)(nil),  // 2: render.v1.LoadFontRequest
+	(*LoadFontResponse)(nil), // 3: render.v1.LoadFontResponse
+	(*Image)(nil),            // 4: render.v1.Image
+	(*RenderResponse)(nil),   // 5: render.v1.RenderResponse
 }
 var file_render_v1_render_proto_depIdxs = []int32{
 	0, // 0: render.v1.RenderRequest.format:type_name -> render.v1.Format
-	2, // 1: render.v1.RenderRequest.images:type_name -> render.v1.Image
+	4, // 1: render.v1.RenderRequest.images:type_name -> render.v1.Image
 	0, // 2: render.v1.RenderResponse.format:type_name -> render.v1.Format
 	1, // 3: render.v1.RenderService.Render:input_type -> render.v1.RenderRequest
-	3, // 4: render.v1.RenderService.Render:output_type -> render.v1.RenderResponse
-	4, // [4:5] is the sub-list for method output_type
-	3, // [3:4] is the sub-list for method input_type
+	2, // 4: render.v1.RenderService.LoadFont:input_type -> render.v1.LoadFontRequest
+	5, // 5: render.v1.RenderService.Render:output_type -> render.v1.RenderResponse
+	3, // 6: render.v1.RenderService.LoadFont:output_type -> render.v1.LoadFontResponse
+	5, // [5:7] is the sub-list for method output_type
+	3, // [3:5] is the sub-list for method input_type
 	3, // [3:3] is the sub-list for extension type_name
 	3, // [3:3] is the sub-list for extension extendee
 	0, // [0:3] is the sub-list for field type_name
@@ -421,7 +527,7 @@ func file_render_v1_render_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_render_v1_render_proto_rawDesc), len(file_render_v1_render_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

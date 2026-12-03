@@ -50,6 +50,7 @@ type DisplayList struct {
 	Gradients  string
 	Images     []string
 	Fonts      []string
+	Missing    []string
 	Count      int
 	Painted    map[string]bool
 	DOMPainted map[string]bool
@@ -538,7 +539,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 	var out []float64
 	var paths, texts, gradients, images []string
 	imageIndex := map[string]int{}
-	var fontIDs []string
+	var fontIDs, missingGlyphs []string
 	fontSlots := map[string]int{}
 	fontIndex := func(id string) int {
 		if i, ok := fontSlots[id]; ok {
@@ -948,6 +949,9 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				}
 				color, ok := fieldColor(doc, n, "color", ModeOf(doc, n))
 				if shaped := ShapedRunOf(doc, n, b.Width, scale, opts.Fonts); shaped != nil {
+					if shaped.Missing > 0 {
+						missingGlyphs = append(missingGlyphs, id)
+					}
 					if len(shaped.Lines) > 0 && ok && color[3] > 0 {
 						texts = append(texts, encodeShapedRun(shaped, fontIndex))
 						out = append(out, kindText, b.X, b.Y, b.Width, b.Height, float64(len(texts)-1), n.Num("rotation"), o, color[0], color[1], color[2], color[3])
@@ -985,7 +989,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 	for i, v := range out {
 		data[i] = float32(v)
 	}
-	return DisplayList{data, strings.Join(paths, "\n"), strings.Join(texts, "\n"), strings.Join(gradients, "\n"), images, fontIDs, len(out) / DisplayStride, painted, domPainted}
+	return DisplayList{data, strings.Join(paths, "\n"), strings.Join(texts, "\n"), strings.Join(gradients, "\n"), images, fontIDs, missingGlyphs, len(out) / DisplayStride, painted, domPainted}
 }
 
 type GlyphLine struct {

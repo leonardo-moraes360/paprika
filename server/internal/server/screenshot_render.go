@@ -36,11 +36,32 @@ func (c *Chrome) sidecarFor(doc *core.Document, rootID, mode string) *render.Cli
 	if os.Getenv("PAPRIKA_PAINTER") == "chromium" {
 		return nil
 	}
-	s, err := buildSidecarScene(docForMode(doc, rootID, mode), rootID)
+	s, err := buildSidecarScene(docForMode(doc, rootID, mode), rootID, c.shapeFonts(context.Background()))
 	if err != nil || len(s.notes()) > 0 {
 		return nil
 	}
 	return c.Render
+}
+
+func (c *Chrome) shapeFonts(ctx context.Context) *shapeFonts {
+	if c.Shapes == nil {
+		return nil
+	}
+	return newShapeFonts(ctx, c.Shapes)
+}
+
+func (c *Chrome) FontData(id string) []byte {
+	if c.Shapes != nil {
+		if f := c.Shapes.ByID(id); f != nil {
+			return f.Data
+		}
+	}
+	for _, w := range []int{400, 600, 700} {
+		if f := interFont(w); f != nil && f.ID == id {
+			return f.Data
+		}
+	}
+	return nil
 }
 
 type sidecarScene struct {
@@ -53,9 +74,10 @@ type sidecarScene struct {
 	roots             []string
 	boxes             map[string]core.LayoutBox
 	doc               *core.Document
+	fonts             *shapeFonts
 }
 
-func buildSidecarScene(doc *core.Document, rootID string) (*sidecarScene, error) {
+func buildSidecarScene(doc *core.Document, rootID string, sf *shapeFonts) (*sidecarScene, error) {
 	pageID := ""
 	var roots []string
 	var page *core.Node
@@ -86,7 +108,10 @@ func buildSidecarScene(doc *core.Document, rootID string) (*sidecarScene, error)
 	if err != nil {
 		return nil, err
 	}
-	s := &sidecarScene{opts: core.DisplayListOptions{Standalone: true}, roots: roots, boxes: boxes, doc: doc}
+	s := &sidecarScene{opts: core.DisplayListOptions{Standalone: true}, roots: roots, boxes: boxes, doc: doc, fonts: sf}
+	if sf != nil {
+		s.opts.Fonts = sf
+	}
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, id := range roots {
 		b, ok := boxes[id]
@@ -123,7 +148,7 @@ func buildSidecarScene(doc *core.Document, rootID string) (*sidecarScene, error)
 
 func (c *Chrome) renderSidecar(ctx context.Context, client *render.Client, doc *core.Document, rootID string, scale float64, mode string) ([]byte, int, int, float64, error) {
 	doc = docForMode(doc, rootID, mode)
-	s, err := buildSidecarScene(doc, rootID)
+	s, err := buildSidecarScene(doc, rootID, c.shapeFonts(ctx))
 	if err != nil {
 		return nil, 0, 0, 0, err
 	}
@@ -149,6 +174,7 @@ func (c *Chrome) renderSidecar(ctx context.Context, client *render.Client, doc *
 		Zoom:       scale,
 		Background: s.background,
 		Format:     renderv1.Format_FORMAT_PNG,
+		Fonts:      s.list.Fonts,
 	})
 	if err != nil {
 		return nil, 0, 0, 0, fmt.Errorf("screenshot falhou (%s): %w", sidecarPainter, err)
@@ -160,7 +186,7 @@ func (c *Chrome) PainterNotes(doc *core.Document, rootID, mode string, wasm bool
 	if (wasm && c.sidecar() == nil) || c.sidecarFor(doc, rootID, mode) == nil {
 		return "", nil
 	}
-	s, err := buildSidecarScene(docForMode(doc, rootID, mode), rootID)
+	s, err := buildSidecarScene(docForMode(doc, rootID, mode), rootID, c.shapeFonts(context.Background()))
 	if err != nil {
 		return sidecarPainter, nil
 	}
@@ -197,7 +223,11 @@ func (s *sidecarScene) notes() []string {
 		if t != "group" && t != "page" && !s.list.Painted[id] {
 			if _, placed := s.boxes[id]; placed && drawsSomething(n) {
 				why := "outside its clip"
-				if r := core.StandaloneRule(s.doc, n); r != nil {
+				var fs core.FontSet
+				if s.fonts != nil {
+					fs = s.fonts
+				}
+				if r := core.StandaloneRuleWith(s.doc, n, fs); r != nil {
 					why = r.ID
 				}
 				reasons[why] = append(reasons[why], id)
@@ -212,6 +242,10 @@ func (s *sidecarScene) notes() []string {
 	}
 	for _, id := range s.roots {
 		walk(id)
+	}
+	notes = append(notes, s.fonts.notes()...)
+	if len(s.list.Missing) > 0 {
+		notes = append(notes, fmt.Sprintf("some characters have no glyph in the node's font or the fallback fonts and are drawn as empty boxes in %s", listIDs(s.list.Missing)))
 	}
 	if len(colorless) > 0 {
 		notes = append(notes, fmt.Sprintf("color filters (saturate, grayscale, brightness, sepia, invert, hue-rotate) are drawn without their effect on %s; blur is kept. Install Chromium for the full screenshot: %s", listIDs(colorless), chromiumInstallCommand))

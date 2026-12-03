@@ -143,7 +143,7 @@ func TestSidecarDrawsASpriteWithPixelEdges(t *testing.T) {
 			t.Fatalf("(%d,%d): %02x%02x%02x", p.x, p.y, r>>8, g>>8, b>>8)
 		}
 	}
-	s, err := buildSidecarScene(doc, "f")
+	s, err := buildSidecarScene(doc, "f", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

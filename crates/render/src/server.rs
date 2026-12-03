@@ -1,16 +1,18 @@
 use crate::cpu::CpuRenderer;
 use crate::scene::{Picture, STRIDE, Scene};
 use crate::text::Fonts;
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
 use tonic::{Request, Response, Status};
 use vello::kurbo::Affine;
+use vello::peniko::{Blob, FontData};
 
 pub mod pb {
     tonic::include_proto!("render.v1");
 }
 
 use pb::render_service_server::RenderService;
-use pb::{Format, RenderRequest, RenderResponse};
+use pb::{Format, LoadFontRequest, LoadFontResponse, RenderRequest, RenderResponse};
 
 pub const MAX_SIDE: u32 = 16_384;
 pub const MAX_PIXELS: u64 = 64 * 1024 * 1024;
@@ -41,6 +43,83 @@ pub fn fonts() -> &'static Fonts {
         }
         fonts
     })
+}
+
+pub const FONT_CACHE_BYTES: usize = 256 * 1024 * 1024;
+pub const MISSING_FONTS: &str = "fonts not loaded: ";
+
+#[derive(Default)]
+pub struct FontStore {
+    fonts: HashMap<String, (FontData, usize, u64)>,
+    bytes: usize,
+    tick: u64,
+}
+
+impl FontStore {
+    pub fn load(&mut self, id: &str, data: Vec<u8>, cap: usize) -> Result<(), String> {
+        if id.is_empty() {
+            return Err("font id is empty".into());
+        }
+        skrifa::FontRef::new(&data).map_err(|e| format!("font {id}: {e}"))?;
+        self.tick += 1;
+        if let Some(old) = self.fonts.remove(id) {
+            self.bytes -= old.1;
+        }
+        let len = data.len();
+        self.fonts.insert(
+            id.to_string(),
+            (FontData::new(Blob::new(Arc::new(data)), 0), len, self.tick),
+        );
+        self.bytes += len;
+        while self.bytes > cap && self.fonts.len() > 1 {
+            let oldest = self
+                .fonts
+                .iter()
+                .filter(|(k, _)| k.as_str() != id)
+                .min_by_key(|(_, v)| v.2)
+                .map(|(k, _)| k.clone());
+            let Some(k) = oldest else { break };
+            if let Some(v) = self.fonts.remove(&k) {
+                self.bytes -= v.1;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn resolve(&mut self, ids: &[String]) -> Result<Vec<FontData>, Vec<String>> {
+        self.tick += 1;
+        let tick = self.tick;
+        let mut out = Vec::with_capacity(ids.len());
+        let mut missing = Vec::new();
+        for id in ids {
+            match self.fonts.get_mut(id) {
+                Some(v) => {
+                    v.2 = tick;
+                    out.push(v.0.clone());
+                }
+                None => missing.push(id.clone()),
+            }
+        }
+        if missing.is_empty() {
+            Ok(out)
+        } else {
+            Err(missing)
+        }
+    }
+}
+
+pub fn font_store() -> &'static Mutex<FontStore> {
+    static STORE: OnceLock<Mutex<FontStore>> = OnceLock::new();
+    STORE.get_or_init(|| Mutex::new(FontStore::default()))
+}
+
+pub fn load_font(req: &LoadFontRequest) -> Result<LoadFontResponse, Status> {
+    font_store()
+        .lock()
+        .map_err(|_| Status::internal("font store poisoned"))?
+        .load(&req.id, req.data.clone(), FONT_CACHE_BYTES)
+        .map_err(Status::invalid_argument)?;
+    Ok(LoadFontResponse {})
 }
 
 pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
@@ -76,7 +155,17 @@ pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
             )));
         }
     };
+    let fonts_used = if req.fonts.is_empty() {
+        Vec::new()
+    } else {
+        font_store()
+            .lock()
+            .map_err(|_| Status::internal("font store poisoned"))?
+            .resolve(&req.fonts)
+            .map_err(|missing| Status::not_found(format!("{MISSING_FONTS}{}", missing.join(","))))?
+    };
     let mut scene = Scene::parse_tables(&req.items, &req.paths, &req.texts, &req.gradients);
+    scene.fonts = fonts_used;
     scene.images = req
         .images
         .iter()
@@ -132,6 +221,17 @@ impl RenderService for Service {
             .map_err(|e| Status::internal(e.to_string()))?
             .map(Response::new)
     }
+
+    async fn load_font(
+        &self,
+        request: Request<LoadFontRequest>,
+    ) -> Result<Response<LoadFontResponse>, Status> {
+        let req = request.into_inner();
+        tokio::task::spawn_blocking(move || load_font(&req))
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?
+            .map(Response::new)
+    }
 }
 
 #[cfg(test)]
@@ -152,6 +252,7 @@ mod tests {
             texts: String::new(),
             gradients: String::new(),
             images: Vec::new(),
+            fonts: Vec::new(),
         }
     }
 
@@ -188,6 +289,61 @@ mod tests {
         req.texts.clear();
         let res = render(&req).unwrap();
         assert!(res.data.chunks(4).all(|p| p[0] == 255));
+    }
+
+    #[test]
+    fn paints_shaped_glyphs_from_a_loaded_font() {
+        let bold = INTER[2].1.to_vec();
+        load_font(&LoadFontRequest {
+            id: "test-bold".into(),
+            data: bold,
+        })
+        .unwrap();
+        let mut items = vec![0.0; STRIDE];
+        items[..12].copy_from_slice(&[5.0, 0.0, 0.0, 8.0, 8.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+        let mut req = request(items, Format::Rgba);
+        let gid = {
+            use skrifa::MetadataProvider;
+            skrifa::FontRef::new(INTER[2].1)
+                .unwrap()
+                .charmap()
+                .map('I')
+                .unwrap()
+                .to_u32()
+        };
+        req.texts = format!("g 16|7 0 {gid} 0 7");
+        req.fonts = vec!["test-bold".into()];
+        let res = render(&req).unwrap();
+        assert!(res.data.chunks(4).any(|p| p[0] < 128));
+        req.fonts = vec!["nope".into(), "test-bold".into()];
+        let err = render(&req).unwrap_err();
+        assert_eq!(err.code(), tonic::Code::NotFound);
+        assert_eq!(err.message(), "fonts not loaded: nope");
+        assert_eq!(
+            load_font(&LoadFontRequest {
+                id: "bad".into(),
+                data: b"nope".to_vec()
+            })
+            .unwrap_err()
+            .code(),
+            tonic::Code::InvalidArgument
+        );
+    }
+
+    #[test]
+    fn font_store_evicts_the_least_recently_used() {
+        let mut store = FontStore::default();
+        let a = INTER[0].1.to_vec();
+        let size = a.len();
+        store.load("a", a.clone(), size * 2 + 1).unwrap();
+        store.load("b", a.clone(), size * 2 + 1).unwrap();
+        store.resolve(&["a".into()]).unwrap();
+        store.load("c", a, size * 2 + 1).unwrap();
+        assert!(store.resolve(&["a".into(), "c".into()]).is_ok());
+        assert_eq!(
+            store.resolve(&["b".into()]).unwrap_err(),
+            vec!["b".to_string()]
+        );
     }
 
     #[test]

@@ -6,6 +6,7 @@ option go_package = "github.com/leonardo-moraes360/paprika/server/internal/rende
 
 service RenderService {
   rpc Render(RenderRequest) returns (RenderResponse);
+  rpc LoadFont(LoadFontRequest) returns (LoadFontResponse);
 }
 
 enum Format {
@@ -27,7 +28,15 @@ message RenderRequest {
   string texts = 10;
   string gradients = 11;
   repeated Image images = 12;
+  repeated string fonts = 13;
 }
+
+message LoadFontRequest {
+  string id = 1;
+  bytes data = 2;
+}
+
+message LoadFontResponse {}
 
 message Image {
   uint32 width = 1;
