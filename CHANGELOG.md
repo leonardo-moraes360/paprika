@@ -6,13 +6,24 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-03
+
+The fourth release. What it brings:
+
+- **Roles in a team.** Every member is an admin, editor, commenter or viewer, and every peer enforces it. Only admins invite, change roles and remove; the founder can hand the founding over and then leave. The **Team** tab shows each role and a **Founder** label, and a commenter or viewer sees what their role allows. **Every member of a team must update together** (team format `paprika-team/2`).
+- **Comments for humans and agents.** The pin tool is now **Comment** (`I`), and each comment has a recipient: any agent, one agent, everyone or one person. Only comments for agents are tasks for agents.
+- **Cap your agents** at editor, commenter or viewer, enforced by the whole team.
+- **Send a suggestion** to the project from the app.
+
+The full list:
+
 - Team roles, part 1 ([ADR 0018](docs/en-US/adr/0018-team-roles.md)): every member of a team is an **admin**, **editor**, **commenter** or **viewer**, and every peer enforces it when it accepts an envelope, so a viewer's edits never reach the others. Only admins invite (an invite carries the role, editor by default), remove members and change roles; the founder is always admin, can hand the founder role to another admin and then leave. HTTP: `role` on `POST /api/team/invites`, new `PUT /api/team/members/<key>/role` and `POST /api/team/handover`; `GET /api/team` reports each member's role and your own. **Every member of a team must update together:** peers now exchange a team format (`paprika-team/2`) and refuse a peer without it. Existing teams keep their members; the founder's instance marks when roles start, and from then on only admins add people.
 - Team roles in the **Team** tab: each person shows their role and the founder a **Founder** label. Admins get a **…** menu per person to change the role (taking rights away asks first), hand the founding over (only the founder, only to an admin) and remove; **Invite** asks which role the person joins as (editor, commenter or viewer). Your own row has **Your agents can** (the same as you, only comment, only view). A commenter or viewer sees what the role allows in the tab and a **Comments only** / **Read only** badge in the top bar of a shared workspace, and an edit the team refuses shows a warning saying why and who can change it, instead of a red failure. Invite and the menu are hidden from non-admins; **Leave the team** moved to the bottom of the tab.
 - Team roles, agent cap: a member can cap their own agents at editor, commenter or viewer (`PUT /api/team/agents/cap`), written in each agent's certificate so every peer enforces it; the member's own server refuses a capped agent's write first, and the MCP error says the agent is capped and who can lift it. Certificates with a cap use `paprika-cert/2`.
 - Team roles, part 2: comments travel in their own document per workspace (`<doc>/pins`), so a commenter's pins and replies reach the team while their canvas edits are refused. A viewer's or commenter's own server now refuses what the team would refuse, before it leaves the machine: HTTP answers `403` (ops, renaming, pins), the MCP and the canvas show the error naming the role. Older pins keep showing. Also fixes a rare race where a remote change arriving right after a local edit could undo that edit on the local server.
-
+- **Send a suggestion.** The overview side menu and **About Paprika** open a dialog to send an idea or a bug report: it opens a GitHub issue form already filled with the version and what you wrote, and nothing is sent until you submit it on GitHub.
+- Desktop app prototype ([ADR 0017](docs/en-US/adr/0017-desktop-app-tauri.md), proposed): a Linux build of Paprika in a Tauri window that starts and stops its own server. A release keeps the `.deb` and AppImage as a workflow artifact; nothing is published to a store.
 - Comments in the app (part 2 of comments for humans and agents). The pin tool is now **Comment** (`I`) and the panel **Comments** (`Shift+I`). The new comment box has a **To** field: any agent (the default), an agent by name, everyone on the team (**Just a note** without team mode) or one member. The panel filters by recipient (**For me**, **Agents**, **All**) on top of the status, each item shows who it is for, and the card changes it. A pin for a person takes that person's color on the canvas, and the top bar chip says "N for you" while there are open comments for you.
-
 - Comments have a recipient (server, MCP and team sync; the app follows in the next change). Each pin now carries `to`: any agent (the default, and every existing pin), one agent by name (`agent:<name>`), everyone (`people`) or one team member (`person:<id>`). Only comments for agents are tasks: `list_pins`, `openPins` and `wait_for_pins` show pins for any agent plus the ones named to the caller; `list_pins {to: "people" | "all"}` reads the rest. `claim_pin`, `resolve_pin` and `update_pin` refuse a comment for people or for another agent, and `reply_pin` still works on any pin. The HTTP API takes `to` on `POST /api/pins` and `PATCH /api/pins/<id>`, and team sync carries it. The database gains a `pins.recipient` column (migration 3).
 
 ## 0.3.0 - 2026-12-03
