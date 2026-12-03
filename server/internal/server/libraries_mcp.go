@@ -117,7 +117,7 @@ func (m *MCP) addLibraryTools(add func(name string, schema *z.ObjectSchema, h fu
 }
 
 func containsAll(hay, words string) bool {
-	for _, w := range strings.Fields(words) {
+	for w := range strings.FieldsSeq(words) {
 		if !strings.Contains(hay, w) {
 			return false
 		}

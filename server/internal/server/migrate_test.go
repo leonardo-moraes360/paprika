@@ -199,7 +199,7 @@ func TestMigrateConcurrentOpen(t *testing.T) {
 	db := rawDB(t, path)
 	var n int
 	_, steps := migrationCount(t)
-	if err := db.QueryRow(`SELECT COUNT(*) FROM goose_db_version WHERE version_id > 0`).Scan(&n); err != nil || n != int(steps) {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM goose_db_version WHERE version_id > 0`).Scan(&n); err != nil || n != steps {
 		t.Fatalf("version rows = %d, %v", n, err)
 	}
 }
