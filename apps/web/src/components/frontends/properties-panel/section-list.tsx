@@ -125,7 +125,7 @@ export function SectionList({
   const orderKey = ordered.map((item) => item.key).join("|");
   const ownersKey = Object.entries(owners)
     .map(([key, owner]) => `${key}=${owner.id}`)
-    .sort()
+    .sort((a, b) => a.localeCompare(b))
     .join("|");
 
   useReorderMotion(root, orderKey, ownersKey);
