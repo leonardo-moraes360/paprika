@@ -53,19 +53,18 @@ jobs:
           INPUT_TAG: ${{ github.event.inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
           if [ "$EVENT" = pull_request ]; then
             base=$(git show "$BASE_SHA:package.json" | jq -r .version)
-            head=$(git show "$HEAD_SHA:package.json" | jq -r .version)
+            head=$(jq -r .version package.json)
             if [ "$base" = "$head" ]; then
               echo "package.json version unchanged ($head): not a release cut, nothing to build"
               echo "build=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             version=$head
-            ref=$HEAD_SHA
+            ref=""
           else
             tag=$REF_NAME
             [ "$EVENT" = workflow_dispatch ] && tag=$INPUT_TAG
@@ -91,9 +90,10 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
+      # On the release PR, the default pull_request checkout (no ref); on a tag, the tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.ref }}
+          ref: ${{ github.event_name != 'pull_request' && needs.resolve.outputs.ref || '' }}
           persist-credentials: false
 
       - name: The package.json version matches the release
@@ -110,18 +110,20 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
             libxdo-dev libssl-dev libfuse2 file xvfb
 
+      # No caches anywhere: a release bundle is built only from the tag's sources, never from a cache
+      # another run (a PR, a dispatch) could have written.
       - uses: ./.github/actions/setup-node-pnpm
+        with:
+          cache: "false"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           check-latest: true
-          cache-dependency-path: server/go.sum
+          cache: false
       # Stable Rust + wasm-bindgen: the web build carries the WASM canvas renderer, and the shell is Rust.
       - uses: ./.github/actions/setup-rust-wasm
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: apps/desktop/src-tauri
-          key: desktop
+          cache: "false"
 
       - name: Build the web app (with the WASM renderer)
         env:
