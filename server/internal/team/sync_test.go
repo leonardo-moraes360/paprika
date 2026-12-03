@@ -120,6 +120,21 @@ func TestPinsReplicateBetweenTwoInstances(t *testing.T) {
 		}
 		return pins[0].Replies[1].Author == "agent:claude-code" && pins[0].Replies[1].Text == "Título em 32px"
 	})
+	note, err := a.store.CreatePin("", server.NewPin{Region: server.PinRegion{Width: 10, Height: 10}, Text: "Revise o rodapé", To: "person:b"}, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "B receives who the comment is for", func() bool {
+		got, err := b.store.GetPin(note.ID)
+		return err == nil && got.To == "person:b"
+	})
+	if _, err := b.store.SetPinTo(note.ID, "agent:claude-code"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "A receives the new recipient", func() bool {
+		got, err := a.store.GetPin(note.ID)
+		return err == nil && got.To == "agent:claude-code"
+	})
 }
 
 func TestSharedWorkspaceIsCreatedOnThePeer(t *testing.T) {

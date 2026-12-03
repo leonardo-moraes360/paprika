@@ -119,6 +119,7 @@ func (s *syncer) pullPins(doc string, raw json.RawMessage) {
 			Region     server.PinRegion `json:"region"`
 			Text       string           `json:"text"`
 			Author     string           `json:"author"`
+			To         string           `json:"to"`
 			Status     string           `json:"status"`
 			ClaimedBy  string           `json:"claimedBy"`
 			Reply      string           `json:"reply"`
@@ -131,7 +132,7 @@ func (s *syncer) pullPins(doc string, raw json.RawMessage) {
 		}
 		remote := server.Pin{
 			ID: id, N: h.N, WorkspaceID: doc, PageID: h.PageID, NodeID: h.NodeID, Region: h.Region,
-			Text: h.Text, Author: h.Author, Status: h.Status, ClaimedBy: h.ClaimedBy, Reply: h.Reply,
+			Text: h.Text, Author: h.Author, To: h.To, Status: h.Status, ClaimedBy: h.ClaimedBy, Reply: h.Reply,
 			ResolvedBy: h.ResolvedBy, CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt,
 			Replies: repliesOf[id],
 		}

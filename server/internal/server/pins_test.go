@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -131,7 +132,7 @@ func TestPinsNumberPerWorkspace(t *testing.T) {
 	if n := len(mustPins(t, s, PinFilter{WorkspaceID: other.ID})); n != 1 {
 		t.Fatalf("other workspace: %d", n)
 	}
-	if n := s.CountOpenPins(""); n != 1 {
+	if n := s.CountOpenPins("", "agent:x"); n != 1 {
 		t.Fatalf("active open: %d", n)
 	}
 }
@@ -295,5 +296,101 @@ func TestPinsReanchor(t *testing.T) {
 	}
 	if txt, isErr := callText(t, a, "update_pin", jsonv.NewObject("id", pin.ID, "nodeId", "hero2")); !isErr || !strings.Contains(txt, "already resolved") {
 		t.Fatalf("resolved pin: %v %s", isErr, txt)
+	}
+}
+
+func TestPinRecipients(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	mk := func(text, to string) Pin {
+		t.Helper()
+		p, err := s.CreatePin("", NewPin{Text: text, To: to}, "user")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	anyAgent := mk("qualquer", "")
+	forA := mk("só a", "agent:a")
+	forB := mk("só b", "agent:b")
+	people := mk("time", "people")
+	person := mk("ana", "person:k1")
+	if anyAgent.To != "" || forA.To != "agent:a" || person.To != "person:k1" {
+		t.Fatalf("to: %+v %+v %+v", anyAgent, forA, person)
+	}
+	for _, bad := range []string{"agent:", "person: ", "bob", "agents"} {
+		if _, err := s.CreatePin("", NewPin{Text: "x", To: bad}, "user"); !errors.Is(err, ErrPinInput) {
+			t.Fatalf("to %q: %v", bad, err)
+		}
+	}
+
+	a := NewMCP(s, "agent:a", nil)
+	ids := func(o *jsonv.Object) []string {
+		var out []string
+		for _, p := range o.Arr("pins") {
+			out = append(out, p.(*jsonv.Object).Str("text"))
+		}
+		return out
+	}
+	if got := ids(structuredOf(t, a.CallTool(ctx, "list_pins", jsonv.NewObject(), true))); strings.Join(got, ",") != "qualquer,só a" {
+		t.Fatalf("agents: %v", got)
+	}
+	if got := ids(structuredOf(t, a.CallTool(ctx, "list_pins", jsonv.NewObject("to", "people"), true))); strings.Join(got, ",") != "time,ana" {
+		t.Fatalf("people: %v", got)
+	}
+	if got := ids(structuredOf(t, a.CallTool(ctx, "list_pins", jsonv.NewObject("to", "all"), true))); len(got) != 5 {
+		t.Fatalf("all: %v", got)
+	}
+	if n := s.CountOpenPins("", "agent:a"); n != 2 {
+		t.Fatalf("open for a: %d", n)
+	}
+	if n := len(mustPins(t, s, PinFilter{})); n != 5 {
+		t.Fatalf("http default lists all: %d", n)
+	}
+
+	for _, tc := range []struct {
+		tool, id, want string
+	}{
+		{"claim_pin", people.ID, "comment for people"},
+		{"claim_pin", person.ID, "comment for people"},
+		{"claim_pin", forB.ID, "agent:b"},
+		{"resolve_pin", people.ID, "comment for people"},
+		{"resolve_pin", forB.ID, "agent:b"},
+		{"update_pin", person.ID, "comment for people"},
+	} {
+		args := jsonv.NewObject("id", tc.id, "reply", "feito", "nodeId", "x")
+		if tc.tool == "claim_pin" {
+			args = jsonv.NewObject("id", tc.id)
+		}
+		if tc.tool == "update_pin" {
+			args = jsonv.NewObject("id", tc.id, "nodeId", "x")
+		}
+		if txt, isErr := callText(t, a, tc.tool, args); !isErr || !strings.Contains(txt, tc.want) {
+			t.Fatalf("%s %s: %v %s", tc.tool, tc.id, isErr, txt)
+		}
+	}
+	structuredOf(t, a.CallTool(ctx, "claim_pin", jsonv.NewObject("id", forA.ID), true))
+	structuredOf(t, a.CallTool(ctx, "reply_pin", jsonv.NewObject("id", people.ID, "text", "vi"), true))
+	if _, err := s.ResolvePin(person.ID, "user", "ok"); err != nil {
+		t.Fatalf("human resolves person pin: %v", err)
+	}
+
+	moved, err := s.SetPinTo(people.ID, "agent:a")
+	if err != nil || moved.To != "agent:a" {
+		t.Fatalf("set to: %+v %v", moved, err)
+	}
+	if _, err := s.SetPinTo(people.ID, "x"); !errors.Is(err, ErrPinInput) {
+		t.Fatalf("bad set to: %v", err)
+	}
+	if !strings.Contains(forA.HeaderJSON(), `"to":"agent:a"`) || strings.Contains(anyAgent.HeaderJSON(), `"to"`) {
+		t.Fatalf("headers: %s / %s", forA.HeaderJSON(), anyAgent.HeaderJSON())
+	}
+	synced := forB
+	synced.ID, synced.To = "remote1", "person:k2"
+	if err := s.ApplySyncedPin(synced.WorkspaceID, synced); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetPin("remote1"); got.To != "person:k2" {
+		t.Fatalf("synced to: %q", got.To)
 	}
 }

@@ -29,14 +29,27 @@ var ErrNewerDatabase = errors.New("banco gravado por uma versão mais nova do Pa
 
 var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(2, &goose.GoFunc{RunTx: legacyColumns}, nil),
+	goose.NewGoMigration(3, &goose.GoFunc{RunTx: pinRecipientColumn}, nil),
 }
 
+type columnAdd struct{ table, column, alter string }
+
 func legacyColumns(ctx context.Context, tx *sql.Tx) error {
-	for _, c := range []struct{ table, column, alter string }{
+	return addColumns(ctx, tx, []columnAdd{
 		{"history", "meta", `ALTER TABLE history ADD COLUMN meta TEXT NOT NULL DEFAULT ''`},
 		{"documents", "archived", `ALTER TABLE documents ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`},
 		{"documents", "folder_id", `ALTER TABLE documents ADD COLUMN folder_id TEXT NOT NULL DEFAULT ''`},
-	} {
+	})
+}
+
+func pinRecipientColumn(ctx context.Context, tx *sql.Tx) error {
+	return addColumns(ctx, tx, []columnAdd{
+		{"pins", "recipient", `ALTER TABLE pins ADD COLUMN recipient TEXT NOT NULL DEFAULT ''`},
+	})
+}
+
+func addColumns(ctx context.Context, tx *sql.Tx, cols []columnAdd) error {
+	for _, c := range cols {
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, c.table, c.column).Scan(&n); err != nil {
 			return err

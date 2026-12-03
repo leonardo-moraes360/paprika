@@ -640,7 +640,7 @@ func TestArchivedColumnMigration(t *testing.T) {
 		t.Fatalf("migrated = %+v, %v", ws, err)
 	}
 	var version int64
-	if err := s.DB().QueryRow(`SELECT MAX(version_id) FROM goose_db_version WHERE is_applied = 1`).Scan(&version); err != nil || version != 2 {
+	if err := s.DB().QueryRow(`SELECT MAX(version_id) FROM goose_db_version WHERE is_applied = 1`).Scan(&version); err != nil || version != 3 {
 		t.Fatalf("goose version = %d, %v", version, err)
 	}
 }

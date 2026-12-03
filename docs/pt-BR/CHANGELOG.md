@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- Comentários têm destinatário (servidor, MCP e sync do time; o app vem na próxima mudança). Cada apontamento agora traz `to`: qualquer agente (o padrão, e todo apontamento que já existe), um agente pelo nome (`agent:<nome>`), todos (`people`) ou uma pessoa do time (`person:<id>`). Só comentários para agentes são tarefas: `list_pins`, `openPins` e `wait_for_pins` mostram os de qualquer agente mais os endereçados a quem chama; `list_pins {to: "people" | "all"}` lê o resto. `claim_pin`, `resolve_pin` e `update_pin` recusam um comentário para pessoas ou para outro agente, e `reply_pin` segue funcionando em qualquer apontamento. A API HTTP aceita `to` no `POST /api/pins` e no `PATCH /api/pins/<id>`, e o sync do time leva o campo. O banco ganha a coluna `pins.recipient` (migração 3).
+
 ## 0.3.0 - 2026-12-03
 
 A terceira versão. O que ela traz:
