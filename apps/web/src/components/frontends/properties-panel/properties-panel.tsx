@@ -14,7 +14,7 @@ import { NodePanel } from "./panels/node-panel";
 import { PagePanel } from "./panels/page-panel";
 import { PickNodeContext } from "./pick-context";
 import { SampleColorContext } from "./sample-context";
-import { initialPropertiesPanelState, isOpenMap, PropertiesPanelRegion } from "./store";
+import { initialPropertiesPanelState, isOpenMap, isSizeMap, PropertiesPanelRegion } from "./store";
 import type { PropertiesPanelProps, SetProps } from "./types";
 
 export function PropertiesPanel(props: PropertiesPanelProps) {
@@ -56,11 +56,20 @@ function PropertiesPanelView({
     if (storageKey === undefined || ownerStore !== undefined) return;
     const stored = readPersistedJson(storageKey, isOpenMap);
     if (stored) store.actions.hydrate(stored);
+    const sizes = readPersistedJson(`${storageKey}.sizes`, isSizeMap);
+    if (sizes) store.actions.hydrateSizes(sizes);
   }, [store, storageKey, ownerStore]);
 
   useEffect(() => {
     if (storageKey === undefined) return;
-    const subscription = store.subscribe((state) => writePersistedJson(storageKey, state.open));
+    let open = store.get().open;
+    let sizes = store.get().sizes;
+    const subscription = store.subscribe((state) => {
+      if (state.open !== open) writePersistedJson(storageKey, state.open);
+      if (state.sizes !== sizes) writePersistedJson(`${storageKey}.sizes`, state.sizes);
+      open = state.open;
+      sizes = state.sizes;
+    });
     return () => subscription.unsubscribe();
   }, [store, storageKey]);
 

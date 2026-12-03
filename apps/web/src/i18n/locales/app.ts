@@ -90,6 +90,7 @@ export const appEn = {
   shell: {
     rightTabs: { label: "Right panel", properties: "Properties", team: "Team" },
     mcpOn: "MCP at /mcp",
+    resizeSection: "Resize",
     renderers: { dom: "DOM", domMenu: "DOM (SVG)", cpu: "WASM · CPU", gpu: "WASM · GPU", wasmUnavailable: "this build has no WASM renderer", noWebGpu: "no WebGPU" },
     actionFailedTitle: "Could not apply the change",
     actionFailed: "The server did not accept it.",
@@ -368,6 +369,7 @@ export const appPtBR: typeof appEn = {
   shell: {
     rightTabs: { label: "Painel direito", properties: "Propriedades", team: "Time" },
     mcpOn: "MCP em /mcp",
+    resizeSection: "Redimensionar",
     renderers: { dom: "DOM", domMenu: "DOM (SVG)", cpu: "WASM · CPU", gpu: "WASM · GPU", wasmUnavailable: "esta versão não tem o renderizador WASM", noWebGpu: "sem WebGPU" },
     actionFailedTitle: "Não foi possível aplicar a alteração",
     actionFailed: "O servidor não a aceitou.",

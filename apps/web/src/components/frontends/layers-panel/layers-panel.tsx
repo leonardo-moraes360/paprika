@@ -65,6 +65,7 @@ function LayersPanelView({
   storageKey,
   virtualizeAfter = 120,
   className,
+  headingId,
 }: LayersPanelProps) {
   const { t } = useTranslation();
   const store = LayersPanelRegion.useRegionStore();
@@ -267,6 +268,7 @@ function LayersPanelView({
         className="flex min-h-0 flex-1 flex-col"
         panelClassName="flex min-h-0 flex-1 flex-col"
         title={t("frontends.layersPanel.title")}
+        headingId={headingId}
         headingLevel={2}
         open={isOpen}
         onOpenChange={changeOpen}

@@ -19,5 +19,7 @@ export type PagesPanelProps = {
   onOpenChange?: (open: boolean) => void;
   storageKey?: string;
   listMaxHeight?: number;
+  fill?: boolean;
+  headingId?: string;
   className?: string;
 };

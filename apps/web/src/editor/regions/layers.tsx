@@ -38,16 +38,18 @@ function useLayerRows(pageId: string | null, selection: readonly string[], touch
   return useSyncExternalStore(subscribe, read, () => noRows);
 }
 
+export type LayersProps = { open: boolean; onOpenChange: (open: boolean) => void; headingId: string };
+
 /**
  * The layers of the page in view. The body mounts in a transition right after the first paint (a document of thousands of
  * nodes would otherwise make the opening one long task); the panel is empty for that one frame.
  */
-export function Layers() {
-  return useAfterFirstPaint() ? <LayersBody /> : null;
+export function Layers(props: LayersProps) {
+  return useAfterFirstPaint() ? <LayersBody {...props} /> : null;
 }
 
 /** Selection, rename, move, visibility, lock, context menu and "show all"/"unlock all", all by ops. */
-function LayersBody() {
+function LayersBody({ open, onOpenChange, headingId }: LayersProps) {
   const { t } = useTranslation();
   const client = useLiveClient();
   const editor = useEditorActions();
@@ -154,7 +156,10 @@ function LayersBody() {
       onRevealAll={onRevealAll}
       contextActions={contextActions}
       onContextAction={onContextAction}
-      storageKey="layers.open"
+      open={open}
+      onOpenChange={onOpenChange}
+      headingId={headingId}
+      className={open ? undefined : "flex-none"}
     />
   );
 }

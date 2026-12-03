@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { applyOps, createDocument, type Document, type LintIssue, type Node, type Op } from "@paprika/core";
 import { renderToString } from "react-dom/server";
@@ -416,7 +416,7 @@ describe("Section state", () => {
     const doc = buildDocument();
     let observed: Record<string, boolean> = {};
     function Owner() {
-      const store = useCreatePropertiesPanelStore({ open: { position: false } });
+      const store = useCreatePropertiesPanelStore({ open: { position: false }, sizes: {} });
       observed = store.get().open;
       return (
         <PropertiesPanelProvider store={store}>
@@ -1327,5 +1327,66 @@ describe("Grid layout", () => {
   it("shows no cell fields outside a grid", () => {
     setup({ id: "r1" });
     expect(screen.queryByText("Cell in the grid")).not.toBeInTheDocument();
+  });
+});
+
+describe("Section order and size", () => {
+  const headings = () => screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent?.replace(/\s*·.*$/, ""));
+  const slotOf = (title: string) => screen.getByRole("heading", { level: 3, name: new RegExp(title) }).closest<HTMLElement>("[data-section-slot]") as HTMLElement;
+
+  function stubLayout() {
+    return vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const inSection = this.id.includes("section-");
+      const rect = inSection ? { top: 100, height: 150 } : { top: 0, height: 1000 };
+      return { ...rect, bottom: rect.top + rect.height, left: 0, right: 300, width: 300, x: 0, y: rect.top, toJSON: () => rect } as DOMRect;
+    });
+  }
+
+  it("puts a collapsed section after the open ones and keeps the focus on its header", async () => {
+    const user = userEvent.setup();
+    setup();
+    expect(headings()).toEqual(["Tokens", "Theme modes", "Activity", "Review"]);
+    const tokens = screen.getByRole("button", { name: /^Tokens/ });
+    await user.click(tokens);
+    expect(headings()).toEqual(["Tokens", "Theme modes", "Activity", "Review"]);
+    await waitFor(() => expect(headings()).toEqual(["Theme modes", "Activity", "Tokens", "Review"]));
+    expect(tokens).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(headings()).toEqual(["Tokens", "Theme modes", "Activity", "Review"]);
+    expect(tokens).toHaveFocus();
+  });
+
+  it("puts a divider under each open section that has another below, and none under a collapsed one", () => {
+    setup();
+    const dividers = screen.getAllByRole("separator", { name: /Resize/ });
+    expect(dividers.map((divider) => divider.getAttribute("aria-label"))).toEqual(["Resize", "Resize", "Resize"]);
+    expect(dividers.map((divider) => divider.getAttribute("aria-controls"))).toEqual([slotOf("Tokens").id, slotOf("Theme modes").id, slotOf("Activity").id]);
+    expect(screen.getAllByRole("separator", { name: /Resize Tokens/ })).toHaveLength(1);
+  });
+
+  it("resizes the section above with the arrow keys, keeps the size and goes back with Enter", async () => {
+    const user = userEvent.setup();
+    const rect = stubLayout();
+    setup({ storageKey: "test.sizes" });
+    const divider = screen.getByRole("separator", { name: /Resize Tokens/ });
+    divider.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(slotOf("Tokens")).toHaveAttribute("data-sized");
+    expect(slotOf("Tokens").style.getPropertyValue("--section-size")).toBe("158px");
+    expect(JSON.parse(window.localStorage.getItem("paprika.test.sizes.sizes") ?? "{}")).toEqual({ tokens: 158, modes: 142 });
+    await user.keyboard("{Shift>}{ArrowUp}{/Shift}");
+    expect(slotOf("Tokens").style.getPropertyValue("--section-size")).toBe("110px");
+    await user.keyboard("{Home}");
+    expect(slotOf("Tokens").style.getPropertyValue("--section-size")).toBe("92px");
+    await user.keyboard("{Enter}");
+    expect(slotOf("Tokens")).not.toHaveAttribute("data-sized");
+    expect(slotOf("Tokens").style.getPropertyValue("--section-size")).toBe("");
+    rect.mockRestore();
+  });
+
+  it("brings the stored sizes back", () => {
+    window.localStorage.setItem("paprika.test.sizes.sizes", JSON.stringify({ activity: 210 }));
+    setup({ storageKey: "test.sizes" });
+    expect(slotOf("Activity").style.getPropertyValue("--section-size")).toBe("210px");
   });
 });

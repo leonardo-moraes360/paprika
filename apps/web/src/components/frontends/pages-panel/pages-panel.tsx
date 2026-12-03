@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { IconButton } from "@/components/ui/icon-button";
@@ -8,6 +8,7 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { Tooltip } from "@/components/ui/tooltip";
 import { booleanCodec } from "@/lib/persist";
 import { usePersistedState } from "@/lib/use-persisted-state";
+import { cn } from "@/lib/utils";
 import { PageRow } from "./page-row";
 import { initialPagesPanelState, PagesPanelRegion } from "./store";
 import type { PageEntry, PagesPanelProps } from "./types";
@@ -34,6 +35,8 @@ function PagesPanelView({
   onOpenChange,
   storageKey,
   listMaxHeight = 104,
+  fill = false,
+  headingId,
   className,
 }: PagesPanelProps) {
   const { t } = useTranslation();
@@ -80,7 +83,9 @@ function PagesPanelView({
 
   return (
     <SectionHeader
-      className={className}
+      className={cn("flex min-h-0 flex-col group-data-sized/section:flex-1", fill && "flex-1", className)}
+      panelClassName={cn("flex min-h-0 flex-col group-data-sized/section:flex-1", fill && "flex-1")}
+      headingId={headingId}
       title={t("frontends.pagesPanel.title")}
       headingLevel={2}
       open={isOpen}
@@ -93,7 +98,11 @@ function PagesPanelView({
         </Tooltip>
       }
     >
-      <ScrollArea style={{ maxHeight: listMaxHeight }} viewportClassName="max-h-[inherit]">
+      <ScrollArea
+        className={cn("max-h-(--pages-list-max) group-data-sized/section:max-h-none group-data-sized/section:flex-1", fill && "max-h-none flex-1")}
+        style={{ "--pages-list-max": `${listMaxHeight}px` } as CSSProperties}
+        viewportClassName="max-h-[inherit]"
+      >
         {pages.length === 0 ? (
           <p className="px-3 pb-2 text-sm text-muted">{t("frontends.pagesPanel.empty")}</p>
         ) : (

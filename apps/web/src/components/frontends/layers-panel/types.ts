@@ -79,4 +79,5 @@ export type LayersPanelProps = {
   storageKey?: string;
   virtualizeAfter?: number;
   className?: string;
+  headingId?: string;
 };
