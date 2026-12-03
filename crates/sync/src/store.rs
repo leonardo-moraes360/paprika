@@ -274,7 +274,11 @@ impl DocStore {
         }
         let (blob, member) = env.verify()?;
         if !allowed(&member, env) {
-            bail!("{} is not a team member", member.fmt_short());
+            bail!(
+                "{} may not write {}: not a team member, or its role does not allow it",
+                member.fmt_short(),
+                env.doc
+            );
         }
         let shared = self
             .docs

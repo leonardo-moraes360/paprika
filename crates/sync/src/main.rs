@@ -48,6 +48,7 @@ fn parse_args() -> Result<Config> {
         bind,
         app,
         format,
+        team_format: paprika_sync::proto::TEAM_FORMAT.into(),
     })
 }
 

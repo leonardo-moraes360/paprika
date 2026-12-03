@@ -19,9 +19,9 @@ use crate::{
     crdt::Change,
     envelope::{Cert, Envelope},
     keys,
-    proto::{self, ALPN_JOIN, ALPN_SYNC, APP_VERSION, FORMAT_VERSION},
+    proto::{self, ALPN_JOIN, ALPN_SYNC, APP_VERSION, FORMAT_VERSION, TEAM_FORMAT},
     store::{Accepted, DocStore},
-    team::{InviteLink, Invites, Left, Roster, TeamFile},
+    team::{InviteLink, Invites, Left, Role, Roster, TeamFile},
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -34,11 +34,13 @@ pub enum PeerMsg {
         #[serde(default)]
         have: HashMap<String, HashMap<String, u64>>,
         #[serde(default)]
-        team: Option<TeamFile>,
+        team: Option<Box<TeamFile>>,
         #[serde(default)]
         app: String,
         #[serde(default)]
         format: String,
+        #[serde(default, rename = "teamFormat")]
+        team_format: String,
     },
     Envs {
         envs: Vec<Envelope>,
@@ -62,6 +64,8 @@ pub enum JoinMsg {
         app: String,
         #[serde(default)]
         format: String,
+        #[serde(default, rename = "teamFormat")]
+        team_format: String,
     },
     Ok {
         team: TeamFile,
@@ -70,6 +74,8 @@ pub enum JoinMsg {
         app: String,
         #[serde(default)]
         format: String,
+        #[serde(default, rename = "teamFormat")]
+        team_format: String,
     },
     Error {
         reason: String,
@@ -86,6 +92,7 @@ pub struct Config {
     pub bind: Option<std::net::SocketAddr>,
     pub app: String,
     pub format: String,
+    pub team_format: String,
 }
 
 impl Config {
@@ -97,6 +104,7 @@ impl Config {
             bind: Some("127.0.0.1:0".parse().unwrap()),
             app: APP_VERSION.into(),
             format: FORMAT_VERSION.into(),
+            team_format: TEAM_FORMAT.into(),
         }
     }
 }
@@ -188,9 +196,11 @@ impl ProtocolHandler for JoinHandler {
                 name,
                 app,
                 format,
+                team_format,
             })) => {
                 let remote = conn.remote_id();
-                if let Err(reason) = node.gate_versions(&remote, &name, &app, &format) {
+                if let Err(reason) = node.gate_versions(&remote, &name, &app, &format, &team_format)
+                {
                     JoinMsg::Error { reason }
                 } else {
                     match node.redeem(remote, &team, &secret, &name) {
@@ -269,8 +279,14 @@ impl Node {
             tokio::task::spawn_blocking(move || -> Result<Loaded> {
                 std::fs::create_dir_all(&data)
                     .with_context(|| format!("creating {}", data.display()))?;
-                let team = TeamFile::load(&data)?;
+                let mut team = TeamFile::load(&data)?;
                 crate::keys::adopt_next(&data, |k| team.as_ref().is_some_and(|t| t.is_member(k)))?;
+                let key = crate::keys::load_or_create(&data)?;
+                if let Some(t) = team.as_mut()
+                    && t.ensure_roles(&key)
+                {
+                    t.save(&data)?;
+                }
                 let hint_path = data.join("addrs.json");
                 let hint: Vec<EndpointAddr> = std::fs::read(&hint_path)
                     .ok()
@@ -278,7 +294,7 @@ impl Node {
                     .unwrap_or_default();
                 let _ = std::fs::remove_file(&hint_path);
                 Ok((
-                    crate::keys::load_or_create(&data)?,
+                    key,
                     DocStore::open(&data)?,
                     team,
                     Invites::load(&data),
@@ -490,9 +506,10 @@ impl Node {
             addr: self.addr(),
             peers,
             have,
-            team: st.team.clone(),
+            team: st.team.clone().map(Box::new),
             app: self.0.cfg.app.clone(),
             format: self.0.cfg.format.clone(),
+            team_format: self.0.cfg.team_format.clone(),
         }
     }
 
@@ -512,6 +529,7 @@ impl Node {
         peer_name: &str,
         peer_app: &str,
         peer_format: &str,
+        peer_team_format: &str,
     ) -> Result<(), String> {
         let short = peer.fmt_short().to_string();
         if let Err(reason) = proto::check_versions(
@@ -521,7 +539,10 @@ impl Node {
             &short,
             peer_app,
             peer_format,
-        ) {
+        )
+        .and_then(|()| {
+            proto::check_team_format(&self.0.cfg.team_format, peer_name, &short, peer_team_format)
+        }) {
             self.push_rejected(peer, &reason);
             self.event(
                 json!({"t": "rejected", "peer": peer.to_string(), "reason": reason.clone()}),
@@ -583,14 +604,17 @@ impl Node {
             if t.id != team_id {
                 bail!("invite for another team");
             }
-            st.invites.as_mut().unwrap().redeem(&secret)?;
+            let role = st.invites.as_mut().unwrap().redeem(&secret)?;
             let _ = st.invites.as_ref().unwrap().save(&self.0.cfg.data);
             let name = if name.trim().is_empty() {
                 joiner.fmt_short().to_string()
             } else {
                 name.trim().chars().take(80).collect()
             };
-            st.team.as_mut().unwrap().add(&self.0.key, &joiner, &name)?;
+            st.team
+                .as_mut()
+                .unwrap()
+                .add(&self.0.key, &joiner, &name, role)?;
             st.team.as_ref().unwrap().save(&self.0.cfg.data)?;
             st.names.insert(joiner, name);
             st.refresh_allowed(&me);
@@ -610,6 +634,7 @@ impl Node {
             peers,
             app: self.0.cfg.app.clone(),
             format: self.0.cfg.format.clone(),
+            team_format: self.0.cfg.team_format.clone(),
         })
     }
 
@@ -642,6 +667,7 @@ impl Node {
                 name: self.0.cfg.name.clone(),
                 app: self.0.cfg.app.clone(),
                 format: self.0.cfg.format.clone(),
+                team_format: self.0.cfg.team_format.clone(),
             },
         )
         .await?;
@@ -653,9 +679,10 @@ impl Node {
                 peers,
                 app,
                 format,
+                team_format,
             }) => {
                 let inviter = l.addr.id;
-                if let Err(reason) = self.gate_versions(&inviter, "", &app, &format) {
+                if let Err(reason) = self.gate_versions(&inviter, "", &app, &format, &team_format) {
                     bail!("{reason}");
                 }
                 (team, peers)
@@ -708,8 +735,10 @@ impl Node {
                 team,
                 app,
                 format,
+                team_format,
             } => {
-                if let Err(_reason) = self.gate_versions(&from, &name, &app, &format) {
+                if let Err(_reason) = self.gate_versions(&from, &name, &app, &format, &team_format)
+                {
                     {
                         let st = self.0.state.lock().unwrap();
                         if let Some(p) = st.peers.get(&from) {
@@ -719,7 +748,7 @@ impl Node {
                     return Ok(false);
                 }
                 if let Some(team) = team {
-                    self.merge_team(Some(from), team);
+                    self.merge_team(Some(from), *team);
                 }
                 let mut st = self.0.state.lock().unwrap();
                 st.versions.insert(from, (app.clone(), format.clone()));
@@ -777,7 +806,10 @@ impl Node {
             let roster = st.roster.clone();
             for env in envs {
                 let ok = |m: &EndpointId, e: &Envelope| {
-                    *m == me || allowed.contains(m) || roster.accepts(m, &e.doc, &e.author, e.seq)
+                    let known = roster.members.contains_key(m) || roster.left.contains_key(m);
+                    *m == me
+                        || roster.accepts(m, &e.doc, &e.author, e.seq)
+                        || (!known && allowed.contains(m))
                 };
                 match st.docs().accept(&env, ok) {
                     Ok(Accepted::New) => {
@@ -966,7 +998,7 @@ impl Node {
                     a.sort();
                     json!({"key": e.key, "name": e.name, "fingerprint": keys::fingerprint(k), "addedBy": e.added_by,
                            "addedByName": keys::parse_public(&e.added_by).ok().and_then(|b| st.names.get(&b).cloned()),
-                           "at": e.at, "founder": Some(*k) == founder, "you": *k == self.id(), "agents": a,
+                           "at": e.at, "founder": Some(*k) == founder, "role": st.roster.role(k), "you": *k == self.id(), "agents": a,
                            "rotated": st.roster.left.values().any(|(_, l)| matches!(l, Left::Rotated(r) if r.new == e.key))})
                 })
                 .collect();
@@ -985,10 +1017,11 @@ impl Node {
             let me = self.id();
             let invites: Vec<Value> = st.invites.as_ref().map(|i| i.active().iter().map(|i| json!({"expires": i.expires})).collect()).unwrap_or_default();
             json!({"id": t.id, "name": t.name, "members": members, "removed": removed, "invites": invites,
-                   "member": valid.contains_key(&me), "canRemove": founder == Some(me)})
+                   "member": valid.contains_key(&me), "role": st.roster.role(&me).filter(|_| valid.contains_key(&me)),
+                   "canRemove": st.roster.is_admin(&me), "canInvite": st.roster.is_admin(&me), "canChangeRoles": st.roster.is_admin(&me)})
         });
         json!({"id": self.id().to_string(), "name": self.0.cfg.name, "fingerprint": crate::keys::fingerprint(&self.id()),
-               "app": self.0.cfg.app, "format": self.0.cfg.format,
+               "app": self.0.cfg.app, "format": self.0.cfg.format, "teamFormat": self.0.cfg.team_format,
                "team": team, "peers": peers, "docs": docs, "rejected": st.rejected.len(), "lastRejected": st.rejected.last()})
     }
 
@@ -1040,11 +1073,22 @@ impl Node {
             }
             "invite.create" => {
                 let ttl = cmd["ttlSecs"].as_u64().unwrap_or(3600);
+                let role = match cmd["role"].as_str() {
+                    Some(r) => Role::parse(r)?,
+                    None => Role::Editor,
+                };
+                if role == Role::Admin {
+                    bail!("an invite cannot make an admin: invite as editor, then change the role");
+                }
+                let me = self.id();
                 let mut st = self.0.state.lock().unwrap();
                 let Some(team) = st.team.clone() else {
                     bail!("create or join a team first")
                 };
-                let (secret, expires) = st.invites.as_mut().unwrap().create(ttl);
+                if !st.roster.is_admin(&me) {
+                    bail!("only an admin invites");
+                }
+                let (secret, expires) = st.invites.as_mut().unwrap().create(ttl, role);
                 st.invites.as_ref().unwrap().save(&self.0.cfg.data)?;
                 drop(st);
                 let link = InviteLink {
@@ -1055,7 +1099,7 @@ impl Node {
                     expires,
                 };
                 Ok(
-                    json!({"link": link.encode(), "expiresAt": expires, "team": team.id, "fingerprint": team_fingerprint(&team.id)}),
+                    json!({"link": link.encode(), "expiresAt": expires, "team": team.id, "fingerprint": team_fingerprint(&team.id), "role": role}),
                 )
             }
             "member.remove" => {
@@ -1092,6 +1136,42 @@ impl Node {
                 });
                 self.event(json!({"t": "removed", "peer": key.to_string()}));
                 Ok(json!({"removed": key.to_string()}))
+            }
+            "member.role" => {
+                let key = keys::parse_public(cmd["key"].as_str().context("key")?)?;
+                let role = Role::parse(cmd["role"].as_str().context("role")?)?;
+                let me = self.id();
+                let team = {
+                    let mut st = self.0.state.lock().unwrap();
+                    let Some(mut team) = st.team.clone() else {
+                        bail!("create or join a team first")
+                    };
+                    let upto = st.docs().cut_for(&key.to_string());
+                    team.set_role(&self.0.key, &key, role, upto)?;
+                    team.save(&self.0.cfg.data)?;
+                    st.team = Some(team.clone());
+                    st.refresh_allowed(&me);
+                    team
+                };
+                self.broadcast(PeerMsg::Team { team }, None);
+                Ok(json!({"key": key.to_string(), "role": role}))
+            }
+            "team.handover" => {
+                let key = keys::parse_public(cmd["key"].as_str().context("key")?)?;
+                let me = self.id();
+                let team = {
+                    let mut st = self.0.state.lock().unwrap();
+                    let Some(mut team) = st.team.clone() else {
+                        bail!("create or join a team first")
+                    };
+                    team.handover(&self.0.key, &key)?;
+                    team.save(&self.0.cfg.data)?;
+                    st.team = Some(team.clone());
+                    st.refresh_allowed(&me);
+                    team
+                };
+                self.broadcast(PeerMsg::Team { team }, None);
+                Ok(json!({"founder": key.to_string()}))
             }
             "member.leave" => {
                 let me = self.id();
