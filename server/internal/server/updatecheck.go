@@ -18,12 +18,12 @@ import (
 )
 
 const (
-	updateRepoAPI     = "https://api.github.com/repos/leonardo-moraes360/paprika"
-	updateRepoPage    = "https://github.com/leonardo-moraes360/paprika"
-	updateCheckKey    = "update_check"
-	updateInterval    = 24 * time.Hour
-	updateRetry       = time.Hour
-	updateMaxBody     = 1 << 20
+	updateRepoAPI  = "https://api.github.com/repos/leonardo-moraes360/paprika"
+	updateRepoPage = "https://github.com/leonardo-moraes360/paprika"
+	updateCheckKey = "update_check"
+	updateInterval = 24 * time.Hour
+	updateRetry    = time.Hour
+	updateMaxBody  = 1 << 20
 )
 
 type Release struct {
