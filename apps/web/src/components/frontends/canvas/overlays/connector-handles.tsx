@@ -7,16 +7,18 @@ import { useCanvasState } from "../region";
 import { useCanvasRuntime } from "../runtime";
 import type { LinkUi } from "../vector/ui";
 import { UI_LINK } from "../vector/ui";
+import { HintLabel, useHandleHint, type HintBinding } from "./handle-hint";
 import { ring } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
 
 const size = "calc(10px / var(--view-zoom, 1))";
-const EDGE = ring(1.5, "var(--color-select-brand)");
+const EDGE = ring(2, "var(--color-select-brand)");
 const stroke = (n: number) => ({ strokeWidth: `calc(${n}px / var(--view-zoom, 1))` });
 
-type HandleProps = { kind: "from" | "to" | "curve"; x: number; y: number; label: string };
+type HandleKind = "from" | "to" | "curve";
+type HandleProps = { kind: HandleKind; x: number; y: number; label: string; hot: boolean; events: HintBinding };
 
-function Handle({ kind, x, y, label }: HandleProps) {
+function Handle({ kind, x, y, label, hot, events }: HandleProps) {
   return (
     <div
       role="button"
@@ -25,7 +27,9 @@ function Handle({ kind, x, y, label }: HandleProps) {
       title={label}
       data-connector-handle={kind}
       data-testid={`connector-${kind}-handle`}
-      className="pointer-events-auto absolute cursor-grab rounded-full bg-panel active:cursor-grabbing"
+      data-hot={hot || undefined}
+      {...events}
+      className="pointer-events-auto absolute cursor-move rounded-full bg-panel data-hot:bg-select-brand"
       style={{ left: x, top: y, width: size, height: size, ...EDGE, transform: "translate(-50%, -50%)" }}
     />
   );
@@ -45,6 +49,7 @@ function ConnectorHandlesShown() {
   const rt = useCanvasRuntime();
   const { t } = useTranslation();
   const id = useCanvasState((s) => (s.selection.length === 1 ? s.selection[0]! : null));
+  const { hint, bind } = useHandleHint();
   const linked = useCanvasState((s) => (id === null ? [] : linkedPatches(s.preview, rt.doc(), rt.doc().nodes[id])), sameLinked);
   useDocVersion();
   const conn = id ? editableConnector(rt) : null;
@@ -56,11 +61,45 @@ function ConnectorHandlesShown() {
   const ends = connectorEndPoints(doc, view);
   const bend = view.route === "curve" ? connectorCurveHandle(doc, view) : null;
   if (!ends) return null;
+  const hot = hint === "from" || hint === "to" || (hint === "curve" && bend) ? (hint as HandleKind) : null;
+  const point = hot === "from" ? ends.from : hot === "to" ? ends.to : hot === "curve" ? bend : null;
+  const target = hot === "from" || hot === "to" ? view[hot].nodeId : undefined;
+  const targetBox = target ? rt.measure(target) : null;
+  const targetName = target ? doc.nodes[target]?.name || target : "";
+  const hintText =
+    hot === "curve"
+      ? t("frontends.canvas.vector.hint.curve")
+      : hot === "from"
+        ? target
+          ? t("frontends.canvas.vector.hint.from", { name: targetName })
+          : t("frontends.canvas.vector.hint.fromFree")
+        : target
+          ? t("frontends.canvas.vector.hint.to", { name: targetName })
+          : t("frontends.canvas.vector.hint.toFree");
   return (
     <div data-testid="connector-handles">
-      <Handle kind="from" x={ends.from.x} y={ends.from.y} label={t("frontends.canvas.vector.connectorFrom")} />
-      <Handle kind="to" x={ends.to.x} y={ends.to.y} label={t("frontends.canvas.vector.connectorTo")} />
-      {bend && <Handle kind="curve" x={bend.x} y={bend.y} label={t("frontends.canvas.vector.connectorCurve")} />}
+      {targetBox ? (
+        <div
+          data-testid="connector-target"
+          className="pointer-events-none absolute"
+          style={{
+            left: targetBox.x,
+            top: targetBox.y,
+            width: targetBox.width,
+            height: targetBox.height,
+            transform: targetBox.rotation ? `rotate(${targetBox.rotation}deg)` : undefined,
+            ...ring(2, "var(--color-select-brand)"),
+          }}
+        />
+      ) : null}
+      <Handle kind="from" x={ends.from.x} y={ends.from.y} label={t("frontends.canvas.vector.connectorFrom")} hot={hot === "from"} events={bind("from")} />
+      <Handle kind="to" x={ends.to.x} y={ends.to.y} label={t("frontends.canvas.vector.connectorTo")} hot={hot === "to"} events={bind("to")} />
+      {bend && <Handle kind="curve" x={bend.x} y={bend.y} label={t("frontends.canvas.vector.connectorCurve")} hot={hot === "curve"} events={bind("curve")} />}
+      {point ? (
+        <HintLabel x={point.x} y={point.y} testId="connector-hint">
+          {hintText}
+        </HintLabel>
+      ) : null}
     </div>
   );
 }

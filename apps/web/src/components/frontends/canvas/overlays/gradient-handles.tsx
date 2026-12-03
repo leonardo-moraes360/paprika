@@ -9,6 +9,7 @@ import { useCanvasState } from "../region";
 import { useCanvasRuntime } from "../runtime";
 import { readUi, UI_GRADIENT, writeUi, type GradientUi } from "../vector/ui";
 import { placeBox } from "./place";
+import { HintLabel, useHandleHint } from "./handle-hint";
 import { ring } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
 
@@ -34,6 +35,7 @@ function GradientHandlesShown() {
   const rt = useCanvasRuntime();
   const { t } = useTranslation();
   const id = useCanvasState((s) => (s.selection.length === 1 ? s.selection[0]! : null));
+  const { hint, bind } = useHandleHint();
   const draft: GradientUi | null = useOverlayValue<GradientUi>(UI_GRADIENT);
   const patch = useCanvasState((s) => (id === null ? undefined : s.preview[id]));
   const version = useDocVersion();
@@ -77,6 +79,16 @@ function GradientHandlesShown() {
     angle: t("frontends.canvas.vector.gradientAngle"),
   };
   const ends = gradientEnds(g.angle, dims.w, dims.h);
+  const shown = hint ? handles.find((h) => h.key === hint) : undefined;
+  const pct = (n: number) => Math.round(n * 100);
+  const hintText = (h: GradientHandle) =>
+    h.kind === "stop"
+      ? t("frontends.canvas.vector.hint.stop", { index: h.index + 1, value: pct(g.stops[h.index]?.offset ?? 0) })
+      : h.kind === "center"
+        ? t("frontends.canvas.vector.hint.center", { x: pct(g.cx), y: pct(g.cy) })
+        : h.kind === "radius"
+          ? t("frontends.canvas.vector.hint.radius", { value: pct(g.radius) })
+          : t("frontends.canvas.vector.hint.angle", { value: Math.round(g.angle) });
   const onKey = (handle: GradientHandle) => (e: KeyboardEvent) => {
     const dir = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
     if (dir === 0 || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -91,9 +103,9 @@ function GradientHandlesShown() {
       {(g.type === "linear" || g.type === "radial") && (
         <svg aria-hidden="true" className="absolute inset-0 size-full overflow-visible">
           {g.type === "linear" ? (
-            <line x1={ends.x1} y1={ends.y1} x2={ends.x2} y2={ends.y2} className="stroke-select-brand" style={line(1.5)} />
+            <line x1={ends.x1} y1={ends.y1} x2={ends.x2} y2={ends.y2} className="stroke-select-brand" style={line(shown ? 2.5 : 1.5)} />
           ) : (
-            <line x1={g.cx * dims.w} y1={g.cy * dims.h} x2={g.cx * dims.w + g.radius * dims.w} y2={g.cy * dims.h} className="stroke-select-brand" style={line(1.5)} />
+            <line x1={g.cx * dims.w} y1={g.cy * dims.h} x2={g.cx * dims.w + g.radius * dims.w} y2={g.cy * dims.h} className="stroke-select-brand" style={line(shown ? 2.5 : 1.5)} />
           )}
         </svg>
       )}
@@ -107,11 +119,18 @@ function GradientHandlesShown() {
           data-gradient-node={id}
           data-testid={h.handle.kind === "stop" ? "gradient-stop" : `gradient-${h.handle.kind}`}
           data-index={h.handle.kind === "stop" ? h.handle.index : undefined}
+          data-hot={shown?.key === h.key || undefined}
           onKeyDown={onKey(h.handle)}
-          className="pointer-events-auto absolute cursor-grab rounded-full bg-panel active:cursor-grabbing"
-          style={{ left: h.x, top: h.y, width: size, height: size, ...EDGE, transform: "translate(-50%, -50%)", ...(h.color ? { background: h.color } : null) }}
+          {...bind(h.key)}
+          className="pointer-events-auto absolute cursor-move rounded-[2px] bg-panel outline-hidden data-hot:bg-select-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-select-brand"
+          style={{ left: h.x, top: h.y, width: size, height: size, ...EDGE, transform: "translate(-50%, -50%) rotate(45deg)", ...(h.color ? { background: h.color } : null) }}
         />
       ))}
+      {shown ? (
+        <HintLabel x={shown.x} y={shown.y} testId="gradient-hint">
+          {hintText(shown.handle)}
+        </HintLabel>
+      ) : null}
     </div>
   );
 }
