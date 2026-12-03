@@ -12,6 +12,7 @@ import { InstanceValuesSection } from "../sections/instance-values-section";
 import { NotesSection } from "../sections/notes-section";
 import { PositionSection } from "../sections/position-section";
 import type { NodePanelBase } from "./shared";
+import { SectionList } from "../section-list";
 
 export function InstancePanel({ doc, node, set, onApply, onSelect }: NodePanelBase<FrameNode & { instanceOf: string }>) {
   const { t } = useTranslation();
@@ -19,7 +20,7 @@ export function InstancePanel({ doc, node, set, onApply, onSelect }: NodePanelBa
   const overrides = Object.keys(node.overrides ?? {}).length;
   const label = t("frontends.propertiesPanel.ops.instance");
   return (
-    <div key={node.id} data-testid="instance-panel">
+    <SectionList key={node.id} data-testid="instance-panel">
       <IdentityHeader
         kind="instance"
         id={node.id}
@@ -67,6 +68,6 @@ export function InstancePanel({ doc, node, set, onApply, onSelect }: NodePanelBa
         </Button>
       </div>
       <NotesSection notes={node.notes} set={set} />
-    </div>
+    </SectionList>
   );
 }

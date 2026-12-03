@@ -34,8 +34,9 @@ function mount(doc: Document = everyKindDocument(), extra: Partial<Parameters<ty
   const onApply = vi.fn(apply);
   const onConvertToPath = vi.fn();
   const onCenterContent = vi.fn();
-  const view = render(<Canvas feed={feed} defaults={testDefaults} onSelect={onSelect} onHover={(id) => feed.update({ hoveredId: id })} onApply={onApply} onConvertToPath={onConvertToPath} onCenterContent={onCenterContent} />);
-  return { ...view, feed, onSelect, onApply, onConvertToPath, onCenterContent, viewport: view.getByTestId("viewport"), world: view.getByTestId("canvas-world"), overlays: view.getByTestId("canvas-overlays") };
+  const onCopyLink = vi.fn();
+  const view = render(<Canvas feed={feed} defaults={testDefaults} onSelect={onSelect} onHover={(id) => feed.update({ hoveredId: id })} onApply={onApply} onConvertToPath={onConvertToPath} onCenterContent={onCenterContent} onCopyLink={onCopyLink} />);
+  return { ...view, feed, onSelect, onApply, onConvertToPath, onCenterContent, onCopyLink, viewport: view.getByTestId("viewport"), world: view.getByTestId("canvas-world"), overlays: view.getByTestId("canvas-overlays") };
 }
 
 const node = (root: HTMLElement, id: string) => root.querySelector<HTMLElement>(`[data-paprika-id="${id}"]`) as HTMLElement;
@@ -450,6 +451,23 @@ describe("the layers menu", () => {
     expect(onCenterContent).toHaveBeenCalledWith(["home"]);
     // a command, not a setting: the menu closes, so the editor's keys (Ctrl+Z) reach the page again
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("copy link copies the selection, or the topmost layer under the pointer when nothing is selected", async () => {
+    const { world, onCopyLink, viewport, feed } = mount();
+    under = [node(world, "home")];
+    fireEvent.contextMenu(viewport, { clientX: 10, clientY: 10 });
+    let menu = await screen.findByRole("menu");
+    const item = within(menu).getByRole("menuitem", { name: /Copy link/ });
+    expect(item).toHaveAttribute("aria-keyshortcuts");
+    await user().click(item);
+    expect(onCopyLink).toHaveBeenLastCalledWith(["home"]);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    act(() => feed.update({ selection: ["dot"] }));
+    fireEvent.contextMenu(viewport, { clientX: 10, clientY: 10 });
+    menu = await screen.findByRole("menu");
+    await user().click(within(menu).getByRole("menuitem", { name: /Copy link/ }));
+    expect(onCopyLink).toHaveBeenLastCalledWith(["dot"]);
   });
 
   it("does nothing over empty space or with another tool", () => {

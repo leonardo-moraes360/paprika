@@ -13,6 +13,7 @@ import { ArrangeSection } from "../sections/arrange-section";
 import { BindSection } from "../sections/bind-section";
 import { NotesSection } from "../sections/notes-section";
 import type { NodePanelBase } from "./shared";
+import { SectionList } from "../section-list";
 
 const SIDES = ["auto", "top", "right", "bottom", "left"] as const;
 const ROUTES = ["straight", "elbow", "rounded", "curve"] as const;
@@ -49,7 +50,7 @@ export function ConnectorPanel({ doc, node, set, onApply, onSelect }: NodePanelB
   };
 
   return (
-    <div key={node.id} data-testid="connector-panel">
+    <SectionList key={node.id} data-testid="connector-panel">
       <IdentityHeader kind="connector" id={node.id} name={node.name} onRename={(name) => set({ name }, t("frontends.propertiesPanel.ops.rename"))} />
       <PanelSection id="connector-label" title={t("frontends.propertiesPanel.connector.labelTitle")} defaultOpen>
         <CommitTextField
@@ -82,6 +83,6 @@ export function ConnectorPanel({ doc, node, set, onApply, onSelect }: NodePanelB
       <BindSection doc={doc} node={node} set={set} />
       <ArrangeSection ids={[node.id]} onApply={onApply} />
       <NotesSection notes={node.notes} set={set} />
-    </div>
+    </SectionList>
   );
 }

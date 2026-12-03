@@ -55,3 +55,7 @@ func hexOf(rgb [3]float64) string {
 	c := func(v float64) int { return int(math.Max(0, math.Min(255, math.Round(v)))) }
 	return fmt.Sprintf("#%02x%02x%02x", c(rgb[0]), c(rgb[1]), c(rgb[2]))
 }
+
+func DeltaE(a, b [3]uint8) float64 {
+	return math.Sqrt(labFromBytes(a[0], a[1], a[2]).dist2(labFromBytes(b[0], b[1], b[2]))) * 100
+}

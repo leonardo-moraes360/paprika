@@ -17,6 +17,7 @@ import { importDialogEn } from "./frontends/importDialog";
 import { exportDialogEn } from "./frontends/exportDialog";
 import { canvasErrorEn } from "./frontends/canvasError";
 import { canvasEn } from "./frontends/canvas";
+import { pixelEditorEn } from "./frontends/pixelEditor";
 
 export const en = {
   app: appEn,
@@ -76,6 +77,9 @@ export const en = {
       pageList: "Pages",
       empty: "No pages yet.",
       renamePage: "Page name",
+      menuLabel: "Page actions",
+      rename: "Rename",
+      copyLink: "Copy page link",
       deletePage: "Delete page {{name}}",
       agentsOnPage_one: "{{count}} active agent on this page",
       loadingPage: "Loading page {{name}}",
@@ -93,6 +97,7 @@ export const en = {
     exportDialog: exportDialogEn,
     canvasError: canvasErrorEn,
     canvas: canvasEn,
+    pixelEditor: pixelEditorEn,
     overview: overviewEn,
   },
 } as const;

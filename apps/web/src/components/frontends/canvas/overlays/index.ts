@@ -13,6 +13,7 @@ import { HoverOutline } from "./hover-outline";
 import { MarqueeBox } from "./marquee-box";
 import { MeasureOverlay } from "./measure";
 import { PathEditOverlay } from "./path-edit";
+import { PixelEditOverlay } from "./pixel-edit";
 import { PenDraftOverlay } from "./pen-draft";
 import { PinDraft, Pins } from "./pins";
 import { SelectionOutline } from "./selection-outline";
@@ -41,6 +42,7 @@ export const overlays: readonly CanvasOverlay[] = [
   // The handles of what is selected.
   { id: "selection-handles", Component: SelectionHandlesOverlay },
   { id: "path-edit", Component: PathEditOverlay },
+  { id: "pixel-edit", Component: PixelEditOverlay },
   { id: "connector-handles", Component: ConnectorHandles },
   { id: "gradient-handles", Component: GradientHandles },
   { id: "spacing-handles", Component: SpacingHandles },

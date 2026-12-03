@@ -755,3 +755,52 @@ describe("history", () => {
     view.unmount();
   });
 });
+
+describe("left panel sections", () => {
+  const order = () => screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent).filter((name) => name === "Pages" || name === "Layers");
+
+  it("puts a collapsed Pages under Layers, keeps the focus on its header and brings it back when it opens", async () => {
+    const user = userEvent.setup();
+    await openShell({ pages: 2 });
+    expect(order()).toEqual(["Pages", "Layers"]);
+    expect(screen.getByRole("separator", { name: "Resize Pages" })).toBeInTheDocument();
+    const header = screen.getByRole("button", { name: "Pages" });
+    await user.click(header);
+    await waitFor(() => expect(order()).toEqual(["Layers", "Pages"]));
+    expect(header).toHaveFocus();
+    expect(screen.queryByRole("separator", { name: "Resize Pages" })).not.toBeInTheDocument();
+    expect(window.localStorage.getItem("paprika.pages.open")).toBe("0");
+    await user.keyboard("{Enter}");
+    expect(order()).toEqual(["Pages", "Layers"]);
+    expect(header).toHaveFocus();
+  });
+
+  it("lets Pages take the space when Layers is collapsed, with no divider", async () => {
+    const user = userEvent.setup();
+    await openShell({ pages: 2 });
+    await user.click(screen.getByRole("button", { name: "Layers" }));
+    expect(order()).toEqual(["Pages", "Layers"]);
+    expect(screen.queryByRole("separator", { name: "Resize Pages" })).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Pages" }).closest("[data-motion-key]")).toHaveClass("flex-1");
+  });
+
+  it("keeps the height of Pages set with the divider and drops it with Enter", async () => {
+    const user = userEvent.setup();
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const box = this.dataset.motionKey === "pages" ? { top: 40, height: 120 } : { top: 0, height: 800 };
+      return { ...box, bottom: box.top + box.height, left: 0, right: 240, width: 240, x: 0, y: box.top, toJSON: () => box } as DOMRect;
+    });
+    await openShell({ pages: 2 });
+    const divider = screen.getByRole("separator", { name: "Resize Pages" });
+    act(() => divider.focus());
+    expect(divider).toHaveAttribute("aria-valuemax", String(800 - 40 - 92));
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
+    expect(window.localStorage.getItem("paprika.pages.size")).toBe("160");
+    const pages = screen.getByRole("list", { name: "Pages" }).closest<HTMLElement>("[data-motion-key]") as HTMLElement;
+    expect(pages.style.getPropertyValue("--section-size")).toBe("160px");
+    await user.keyboard("{Enter}");
+    expect(pages.style.getPropertyValue("--section-size")).toBe("");
+    expect(window.localStorage.getItem("paprika.pages.size")).toBe("");
+    rect.mockRestore();
+  });
+});

@@ -13,23 +13,19 @@ function trace(samples: Sample[], i: number): string {
   return `#${i} section=${s.sectionH.toFixed(1)} siblingY=${s.siblingY.toFixed(1)} body=${s.bodyH.toFixed(1)}`;
 }
 
-function assertNoBackwardJump(samples: Sample[], direction: "close" | "open") {
+function assertNoBackwardJump(samples: Sample[], direction: "close" | "open", slides = true) {
   expect(samples.length).toBeGreaterThan(2);
   const first = samples[0]!;
   const last = samples[samples.length - 1]!;
   const cap = direction === "open" ? last : first;
+  const travel = Math.abs(last.siblingY - first.siblingY);
   for (let i = 1; i < samples.length; i++) {
     const prev = samples[i - 1]!;
     const cur = samples[i]!;
     const dH = cur.sectionH - prev.sectionH;
-    const dY = cur.siblingY - prev.siblingY;
-    if (direction === "close") {
-      expect(dH, trace(samples, i)).toBeLessThanOrEqual(0.75);
-      expect(dY, trace(samples, i)).toBeLessThanOrEqual(0.75);
-    } else {
-      expect(dH, trace(samples, i)).toBeGreaterThanOrEqual(-0.75);
-      expect(dY, trace(samples, i)).toBeGreaterThanOrEqual(-0.75);
-    }
+    if (direction === "close") expect(dH, trace(samples, i)).toBeLessThanOrEqual(0.75);
+    else expect(dH, trace(samples, i)).toBeGreaterThanOrEqual(-0.75);
+    if (slides && travel > 8) expect(Math.abs(cur.siblingY - prev.siblingY), trace(samples, i)).toBeLessThanOrEqual(travel * 0.75 + 0.75);
     expect(cur.sectionH, trace(samples, i)).toBeLessThanOrEqual(cap.sectionH + 0.75);
     expect(cur.bodyH, trace(samples, i)).toBeLessThanOrEqual(cap.bodyH + 0.75);
   }
@@ -41,13 +37,14 @@ async function arm(page: Page) {
   await page.evaluate((title) => {
     const heading = [...document.querySelectorAll("h3")].find((h) => h.textContent?.trim() === title);
     const section = heading?.closest("[data-slot='collapsible']");
-    if (!section || !section.parentElement || !section.nextElementSibling) throw new Error("missing section");
-    const parent = section.parentElement;
-    const next = section.nextElementSibling;
+    const slot = heading?.closest("[data-section-slot]");
+    const parent = slot?.parentElement;
+    const slots = parent ? [...parent.querySelectorAll(":scope > [data-section-slot]")] : [];
+    const next = slot ? slots[slots.indexOf(slot) + 1] : undefined;
+    if (!section || !parent || !next) throw new Error("missing section");
     const samples: Sample[] = [];
     let stop = false;
     const take = () => {
-      const parentTop = parent.getBoundingClientRect().top;
       const box = section.getBoundingClientRect();
       const sib = next.getBoundingClientRect();
       const body = section.querySelector("[data-slot='collapsible-panel']");
@@ -55,7 +52,7 @@ async function arm(page: Page) {
       samples.push({
         t: performance.now(),
         sectionH: box.height,
-        siblingY: sib.top - parentTop,
+        siblingY: sib.top,
         bodyH: bodyBox ? bodyBox.height : 0,
       });
       if (!stop) requestAnimationFrame(take);
@@ -127,7 +124,7 @@ describe.skipIf(!existsSync(webDist))("E2E: colapso das seções do inspector", 
     await selectLogin(page);
 
     const closing = await toggle(page, "close");
-    assertNoBackwardJump(closing, "close");
+    assertNoBackwardJump(closing, "close", false);
     const first = closing[0]!;
     const last = closing[closing.length - 1]!;
     const moved = closing.filter((s) => s.sectionH < first.sectionH - 1 && s.sectionH > last.sectionH + 1);

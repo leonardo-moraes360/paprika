@@ -35,6 +35,29 @@ const row = (name: string) => screen.getByRole("button", { name }).closest("[rol
 const renameInput = () => screen.getByRole("textbox", { name: "Page name" });
 
 describe("PagesPanel", () => {
+  it("the menu of a row renames it or copies its link", async () => {
+    const onCopyLink = vi.fn();
+    setup({ onCopyLink });
+    const user = userEvent.setup();
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "Editor" }) });
+    const menu = await screen.findByRole("menu", { name: "Page actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: /Copy page link/ }));
+    expect(onCopyLink).toHaveBeenCalledWith("p2");
+    screen.getByRole("button", { name: "Archive" }).focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await user.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /Rename/ }));
+    expect(renameInput()).toHaveValue("Archive");
+  });
+
+  it("without a link handler, the menu only renames", async () => {
+    setup();
+    const user = userEvent.setup();
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "Cover" }) });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).queryByRole("menuitem", { name: /Copy page link/ })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: /Rename/ })).toBeInTheDocument();
+  });
+
   it("a page on its way from the server shows a spinner with a status in place of its agents, and is marked busy", () => {
     setup({ pages: [{ id: "p1", name: "Cover", agents: 2, loading: true }, ...pages.slice(1)] });
     const loading = row("Cover");

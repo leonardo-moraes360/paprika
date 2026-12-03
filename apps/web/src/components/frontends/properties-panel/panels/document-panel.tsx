@@ -7,6 +7,7 @@ import { ModesSection } from "../sections/modes-section";
 import { ReviewSection } from "../sections/review-section";
 import { TokensSection } from "../sections/tokens-section";
 import type { ActivityEntry } from "../types";
+import { SectionList } from "../section-list";
 
 // A new activity entry re-renders the panel (it lists them), not the sections whose own props are unchanged.
 const MemoTokensSection = memo(TokensSection);
@@ -26,7 +27,7 @@ export type DocumentPanelProps = {
 export function DocumentPanel({ doc, lint, activity, activityMarker, onApply, onSelect, onSelectActivity }: DocumentPanelProps) {
   const { t } = useTranslation();
   return (
-    <div data-testid="document-panel">
+    <SectionList data-testid="document-panel">
       <div className="flex flex-col gap-2 px-3.5 pt-1 pb-3.5">
         <h2 className="text-sm font-semibold text-fg">{t("frontends.propertiesPanel.document.title")}</h2>
         <CommitTextField
@@ -41,6 +42,6 @@ export function DocumentPanel({ doc, lint, activity, activityMarker, onApply, on
       <MemoModesSection doc={doc} onApply={onApply} />
       <MemoReviewSection lint={lint} onSelect={onSelect} />
       <ActivitySection activity={activity} marker={activityMarker} onSelect={onSelectActivity} />
-    </div>
+    </SectionList>
   );
 }

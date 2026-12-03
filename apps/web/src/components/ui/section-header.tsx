@@ -16,15 +16,16 @@ export type SectionHeaderProps = Omit<ComponentProps<typeof Collapsible>, "child
   actions?: ReactNode;
   children?: ReactNode;
   panelClassName?: string;
+  headingId?: string;
 };
 
-export function SectionHeader({ className, title, variant = "panel", headingLevel, actions, children, panelClassName, ...props }: SectionHeaderProps) {
+export function SectionHeader({ className, title, variant = "panel", headingLevel, actions, children, panelClassName, headingId, ...props }: SectionHeaderProps) {
   const Heading: ElementType = headingLevel ? `h${headingLevel}` : "div";
   if (!children) {
     return (
       <div className={className}>
-        <div className="flex h-9 items-center gap-1.5 pe-2 ps-2.5">
-          <Heading className={cn("min-w-0 flex-1 truncate", titles[variant])}>{title}</Heading>
+        <div className="flex h-9 shrink-0 items-center gap-1.5 pe-2 ps-2.5">
+          <Heading id={headingId} className={cn("min-w-0 flex-1 truncate", titles[variant])}>{title}</Heading>
           {actions ? <div className="flex h-6 shrink-0 items-center gap-0.5">{actions}</div> : null}
         </div>
       </div>
@@ -32,8 +33,8 @@ export function SectionHeader({ className, title, variant = "panel", headingLeve
   }
   return (
     <Collapsible className={className} {...props}>
-      <div className="flex h-9 items-center gap-1.5 pe-2 ps-2.5">
-        <Heading className="flex h-full min-w-0 flex-1">
+      <div className="flex h-9 shrink-0 items-center gap-1.5 pe-2 ps-2.5">
+        <Heading id={headingId} className="flex h-full min-w-0 flex-1">
           <CollapsibleTrigger
             className={cn(
               "group/section flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md",

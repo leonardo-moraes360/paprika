@@ -9,6 +9,7 @@ import { ConstraintsSection } from "../sections/constraints-section";
 import { NotesSection } from "../sections/notes-section";
 import { PositionSection } from "../sections/position-section";
 import type { NodePanelBase } from "./shared";
+import { SectionList } from "../section-list";
 
 export function GroupPanel({ doc, node, set, onApply, onSelect, onError }: NodePanelBase<GroupNode>) {
   const { t } = useTranslation();
@@ -22,7 +23,7 @@ export function GroupPanel({ doc, node, set, onApply, onSelect, onError }: NodeP
     }
   };
   return (
-    <div key={node.id} data-testid="group-panel">
+    <SectionList key={node.id} data-testid="group-panel">
       <IdentityHeader kind="group" id={node.id} name={node.name} onRename={(name) => set({ name }, t("frontends.propertiesPanel.ops.rename"))} />
       <PositionSection
         doc={doc}
@@ -42,6 +43,6 @@ export function GroupPanel({ doc, node, set, onApply, onSelect, onError }: NodeP
       <BindSection doc={doc} node={node} set={set} />
       <ArrangeSection ids={[node.id]} onApply={onApply} />
       <NotesSection notes={node.notes} set={set} />
-    </div>
+    </SectionList>
   );
 }

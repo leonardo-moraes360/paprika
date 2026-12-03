@@ -13,7 +13,9 @@ import { useEditorStore } from "../editor-store";
 import { createWasmLoader } from "../wasm-module";
 import { writeRendererPreference } from "../renderer-preference";
 import { useApplyOps } from "../use-apply";
+import { usePixelEdit } from "../use-pixel-edit";
 import { useSelectionActions } from "../use-selection-actions";
+import { useCopyLink } from "../use-node-link";
 
 /**
  * The canvas of the editor. It reads NOTHING through React state: the document and the editor's selection, hover, tool, page
@@ -73,6 +75,8 @@ export function CanvasRegion() {
   // The layers menu acts on the ids it was opened on.
   const onConvertToPath = useCallback((ids: readonly string[]) => void selection.convert(ids), [selection]);
   const onCenterContent = useCallback((ids: readonly string[]) => void selection.center(ids), [selection]);
+  const copyLink = useCopyLink();
+  const onCopyLink = useCallback((ids: readonly string[]) => void copyLink.nodes(ids), [copyLink]);
   // The form for the pin opens (and, being the first field, takes the focus) before the pointer's own event ends. React would
   // render it a task later, and a key typed in that gap lands on the canvas, whose letters are shortcuts (r, i, h...).
   const onPinPoint = useCallback(
@@ -98,6 +102,23 @@ export function CanvasRegion() {
       editor.actions.endSampling();
       pick(color);
     },
+    [editor],
+  );
+
+  const pixels = usePixelEdit();
+  const onEditSprite = useCallback((spriteId: string, layerId: string | null) => void pixels.enter(spriteId, layerId), [pixels]);
+  const onPixelSample = useCallback((index: number | null, secondary: boolean) => editor.actions.setPixel(secondary ? { secondary: index } : { primary: index }), [editor]);
+  const onPixelLocked = useCallback(
+    (layerId: string, name: string) =>
+      void showStatusToast({ status: "warning", id: `pixel-locked:${layerId}`, title: t("app.canvas.pixel.lockedTitle", { name }), description: t("app.canvas.pixel.lockedHint") }),
+    [t],
+  );
+  const onPixelLinked = useCallback(
+    (frame: number, link: number) =>
+      new Promise<boolean>((resolve) => {
+        if (!editor.state.pixel) resolve(false);
+        else editor.actions.askUnlink({ frame, link, answer: resolve });
+      }),
     [editor],
   );
 
@@ -144,6 +165,7 @@ export function CanvasRegion() {
         onRendererError={onRendererError}
         onConvertToPath={onConvertToPath}
         onCenterContent={onCenterContent}
+        onCopyLink={onCopyLink}
         onToolDone={onToolDone}
         onError={onError}
         onInput={onInput}
@@ -151,6 +173,10 @@ export function CanvasRegion() {
         onPinSelect={onPinSelect}
         onSample={onSample}
         onPick={onPick}
+        onEditSprite={onEditSprite}
+        onPixelSample={onPixelSample}
+        onPixelLocked={onPixelLocked}
+        onPixelLinked={onPixelLinked}
       />
       {source}
     </>

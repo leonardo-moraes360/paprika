@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { SelectionHandles } from "@/components/ui/selection-handles";
+import { SelectionHandles, type SelectionCorner, type SelectionHandleKey } from "@/components/ui/selection-handles";
 import { SelectionSize } from "@/components/ui/selection-size";
 import { boxCorners, type Lock } from "../transform";
 import { unionBox } from "../geometry";
@@ -10,6 +10,7 @@ import { isTransformable } from "../target";
 import type { Box, NodeBox } from "../types";
 import { UI_PATH_EDIT, type PathEditUi } from "../vector/ui";
 import { UI_MEASURING } from "./measure";
+import { cornerCursor, useHandleHint } from "./handle-hint";
 import { useDocVersion } from "./use-doc-version";
 
 /** The kinds with an editor drawn over the node (a frame's name is edited on its label, which hides nothing). */
@@ -42,15 +43,20 @@ export function SelectionHandlesOverlay() {
   // The points of a path, and the editor of a text, a shape or an arrow, are drawn over the node: its resize corners and turning knob would sit on them. The size stays.
   const editingPath = useOverlayValue<PathEditUi>(UI_PATH_EDIT) !== null;
   const editingContent = useCanvasState((s) => s.editingId !== null && EDITED_TYPES.has(rt.doc().nodes[s.editingId]?.type ?? ""));
+  const editingPixels = useCanvasState((s) => s.pixel !== null);
   const docVersion = useDocVersion();
   const doc = rt.doc();
   const single = selection.length === 1 ? doc.nodes[selection[0]!] : undefined;
-  const handles = isTransformable(doc, single) && !editingPath && !editingContent;
+  const handles = isTransformable(doc, single) && !editingPath && !editingContent && !editingPixels;
   const turn = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const badge = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLSpanElement>(null);
   const hint = useRef<HTMLDivElement>(null);
+  const { hint: hovered, bind } = useHandleHint();
+  const hot = handles ? (hovered as SelectionHandleKey | null) : null;
+  const hintBox = useRef<HTMLDivElement>(null);
+  const hintLabel = useRef<HTMLSpanElement>(null);
   const place = useCallback(() => {
     const boxes = selection.map((id) => rt.measure(id)).filter((b): b is NodeBox => b !== null);
     const all = unionBox(boxes.map(boundsOf));
@@ -75,8 +81,34 @@ export function SelectionHandlesOverlay() {
       frame.current.style.height = `calc(${one.height}px * var(--view-zoom))`;
       frame.current.style.left = `calc(${one.width}px * var(--view-zoom) / -2)`;
       frame.current.style.top = `calc(${one.height}px * var(--view-zoom) / -2)`;
+      for (const el of frame.current.querySelectorAll<HTMLElement>("[data-handle]")) el.style.cursor = cornerCursor(el.dataset.handle as SelectionCorner, one.rotation);
     }
-  }, [rt, selection, handles, measuring]);
+    show(hintBox.current, !!hot && !!one);
+    if (hot && one && hintBox.current && hintLabel.current) {
+      const rad = (one.rotation * Math.PI) / 180;
+      const turnBy = (x: number, y: number) => ({ x: x * Math.cos(rad) - y * Math.sin(rad), y: x * Math.sin(rad) + y * Math.cos(rad) });
+      const cx = one.x + one.width / 2;
+      const cy = one.y + one.height / 2;
+      let anchor: { x: number; y: number };
+      let offset: string;
+      if (hot === "rotate") {
+        anchor = turnBy(0, -one.height / 2);
+        const knob = turnBy(0, -22);
+        offset = `translate(${knob.x + 14}px, ${knob.y}px) translateY(-50%)`;
+        hintLabel.current.textContent = rt.text("select.hint.rotate", { value: Math.round(((one.rotation % 360) + 360) % 360) });
+      } else {
+        const sx = hot.endsWith("e") ? 1 : -1;
+        const sy = hot.startsWith("s") ? 1 : -1;
+        anchor = turnBy((sx * one.width) / 2, (sy * one.height) / 2);
+        const out = turnBy(sx * 12, sy * 12);
+        offset = `translate(${out.x}px, ${out.y}px) translate(${out.x < 0 ? -100 : 0}%, ${out.y < 0 ? -100 : 0}%)`;
+        hintLabel.current.textContent = rt.text("select.hint.size", { width: Math.round(one.width), height: Math.round(one.height) });
+      }
+      hintBox.current.style.left = `${cx + anchor.x}px`;
+      hintBox.current.style.top = `${cy + anchor.y}px`;
+      hintLabel.current.style.transform = offset;
+    }
+  }, [rt, selection, handles, measuring, hot]);
   useLayoutEffect(place, [place, preview, docVersion]);
   // The viewport is attached after its children's first layout pass: a selection that is there from the start is measured once more.
   useEffect(place, [place]);
@@ -85,7 +117,12 @@ export function SelectionHandlesOverlay() {
     <div data-selection-handles="">
       {handles ? (
         <div ref={turn} className="pointer-events-none absolute hidden size-0 origin-top-left">
-          <SelectionHandles ref={frame as never} className="[&>span:first-child]:hidden" rotate={{ label: rt.text("select.rotateHint") }} />
+          <SelectionHandles ref={frame as never} className="[&>span:first-child]:hidden" rotate={{ label: rt.text("select.rotateHint") }} hot={hot} bindHandle={bind} />
+        </div>
+      ) : null}
+      {handles ? (
+        <div ref={hintBox} className="pointer-events-none absolute hidden size-0 origin-top-left" style={{ transform: "scale(calc(1 / var(--view-zoom)))" }}>
+          <SelectionSize ref={hintLabel as never} data-testid="handle-hint" aria-hidden="true" className="absolute top-0 left-0" />
         </div>
       ) : null}
       <div ref={badge} className="pointer-events-none absolute hidden size-0 origin-top-left" style={{ transform: "scale(calc(1 / var(--view-zoom)))" }}>

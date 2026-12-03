@@ -8,6 +8,7 @@ import { OpacityField } from "../fields/opacity-field";
 import { IdentityHeader } from "../identity-header";
 import { PanelSection } from "../panel-section";
 import type { NodePanelBase } from "./shared";
+import { SectionList } from "../section-list";
 
 // A copy inside an instance keeps its position, size and structure from the component. What it can override is
 // `COPY_OVERRIDES` in the core: fill, color, text, src, visible and opacity.
@@ -24,7 +25,7 @@ export function CopyPanel({ doc, node, instance, set, onSelect }: NodePanelBase<
   const paints = node.type !== "group" && node.type !== "connector";
 
   return (
-    <div key={node.id} data-testid="copy-panel">
+    <SectionList key={node.id} data-testid="copy-panel">
       <IdentityHeader kind={node.type} id={node.id} name={node.name} onRename={(name) => set({ name }, t("frontends.propertiesPanel.ops.rename"))} />
       <div className="flex flex-col gap-2 border-t border-line px-3.5 py-3.5">
         <p className="text-xs text-muted">{t("frontends.propertiesPanel.copy.description", { name: instance.name || instance.id })}</p>
@@ -71,6 +72,6 @@ export function CopyPanel({ doc, node, instance, set, onSelect }: NodePanelBase<
           </Button>
         </div>
       ) : null}
-    </div>
+    </SectionList>
   );
 }

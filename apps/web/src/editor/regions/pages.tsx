@@ -8,14 +8,18 @@ import { useEditorActions, useEditorStore } from "../editor-store";
 import { useActiveAgents } from "../use-active-agents";
 import { useActivePageId, useActivePageReady, useCorrectPage, useShowActivePage } from "../use-active-page";
 import { useApplyOps } from "../use-apply";
+import { useCopyLink } from "../use-node-link";
 
-/** Pages of the document: open, create, rename and delete by ops. The page in view lives in the editor store and is corrected when it disappears. */
-export function Pages() {
+/** Pages of the document: open, create, rename and delete by ops. The page in view lives in the editor store and is corrected when it disappears. Whether the section is open comes from the left panel. */
+export type PagesProps = { open: boolean; onOpenChange: (open: boolean) => void; fill: boolean; headingId: string };
+
+export function Pages({ open, onOpenChange, fill, headingId }: PagesProps) {
   const { t, i18n } = useTranslation();
   const client = useLiveClient();
   const editor = useEditorActions();
   const store = useEditorStore();
   const apply = useApplyOps();
+  const link = useCopyLink();
   const bases = useLive((s) => pageBases(s.doc), samePages);
   const byPage = useActiveAgents((a) => a.pages);
   const activePageId = useActivePageId();
@@ -46,5 +50,7 @@ export function Pages() {
     [apply, editor, store, t],
   );
 
-  return <PagesPanel pages={pages} activePageId={activePageId} onOpen={onOpen} onCreate={onCreate} onRename={onRename} onDelete={onDelete} storageKey="pages.open" />;
+  const onCopyLink = useCallback((id: string) => void link.page(id), [link]);
+
+  return <PagesPanel pages={pages} activePageId={activePageId} onOpen={onOpen} onCreate={onCreate} onRename={onRename} onDelete={onDelete} onCopyLink={onCopyLink} open={open} onOpenChange={onOpenChange} fill={fill} headingId={headingId} />;
 }

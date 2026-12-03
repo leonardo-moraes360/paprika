@@ -53,9 +53,9 @@ func TestUnknownArgumentsAreRejected(t *testing.T) {
 		args *jsonv.Object
 		want []string
 	}{
-		{"render_screenshot", obj("id", "a"), []string{`unknown argument "id" (did you mean "rootId"?)`, "valid arguments: compare, frame, grid, mode, path, region, renderer, rootId, scale, workspaceId"}},
+		{"render_screenshot", obj("id", "a", "rootId", "a"), []string{`unknown argument "id" (did you mean "rootId"?)`, "valid arguments: compare, frame, grid, mode, path, region, renderer, rootId, scale, workspaceId"}},
 		{"render_screenshot", obj("nodeId", "a"), []string{`(did you mean "rootId"?)`}},
-		{"export_image", obj("id", "a"), []string{`(did you mean "rootId"?)`}},
+		{"export_image", obj("node", "a"), []string{`(did you mean "rootId"?)`}},
 		{"export_code", obj("nodeId", "a", "format", "html"), []string{`(did you mean "rootId"?)`}},
 		{"lint_design", obj("ids", []any{"a"}), []string{`unknown argument "ids" (did you mean "rootIds"?)`}},
 		{"get_nodes", obj("ids", []any{"a"}, "bogus", 1.0), []string{`unknown argument "bogus"`, "valid arguments: ids, workspaceId"}},
@@ -69,6 +69,27 @@ func TestUnknownArgumentsAreRejected(t *testing.T) {
 			if !strings.Contains(out, w) {
 				t.Fatalf("%s: %q not in %s", c.tool, w, out)
 			}
+		}
+	}
+}
+
+func TestIDIsAnAliasOfRootID(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	createRect(t, s, "a")
+	for _, tool := range []string{"export_code", "get_bounds"} {
+		args := obj("id", "a")
+		if tool == "export_code" {
+			args.Set("format", "html")
+		}
+		withID, isErr := callText(t, m, tool, args)
+		if isErr {
+			t.Fatalf("%s with id: %s", tool, withID)
+		}
+		args.Delete("id")
+		args.Set("rootId", "a")
+		if withRoot, _ := callText(t, m, tool, args); withRoot != withID {
+			t.Fatalf("%s: id and rootId differ:\n%s\n%s", tool, withID, withRoot)
 		}
 	}
 }

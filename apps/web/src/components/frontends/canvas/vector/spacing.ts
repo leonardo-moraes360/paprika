@@ -82,13 +82,23 @@ export function spacingHandles(frame: { w: number; h: number }, padding: Pad, ch
     else line.push(child);
   }
   let n = 0;
-  const pushGap = (x: number, y: number, axis: Axis) => void handles.push({ id: `gap-${n++}`, kind: "gap", axis, x, y });
+  const pushGap = (x: number, y: number, axis: Axis, band: LocalBox) => void handles.push({ id: `gap-${n++}`, kind: "gap", axis, x, y, band });
+  const span = (lo: number, hi: number) => ({ lo: Math.min(lo, hi), size: Math.abs(hi - lo) });
   for (const line of lines) {
     for (let i = 0; i < line.length - 1; i++) {
       const a = line[i]!;
       const b = line[i + 1]!;
-      if (mode === "row") pushGap((a.x + a.w + b.x) / 2, (Math.max(a.y, b.y) + Math.min(a.y + a.h, b.y + b.h)) / 2, "x");
-      else pushGap((Math.max(a.x, b.x) + Math.min(a.x + a.w, b.x + b.w)) / 2, (a.y + a.h + b.y) / 2, "y");
+      if (mode === "row") {
+        const top = Math.max(a.y, b.y);
+        const bottom = Math.min(a.y + a.h, b.y + b.h);
+        const x = span(a.x + a.w, b.x);
+        pushGap((a.x + a.w + b.x) / 2, (top + bottom) / 2, "x", { x: x.lo, y: Math.min(top, bottom), w: x.size, h: Math.abs(bottom - top) });
+      } else {
+        const left = Math.max(a.x, b.x);
+        const right = Math.min(a.x + a.w, b.x + b.w);
+        const y = span(a.y + a.h, b.y);
+        pushGap((left + right) / 2, (a.y + a.h + b.y) / 2, "y", { x: Math.min(left, right), y: y.lo, w: Math.abs(right - left), h: y.size });
+      }
     }
   }
   for (let i = 0; i < lines.length - 1; i++) {
@@ -99,13 +109,15 @@ export function spacingHandles(frame: { w: number; h: number }, padding: Pad, ch
       const top = Math.min(...b.map((c) => c.y));
       const left = Math.min(...a.map((c) => c.x), ...b.map((c) => c.x));
       const right = Math.max(...a.map((c) => c.x + c.w), ...b.map((c) => c.x + c.w));
-      pushGap((left + right) / 2, (bottom + top) / 2, "y");
+      const y = span(bottom, top);
+      pushGap((left + right) / 2, (bottom + top) / 2, "y", { x: left, y: y.lo, w: right - left, h: y.size });
     } else {
       const right = Math.max(...a.map((c) => c.x + c.w));
       const left = Math.min(...b.map((c) => c.x));
       const top = Math.min(...a.map((c) => c.y), ...b.map((c) => c.y));
       const bottom = Math.max(...a.map((c) => c.y + c.h), ...b.map((c) => c.y + c.h));
-      pushGap((right + left) / 2, (top + bottom) / 2, "x");
+      const x = span(right, left);
+      pushGap((right + left) / 2, (top + bottom) / 2, "x", { x: x.lo, y: top, w: x.size, h: bottom - top });
     }
   }
   return handles;
@@ -153,6 +165,14 @@ export function gridGapHandles(geo: GridGeometry): SpacingHandle[] {
     out.push({ id: `gap-row-${i}`, kind: "gap", axis: "y", x: (free.start + free.end) / 2, y: (y0 + y1) / 2, band: { x: left, y: y0, w: right - left, h: y1 - y0 } });
   }
   return out;
+}
+
+export function paddingBand(frame: { w: number; h: number }, padding: Pad, side: Side): LocalBox {
+  const [pt, pr, pb, pl] = padding;
+  if (side === "top") return { x: 0, y: 0, w: frame.w, h: pt };
+  if (side === "right") return { x: frame.w - pr, y: 0, w: pr, h: frame.h };
+  if (side === "bottom") return { x: 0, y: frame.h - pb, w: frame.w, h: pb };
+  return { x: 0, y: 0, w: pl, h: frame.h };
 }
 
 export function paddingHandles(frame: { w: number; h: number }, padding: Pad): SpacingHandle[] {

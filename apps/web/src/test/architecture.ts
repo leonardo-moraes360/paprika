@@ -334,7 +334,7 @@ const frontendPackages = [
 
 const testPackages = [/^@testing-library\/(?:react|user-event|dom|jest-dom)$/, /^vitest$/, /^react-dom(?:\/server|\/test-utils)?$/, /^react\/jsx-runtime$/];
 
-const allowedLib = new Set(["utils", "persist", "use-persisted-state", "numeric-input", "token-parsing", "use-now", "use-async-action", "copy-text", "relative-time", "history-model", "issue-url"]);
+const allowedLib = new Set(["utils", "persist", "use-persisted-state", "use-reorder-motion", "numeric-input", "token-parsing", "use-now", "use-async-action", "copy-text", "relative-time", "history-model", "issue-url"]);
 /** The lib modules an adapter may follow: only the ones that are pure (no storage, no timers, no clipboard, no hooks). */
 const adapterLib = new Set(["utils", "numeric-input", "token-parsing", "relative-time", "history-model", "issue-url"]);
 const libPackages = [/^react$/, /^clsx$/, /^tailwind-merge$/];
@@ -606,7 +606,7 @@ export const editorRegions: Record<string, string> = {
   "import.tsx": "Import",
 };
 
-/** Every region file exists, exports its component, and the editor (`editor.tsx`, plus `right-panel.tsx` for properties, activity and the team tab, `agents.tsx` for the roster the header hosts and `stage.tsx` for the canvas it hosts) mounts it inside `<RegionProfiler id="...">`. */
+/** Every region file exists, exports its component, and the editor (`editor.tsx`, plus `left-panel.tsx` for pages and layers, `right-panel.tsx` for properties, activity and the team tab, `agents.tsx` for the roster the header hosts and `stage.tsx` for the canvas it hosts) mounts it inside `<RegionProfiler id="...">`. */
 export function checkEditorRegions(files: Record<string, string | null>, editorSource: string): string[] {
   const out: string[] = [];
   const editor = scan(editorSource).text;

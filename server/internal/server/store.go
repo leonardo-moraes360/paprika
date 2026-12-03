@@ -2159,11 +2159,23 @@ func (s *Store) OpenWorkspace(id, actor string) (WorkspaceInfo, error) {
 }
 
 func (s *Store) CreateWorkspace(name, actor string) (WorkspaceInfo, error) {
+	return s.CreateWorkspaceWithPage(name, "", actor)
+}
+
+func (s *Store) CreateWorkspaceWithPage(name, page, actor string) (WorkspaceInfo, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = "Untitled"
 	}
 	doc := core.CreateDocument(name, "")
+	if page != "" {
+		ops, _ := core.AddPageOps(doc, "", page, "", "")
+		res, err := core.ApplyOps(doc, ops)
+		if err != nil {
+			return WorkspaceInfo{}, err
+		}
+		doc = res.Doc
+	}
 	now := time.Now().UnixMilli()
 	if err := writeDocument(s.db, doc, nil, 0, now, nil); err != nil {
 		return WorkspaceInfo{}, err

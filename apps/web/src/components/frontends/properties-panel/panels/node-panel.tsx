@@ -19,13 +19,14 @@ import { TypographySection } from "../sections/typography-section";
 import { VectorSection } from "../sections/vector-section";
 import { WebSection } from "../sections/web-section";
 import type { NodePanelBase } from "./shared";
+import { SectionList } from "../section-list";
 
 type Plain = Exclude<Node, { type: "page" | "group" | "connector" | "sprite_layer" }>;
 
 export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFontPicker, shortcuts }: NodePanelBase<Plain>) {
   const { t } = useTranslation();
   return (
-    <div key={node.id} data-testid="node-panel">
+    <SectionList key={node.id} data-testid="node-panel">
       <IdentityHeader kind={node.type} id={node.id} name={node.name} onRename={(name) => set({ name }, t("frontends.propertiesPanel.ops.rename"))} />
       <PositionSection doc={doc} node={node} set={set} />
       <ConstraintsSection doc={doc} node={node} set={set} />
@@ -48,6 +49,6 @@ export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFo
       <BindSection doc={doc} node={node} set={set} />
       <ArrangeSection ids={[node.id]} onApply={onApply} />
       <NotesSection notes={node.notes} set={set} />
-    </div>
+    </SectionList>
   );
 }

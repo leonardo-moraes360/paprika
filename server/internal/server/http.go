@@ -744,6 +744,27 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 		}
 		send(c.Writer, 200, out.Data, out.Mime)
 	})
+	engine.Any("/api/sprite/import", func(c *gin.Context) {
+		if c.Request.Method != http.MethodPost {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(c.Request.Body, MaxImportImageBytes+1))
+		if err != nil {
+			send(c.Writer, 400, errBody(err.Error()), "")
+			return
+		}
+		if len(data) > MaxImportImageBytes {
+			send(c.Writer, 413, errBody(fmt.Sprintf("the file is over %d bytes", MaxImportImageBytes)), "")
+			return
+		}
+		node, warnings, err := asepriteSpriteNode(data, spriteImportName(c.Query("name")))
+		if err != nil {
+			send(c.Writer, 422, errBody(err.Error()), "")
+			return
+		}
+		send(c.Writer, 200, jsonv.NewObject("node", node, "warnings", jsonv.FromGo(warnings)), "")
+	})
 	engine.Any("/api/sprite", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {
 			send(c.Writer, 405, errBody("method not allowed"), "")
@@ -1517,6 +1538,20 @@ func spriteExportQuery(c *gin.Context) (export.SpriteOptions, string, error) {
 		}
 	}
 	return o, part, nil
+}
+
+func spriteImportName(raw string) string {
+	name := strings.TrimSpace(raw)
+	for _, ext := range []string{".aseprite", ".ase"} {
+		if len(name) > len(ext) && strings.EqualFold(name[len(name)-len(ext):], ext) {
+			name = name[:len(name)-len(ext)]
+			break
+		}
+	}
+	if r := []rune(name); len(r) > 200 {
+		name = string(r[:200])
+	}
+	return name
 }
 
 func spriteBaseName(raw string) string {

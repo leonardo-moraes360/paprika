@@ -28,6 +28,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { PanelSection } from "../panel-section";
 import { ArrangeSection } from "../sections/arrange-section";
 import type { ApplyResult, PropertiesPanelShortcuts } from "../types";
+import { SectionList } from "../section-list";
 
 export type MultiPanelProps = {
   doc: Document;
@@ -97,7 +98,7 @@ export function MultiPanel({ doc, ids, shortcuts, onApply, onSelect, onError }: 
     });
 
   return (
-    <div data-testid="multi-panel">
+    <SectionList data-testid="multi-panel">
       <div className="flex flex-col gap-2 px-3.5 pt-1 pb-3.5">
         <h2 className="text-sm font-semibold text-fg">{t("frontends.propertiesPanel.multi.selected", { count: ids.length })}</h2>
         <div className="flex flex-wrap gap-2">
@@ -132,6 +133,6 @@ export function MultiPanel({ doc, ids, shortcuts, onApply, onSelect, onError }: 
       </PanelSection>
       <ArrangeSection ids={ids} onApply={onApply} defaultOpen />
       <p className="border-t border-line px-3.5 py-3.5 text-xs text-muted">{t("frontends.propertiesPanel.multi.hint")}</p>
-    </div>
+    </SectionList>
   );
 }

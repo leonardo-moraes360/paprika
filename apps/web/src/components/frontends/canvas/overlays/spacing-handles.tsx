@@ -1,12 +1,12 @@
 import { gridGeometry, ignoresLayout, isScene } from "@paprika/core";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { MeasureLabel } from "@/components/ui/measure-label";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { elementOf } from "../geometry";
 import { shownFrame, spacingFrame, startOf, stepSpacing } from "../gestures/spacing-handle";
 import { useCanvasState } from "../region";
 import { useCanvasRuntime } from "../runtime";
-import { gridGapHandles, paddingHandles, spacingHandles, type LocalBox, type SpacingHandle } from "../vector/spacing";
+import { gridGapHandles, paddingBand, paddingHandles, spacingHandles, type LocalBox, type Pad, type SpacingHandle } from "../vector/spacing";
+import { axisCursor, HintLabel, useHandleHint } from "./handle-hint";
 import { placeBox } from "./place";
 import { ring } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
@@ -14,7 +14,7 @@ import { useDocVersion } from "./use-doc-version";
 const EDGE = ring(1.5, "var(--color-select-brand)");
 const px = (n: number) => `calc(${n}px / var(--view-zoom, 1))`;
 
-type Model = { w: number; h: number; grid: boolean; handles: SpacingHandle[]; values: Record<string, number> };
+type Model = { w: number; h: number; rotation: number; grid: boolean; padding: Pad; handles: SpacingHandle[]; values: Record<string, number> };
 
 const sameModel = (a: Model | null, b: Model | null) => a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
 
@@ -39,18 +39,7 @@ function SpacingHandlesShown() {
   const box = useRef<HTMLDivElement>(null);
   const [model, setModel] = useState<Model | null>(null);
   const held = useRef<Model | null>(null);
-  const [active, setActive] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (active === null) return;
-    const clear = () => setActive(null);
-    window.addEventListener("pointerup", clear);
-    window.addEventListener("pointercancel", clear);
-    return () => {
-      window.removeEventListener("pointerup", clear);
-      window.removeEventListener("pointercancel", clear);
-    };
-  }, [active]);
+  const { hint, bind } = useHandleHint();
 
   useLayoutEffect(() => {
     const frame = id ? shownFrame(rt, id) : null;
@@ -65,7 +54,7 @@ function SpacingHandlesShown() {
       const [pt, pr, pb, pl] = spacing.padding;
       const values: Record<string, number> = { "padding-top": pt, "padding-right": pr, "padding-bottom": pb, "padding-left": pl };
       for (const h of handles) if (h.kind === "gap") values[h.id] = h.axis === "x" ? spacing.columnGap : spacing.rowGap;
-      next = { w: outer.width, h: outer.height, grid: true, handles, values };
+      next = { w: outer.width, h: outer.height, rotation: outer.rotation, grid: true, padding: spacing.padding, handles, values };
     } else if (frame && el && spacing && outer) {
       const doc = rt.doc();
       const kids: LocalBox[] = [];
@@ -79,7 +68,7 @@ function SpacingHandlesShown() {
       const [pt, pr, pb, pl] = spacing.padding;
       const values: Record<string, number> = { "padding-top": pt, "padding-right": pr, "padding-bottom": pb, "padding-left": pl };
       for (const h of handles) if (h.kind === "gap") values[h.id] = spacing.gap;
-      next = { w: outer.width, h: outer.height, grid: false, handles, values };
+      next = { w: outer.width, h: outer.height, rotation: outer.rotation, grid: false, padding: spacing.padding, handles, values };
     }
     placeBox(box.current, next ? outer : null);
     // Nothing is set unless it changed: a selection that has no spacing handles commits nothing more.
@@ -90,7 +79,7 @@ function SpacingHandlesShown() {
   }, [rt, id, patch, version, model === null]);
 
   if (!id || !model || !spacingFrame(rt, id)) return null;
-  const shown = active ? model.handles.find((h) => h.id === active) : undefined;
+  const shown = hint ? model.handles.find((h) => h.id === hint) : undefined;
   const label = (h: SpacingHandle) =>
     h.kind === "gap"
       ? model.grid
@@ -105,6 +94,13 @@ function SpacingHandlesShown() {
           : h.side === "left"
             ? t("frontends.canvas.vector.spacingPadLeft")
             : t("frontends.canvas.vector.spacingPadTop");
+  const hintText = (h: SpacingHandle) => {
+    const value = Math.round(model.values[h.id] ?? 0);
+    if (h.kind === "gap") return t(model.grid ? (h.axis === "x" ? "frontends.canvas.vector.hint.columnGap" : "frontends.canvas.vector.hint.rowGap") : "frontends.canvas.vector.hint.gap", { value });
+    const key = h.side === "right" ? "padRight" : h.side === "bottom" ? "padBottom" : h.side === "left" ? "padLeft" : "padTop";
+    return t(`frontends.canvas.vector.hint.${key}`, { value });
+  };
+  const band = shown ? (shown.kind === "padding" ? paddingBand(model, model.padding, shown.side ?? "top") : shown.band) : undefined;
   const onKey = (h: SpacingHandle) => (e: KeyboardEvent) => {
     const dir = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
     if (dir === 0 || e.ctrlKey || e.metaKey) return;
@@ -113,11 +109,17 @@ function SpacingHandlesShown() {
   };
   return (
     <div ref={box} data-testid="spacing-handles" className="pointer-events-none absolute hidden" style={{ transformOrigin: "center" }}>
-      {shown?.band ? (
-        <div data-testid="grid-gap-band" className="absolute bg-select-brand/35" style={{ left: shown.band.x, top: shown.band.y, width: shown.band.w, height: shown.band.h }} />
+      {band ? (
+        <div
+          data-testid="spacing-band"
+          data-spacing-band={shown?.id}
+          className="absolute bg-select-brand/30 forced-colors:bg-transparent forced-colors:outline-1 forced-colors:outline-[Highlight] forced-colors:outline-solid"
+          style={{ left: band.x, top: band.y, width: band.w, height: band.h }}
+        />
       ) : null}
       {model.handles.map((h) => {
         const vertical = h.axis === "x";
+        const hot = shown?.id === h.id;
         return (
           <div
             key={h.id}
@@ -133,19 +135,39 @@ function SpacingHandlesShown() {
             data-spacing-axis={h.axis}
             data-spacing-side={h.side}
             data-spacing-frame={id}
+            data-hot={hot || undefined}
             onKeyDown={onKey(h)}
-            onPointerDown={model.grid && h.kind === "gap" ? () => setActive(h.id) : undefined}
-            className="pointer-events-auto absolute cursor-grab bg-panel outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-select-brand active:cursor-grabbing"
-            style={{ left: h.x, top: h.y, width: px(vertical ? 8 : 22), height: px(vertical ? 22 : 8), borderRadius: px(4), ...EDGE, transform: "translate(-50%, -50%)" }}
-          />
+            {...bind(h.id)}
+            className={
+              h.kind === "padding"
+                ? "pointer-events-auto absolute bg-select-brand outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-select-brand forced-colors:bg-[Highlight]"
+                : "pointer-events-auto absolute flex items-center justify-center bg-panel outline-hidden data-hot:bg-select-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-select-brand"
+            }
+            style={{
+              left: h.x,
+              top: h.y,
+              width: px(vertical ? 8 : 22),
+              height: px(vertical ? 22 : 8),
+              borderRadius: px(4),
+              ...EDGE,
+              cursor: axisCursor(h.axis, model.rotation),
+              transform: "translate(-50%, -50%)",
+            }}
+          >
+            {h.kind === "gap" ? (
+              <span
+                aria-hidden="true"
+                className={hot ? "bg-on-select-brand" : "bg-select-brand"}
+                style={{ width: px(vertical ? 2 : 12), height: px(vertical ? 12 : 2), borderRadius: px(1) }}
+              />
+            ) : null}
+          </div>
         );
       })}
       {shown ? (
-        <div className="absolute size-0 origin-top-left" style={{ left: shown.x, top: shown.y, transform: "scale(calc(1 / var(--view-zoom, 1)))" }}>
-        <MeasureLabel data-testid="grid-gap-value" className="absolute left-3.5 -translate-y-1/2 bg-select-brand text-on-select-brand">
-          {shown.axis === "x" ? t("frontends.canvas.vector.columnGapValue", { value: model.values[shown.id] ?? 0 }) : t("frontends.canvas.vector.rowGapValue", { value: model.values[shown.id] ?? 0 })}
-        </MeasureLabel>
-        </div>
+        <HintLabel x={shown.x} y={shown.y} testId="spacing-hint">
+          {hintText(shown)}
+        </HintLabel>
       ) : null}
     </div>
   );

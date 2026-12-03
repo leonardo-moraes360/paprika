@@ -778,3 +778,76 @@ describe("with the selection and the editors of the other batches", () => {
     expect(route()).toBe(before);
   });
 });
+
+describe("handle hints", () => {
+  const hover = (el: Element) => {
+    fireEvent.pointerEnter(el, { pointerType: "mouse" });
+    act(() => void vi.advanceTimersByTime(150));
+  };
+
+  it("a padding handle is solid with a resize cursor along its side; hovering lights its band and names it with the value", () => {
+    const m = mount({ selection: ["flow"] });
+    const top = m.container.querySelector('[data-spacing="padding-top"]') as HTMLElement;
+    const left = m.container.querySelector('[data-spacing="padding-left"]') as HTMLElement;
+    expect(top.style.cursor).toBe("ns-resize");
+    expect(left.style.cursor).toBe("ew-resize");
+    expect(m.container.querySelector('[data-testid="spacing-hint"]')).toBeNull();
+    hover(top);
+    expect(m.container.querySelector('[data-testid="spacing-hint"]')?.textContent).toMatch(/·\s*20$/);
+    expect(m.container.querySelector('[data-testid="spacing-band"]')).toHaveAttribute("data-spacing-band", "padding-top");
+    fireEvent.pointerLeave(top);
+    expect(m.container.querySelector('[data-testid="spacing-hint"]')).toBeNull();
+  });
+
+  it("a gap handle is hollow with a tick; hovering lights the space between the children and gives the gap", () => {
+    const m = mount({ selection: ["flow"] });
+    const gap = m.container.querySelector('[data-spacing="gap-0"]') as HTMLElement;
+    expect(gap.style.cursor).toBe("ew-resize");
+    expect(gap.querySelector("span")).not.toBeNull();
+    hover(gap);
+    expect(gap).toHaveAttribute("data-hot");
+    expect(m.container.querySelector('[data-testid="spacing-hint"]')?.textContent).toMatch(/^Gap · 16$/);
+    expect(m.container.querySelector('[data-testid="spacing-band"]')).toHaveAttribute("data-spacing-band", "gap-0");
+  });
+
+  it("keyboard focus shows the hint at once", () => {
+    const m = mount({ selection: ["flow"] });
+    const gap = m.container.querySelector('[data-spacing="gap-0"]') as HTMLElement;
+    const visible = vi.spyOn(gap, "matches").mockImplementation((s: string) => s === ":focus-visible");
+    fireEvent.focus(gap);
+    expect(m.container.querySelector('[data-testid="spacing-hint"]')).not.toBeNull();
+    visible.mockRestore();
+  });
+
+  it("an arrow end says which node it is attached to and outlines it", () => {
+    const m = mount({ selection: ["arrow"] });
+    const to = m.container.querySelector('[data-testid="connector-to-handle"]') as HTMLElement;
+    expect(to.className).toContain("cursor-move");
+    hover(to);
+    expect(m.container.querySelector('[data-testid="connector-hint"]')?.textContent).toMatch(/B$/);
+    expect(m.container.querySelector('[data-testid="connector-target"]')).not.toBeNull();
+  });
+
+  it("a gradient handle is a diamond and names what it moves with the value", () => {
+    const m = mount({ selection: ["grad"] });
+    const end = m.container.querySelector('[data-gradient-handle="end"]') as HTMLElement;
+    expect(end.style.transform).toContain("rotate(45deg)");
+    hover(end);
+    expect(m.container.querySelector('[data-testid="gradient-hint"]')?.textContent).toMatch(/90°$/);
+    fireEvent.pointerLeave(end);
+    hover(m.container.querySelector('[data-gradient-handle="stop:1"]') as HTMLElement);
+    expect(m.container.querySelector('[data-testid="gradient-hint"]')?.textContent).toMatch(/2 · 100%$/);
+  });
+
+  it("a resize corner lights its two edges and gives the size; the knob gives the rotation", () => {
+    const m = mount({ selection: ["sa"] });
+    const se = m.container.querySelector('[data-selection-handles] [data-handle="se"]') as HTMLElement;
+    hover(se);
+    expect(m.container.querySelectorAll('[data-handle-edge="se"]')).toHaveLength(2);
+    expect(m.container.querySelector('[data-testid="handle-hint"]')?.textContent).toMatch(/140 × 70$/);
+    fireEvent.pointerLeave(se);
+    hover(m.container.querySelector("[data-selection-handles] [data-rotate-handle]") as HTMLElement);
+    expect(m.container.querySelector("[data-rotate-arc]")).not.toBeNull();
+    expect(m.container.querySelector('[data-testid="handle-hint"]')?.textContent).toMatch(/0°$/);
+  });
+});

@@ -11,6 +11,7 @@ import { showStatusToast } from "@/lib/notify";
 import { useAgentTones, useAssignTones } from "../collab";
 import { useEditor, useEditorActions } from "../editor-store";
 import { useActivePageId } from "../use-active-page";
+import { usePinLinks } from "../use-node-link";
 
 const NO_PINS: readonly ServerPin[] = [];
 
@@ -124,6 +125,7 @@ function PinsPanels({ docId }: { docId: string }) {
     [flyTo, setPin],
   );
   const onCloseCard = useCallback(() => setPin(null), [setPin]);
+  const links = usePinLinks();
   const pinId = selected?.id ?? "";
   const onReply = useCallback((text: string) => actions.reply(pinId, text), [actions, pinId]);
   const onSetStatus = useCallback((status: "open" | "resolved") => actions.setStatus(pinId, status), [actions, pinId]);
@@ -144,7 +146,7 @@ function PinsPanels({ docId }: { docId: string }) {
   return (
     <div className="fixed start-66 top-30 z-30 flex max-h-[calc(100dvh-8.5rem)] w-85 max-w-[calc(100vw-1.5rem)] flex-col gap-3 overflow-y-auto" data-testid="pins-region">
       <PinsPanel pins={entries} selectedId={selectedId} onSelectPin={onSelectPin} onClose={onClose} shortcut={shortcut} />
-      {selected ? <PinCard pin={selected} onReply={onReply} onSetStatus={onSetStatus} onDelete={onDelete} onShow={onShow} onClose={onCloseCard} /> : null}
+      {selected ? <PinCard pin={selected} links={links} onReply={onReply} onSetStatus={onSetStatus} onDelete={onDelete} onShow={onShow} onClose={onCloseCard} /> : null}
     </div>
   );
 }

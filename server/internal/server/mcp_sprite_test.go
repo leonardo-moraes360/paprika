@@ -49,7 +49,7 @@ func TestCreateSprite(t *testing.T) {
 	m := NewMCP(s, "agent:test", nil)
 	sc := newSprite(t, m, "name", "Hero", "tags", []any{obj("name", "walk", "from", 0.0, "to", 1.0, "direction", "pingpong")})
 	sprite := s.Doc().Obj("nodes").Obj(sc.Str("spriteId"))
-	if sprite.Str("name") != "Hero" || sprite.Num("width") != 128 || sprite.Num("height") != 64 || sc.Num("pixelScale") != 16 {
+	if sprite.Str("name") != "Hero" || sprite.Num("width") != 256 || sprite.Num("height") != 128 || sc.Num("pixelScale") != 32 {
 		t.Fatalf("sprite %v scale %v", sprite, sc.Num("pixelScale"))
 	}
 	pal := sc.Arr("palette")
@@ -294,5 +294,13 @@ func TestExportSpriteTool(t *testing.T) {
 	}
 	if r, text := callTool(t, m, "export_sprite", obj("id", id, "tag", "run")); r != nil || !strings.Contains(text, "tags: walk") {
 		t.Fatalf("tag: %q", text)
+	}
+}
+
+func TestDefaultPixelScale(t *testing.T) {
+	for _, c := range [][3]int{{96, 144, 2}, {16, 16, 16}, {8, 4, 32}, {64, 32, 4}, {256, 100, 1}, {1024, 1024, 1}} {
+		if got := defaultPixelScale(c[0], c[1]); got != c[2] {
+			t.Errorf("%d×%d: %d want %d", c[0], c[1], got, c[2])
+		}
 	}
 }

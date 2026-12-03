@@ -1,0 +1,273 @@
+import { memo, useCallback, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { defaultLayer } from "@/components/frontends/canvas";
+import {
+  PixelBar,
+  PixelPalette,
+  PixelTimeline,
+  PixelUnlinkDialog,
+} from "@/components/frontends/pixel-editor";
+import {
+  pixelSprite,
+  pixelTimeline,
+  samePixelSprite,
+  samePixelTimeline,
+} from "@/adapters/pixel";
+import { useLive, useLiveClient } from "@/data/live";
+import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
+import { paletteAddOps, paletteColorOps } from "../pixel-palette";
+import {
+  nextPlaybackStep,
+  playbackSequence,
+  playbackTag,
+} from "../pixel-playback";
+import { useApplyOps } from "../use-apply";
+
+function usePixelSprite() {
+  const spriteId = useEditor((s) => s.pixel?.spriteId ?? null);
+  return useLive((s) => pixelSprite(s.doc, spriteId), samePixelSprite);
+}
+
+export const PixelBarRegion = memo(function PixelBarRegion() {
+  const pixel = useEditor((s) => s.pixel);
+  const sprite = usePixelSprite();
+  const actions = useEditorActions();
+  if (!pixel || !sprite) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-16 z-10 flex justify-center px-4">
+      <PixelBar
+        className="pointer-events-auto max-w-full flex-wrap justify-center"
+        name={sprite.name}
+        width={sprite.width}
+        height={sprite.height}
+        mode={sprite.mode}
+        colors={sprite.colors}
+        brush={pixel.brush}
+        grid={pixel.grid}
+        onion={pixel.onion}
+        onBrushChange={(brush) => actions.setPixel({ brush })}
+        onGridChange={(grid) => actions.setPixel({ grid })}
+        onOnionChange={(onion) => actions.setPixel({ onion })}
+        onDone={actions.exitPixels}
+      />
+    </div>
+  );
+});
+
+export const PixelPaletteRegion = memo(function PixelPaletteRegion() {
+  const { t } = useTranslation();
+  const primary = useEditor((s) => s.pixel?.primary ?? null);
+  const secondary = useEditor((s) => s.pixel?.secondary ?? null);
+  const sprite = usePixelSprite();
+  const actions = useEditorActions();
+  const editor = useEditorStore();
+  const live = useLiveClient().store;
+  const apply = useApplyOps();
+  const onColorCommit = useCallback(
+    (index: number, color: string) => {
+      const spriteId = editor.state.pixel?.spriteId;
+      const ops =
+        spriteId && paletteColorOps(live.state.doc, spriteId, index, color);
+      if (ops) void apply(ops, t("app.shell.labels.paletteColor"));
+    },
+    [apply, editor, live, t],
+  );
+  const onAdd = useCallback(() => {
+    const pixel = editor.state.pixel;
+    const added =
+      pixel && paletteAddOps(live.state.doc, pixel.spriteId, pixel.primary);
+    if (!added) return;
+    void apply(added.ops, t("app.shell.labels.paletteAdd")).then((ok) => {
+      if (ok) actions.setPixel({ primary: added.index });
+    });
+  }, [actions, apply, editor, live, t]);
+  if (!sprite) return null;
+  return (
+    <div className="h-full min-h-0 overflow-y-auto bg-panel">
+      <PixelPalette
+        swatches={sprite.swatches}
+        primary={primary}
+        secondary={secondary}
+        onPrimaryChange={(index) => actions.setPixel({ primary: index })}
+        onSecondaryChange={(index) => actions.setPixel({ secondary: index })}
+        onSwap={actions.swapPixelColors}
+        onColorCommit={onColorCommit}
+        onAdd={sprite.full ? undefined : onAdd}
+      />
+    </div>
+  );
+});
+
+function usePixelPlayback() {
+  const live = useLiveClient().store;
+  const editor = useEditorStore();
+  const playing = useEditor((s) => s.pixelPlaying);
+  const index = useRef(0);
+  useEffect(() => {
+    if (!playing) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const data = () =>
+      pixelTimeline(live.state.doc, editor.state.pixel?.spriteId ?? null);
+    const first = data();
+    const start = editor.state.pixel;
+    if (!first || !start) return;
+    const sequence = playbackSequence(
+      first.durations.length,
+      playbackTag(first.tags, start.frame),
+    );
+    index.current = Math.max(0, sequence.indexOf(start.frame));
+    const tick = () => {
+      const pixel = editor.state.pixel;
+      const now = data();
+      if (!pixel || !now) return;
+      const step = nextPlaybackStep(
+        sequence.filter((f) => f < now.durations.length),
+        index.current,
+        pixel.frame,
+        editor.state.pixelLoop,
+      );
+      if (!step) {
+        editor.actions.setPixelPlaying(false);
+        return;
+      }
+      index.current = step.index;
+      editor.actions.setPixel({ frame: step.frame });
+      timer = setTimeout(tick, now.durations[step.frame] ?? 100);
+    };
+    timer = setTimeout(tick, first.durations[start.frame] ?? 100);
+    return () => clearTimeout(timer);
+  }, [playing, live, editor]);
+}
+
+export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
+  const { t } = useTranslation();
+  const pixel = useEditor((s) => s.pixel);
+  const playing = useEditor((s) => s.pixelPlaying);
+  const loop = useEditor((s) => s.pixelLoop);
+  const data = useLive(
+    (s) => pixelTimeline(s.doc, pixel?.spriteId ?? null),
+    samePixelTimeline,
+  );
+  const editor = useEditorStore();
+  const live = useLiveClient().store;
+  const apply = useApplyOps();
+  usePixelPlayback();
+  const onDurationCommit = useCallback(
+    (frame: number, duration: number) => {
+      const spriteId = editor.state.pixel?.spriteId;
+      const sprite = spriteId ? live.state.doc?.nodes[spriteId] : undefined;
+      if (sprite?.type !== "sprite" || !sprite.frames[frame]) return;
+      const frames = sprite.frames.map((f, i) =>
+        i === frame ? { ...f, duration } : f,
+      );
+      void apply(
+        [{ op: "update", id: sprite.id, props: { frames } }],
+        t("app.shell.labels.frameDuration"),
+      );
+    },
+    [apply, editor, live, t],
+  );
+  const onVisibleChange = useCallback(
+    (id: string, visible: boolean) =>
+      void apply(
+        [{ op: "update", id, props: { visible } }],
+        t(visible ? "app.shell.labels.show" : "app.shell.labels.hide"),
+      ),
+    [apply, t],
+  );
+  const onLockedChange = useCallback(
+    (id: string, locked: boolean) =>
+      void apply(
+        [{ op: "update", id, props: { locked } }],
+        t(locked ? "app.shell.labels.lock" : "app.shell.labels.unlock"),
+      ),
+    [apply, t],
+  );
+  if (!pixel || !data || data.durations.length === 0) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-3 bottom-16 z-10 flex max-h-[40%] justify-center">
+      <PixelTimeline
+        className="pointer-events-auto max-w-full"
+        layers={data.layers}
+        durations={data.durations}
+        tags={data.tags}
+        frame={pixel.frame}
+        layerId={pixel.layerId}
+        playing={playing}
+        loop={loop}
+        onion={pixel.onion}
+        onSelect={(layerId, frame) =>
+          editor.actions.setPixel({ layerId, frame })
+        }
+        onFrameChange={(frame) => editor.actions.setPixel({ frame })}
+        onPlayingChange={editor.actions.setPixelPlaying}
+        onLoopChange={editor.actions.setPixelLoop}
+        onOnionChange={(onion) => editor.actions.setPixel({ onion })}
+        onDurationCommit={onDurationCommit}
+        onVisibleChange={onVisibleChange}
+        onLockedChange={onLockedChange}
+      />
+    </div>
+  );
+});
+
+export const PixelUnlinkRegion = memo(function PixelUnlinkRegion() {
+  const ask = useEditor((s) => s.pixelUnlink);
+  const editor = useEditorStore();
+  if (!ask) return null;
+  const answer = (ok: boolean) => {
+    if (editor.state.pixelUnlink !== ask) return;
+    editor.actions.closeUnlink();
+    ask.answer(ok);
+  };
+  return (
+    <PixelUnlinkDialog
+      frame={ask.frame}
+      link={ask.link}
+      onConfirm={() => answer(true)}
+      onCancel={() => answer(false)}
+    />
+  );
+});
+
+export function PixelGuard() {
+  const live = useLiveClient().store;
+  const editor = useEditorStore();
+  useEffect(() => {
+    const check = () => {
+      const pixel = editor.state.pixel;
+      if (!pixel) return;
+      const doc = live.state.doc;
+      const sprite = doc?.nodes[pixel.spriteId];
+      if (!doc || sprite?.type !== "sprite") {
+        editor.actions.exitPixels();
+        return;
+      }
+      const layer = doc.nodes[pixel.layerId];
+      if (layer?.type !== "sprite_layer" || layer.parentId !== sprite.id) {
+        const next = defaultLayer(doc, sprite);
+        if (next) editor.actions.setPixel({ layerId: next });
+        else editor.actions.exitPixels();
+        return;
+      }
+      if (pixel.frame >= sprite.frames.length)
+        editor.actions.setPixel({ frame: sprite.frames.length - 1 });
+      const selected = editor.state.selection;
+      const picked =
+        selected.length === 1 ? doc.nodes[selected[0]!] : undefined;
+      if (picked?.type === "sprite_layer" && picked.parentId === sprite.id) {
+        if (picked.id !== pixel.layerId)
+          editor.actions.setPixel({ layerId: picked.id });
+      } else if (selected.some((id) => id !== sprite.id))
+        editor.actions.exitPixels();
+    };
+    check();
+    const a = live.subscribe(check);
+    const b = editor.subscribe(check);
+    return () => {
+      a.unsubscribe();
+      b.unsubscribe();
+    };
+  }, [live, editor]);
+  return null;
+}

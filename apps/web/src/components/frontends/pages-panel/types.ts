@@ -14,10 +14,13 @@ export type PagesPanelProps = {
   onCreate: () => void;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
+  onCopyLink?: (id: string) => void;
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   storageKey?: string;
   listMaxHeight?: number;
+  fill?: boolean;
+  headingId?: string;
   className?: string;
 };

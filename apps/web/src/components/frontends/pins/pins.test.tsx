@@ -148,6 +148,32 @@ describe("PinCard as drawn", () => {
 });
 
 describe("PinCard", () => {
+  it("shows a link the owner knows as a chip that opens it, and leaves other links as text", async () => {
+    const own = "http://127.0.0.1:4777/w/ws1?page=p1&node=card";
+    const other = "https://example.com/doc";
+    const pin: PinEntry = {
+      ...(pins[0] as PinEntry),
+      text: `Use the spacing of ${own}, see ${other}`,
+      replies: [{ id: "r9", author: { name: "claude", tone: "agent-1" }, text: `Done like ${own}`, createdAt: NOW - 1_000 }],
+    };
+    const open = vi.fn();
+    const describeLink = vi.fn((href: string) => (href === own ? "Card · Pro" : null));
+    card({ pin, links: { describe: describeLink, open } });
+    const chips = screen.getAllByRole("button", { name: "Go to Card · Pro" });
+    expect(chips).toHaveLength(2);
+    expect(chips[0]).toHaveAttribute("title", own);
+    expect(screen.getByText("https://example.com/doc").tagName).toBe("SPAN");
+    await userEvent.setup().click(chips[0]!);
+    expect(open).toHaveBeenCalledWith(own);
+  });
+
+  it("without links, a URL stays plain text", () => {
+    const pin: PinEntry = { ...(pins[0] as PinEntry), text: "See http://127.0.0.1:4777/w/ws1?node=a" };
+    card({ pin });
+    expect(screen.queryByRole("button", { name: /Go to/ })).toBeNull();
+    expect(screen.getByText("See http://127.0.0.1:4777/w/ws1?node=a")).toBeInTheDocument();
+  });
+
   it("shows text, status, target, work in progress and the thread", () => {
     card();
     expect(screen.getByText("Make the button bigger.")).toBeInTheDocument();

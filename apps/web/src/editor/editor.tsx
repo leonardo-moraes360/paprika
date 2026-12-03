@@ -1,4 +1,5 @@
 import { EditorLayout } from "@/components/frontends/editor-layout";
+import type { LinkSearch } from "@/lib/node-link";
 import { RegionProfiler } from "@/perf";
 import { EditorProvider, initialEditorState } from "./editor-store";
 import { readRendererPreference } from "./renderer-preference";
@@ -7,20 +8,21 @@ import { Export } from "./regions/export";
 import { Header } from "./regions/header";
 import { History } from "./regions/history";
 import { Import } from "./regions/import";
-import { Layers } from "./regions/layers";
+import { LeftPanel } from "./regions/left-panel";
 import { Notice } from "./regions/notice";
-import { Pages } from "./regions/pages";
 import { Pins } from "./regions/pins";
 import { RightPanel } from "./regions/right-panel";
 import { Stage } from "./regions/stage";
+import { OpenLink } from "./use-node-link";
 
 /**
  * The editor of one workspace. The route mounts it with `key={workspaceId}` once the document is in, so every
  * workspace gets its own editor state. Each region sits in a `RegionProfiler` and reads its own slices.
  */
-export function Editor() {
+export function Editor({ link, onLinkOpened }: { link?: LinkSearch; onLinkOpened?: () => void } = {}) {
   return (
     <EditorProvider initial={() => initialEditorState({ renderer: readRendererPreference() })}>
+      {link ? <OpenLink link={link} onOpened={onLinkOpened} /> : null}
       <EditorBoundary>
         <div data-workspace-route="editor" className="vt-open-target flex h-dvh min-h-0 flex-col bg-bg text-fg">
           <RegionProfiler id="header">
@@ -29,16 +31,7 @@ export function Editor() {
           <div className="min-h-0 flex-1">
             <EditorLayout
               storageKey="layout"
-              left={
-                <div className="flex h-full min-h-0 flex-col">
-                  <RegionProfiler id="pages">
-                    <Pages />
-                  </RegionProfiler>
-                  <RegionProfiler id="layers">
-                    <Layers />
-                  </RegionProfiler>
-                </div>
-              }
+              left={<LeftPanel />}
               center={
                 <RegionProfiler id="stage">
                   <Stage />

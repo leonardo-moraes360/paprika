@@ -10,6 +10,7 @@ import { useActiveAgents } from "../use-active-agents";
 import { useActivePageId, useCorrectSelection, useActivePageReady } from "../use-active-page";
 import { useAfterFirstPaint } from "../use-after-paint";
 import { useApplyOps } from "../use-apply";
+import { useCopyLink } from "../use-node-link";
 import { useSelectionActions } from "../use-selection-actions";
 
 const noRows: readonly LayerRowData[] = [];
@@ -38,22 +39,25 @@ function useLayerRows(pageId: string | null, selection: readonly string[], touch
   return useSyncExternalStore(subscribe, read, () => noRows);
 }
 
+export type LayersProps = { open: boolean; onOpenChange: (open: boolean) => void; headingId: string };
+
 /**
  * The layers of the page in view. The body mounts in a transition right after the first paint (a document of thousands of
  * nodes would otherwise make the opening one long task); the panel is empty for that one frame.
  */
-export function Layers() {
-  return useAfterFirstPaint() ? <LayersBody /> : null;
+export function Layers(props: LayersProps) {
+  return useAfterFirstPaint() ? <LayersBody {...props} /> : null;
 }
 
 /** Selection, rename, move, visibility, lock, context menu and "show all"/"unlock all", all by ops. */
-function LayersBody() {
+function LayersBody({ open, onOpenChange, headingId }: LayersProps) {
   const { t } = useTranslation();
   const client = useLiveClient();
   const editor = useEditorActions();
   const store = useEditorStore();
   const apply = useApplyOps();
   const actions = useSelectionActions();
+  const link = useCopyLink();
   const pageId = useActivePageId();
   const selection = useEditor((s) => s.selection);
   const touched = useActiveAgents((a) => a.nodes);
@@ -119,6 +123,7 @@ function LayersBody() {
       if (nodes.length === 0) return [];
       const valid = (result: ReturnType<typeof groupPlan>) => result !== null && !("error" in result);
       const items: LayerContextItem[] = [
+        { id: "copyLink", label: t("app.shell.layerMenu.copyLink"), shortcut: "alt+l", separatorBefore: true },
         { id: "group", label: t("app.shell.layerMenu.group"), disabled: !valid(groupPlan(doc, ids, () => "x")), separatorBefore: true },
         { id: "wrap", label: t("app.shell.layerMenu.wrap"), disabled: !valid(wrapPlan(doc, ids, () => "x")) },
       ];
@@ -136,10 +141,10 @@ function LayersBody() {
   );
   const onContextAction = useCallback(
     (action: string, ids: readonly string[]) => {
-      const run = { group: actions.group, wrap: actions.wrap, ungroup: actions.ungroup, duplicate: actions.duplicate, center: actions.center, convert: actions.convert, toFrame: actions.toFrame, delete: actions.remove }[action];
+      const run = { copyLink: link.nodes, group: actions.group, wrap: actions.wrap, ungroup: actions.ungroup, duplicate: actions.duplicate, center: actions.center, convert: actions.convert, toFrame: actions.toFrame, delete: actions.remove }[action];
       void run?.(ids);
     },
-    [actions],
+    [actions, link],
   );
 
   return (
@@ -154,7 +159,10 @@ function LayersBody() {
       onRevealAll={onRevealAll}
       contextActions={contextActions}
       onContextAction={onContextAction}
-      storageKey="layers.open"
+      open={open}
+      onOpenChange={onOpenChange}
+      headingId={headingId}
+      className={open ? undefined : "flex-none"}
     />
   );
 }

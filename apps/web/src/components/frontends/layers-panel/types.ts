@@ -45,6 +45,7 @@ export type LayerContextItem = {
   icon?: ReactNode;
   /** Why the item is disabled, or what it will do, shown after the label in a quieter tone. */
   hint?: string;
+  shortcut?: string;
 };
 
 export type LayersPanelProps = {
@@ -79,4 +80,5 @@ export type LayersPanelProps = {
   storageKey?: string;
   virtualizeAfter?: number;
   className?: string;
+  headingId?: string;
 };

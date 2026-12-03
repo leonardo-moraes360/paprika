@@ -159,6 +159,26 @@ describe("vectors and handles with 5 000 nodes", () => {
     m.unmount();
   }, 30_000);
 
+  it("hovering handles renders no node: the hint is the overlay's own commit", async () => {
+    const m = mount(["flow"]);
+    const handles = [...m.container.querySelectorAll("[data-spacing]")];
+    expect(handles.length).toBeGreaterThan(0);
+    const before = m.renders();
+    const t0 = performance.now();
+    for (let round = 0; round < 10; round++)
+      for (const handle of handles) {
+        fireEvent.pointerEnter(handle, { pointerType: "mouse" });
+        act(() => void vi.advanceTimersByTime(150));
+        fireEvent.pointerLeave(handle);
+      }
+    const ms = performance.now() - t0;
+    const rendered = m.renders() - before;
+    process.stderr.write(`[perf canvas-3 jsdom] hover ${handles.length * 10} spacing handles: ${rendered} node renders of ${NODES}, ${(ms / (handles.length * 10)).toFixed(2)} ms per hover\n`);
+    expect(rendered).toBe(0);
+    expect(m.container.querySelector('[data-testid="spacing-hint"]')).toBeNull();
+    m.unmount();
+  }, 30_000);
+
   it("drawing with the pen renders no node until it ends, and creates once", async () => {
     const m = mount([], "pen");
     const before = m.renders();

@@ -32,7 +32,7 @@ export function Canvas(props: CanvasProps) {
     <CanvasProvider
       initial={() => {
         const input = feed.get();
-        return initialCanvasState({ selection: input.selection, hoveredId: input.hoveredId, tool: input.tool, renderer: input.renderer });
+        return initialCanvasState({ selection: input.selection, hoveredId: input.hoveredId, tool: input.tool, renderer: input.renderer, pixel: input.pixel ?? null });
       }}
     >
       <CanvasBody {...props} />
@@ -73,7 +73,7 @@ function CanvasBody(props: CanvasProps) {
       picking: () => pickingRef.current,
       callbacks: () => {
         const p = latest.current;
-        return { select: p.onSelect, hover: p.onHover, apply: p.onApply, toolDone: p.onToolDone, error: p.onError, defaults: p.defaults, pinPoint: p.onPinPoint, pinSelect: p.onPinSelect, sample: p.onSample, cameraGesture: p.onCameraGesture, pick: p.onPick, text: (path, options) => (textRef.current as unknown as (key: string, options?: object) => string)(`frontends.canvas.${path}`, options) };
+        return { select: p.onSelect, hover: p.onHover, apply: p.onApply, toolDone: p.onToolDone, error: p.onError, defaults: p.defaults, pinPoint: p.onPinPoint, pinSelect: p.onPinSelect, sample: p.onSample, cameraGesture: p.onCameraGesture, pick: p.onPick, editSprite: p.onEditSprite, pixelSample: p.onPixelSample, pixelLocked: p.onPixelLocked, pixelLinked: p.onPixelLinked, text: (path, options) => (textRef.current as unknown as (key: string, options?: object) => string)(`frontends.canvas.${path}`, options) };
       },
     });
     return runtime;
@@ -167,6 +167,7 @@ function CanvasBody(props: CanvasProps) {
     wasm.setRequested(last.renderer === "dom" ? null : last.renderer);
     const viewport = viewportRef.current;
     if (viewport) viewport.dataset.tool = last.tool;
+    if (viewport && last.pixel) viewport.dataset.pixel = last.pixel.tool;
     const arm = (on: boolean) => {
       samplingRef.current = on;
       if (!viewport) return;
@@ -208,6 +209,11 @@ function CanvasBody(props: CanvasProps) {
       }
       store.actions.setSelection(next.selection);
       store.actions.setHovered(next.hoveredId);
+      store.actions.setPixel(next.pixel ?? null);
+      if (viewport) {
+        if (next.pixel) viewport.dataset.pixel = next.pixel.tool;
+        else delete viewport.dataset.pixel;
+      }
       if (next.tool !== before.tool) {
         store.actions.setTool(next.tool);
         if (viewport) viewport.dataset.tool = next.tool;
@@ -312,6 +318,7 @@ function CanvasBody(props: CanvasProps) {
             "absolute inset-0 overflow-hidden bg-canvas contain-layout contain-paint outline-none touch-none",
             "data-[tool=frame]:cursor-crosshair data-[tool=rect]:cursor-crosshair data-[tool=ellipse]:cursor-crosshair data-[tool=text]:cursor-crosshair data-[tool=pen]:cursor-crosshair",
             "data-[sampling]:cursor-crosshair data-[sampling]:**:cursor-crosshair! data-[picking]:cursor-crosshair data-[picking]:**:cursor-crosshair! data-[tool=pin]:cursor-crosshair data-[file-over]:outline-2 data-[file-over]:outline-solid data-[file-over]:-outline-offset-2 data-[file-over]:outline-select-brand",
+            "data-[pixel]:cursor-crosshair data-[pixel]:**:cursor-crosshair!",
             "data-[capture]:fixed data-[capture]:z-[100000] data-[capture]:bg-transparent",
             "data-[pan=ready]:**:cursor-grab! data-[pan=ready]:cursor-grab data-[pan=panning]:**:cursor-grabbing! data-[pan=panning]:cursor-grabbing",
             className,

@@ -1604,6 +1604,28 @@ describe("API: MCP", () => {
     await call(client, "delete_nodes", { ids: [spriteId] });
   });
 
+  it("pixel art: import_sprite mapeia a folha numa paleta dada, por lista ou .gpl, e recusa cor fora dela (PAP-A-127)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const sheet = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAYAAAD5PA/NAAAAEklEQVR4nGP4z8AAQv8hNAMDADzUBfseQM5LAAAAAElFTkSuQmCC";
+    const gpl = "GIMP Palette\nName: Projeto\n#\n  0   0 255\tAzul\n255   0   0\tVermelho\n";
+    const ids: string[] = [];
+    for (const palette of [["#0000ff", { color: "#ff0000", name: "Vermelho" }], gpl]) {
+      const imported = (await call(client, "import_sprite", { src: sheet, slice: { width: 1, height: 1 }, palette })) as WithStruct;
+      expect(imported.isError, textOf(imported)).toBeFalsy();
+      expect(imported.structuredContent).toMatchObject({ colorMode: "indexed", frames: 3, paletteSize: 3 });
+      const { spriteId, layerIds } = imported.structuredContent as { spriteId: string; layerIds: string[] };
+      ids.push(spriteId);
+      const frame0 = (await call(client, "get_pixels", { id: layerIds[0], frame: 0 })) as WithStruct;
+      const frame1 = (await call(client, "get_pixels", { id: layerIds[0], frame: 1 })) as WithStruct;
+      expect(frame0.structuredContent).toMatchObject({ rows: ["2"] });
+      expect(frame1.structuredContent).toMatchObject({ rows: ["1"] });
+    }
+    const outside = await call(client, "import_sprite", { src: sheet, slice: { width: 1, height: 1 }, palette: ["#ff0000"] });
+    expect(outside.isError).toBe(true);
+    expect(textOf(outside)).toContain("1 image color not in the palette: #0000ff");
+    await call(client, "delete_nodes", { ids });
+  });
+
   it("entradas estritas: padding de 2 valores, argumentos desconhecidos, get_nodes parcial, export_image svg", async () => {
     const c = client;
     const ok = await call(c, "create_nodes", {
@@ -1630,9 +1652,9 @@ describe("API: MCP", () => {
     expect(textOf(lh)).toMatch(/multiplier.*1\.375/);
 
     for (const [tool, args, hint] of [
-      ["render_screenshot", { id: "strict-pad" }, "rootId"],
+      ["render_screenshot", { id: "strict-pad", rootId: "strict-pad" }, "rootId"],
       ["render_screenshot", { nodeId: "strict-pad" }, "rootId"],
-      ["export_image", { id: "strict-pad" }, "rootId"],
+      ["export_image", { node: "strict-pad" }, "rootId"],
       ["export_code", { nodeId: "strict-pad", format: "html" }, "rootId"],
       ["lint_design", { ids: ["strict-pad"] }, "rootIds"],
     ] as const) {
@@ -1641,6 +1663,9 @@ describe("API: MCP", () => {
       expect(textOf(bad)).toContain(`did you mean "${hint}"`);
       expect(textOf(bad)).toMatch(/valid arguments: /);
     }
+    const aliased = await call(c, "get_bounds", { id: "strict-pad" });
+    expect(aliased.isError, textOf(aliased)).toBeFalsy();
+    expect(textOf(aliased)).toBe(textOf(await call(c, "get_bounds", { rootId: "strict-pad" })));
 
     const part = (await call(c, "get_nodes", { ids: ["strict-pad", "strict-gone"] })) as ToolResult & {
       structuredContent?: { nodes: { id: string }[]; missing?: string[] };
@@ -2572,6 +2597,18 @@ describe("API: MCP", () => {
     expect(lint).toContain("overlapping-boards");
     expect(lint).toContain("covered-by-overlay");
   }, 30_000);
+
+  it("create_workspace com page cria a primeira página e devolve o pageId (PAP-A-129)", async () => {
+    type Made = ToolResult & { structuredContent: { workspace: { id: string }; pageId?: string } };
+    const made = (await call(client, "create_workspace", { name: "Pixel art", page: "Personagens" })) as Made;
+    expect(made.isError, textOf(made)).toBeFalsy();
+    const { workspace, pageId } = made.structuredContent;
+    expect(pageId).toBeTruthy();
+    const drawn = await call(client, "create_nodes", { workspaceId: workspace.id, parentId: pageId, nodes: [{ type: "rect", width: 10, height: 10 }] });
+    expect(drawn.isError, textOf(drawn)).toBeFalsy();
+    const bare = (await call(client, "create_workspace", { name: "Sem página" })) as Made;
+    expect(bare.structuredContent.pageId).toBeUndefined();
+  });
 
   it("posicionamento segue a intenção do agente (PAP-A-008)", async () => {
     const made = (await call(client, "create_workspace", { name: "Placement intent" })) as ToolResult & { structuredContent: { workspace: { id: string } } };

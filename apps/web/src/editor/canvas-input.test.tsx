@@ -128,6 +128,34 @@ describe("the canvas input handler", () => {
     expect(screen.getByText(/PDF files are not imported/i)).toBeInTheDocument();
   });
 
+  it("drops an .aseprite file as a sprite the server decoded, at the point, and says what the import left out", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        node: { type: "sprite", name: "Knight", gridWidth: 4, gridHeight: 3, width: 128, height: 96, colorMode: "indexed", palette: [], frames: [{ duration: 100 }], children: [] },
+        warnings: ["layer groups flattened (gear): their layers are kept in order, hidden groups hide their layers"],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const view = await setup();
+    const file = new File([new Uint8Array([1, 2, 3])], "Knight.aseprite");
+    act(() => handlerRef.current!(request({ kind: "drop", files: [file], at: { x: 40, y: 30 } })));
+    await waitFor(() => expect(sent(view)).toHaveLength(1));
+    expect(fetchMock).toHaveBeenCalledWith("/api/sprite/import?name=Knight.aseprite", expect.objectContaining({ method: "POST", body: file }));
+    expect((sent(view)[0]!.ops[0] as unknown as Created).node).toMatchObject({ type: "sprite", name: "Knight", x: 40, y: 30, width: 128 });
+    expect(await screen.findByText(/Layer groups flattened \(gear\)/)).toBeInTheDocument();
+  });
+
+  it("refuses an .ase file the server cannot read with its reason, and sends nothing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "the file is not an Aseprite sprite (.ase or .aseprite)" }, { status: 422 })),
+    );
+    const view = await setup();
+    act(() => handlerRef.current!(request({ kind: "drop", files: [new File(["x"], "bad.ase")] })));
+    expect(await screen.findByText(/not an Aseprite sprite/)).toBeInTheDocument();
+    expect(sent(view)).toHaveLength(0);
+  });
+
   it("one file that goes in among refused ones is 'import file', not a count of what was dropped", async () => {
     stubImage(100, 100);
     const view = await setup();

@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import {
+  linkNodeIds,
+  nodeLinkPath,
+  nodeLinkUrl,
+  parseLinkSearch,
+  parseNodeLink,
+} from "./node-link";
+
+describe("node links", () => {
+  it("writes the page and the nodes", () => {
+    expect(nodeLinkPath("ws1", "p1", ["a"])).toBe("/w/ws1?page=p1&node=a");
+    expect(nodeLinkPath("ws1", "p1", ["a", "b"])).toBe(
+      "/w/ws1?page=p1&node=a,b",
+    );
+    expect(nodeLinkPath("ws1", "p1")).toBe("/w/ws1?page=p1");
+    expect(nodeLinkPath("ws1", null, ["a"])).toBe("/w/ws1?node=a");
+    expect(nodeLinkPath("ws1", null)).toBe("/w/ws1");
+  });
+
+  it("puts the origin in front without a double slash", () => {
+    expect(nodeLinkUrl("http://127.0.0.1:4777/", "ws1", "p1", ["a"])).toBe(
+      "http://127.0.0.1:4777/w/ws1?page=p1&node=a",
+    );
+  });
+
+  it("escapes what a URL cannot hold", () => {
+    expect(nodeLinkPath("w s", "p&1", ["a,b"])).toBe(
+      "/w/w%20s?page=p%261&node=a%2Cb",
+    );
+  });
+
+  it("reads the search the router hands over", () => {
+    expect(parseLinkSearch({ page: "p1", node: "a,b" })).toEqual({
+      page: "p1",
+      node: "a,b",
+    });
+    expect(parseLinkSearch({ page: 12, node: "  " })).toEqual({ page: "12" });
+    expect(parseLinkSearch({ page: { x: 1 }, other: "y" })).toEqual({});
+  });
+
+  it("splits the ids, drops blanks and repeats, and keeps at most 64", () => {
+    expect(linkNodeIds("a, b,,a ,c")).toEqual(["a", "b", "c"]);
+    expect(linkNodeIds(undefined)).toEqual([]);
+    expect(
+      linkNodeIds(Array.from({ length: 80 }, (_, i) => `n${i}`).join(",")),
+    ).toHaveLength(64);
+  });
+});
+
+describe("links in text", () => {
+  it("reads a link to a workspace, its page and its nodes", () => {
+    expect(
+      parseNodeLink("http://127.0.0.1:4777/w/ws1?page=p1&node=a,b"),
+    ).toEqual({ workspaceId: "ws1", page: "p1", node: "a,b" });
+    expect(parseNodeLink("https://team.example/w/ws%201/")).toEqual({
+      workspaceId: "ws 1",
+    });
+    expect(parseNodeLink("http://127.0.0.1:4777/")).toBeNull();
+    expect(parseNodeLink("http://127.0.0.1:4777/w/ws1/extra")).toBeNull();
+    expect(parseNodeLink("ftp://host/w/ws1")).toBeNull();
+    expect(parseNodeLink("not a url")).toBeNull();
+  });
+});

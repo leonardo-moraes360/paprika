@@ -1,9 +1,12 @@
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useMemo } from "react";
+import type { PixelTool } from "@/components/frontends/canvas";
 import { useEditorStore, type EditorTool } from "./editor-store";
 import { stackStep } from "@/adapters/canvas-keys";
 import { NUDGE, NUDGE_BIG } from "@/adapters/selection-ops";
 import { useHistoryActions } from "./use-history-actions";
+import { usePixelEdit } from "./use-pixel-edit";
+import { useCopyLink } from "./use-node-link";
 import { useSelectionActions } from "./use-selection-actions";
 
 /**
@@ -43,6 +46,15 @@ export const toolHotkeys: Record<string, EditorTool> = {
   I: "pin",
 };
 
+export const pixelHotkeys: Record<string, PixelTool> = {
+  B: "pencil",
+  E: "eraser",
+  G: "bucket",
+  I: "eyedropper",
+  L: "line",
+  U: "rect",
+};
+
 /** The documentation of the table (the report prints it): key, what it does. */
 export const shortcutTable = [
   ["Mod+Z", "undo own"],
@@ -56,6 +68,7 @@ export const shortcutTable = [
   ["Mod+Shift+G", "ungroup"],
   ["Mod+D", "duplicate"],
   ["Alt+C", "center content"],
+  ["Alt+L", "copy a link to the selection, else to the page"],
   ["Delete, Backspace", "delete"],
   ["Escape", "close history, else close pins, else tool select and parent selected"],
   ["Arrows, Shift+Arrows", "move 1 px, 10 px"],
@@ -64,6 +77,12 @@ export const shortcutTable = [
   ["Tab, Shift+Tab", "select the next, previous sibling (canvas focus)"],
   ["PageUp, PageDown, Mod+PageUp, Mod+PageDown", "forward, backward, to front, to back"],
   ["V F R O T P S D G C B U A N I", "tools"],
+  ["Enter, double click", "edit the pixels of the selected sprite"],
+  ["B E G I L U", "pixel tools: pencil, eraser, bucket, eyedropper, line, rectangle (pixel edit mode)"],
+  ["X", "swap the primary and secondary colors (pixel edit mode)"],
+  ["Enter", "play or pause the animation (pixel edit mode)"],
+  [", .", "previous, next frame (pixel edit mode)"],
+  ["Escape", "leave the pixel edit mode"],
 ] as const;
 
 const OWNS_KEYS = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="menubar"],[role="listbox"],[role="tooltip"],[role="combobox"]';
@@ -110,10 +129,36 @@ export function useEditorShortcuts() {
   const editor = useEditorStore();
   const selection = useSelectionActions();
   const history = useHistoryActions();
+  const pixels = usePixelEdit();
+  const link = useCopyLink();
 
   const definitions = useMemo(() => {
     const { actions } = editor;
+    const design =
+      (callback: (event: KeyboardEvent) => void) =>
+      (event: KeyboardEvent): void => {
+        if (editor.state.pixel === null) callback(event);
+      };
     const nudge = (dx: number, dy: number) => act(() => void selection.nudge(dx, dy), "arrows");
+    const pixelKey = (action: () => void) => (event: KeyboardEvent) => {
+      if (editor.state.pixel === null || standsAside(event, "letters")) return;
+      event.preventDefault();
+      action();
+    };
+    const enter = (event: KeyboardEvent) => {
+      if (standsAside(event, "edit") || !onCanvasSurface(targetOf(event)) || event.repeat) return;
+      const ids = editor.state.selection;
+      if (editor.state.pixel === null && ids.length === 1 && pixels.enter(ids[0]!)) {
+        event.preventDefault();
+        return;
+      }
+      if (editor.state.pixel !== null) {
+        event.preventDefault();
+        actions.setPixelPlaying(!editor.state.pixelPlaying);
+        return;
+      }
+      if (editor.state.pixel === null && selection.selectChildren()) event.preventDefault();
+    };
     const list: { hotkey: string; callback: (event: KeyboardEvent) => void }[] = [
       { hotkey: "Mod+Z", callback: act(() => void history.undoOwn(), "app") },
       { hotkey: "Mod+Shift+Z", callback: act(() => void history.redoOwn(), "app") },
@@ -127,6 +172,7 @@ export function useEditorShortcuts() {
       { hotkey: "Mod+Shift+G", callback: act(() => void selection.ungroup(), "edit") },
       { hotkey: "Mod+D", callback: act(() => void selection.duplicate(), "edit") },
       { hotkey: "Alt+C", callback: act(() => void selection.center(), "edit") },
+      { hotkey: "Alt+L", callback: act(() => void link.selectionOrPage(), "edit") },
       { hotkey: "Delete", callback: act(() => void selection.remove(), "edit") },
       { hotkey: "Backspace", callback: act(() => void selection.remove(), "edit") },
       {
@@ -137,6 +183,10 @@ export function useEditorShortcuts() {
           const { dialogs } = editor.state;
           if (dialogs.history) actions.closeDialog("history");
           else if (dialogs.pins) actions.closeDialog("pins");
+          else if (editor.state.pixel !== null) {
+            event.preventDefault();
+            pixels.exit();
+          }
           else if (!standsAside(event, "edit")) selection.escape();
         },
       },
@@ -150,7 +200,10 @@ export function useEditorShortcuts() {
       { hotkey: "Shift+ArrowDown", callback: nudge(0, NUDGE_BIG) },
       { hotkey: "Shift+I", callback: act(() => actions.toggleDialog("pins"), "app") },
       // Enter and Tab take the key only when they have something to do: otherwise the focus moves as it always does.
-      { hotkey: "Enter", callback: (event) => void (!standsAside(event, "edit") && onCanvasSurface(targetOf(event)) && !event.repeat && selection.selectChildren() && event.preventDefault()) },
+      { hotkey: "Enter", callback: enter },
+      { hotkey: "X", callback: pixelKey(() => actions.swapPixelColors()) },
+      { hotkey: ",", callback: pixelKey(() => pixels.step(-1)) },
+      { hotkey: ".", callback: pixelKey(() => pixels.step(1)) },
       { hotkey: "Tab", callback: (event) => void (!standsAside(event, "edit") && onCanvasSurface(targetOf(event)) && selection.selectSibling(1) && event.preventDefault()) },
       { hotkey: "Shift+Tab", callback: (event) => void (!standsAside(event, "edit") && onCanvasSurface(targetOf(event)) && selection.selectSibling(-1) && event.preventDefault()) },
       { hotkey: "PageUp", callback: act(() => void selection.stack(stackStep("PageUp", false)), "arrows") },
@@ -158,11 +211,22 @@ export function useEditorShortcuts() {
       { hotkey: "Mod+PageUp", callback: act(() => void selection.stack(stackStep("PageUp", true)), "arrows") },
       { hotkey: "Mod+PageDown", callback: act(() => void selection.stack(stackStep("PageDown", true)), "arrows") },
     ];
-    return list;
-  }, [editor, selection, history]);
+    const always = new Set(["Mod+Z", "Mod+Shift+Z", "Mod+Y", "Mod+H", "Mod+O", "Mod+E", "Escape", "Shift+I", "Enter", "X", ",", "."]);
+    return list.map((item) => (always.has(item.hotkey) ? item : { ...item, callback: design(item.callback) }));
+  }, [editor, selection, history, pixels, link]);
 
   const tools = useMemo(
-    () => Object.entries(toolHotkeys).map(([key, tool]) => ({ hotkey: key, callback: act(() => editor.actions.setTool(tool), "letters") })),
+    () =>
+      [...new Set([...Object.keys(toolHotkeys), ...Object.keys(pixelHotkeys)])].map((key) => ({
+        hotkey: key,
+        callback: (event: KeyboardEvent) => {
+          const pixel = editor.state.pixel !== null;
+          const pixelTool = pixelHotkeys[key];
+          const tool = toolHotkeys[key];
+          if (pixel ? !pixelTool : !tool) return;
+          act(() => (pixel ? editor.actions.setPixel({ tool: pixelTool }) : editor.actions.setTool(tool!)), "letters")(event);
+        },
+      })),
     [editor],
   );
 

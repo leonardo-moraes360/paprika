@@ -1,4 +1,5 @@
-import { ArrowUpRight, Circle, Cloud, Cpu, Cylinder, Diamond, Frame, MapPin, Monitor, MousePointer2, PenTool, Shapes, Square, StickyNote, Triangle, Type } from "lucide-react";
+import { ArrowUpRight, Circle, Cloud, Cpu, Cylinder, Diamond, Eraser, Frame, MapPin, Monitor, MousePointer2, PaintBucket, Pencil, PenTool, Pipette, Shapes, Slash, Square, StickyNote, Triangle, Type } from "lucide-react";
+import { pixelTools, type PixelTool } from "@/components/frontends/canvas";
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Toolbar, type ToolbarTool } from "@/components/frontends/toolbar";
@@ -9,13 +10,14 @@ import { useLive, useLiveActions } from "@/data/live";
 import { resolvePageId } from "@/adapters/pages";
 import { RegionProfiler } from "@/perf";
 import { hasWebGpu, writeRendererPreference } from "../renderer-preference";
-import { editorTools, MAX_ZOOM, MIN_ZOOM, useEditor, useEditorActions, type EditorRenderer, type EditorTool } from "../editor-store";
-import { toolHotkeys, useEditorShortcuts } from "../shortcuts";
+import { editorTools, MAX_ZOOM, MIN_ZOOM, useEditor, useEditorActions, useEditorStore, type EditorRenderer, type EditorTool } from "../editor-store";
+import { pixelHotkeys, toolHotkeys, useEditorShortcuts } from "../shortcuts";
 import { useHistoryActions } from "../use-history-actions";
 import { wasmAvailable } from "../wasm-module";
 import { useActivePageReady } from "../use-active-page";
 import { CanvasRegion } from "./canvas";
 import { FollowOverlay } from "./follow";
+import { PixelBarRegion, PixelGuard, PixelTimelineRegion, PixelUnlinkRegion } from "./pixel";
 
 /** The page in view is on its way from the server (ADR 0008): the strip of the design (`PAP-A-071`), over an empty canvas. */
 const PageLoading = memo(function PageLoading() {
@@ -81,15 +83,31 @@ function useTools(): ToolbarTool[] {
   }, [t]);
 }
 
+const isPixelTool = (id: string): id is PixelTool => (pixelTools as readonly string[]).includes(id);
+const pixelHotkeyOf = (tool: PixelTool) => Object.entries(pixelHotkeys).find(([, id]) => id === tool)?.[0];
+
+function usePixelTools(): ToolbarTool[] {
+  const { t } = useTranslation();
+  return useMemo(() => {
+    const icons: Record<PixelTool, ToolbarTool["icon"]> = { pencil: <Pencil />, eraser: <Eraser />, bucket: <PaintBucket />, eyedropper: <Pipette />, line: <Slash />, rect: <Square /> };
+    return pixelTools.map((id) => ({ id, label: t(`app.shell.pixelTools.${id}`), icon: icons[id], hotkey: pixelHotkeyOf(id) }));
+  }, [t]);
+}
+
 /** Tools, undo/redo, history, import/export and the dock. Reads the tool, `canUndo` and `canRedo`: nothing else of the document. */
 const StageToolbar = memo(function StageToolbar() {
-  const tools = useTools();
-  const tool = useEditor((s) => s.tool);
+  const designTools = useTools();
+  const pixelToolList = usePixelTools();
+  const pixelTool = useEditor((s) => s.pixel?.tool ?? null);
+  const designTool = useEditor((s) => s.tool);
+  const tools = pixelTool ? pixelToolList : designTools;
+  const tool = pixelTool ?? designTool;
   const canUndo = useLive((s) => s.canUndo);
   const canRedo = useLive((s) => s.canRedo);
   const editor = useEditorActions();
   const history = useHistoryActions();
-  const onValueChange = useCallback((id: string) => isTool(id) && editor.setTool(id), [editor]);
+  const store = useEditorStore();
+  const onValueChange = useCallback((id: string) => (store.state.pixel ? isPixelTool(id) && store.actions.setPixel({ tool: id }) : isTool(id) && store.actions.setTool(id)), [store]);
   const onHistory = useCallback(() => editor.toggleDialog("history"), [editor]);
   const onImport = useCallback(() => editor.openDialog("import"), [editor]);
   const onExport = useCallback(() => editor.openDialog("export"), [editor]);
@@ -182,6 +200,10 @@ export function Stage() {
       </div>
       <FollowOverlay />
       <PageLoading />
+      <PixelGuard />
+      <PixelBarRegion />
+      <PixelTimelineRegion />
+      <PixelUnlinkRegion />
       <StageToolbar />
       <StageZoom />
     </div>

@@ -7,7 +7,7 @@ import { createOverlayBus, type OverlayBus } from "./overlay-bus";
 import type { PreviewController } from "./preview";
 import type { CanvasActions, CanvasState } from "./region";
 import type { RenderStore } from "./render-index";
-import type { CanvasInputState, CanvasPinPoint, CanvasTool, NodeBox, Pt, CanvasDefaults } from "./types";
+import type { CanvasInputState, CanvasPinPoint, CanvasPixelEdit, CanvasTool, NodeBox, Pt, CanvasDefaults } from "./types";
 import type { ViewStore } from "./view-store";
 
 export type PanMode = "off" | "ready" | "panning";
@@ -64,6 +64,11 @@ export type CanvasRuntime = {
   pinSelect: (id: string) => void;
   sample: (color: string | null) => void;
   pick: (id: string | null) => void;
+  pixel: () => CanvasPixelEdit | null;
+  editSprite: (spriteId: string, layerId: string | null) => void;
+  pixelSample: (index: number | null, secondary: boolean) => void;
+  pixelLocked: (layerId: string, name: string) => boolean;
+  confirmUnlink: (frame: number, link: number) => Promise<boolean> | null;
 };
 
 export type RuntimeParts = {
@@ -91,6 +96,10 @@ export type RuntimeParts = {
     sample?: (color: string | null) => void;
     cameraGesture?: () => void;
     pick?: (id: string | null) => void;
+    editSprite?: (spriteId: string, layerId: string | null) => void;
+    pixelSample?: (index: number | null, secondary: boolean) => void;
+    pixelLocked?: (layerId: string, name: string) => void;
+    pixelLinked?: (frame: number, link: number) => Promise<boolean>;
   };
 };
 
@@ -163,6 +172,15 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
     pinSelect: (id) => callbacks().pinSelect?.(id),
     sample: (color) => callbacks().sample?.(color),
     pick: (id) => callbacks().pick?.(id),
+    pixel: () => store.state.pixel,
+    editSprite: (spriteId, layerId) => callbacks().editSprite?.(spriteId, layerId),
+    pixelSample: (index, secondary) => callbacks().pixelSample?.(index, secondary),
+    pixelLocked: (layerId, name) => {
+      const warn = callbacks().pixelLocked;
+      warn?.(layerId, name);
+      return warn !== undefined;
+    },
+    confirmUnlink: (frame, link) => callbacks().pixelLinked?.(frame, link) ?? null,
   };
 }
 

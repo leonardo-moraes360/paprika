@@ -1557,13 +1557,35 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			}
 			return jsonResult(jsonv.NewObject("workspace", jsonv.FromGo(info), "version", float64(store.Version()))), nil
 		})
-	add("create_workspace", z.Object(z.Field{Name: "name", Schema: z.String().Max(120)}),
+	add("create_workspace", z.Object(
+		z.Field{Name: "name", Schema: z.String().Max(120)},
+		z.Field{Name: "page", Schema: z.Optional(z.Union(z.String().Min(1).Max(200), z.Bool()))},
+	),
 		func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
-			info, err := store.CreateWorkspace(a.Str("name"), m.actorName())
+			page := ""
+			switch v, _ := a.Get("page"); p := v.(type) {
+			case string:
+				page = strings.TrimSpace(p)
+			case bool:
+				if p {
+					page = core.DefaultPageName(1, "en")
+				}
+			}
+			info, err := store.CreateWorkspaceWithPage(a.Str("name"), page, m.actorName())
 			if err != nil {
 				return nil, err
 			}
-			return jsonResult(jsonv.NewObject("workspace", jsonv.FromGo(info))), nil
+			out := jsonv.NewObject("workspace", jsonv.FromGo(info))
+			if page != "" {
+				head, err := store.ReadWorkspace(info.ID)
+				if err != nil {
+					return nil, err
+				}
+				if first := core.FirstPage(head.Doc); first != nil {
+					out.Set("pageId", first.Str("id"))
+				}
+			}
+			return jsonResult(out), nil
 		})
 	add("create_folder", z.Object(z.Field{Name: "name", Schema: z.String().Min(1).Max(120)}),
 		func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
@@ -2720,9 +2742,15 @@ func (m *MCP) CallTool(ctx context.Context, name string, rawArgs any, present bo
 			rawArgs = jsonv.NewObject()
 		}
 		if o, ok := rawArgs.(*jsonv.Object); ok {
+			o = rootIDAlias(o, t.schema.Keys())
 			if msg := unknownArgs(name, o, t.schema.Keys()); msg != "" {
 				return errorResult((&mcpError{codeInvalidParams, "Input validation error: Invalid arguments for tool " + name + ": " + msg}).Error())
 			}
+			linked, lerr := expandNodeLinks(o, t.schema.Keys())
+			if lerr != nil {
+				return errorResult((&mcpError{codeInvalidParams, "Input validation error: Invalid arguments for tool " + name + ": " + lerr.Error()}).Error())
+			}
+			rawArgs = linked
 		}
 		parsed, err := z.Parse(t.schema, rawArgs)
 		if err != nil {
@@ -2767,6 +2795,21 @@ var argAliases = map[string][]string{
 	"nodeIds":   {"rootIds", "ids"},
 	"rootIds":   {"rootId", "ids"},
 	"workspace": {"workspaceId"},
+}
+
+func rootIDAlias(args *jsonv.Object, valid []string) *jsonv.Object {
+	if !args.Has("id") || args.Has("rootId") || !slices.Contains(valid, "rootId") || slices.Contains(valid, "id") {
+		return args
+	}
+	out := jsonv.NewObject()
+	for _, k := range args.Keys() {
+		v, _ := args.Get(k)
+		if k == "id" {
+			k = "rootId"
+		}
+		out.Set(k, v)
+	}
+	return out
 }
 
 func unknownArgs(tool string, args *jsonv.Object, valid []string) string {

@@ -6,13 +6,13 @@ import { gestures } from "./index";
 import { startGesture } from "./run";
 import type { CanvasRuntime, CanvasTool, Gesture } from "../types";
 
-const rt = { input: { space: false }, tool: () => "select" } as unknown as CanvasRuntime;
+const rt = { input: { space: false }, tool: () => "select", pixel: () => null } as unknown as CanvasRuntime;
 const down = (init: PointerEventInit = {}) => new PointerEvent("pointerdown", { pointerId: 1, button: 0, ...init });
 const fire = (type: string, init: PointerEventInit = {}) => window.dispatchEvent(new PointerEvent(type, { pointerId: 1, ...init }));
 
 describe("gesture dispatch", () => {
   it("lists the gestures in the order of precedence", () => {
-    expect(gestures.map((g) => g.id)).toEqual(["pan", "eyedropper", "node-pick", "pin-place", "connector-edit", "gradient-handle", "spacing-handle", "pen", "path-edit-drag", "path-edit-hold", "resize", "rotate", "create", "connector-create", "move", "marquee", "select-click"]);
+    expect(gestures.map((g) => g.id)).toEqual(["pan", "eyedropper", "node-pick", "pin-place", "pixel-paint", "connector-edit", "gradient-handle", "spacing-handle", "pen", "path-edit-drag", "path-edit-hold", "resize", "rotate", "create", "connector-create", "move", "marquee", "select-click"]);
     expect(new Set(gestures.map((g) => g.id)).size).toBe(gestures.length);
   });
 
@@ -73,7 +73,7 @@ describe("gesture dispatch", () => {
  */
 describe("gesture precedence", () => {
   const doc = everyKindDocument();
-  type State = { tool?: CanvasTool; space?: boolean; sampling?: boolean; picking?: boolean; selection?: string[]; pathEdit?: string };
+  type State = { tool?: CanvasTool; space?: boolean; sampling?: boolean; picking?: boolean; selection?: string[]; pathEdit?: string; pixel?: boolean };
   const winner = (target: Element, state: State = {}, init: PointerEventInit = {}) => {
     const overlay = createOverlayBus();
     const probe = {
@@ -81,6 +81,7 @@ describe("gesture precedence", () => {
       tool: () => state.tool ?? "select",
       sampling: () => state.sampling ?? false,
       picking: () => state.picking ?? false,
+      pixel: () => (state.pixel ? { spriteId: "s" } : null),
       selection: () => state.selection ?? [],
       doc: () => doc,
       overlay,
@@ -130,6 +131,13 @@ describe("gesture precedence", () => {
 
   it("the pin tool points at the node under it: the node is not moved or selected", () => {
     expect(winner(node("btn"), { tool: "pin" })).toBe("pin-place");
+  });
+
+  it("in the pixel edit mode every press paints: a node is not moved, a handle not grabbed, the page not marquee'd; the right button too; pan still wins", () => {
+    expect(winner(node("btn"), { pixel: true })).toBe("pixel-paint");
+    expect(winner(at("empty"), { pixel: true })).toBe("pixel-paint");
+    expect(winner(node("btn"), { pixel: true }, { button: 2 })).toBe("pixel-paint");
+    expect(winner(node("btn"), { pixel: true, space: true })).toBe("pan");
   });
 
   it("the pen draws over a node: the node is not moved, selected or marquee'd", () => {

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { NoticeCard } from "@/components/ui/notice-card";
 import { Spinner } from "@/components/ui/spinner";
 import { useLive } from "@/data/live";
+import type { LinkSearch } from "@/lib/node-link";
 import { Editor } from "./editor";
 import { ShellWarmup } from "./shell-warmup";
 import { useWorkspaceView } from "./use-workspace-view";
@@ -39,14 +40,14 @@ export function OpeningWorkspace() {
 }
 
 /** `/w/$workspaceId`: opens the view, shows the opening state until the document in hand is that workspace, then the editor. */
-export function WorkspaceRoute({ id }: { id: string }) {
+export function WorkspaceRoute({ id, link, onLinkOpened }: { id: string; link?: LinkSearch; onLinkOpened?: () => void }) {
   useWorkspaceView(id);
   const ready = useLive((s) => s.doc?.id === id);
   if (!ready) return <OpeningWorkspace />;
   return (
     <>
       <DocumentTitle />
-      <Editor key={id} />
+      <Editor key={id} link={link} onLinkOpened={onLinkOpened} />
     </>
   );
 }

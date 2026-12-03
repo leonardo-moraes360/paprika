@@ -28,6 +28,7 @@ export type LayerRowsCache = {
   roots: readonly string[] | null;
   selection: ReadonlySet<string>;
   touched: ReadonlyMap<string, LayerAgent>;
+  missing: boolean;
 };
 
 const noSelection: ReadonlySet<string> = new Set();
@@ -43,6 +44,7 @@ export const createLayerRowsCache = (): LayerRowsCache => ({
   roots: null,
   selection: noSelection,
   touched: noTouched,
+  missing: false,
 });
 
 function connectorEnd(doc: Document, end: ConnectorEnd): string {
@@ -139,7 +141,7 @@ function dirtyIds(cache: LayerRowsCache, selection: ReadonlySet<string>, touched
  */
 function patch(cache: LayerRowsCache, doc: Document, roots: readonly string[], selection: ReadonlySet<string>, touched: ReadonlyMap<string, LayerAgent>, dirty: ReadonlySet<string>): readonly LayerRowData[] | null {
   const sameDoc = cache.doc === doc;
-  if (!sameDoc && !(cache.roots && sameIds(cache.roots, roots))) return null;
+  if (!sameDoc && (cache.missing || !(cache.roots && sameIds(cache.roots, roots)))) return null;
   const rebuilt = new Map<number, Entry>();
   const consider = (index: number, node: Node | undefined): boolean => {
     const previous = cache.list[index] as Entry;
@@ -216,10 +218,12 @@ export function deriveLayerRows(
   const indexOf = new Map<string, number>();
   const rows: LayerRowData[] = [];
   let changed = cache.pageId !== pageId;
+  let missing = false;
 
   const walk = (ids: readonly string[], level: number, inInstance: boolean) => {
     for (const id of ids) {
       const node = doc.nodes[id];
+      if (!node) missing = true;
       if (!node || node.type === "page" || node.type === "sprite_layer") continue;
       const entry = makeEntry(doc, node, level, selection.has(id), touched.get(id), inInstance, cache.entries.get(id));
       next.set(id, entry);
@@ -246,6 +250,7 @@ export function deriveLayerRows(
   cache.roots = roots;
   cache.selection = selection;
   cache.touched = touched;
+  cache.missing = missing;
   if (changed) cache.rows = rows;
   return cache.rows;
 }

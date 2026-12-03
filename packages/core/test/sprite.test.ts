@@ -10,6 +10,7 @@ import {
   encodeCel,
   encodePNG,
   exportSVG,
+  frameComposer,
   exportReact,
   parseDocument,
   renderHTML,
@@ -380,5 +381,37 @@ describe("sprite frame doc", () => {
     expect(pixel(spriteFrameDoc(doc, 1), 0, 1, 0)).toEqual([0, 0, 0, 0]);
     expect(doc.nodes.l).toBe(doc.nodes.l);
     expect(spriteFrameDoc(doc, 1).nodes.l).not.toBe(doc.nodes.l);
+  });
+});
+
+describe("frameComposer", () => {
+  const doc = () =>
+    sprite({}, [
+      { type: "sprite_layer", id: "l0", cels: { "0": cel(1, 0, 3, 2, idx(1, 2, 0, 3, 3, 1)), "1": { link: 0 } } },
+      { type: "sprite_layer", id: "l1", opacity: 0.5, cels: { "0": cel(0, 0, 2, 1, idx(2, 1)) } },
+      { type: "sprite_layer", id: "hidden", visible: false, cels: { "0": cel(0, 0, 1, 1, idx(1)) } },
+    ]);
+
+  it("composes every pixel as spriteRaster does", () => {
+    const d = doc();
+    for (const frame of [0, 1]) {
+      const c = frameComposer(d, "s", frame);
+      const out = new Uint8Array(c.data.length);
+      for (let y = 0; y < 2; y++) for (let x = 0; x < 4; x++) c.pixel(x, y, "", null, out);
+      expect([...out]).toEqual([...spriteRaster(d, "s", frame).data]);
+    }
+  });
+
+  it("puts a value in one layer at one pixel as painting it would", () => {
+    const d = doc();
+    const c = frameComposer(d, "s", 0);
+    const painted = applyOps(d, [{ op: "paint", id: "l0", frame: 0, runs: [{ x: 0, y: 1, values: [2, 0] }] } as never]).doc;
+    const want = spriteRaster(painted, "s", 0).data;
+    const out = c.data.slice();
+    c.pixel(0, 1, "l0", [2], out);
+    c.pixel(1, 1, "l0", [0], out);
+    expect([...out]).toEqual([...want]);
+    c.pixel(0, 0, "hidden", [3], out);
+    expect([...out.subarray(0, 4)]).toEqual([...want.subarray(0, 4)]);
   });
 });

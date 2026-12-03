@@ -17,6 +17,7 @@ import { importDialogPtBR } from "./frontends/importDialog";
 import { exportDialogPtBR } from "./frontends/exportDialog";
 import { canvasErrorPtBR } from "./frontends/canvasError";
 import { canvasPtBR } from "./frontends/canvas";
+import { pixelEditorPtBR } from "./frontends/pixelEditor";
 
 export const ptBR: Translation = {
   app: appPtBR,
@@ -76,6 +77,9 @@ export const ptBR: Translation = {
       pageList: "Páginas",
       empty: "Nenhuma página ainda.",
       renamePage: "Nome da página",
+      menuLabel: "Ações da página",
+      rename: "Renomear",
+      copyLink: "Copiar link da página",
       deletePage: "Excluir página {{name}}",
       agentsOnPage_one: "{{count}} agente ativo nesta página",
       loadingPage: "Carregando a página {{name}}",
@@ -93,6 +97,7 @@ export const ptBR: Translation = {
     exportDialog: exportDialogPtBR,
     canvasError: canvasErrorPtBR,
     canvas: canvasPtBR,
+    pixelEditor: pixelEditorPtBR,
     overview: overviewPtBR,
   },
 };

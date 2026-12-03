@@ -1,0 +1,337 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
+import {
+  PixelBar,
+  PixelPalette,
+  PixelTimeline,
+  PixelUnlinkDialog,
+  type PixelBarProps,
+  type PixelPaletteProps,
+  type PixelTimelineProps,
+} from "./index";
+
+function bar(props: Partial<PixelBarProps> = {}) {
+  const handlers = {
+    onBrushChange: vi.fn(),
+    onGridChange: vi.fn(),
+    onOnionChange: vi.fn(),
+    onDone: vi.fn(),
+  };
+  render(
+    <PixelBar
+      name="Hero"
+      width={16}
+      height={16}
+      mode="indexed"
+      colors={9}
+      brush={1}
+      grid
+      onion={false}
+      {...handlers}
+      {...props}
+    />,
+  );
+  return handlers;
+}
+
+function palette(props: Partial<PixelPaletteProps> = {}) {
+  const handlers = {
+    onPrimaryChange: vi.fn(),
+    onSecondaryChange: vi.fn(),
+    onSwap: vi.fn(),
+  };
+  const swatches = [
+    { index: 0, color: null },
+    { index: 1, color: "rgba(42, 26, 20, 1)", name: "outline", value: "#2a1a14" },
+    { index: 2, color: "rgba(238, 74, 53, 1)" },
+  ];
+  render(
+    <PixelPalette
+      swatches={swatches}
+      primary={1}
+      secondary={0}
+      {...handlers}
+      {...props}
+    />,
+  );
+  return handlers;
+}
+
+afterEach(async () => {
+  await i18n.changeLanguage("en");
+});
+
+describe("PixelBar", () => {
+  it("says what is being edited", () => {
+    bar();
+    expect(
+      screen.getByRole("toolbar", { name: "Pixel edit mode" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Hero · 16×16 · indexed · 9 colors"),
+    ).toBeInTheDocument();
+  });
+
+  it("toggles the grid and the onion skin and finishes", async () => {
+    const user = userEvent.setup();
+    const h = bar();
+    await user.click(screen.getByRole("checkbox", { name: "Pixel grid" }));
+    await user.click(screen.getByRole("checkbox", { name: "Onion skin" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(h.onGridChange).toHaveBeenCalledWith(false);
+    expect(h.onOnionChange).toHaveBeenCalledWith(true);
+    expect(h.onDone).toHaveBeenCalledOnce();
+  });
+
+  it("speaks Portuguese", async () => {
+    await i18n.changeLanguage("pt-BR");
+    bar({ mode: "rgba" });
+    expect(screen.getByText("Editando pixels")).toBeInTheDocument();
+    expect(
+      screen.getByText("Hero · 16×16 · RGBA · 9 cores"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Concluir" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("PixelPalette", () => {
+  it("names the swatches and marks the primary one", () => {
+    palette();
+    expect(screen.getByRole("button", { name: "1 · outline" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Color 2" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(
+      screen.getByRole("img", { name: "Primary color: 1 · outline" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Secondary color: Color 0" }),
+    ).toBeInTheDocument();
+  });
+
+  it("picks the primary on click, the secondary on right click, and swaps", async () => {
+    const user = userEvent.setup();
+    const h = palette();
+    await user.click(screen.getByRole("button", { name: "Color 2" }));
+    fireEvent.contextMenu(screen.getByRole("button", { name: "1 · outline" }));
+    await user.click(screen.getByRole("button", { name: "Swap colors" }));
+    expect(h.onPrimaryChange).toHaveBeenCalledWith(2);
+    expect(h.onSecondaryChange).toHaveBeenCalledWith(1);
+    expect(h.onSwap).toHaveBeenCalledOnce();
+  });
+
+  it("offers transparency as a swatch of its own", () => {
+    palette({
+      swatches: [
+        { index: null, color: null },
+        { index: 0, color: "rgba(0, 0, 0, 1)" },
+      ],
+      primary: null,
+      secondary: 0,
+    });
+    expect(screen.getByRole("button", { name: "Transparent" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("edits the color of the primary entry and adds a color", async () => {
+    const user = userEvent.setup();
+    const onAdd = vi.fn();
+    palette({ onColorCommit: vi.fn(), onAdd });
+    const field = screen.getByTestId("pixel-entry");
+    expect(field).toHaveTextContent("Color of 1 · outline");
+    expect(field).toHaveTextContent("#2a1a14");
+    expect(field).toHaveTextContent(
+      "Changing an entry's color repaints every pixel that uses it, in every frame.",
+    );
+    await user.click(screen.getByRole("button", { name: "Add a color" }));
+    expect(onAdd).toHaveBeenCalledOnce();
+  });
+
+  it("has no color field for the transparent entry nor without a handler", () => {
+    palette({ onColorCommit: vi.fn(), primary: 0 });
+    expect(screen.queryByTestId("pixel-entry")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add a color" })).toBeNull();
+  });
+});
+
+describe("PixelUnlinkDialog", () => {
+  it("asks before separating a linked cel", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <PixelUnlinkDialog
+        frame={1}
+        link={0}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("This cel repeats frame 1");
+    expect(dialog).toHaveTextContent(
+      "Painting on frame 2 separates the cel: it gets a copy of the pixels of frame 1 and stops following its changes.",
+    );
+    await user.click(screen.getByRole("button", { name: "Separate and paint" }));
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
+
+  it("cancels with the button", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    await i18n.changeLanguage("pt-BR");
+    render(
+      <PixelUnlinkDialog
+        frame={3}
+        link={1}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    );
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "Este cel repete o frame 2",
+    );
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onCancel).toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+});
+
+function timeline(props: Partial<PixelTimelineProps> = {}) {
+  const handlers = {
+    onSelect: vi.fn(),
+    onFrameChange: vi.fn(),
+    onPlayingChange: vi.fn(),
+    onLoopChange: vi.fn(),
+    onOnionChange: vi.fn(),
+    onDurationCommit: vi.fn(),
+    onVisibleChange: vi.fn(),
+    onLockedChange: vi.fn(),
+  };
+  render(
+    <PixelTimeline
+      layers={[
+        {
+          id: "top",
+          name: "Outline",
+          visible: true,
+          locked: true,
+          cels: ["cel", "link", null],
+          links: [null, 0, null],
+        },
+        {
+          id: "base",
+          name: "Base",
+          visible: false,
+          locked: false,
+          cels: ["cel", "cel", "cel"],
+          links: [null, null, null],
+        },
+      ]}
+      durations={[100, 200, 100]}
+      tags={[{ name: "walk", from: 0, to: 1, direction: "pingpong" }]}
+      frame={1}
+      layerId="base"
+      playing={false}
+      loop
+      onion={false}
+      {...handlers}
+      {...props}
+    />,
+  );
+  return handlers;
+}
+
+describe("PixelTimeline", () => {
+  it("shows layers × frames with cels, links, tags and durations", () => {
+    timeline();
+    const grid = screen.getByRole("grid", { name: "Layers and frames" });
+    expect(grid).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Outline, frame 2, repeats frame 1" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Outline, frame 3, empty" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Base, frame 2" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+    expect(
+      screen.getByRole("note", {
+        name: "Tag walk, frames 1 to 2, back and forth",
+      }),
+    ).toHaveTextContent("walk ↔");
+    expect(
+      screen.getByRole("columnheader", { name: "Frame 2, 200 ms" }),
+    ).toHaveAttribute("aria-current", "true");
+    expect(screen.getByText("Frame 2 of 3")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Lock Outline" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Hide Base" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("selects cels, steps with the arrows and the buttons, plays and toggles layers", async () => {
+    const user = userEvent.setup();
+    const h = timeline();
+    await user.click(screen.getByRole("button", { name: "Outline, frame 3, empty" }));
+    expect(h.onSelect).toHaveBeenLastCalledWith("top", 2);
+    screen.getByRole("button", { name: "Base, frame 2" }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(h.onSelect).toHaveBeenLastCalledWith("base", 2);
+    expect(
+      screen.getByRole("button", { name: "Base, frame 3" }),
+    ).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(h.onSelect).toHaveBeenLastCalledWith("top", 2);
+    await user.keyboard("{Enter}");
+    expect(h.onPlayingChange).toHaveBeenLastCalledWith(true);
+    await user.click(screen.getByRole("button", { name: "Next frame" }));
+    await user.click(screen.getByRole("button", { name: "Previous frame" }));
+    expect(h.onFrameChange.mock.calls).toEqual([[2], [0]]);
+    await user.click(screen.getByRole("button", { name: "Play" }));
+    expect(h.onPlayingChange).toHaveBeenCalledWith(true);
+    await user.click(screen.getByRole("checkbox", { name: "Loop" }));
+    expect(h.onLoopChange).toHaveBeenCalledWith(false);
+    await user.click(screen.getByRole("button", { name: "Lock Outline" }));
+    expect(h.onLockedChange).toHaveBeenCalledWith("top", false);
+    await user.click(screen.getByRole("button", { name: "Hide Base" }));
+    expect(h.onVisibleChange).toHaveBeenCalledWith("base", true);
+    await user.click(screen.getByRole("button", { name: "Onion skin" }));
+    expect(h.onOnionChange).toHaveBeenCalledWith(true);
+  });
+
+  it("commits the duration of the current frame", async () => {
+    const user = userEvent.setup();
+    const h = timeline();
+    const field = screen.getByRole("textbox", { name: "Duration of frame 2" });
+    await user.clear(field);
+    await user.type(field, "250");
+    await user.tab();
+    expect(h.onDurationCommit).toHaveBeenCalledWith(1, 250);
+  });
+
+  it("speaks Portuguese and shows Pause while playing", async () => {
+    await i18n.changeLanguage("pt-BR");
+    timeline({ playing: true });
+    expect(
+      screen.getByRole("region", { name: "Linha do tempo" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pausar" })).toBeInTheDocument();
+  });
+});

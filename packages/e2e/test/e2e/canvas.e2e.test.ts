@@ -1651,7 +1651,7 @@ describe("E2E: canvas + agente via MCP", () => {
     await expect.poll(() => page.locator('[data-paprika-id="fx-ok-to-fx-ship"] path').count(), POLL).toBe(2);
     await expect.poll(() => page.locator('[data-paprika-id="fx-ok-to-fx-ship"] [data-connector-label]').textContent(), POLL).toBe("sim");
     await layer("fx-ok-to-fx-note").first().click();
-    const labelField = page.getByTestId("connector-panel").getByLabel("Rótulo");
+    const labelField = page.getByTestId("connector-panel").getByRole("textbox", { name: "Rótulo" });
     await labelField.fill("talvez");
     await labelField.press("Enter");
     await expect.poll(async () => ((await doc()).nodes["fx-ok-to-fx-note"] as { label?: string }).label, POLL).toBe("talvez");
