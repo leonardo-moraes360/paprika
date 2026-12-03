@@ -18,7 +18,8 @@ import (
 )
 
 const (
-	updateReleasesURL = "https://api.github.com/repos/leonardo-moraes360/paprika/releases/latest"
+	updateRepoAPI     = "https://api.github.com/repos/leonardo-moraes360/paprika"
+	updateRepoPage    = "https://github.com/leonardo-moraes360/paprika"
 	updateCheckKey    = "update_check"
 	updateInterval    = 24 * time.Hour
 	updateRetry       = time.Hour
@@ -34,7 +35,7 @@ type Release struct {
 type UpdateChecker struct {
 	Current string
 	Install string
-	URL     string
+	API     string
 	Client  *http.Client
 	Now     func() time.Time
 	Log     func(string)
@@ -55,7 +56,7 @@ func NewUpdateChecker(db *sql.DB, current string) *UpdateChecker {
 	return &UpdateChecker{
 		Current: current,
 		Install: detectInstall(current),
-		URL:     updateReleasesURL,
+		API:     updateRepoAPI,
 		db:      db,
 		env:     parseSwitch(os.Getenv("PAPRIKA_UPDATE_CHECK")),
 		wake:    make(chan struct{}, 1),
@@ -186,43 +187,86 @@ func (u *UpdateChecker) Check(ctx context.Context) error {
 	return nil
 }
 
-func (u *UpdateChecker) fetch(ctx context.Context) (*Release, error) {
+var errNoRelease = errors.New("no release published")
+
+func (u *UpdateChecker) get(ctx context.Context, path string, out any) error {
 	client := u.Client
 	if client == nil {
 		client = &http.Client{Timeout: 15 * time.Second}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.URL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.API+path, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "paprika/"+u.Current)
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GitHub answered %d", res.StatusCode)
+	if res.StatusCode == http.StatusNotFound {
+		return errNoRelease
 	}
-	var body struct {
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("GitHub answered %d", res.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, updateMaxBody)).Decode(out); err != nil {
+		return fmt.Errorf("GitHub answer: %w", err)
+	}
+	return nil
+}
+
+func (u *UpdateChecker) fetch(ctx context.Context) (*Release, error) {
+	var rel struct {
 		TagName     string `json:"tag_name"`
 		HTMLURL     string `json:"html_url"`
 		PublishedAt string `json:"published_at"`
 		Draft       bool   `json:"draft"`
 		Prerelease  bool   `json:"prerelease"`
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, updateMaxBody)).Decode(&body); err != nil {
-		return nil, fmt.Errorf("GitHub answer: %w", err)
+	err := u.get(ctx, "/releases/latest", &rel)
+	if errors.Is(err, errNoRelease) {
+		return u.fetchTag(ctx)
 	}
-	version := strings.TrimPrefix(body.TagName, "v")
-	if _, ok := parseSemver(version); !ok || body.Draft || body.Prerelease {
-		return nil, fmt.Errorf("GitHub answer has no stable version (tag %q)", body.TagName)
+	if err != nil {
+		return nil, err
 	}
-	if !strings.HasPrefix(body.HTMLURL, "https://github.com/") {
-		body.HTMLURL = "https://github.com/leonardo-moraes360/paprika/releases/tag/" + body.TagName
+	version := strings.TrimPrefix(rel.TagName, "v")
+	if _, ok := parseSemver(version); !ok || rel.Draft || rel.Prerelease {
+		return nil, fmt.Errorf("GitHub answer has no stable version (tag %q)", rel.TagName)
 	}
-	return &Release{Version: version, URL: body.HTMLURL, PublishedAt: body.PublishedAt}, nil
+	if !strings.HasPrefix(rel.HTMLURL, updateRepoPage+"/") {
+		rel.HTMLURL = updateRepoPage + "/releases/tag/" + rel.TagName
+	}
+	return &Release{Version: version, URL: rel.HTMLURL, PublishedAt: rel.PublishedAt}, nil
+}
+
+func (u *UpdateChecker) fetchTag(ctx context.Context) (*Release, error) {
+	var tags []struct {
+		Name string `json:"name"`
+	}
+	if err := u.get(ctx, "/tags?per_page=100", &tags); err != nil {
+		return nil, err
+	}
+	var best *Release
+	var bestV semver
+	for _, t := range tags {
+		if !strings.HasPrefix(t.Name, "v") {
+			continue
+		}
+		v, ok := parseSemver(t.Name)
+		if !ok || len(v.pre) > 0 {
+			continue
+		}
+		if best == nil || compareSemver(v, bestV) > 0 {
+			best, bestV = &Release{Version: strings.TrimPrefix(t.Name, "v"), URL: updateRepoPage + "/releases/tag/" + t.Name}, v
+		}
+	}
+	if best == nil {
+		return nil, errNoRelease
+	}
+	return best, nil
 }
 
 func (u *UpdateChecker) newer(rel *Release) bool {

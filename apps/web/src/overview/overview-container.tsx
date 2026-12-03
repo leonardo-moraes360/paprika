@@ -139,8 +139,11 @@ export function OverviewContainer() {
   const [versionDialog, setVersionDialog] = useState<"about" | "update" | null>(null);
   const onOpenAbout = useCallback(() => setVersionDialog("about"), []);
   const onOpenNewVersion = useCallback(() => setVersionDialog("update"), []);
-  const onVersionDialogChange = useCallback((open: boolean) => {
-    if (!open) setVersionDialog(null);
+  const onAboutChange = useCallback((open: boolean) => {
+    if (!open) setVersionDialog((current) => (current === "about" ? null : current));
+  }, []);
+  const onUpdateChange = useCallback((open: boolean) => {
+    if (!open) setVersionDialog((current) => (current === "update" ? null : current));
   }, []);
 
   return (
@@ -176,9 +179,9 @@ export function OverviewContainer() {
         <OverviewNotice />
       </RegionProfiler>
       {versionInfo ? (
-        <AboutDialog open={versionDialog === "about"} onOpenChange={onVersionDialogChange} info={versionInfo} onEnabledChange={versionActions.setEnabled} onCheckNow={versionActions.checkNow} />
+        <AboutDialog open={versionDialog === "about"} onOpenChange={onAboutChange} info={versionInfo} onEnabledChange={versionActions.setEnabled} onCheckNow={versionActions.checkNow} />
       ) : null}
-      {versionInfo?.latest ? <UpdateDialog open={versionDialog === "update"} onOpenChange={onVersionDialogChange} info={versionInfo} onSkip={setSkipped} /> : null}
+      {versionInfo?.latest ? <UpdateDialog open={versionDialog === "update"} onOpenChange={onUpdateChange} info={versionInfo} onSkip={setSkipped} /> : null}
       {opening ? <BrandPattern label={t("app.open.title")} className="fixed inset-0 z-50" /> : null}
     </div>
   );

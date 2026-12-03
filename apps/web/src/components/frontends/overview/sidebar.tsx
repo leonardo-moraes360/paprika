@@ -257,9 +257,9 @@ export function Sidebar({
                   type="button"
                   aria-label={t("frontends.overview.sidebar.versionLabel", { version })}
                   onClick={onOpenAbout}
-                  className={cn("min-w-0 cursor-pointer truncate rounded-sm px-1 text-xs font-semibold text-muted underline-offset-2 hover:text-fg hover:underline", focusRing)}
+                  className={cn("shrink-0 cursor-pointer rounded-sm px-1 text-xs font-semibold whitespace-nowrap text-muted underline-offset-2 hover:text-fg hover:underline", focusRing)}
                 >
-                  {t("frontends.overview.sidebar.version", { version })}
+                  {t("frontends.overview.sidebar.version", { version: (version ?? "").replace(/\+.*$/, "") })}
                 </button>
               ) : null}
               {showTheme ? (

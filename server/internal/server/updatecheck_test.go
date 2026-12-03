@@ -13,18 +13,31 @@ import (
 )
 
 func releaseServer(t *testing.T, body string, status int) (*httptest.Server, *atomic.Int32) {
+	return repoServer(t, map[string]response{"/releases/latest": {status, body}})
+}
+
+type response struct {
+	status int
+	body   string
+}
+
+func repoServer(t *testing.T, routes map[string]response) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
+		res, ok := routes[r.URL.Path]
+		if !ok {
+			res = response{404, `{"message":"Not Found"}`}
+		}
 		if ua := r.Header.Get("User-Agent"); !strings.HasPrefix(ua, "paprika/") {
 			t.Errorf("User-Agent %q", ua)
 		}
 		if r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
 			t.Errorf("the check must not send credentials")
 		}
-		w.WriteHeader(status)
-		io.WriteString(w, body)
+		w.WriteHeader(res.status)
+		io.WriteString(w, res.body)
 	}))
 	t.Cleanup(srv.Close)
 	return srv, &hits
@@ -37,7 +50,7 @@ func newChecker(t *testing.T, current, url string) *UpdateChecker {
 	s, _ := openTemp(t)
 	t.Setenv("PAPRIKA_UPDATE_CHECK", "")
 	u := NewUpdateChecker(s.DB(), current)
-	u.URL = url
+	u.API = url
 	return u
 }
 
@@ -149,6 +162,7 @@ func TestUpdateCheckFailures(t *testing.T) {
 		status int
 	}{
 		{"{}", 500},
+		{"{}", 404},
 		{"not json", 200},
 		{`{"tag_name":"v0.3.0-rc.1","prerelease":true}`, 200},
 		{`{"tag_name":"nightly"}`, 200},
@@ -203,7 +217,7 @@ func TestUpdateCheckHTTP(t *testing.T) {
 	s, _ := openTemp(t)
 	t.Setenv("PAPRIKA_UPDATE_CHECK", "")
 	u := NewUpdateChecker(s.DB(), "0.1.0")
-	u.URL = srv.URL
+	u.API = srv.URL
 	h, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0, Updates: u})
 	if err != nil {
 		t.Fatal(err)
@@ -228,5 +242,20 @@ func TestUpdateCheckHTTP(t *testing.T) {
 		if status != c.status || !strings.Contains(body, c.sub) {
 			t.Fatalf("%s %s: %d %s", c.method, c.path, status, body)
 		}
+	}
+}
+
+func TestUpdateCheckFallsBackToTagsWithoutReleases(t *testing.T) {
+	srv, _ := repoServer(t, map[string]response{
+		"/tags": {200, `[{"name":"v0.10.0-rc.1"},{"name":"v0.2.0"},{"name":"v0.9.1"},{"name":"nightly"},{"name":"v0.1.0"}]`},
+	})
+	u := newChecker(t, "0.2.0", srv.URL)
+	_ = u.SetEnabled(true)
+	if err := u.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	latest := u.Status().Obj("latest")
+	if latest.Str("version") != "0.9.1" || latest.Str("url") != "https://github.com/leonardo-moraes360/paprika/releases/tag/v0.9.1" {
+		t.Fatalf("latest %v", latest)
 	}
 }
