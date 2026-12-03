@@ -43,7 +43,7 @@ const button = (c, name, label, kind = "primary", w = "hug") => {
 };
 const more = (c, name, hot = false) =>
   row(name, { w: 26, h: 26, radius: 6, align: "center", ...(hot ? { fill: c.selectSoft, stroke: { color: c.select, width: 1 } } : {}) }, [
-    T(`${name} · pontos`, "⋯", { width: "fill", textAlign: "center", fontSize: 14, fontWeight: 700, color: c.muted }),
+    T(`${name} · pontos`, "…", { width: "fill", textAlign: "center", fontSize: 14, fontWeight: 700, color: c.muted }),
   ]);
 const status = (c, name, text, color) =>
   row(name, { gap: 5 }, [
@@ -73,8 +73,8 @@ const people = (c, you, opts = {}) => [
   { name: "Davi", initials: "DA", color: PERSON.davi, role: "viewer", where: "visto há 2 h", online: false },
 ];
 
-function panel(c, name, list, footer, extra = []) {
-  return col(name, { w: 340, gap: 12, pad: 14, fill: c.panel, radius: 12, stroke: { color: c.line, width: 1 } }, [
+function panel(c, name, list, footer, extra = [], h) {
+  return col(name, { w: 340, ...(h ? { h } : {}), gap: 12, pad: 14, fill: c.panel, radius: 12, stroke: { color: c.line, width: 1 } }, [
     col(`${name} · cabeçalho`, { gap: 2 }, [
       T(`${name} · título`, "Estúdio Norte", { fontSize: 15, fontWeight: 700, color: c.ink }),
       T(`${name} · resumo`, "Time 7F3A·91C2 · 4 pessoas · 2 agentes", { fontSize: 11, color: c.muted }),
@@ -220,6 +220,7 @@ function commenterPanel(c) {
     ps.map((m) => member(c, `Comentarista · ${m.initials}`, m)),
     [button(c, "Comentarista · sair", "Sair do time", "danger"), button(c, "Comentarista · chaves", "Chaves do time", "secondary")],
     [band],
+    468,
   );
 }
 
@@ -280,7 +281,7 @@ function board(c) {
       commenterPanel(c),
       readOnlyCanvas(c),
       card(c, "Regras", "Regras", "Valem na aba Time, no HTTP e no MCP.", [
-        note(c, "Regra 1", "1. O menu ⋯ de cada pessoa só aparece para admins. Ninguém muda o próprio papel nem o do fundador."),
+        note(c, "Regra 1", "1. O menu … de cada pessoa só aparece para admins. Ninguém muda o próprio papel nem o do fundador."),
         note(c, "Regra 2", "2. Convidar e o menu somem para quem não é admin; Chaves do time continua para todos."),
         note(c, "Regra 3", "3. Passar a fundação só fica ativo quando a pessoa já é admin. Sair do time não aparece para o fundador até ele passar a fundação."),
         note(c, "Regra 4", "4. Tirar direitos (Admin → Editor, Editor → Comentarista ou Leitor) pede confirmação; dar direitos não."),
