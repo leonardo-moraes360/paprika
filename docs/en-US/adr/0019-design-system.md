@@ -2,7 +2,7 @@
 
 # ADR 0019: A design system per workspace (rules, a virtual page and `get_design_system`)
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer's decision, 2026-12-03: option A)
 - **Date:** 2026-12-03
 - **Backlog:** PAP-A-142 (model and `get_design_system`), PAP-A-143 (page on the canvas, UI), PAP-A-144 (lint), section AI
 - **Code today:** `server/internal/core/schema.go` (`DocumentSchema`: `tokens`, `modes`, `tokenMeta`, `assets`), `server/internal/core/component.go` and `component_props.go` (components and instances), `server/internal/core/lint.go` (`raw-color`, `unknown-token`), `server/internal/server/mcp.go` (`get_design_guide` with `topic: "styles"`), `packages/core` (the same model in TypeScript)
@@ -26,7 +26,7 @@ So the gap is not storage for tokens or components: it is **one call that tells 
 
 ## Options
 
-### A. Rules in the document, a virtual page drawn by the app (recommended)
+### A. Rules in the document, a virtual page drawn by the app (chosen)
 
 - The document gets one optional field, `designSystem`, with what is not anywhere else: written rules, the order and grouping of components, and which pages hold the system (for the guide inside the "Paprika" workspace).
 - The page list shows a **Design system** entry when the workspace has tokens or components. It is not a `page` node: the app draws it from `tokens`, `modes`, `tokenMeta`, the components and `designSystem`. It cannot go stale, it costs nothing in history or sync, and an export of the workspace carries the field like any other.

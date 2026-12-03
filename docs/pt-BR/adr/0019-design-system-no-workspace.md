@@ -2,7 +2,7 @@
 
 # ADR 0019: Um design system por workspace (regras, página virtual e `get_design_system`)
 
-- **Status:** Proposto
+- **Status:** Aceito (decisão do mantenedor, 2026-12-03: opção A)
 - **Data:** 2026-12-03
 - **Backlog:** PAP-A-142 (modelo e `get_design_system`), PAP-A-143 (página no canvas, UI), PAP-A-144 (lint), seção AI
 - **Código hoje:** `server/internal/core/schema.go` (`DocumentSchema`: `tokens`, `modes`, `tokenMeta`, `assets`), `server/internal/core/component.go` e `component_props.go` (componentes e instâncias), `server/internal/core/lint.go` (`raw-color`, `unknown-token`), `server/internal/server/mcp.go` (`get_design_guide` com `topic: "styles"`), `packages/core` (o mesmo modelo em TypeScript)
@@ -26,7 +26,7 @@ Então o que falta não é guardar tokens ou componentes: é **uma chamada que d
 
 ## Opções
 
-### A. Regras no documento, página virtual desenhada pelo app (recomendada)
+### A. Regras no documento, página virtual desenhada pelo app (escolhida)
 
 - O documento ganha um campo opcional, `designSystem`, com o que não está em nenhum outro lugar: regras escritas, a ordem e os grupos dos componentes e quais páginas guardam o sistema (para o guia dentro do workspace "Paprika").
 - A lista de páginas mostra uma entrada **Design system** quando o workspace tem tokens ou componentes. Ela não é um nó `page`: o app a desenha a partir de `tokens`, `modes`, `tokenMeta`, dos componentes e de `designSystem`. Nunca fica desatualizada, não custa nada no histórico nem no sync, e o export do workspace leva o campo como qualquer outro.
