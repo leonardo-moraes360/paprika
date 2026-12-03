@@ -4,7 +4,19 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.2.0 - 2026-12-03
+
+The second release. What it brings:
+
+- **Pixel art.** Two new node types, `sprite` and `sprite_layer` ([ADR 0013](docs/en-US/adr/0013-sprite-nodes.md)), with a pixel edit mode on the canvas (tools, palette, timeline and playback), Aseprite files opened by dropping them on the canvas or through `import_sprite`, and exports as sprite sheets, GIF, WebP and one PNG per frame.
+- **The Docker image has no Chrome any more** ([ADR 0012](docs/en-US/adr/0012-server-render-without-chromium.md)): screenshots and raster exports are drawn by the `paprika-render` sidecar, and the WASM canvas draws text, gradients, shadows, blurs, images and outlines as the DOM does.
+- **Upgrade note: the database is migrated.** The SQLite schema is versioned with goose ([ADR 0014](docs/en-US/adr/0014-sqlite-migrations-goose.md)); the first open after the update copies the database to `<db>.v0-to-v2.<UTC time>.bak` before migrating it.
+- **Lighter sync.** Big nodes travel in the WebSocket delta as key patches (`nodes.patch`), editing a component master sends only the copies that changed, and reopening a workspace downloads only what changed.
+- **MCP:** protocol 2026-07-28 next to the earlier versions, an optional `PAPRIKA_MCP_TOKEN` for `/mcp`, the new `release_nodes` tool, `changes` hashes on every write result, `"field.key"` updates and `create_nodes {upsert: true}`.
+- **Layout and drawing:** grid layout with bento recipes, frames with an oval or any path as their outline, shadow tokens, and handles that show what they change before you drag them.
+- **Signed release images** on GHCR (and Docker Hub once it is configured), with an SBOM.
+
+The full list:
 
 - Handles say what they change before you drag them (PAP-A-121). Corners, the rotate knob, padding and gap bars, arrow ends and gradient handles each have their own shape and cursor (the resize arrows turn with the node; the knob has a curved arrow and a rotate cursor; gap bars are hollow; gradient handles are diamonds). Hovering a handle for 150 ms, or reaching it with Tab, lights what it will change and shows the property and its value (`Top padding · 16`, `Gap · 20`, `Width and height · 320 × 140`, `Rotation · 0°`, `Arrow end · attached to Card`, `Angle · 90°`), and the label follows the live value while you drag; the grid gap's drag label is now this one. It is the same with the DOM and WASM·GPU renderers. A hover renders no canvas node: on a page of 5 000 nodes it is the overlay's own commit, about 2.6 ms per hover in jsdom, and dragging renders as many nodes as before.
 - `import_sprite` brings in several sprites at once (PAP-A-131): `items` takes one entry per sprite (`src`, `name`, `slice`, `tags`, up to 64) with the color and scale options shared, and `grid` `{columns, gap}` lays them out as one block, placed like one node or at `x`/`y`; the whole batch is one undo step, and the result lists `spriteIds`, a summary per sprite and the grid. An agent importing a cast of character sheets no longer computes x and y itself; 18 sheets of 4 frames each go in one call in about 0.2 s.

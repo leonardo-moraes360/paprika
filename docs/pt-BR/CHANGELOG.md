@@ -4,7 +4,19 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## Unreleased
+## 0.2.0 - 2026-12-03
+
+A segunda versão. O que ela traz:
+
+- **Pixel art.** Dois tipos novos de nó, `sprite` e `sprite_layer` ([ADR 0013](adr/0013-nos-de-sprite.md)), com um modo de edição de pixels no canvas (ferramentas, paleta, linha do tempo e reprodução), arquivos do Aseprite abertos soltando no canvas ou por `import_sprite`, e exports como folha de sprites, GIF, WebP e um PNG por frame.
+- **A imagem Docker não tem mais Chrome** ([ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)): screenshots e exports raster são desenhados pelo sidecar `paprika-render`, e o canvas WASM desenha texto, gradientes, sombras, desfoques, imagens e contornos como o DOM.
+- **Atenção ao atualizar: o banco é migrado.** O esquema do SQLite é versionado com goose ([ADR 0014](adr/0014-migracoes-sqlite-goose.md)); a primeira abertura depois da atualização copia o banco para `<db>.v0-to-v2.<hora UTC>.bak` antes de migrar.
+- **Sincronização mais leve.** Nós grandes viajam no delta do WebSocket como patch por chave (`nodes.patch`), editar o mestre de um componente envia só as cópias que mudaram, e reabrir um workspace baixa só o que mudou.
+- **MCP:** protocolo 2026-07-28 ao lado das versões anteriores, um `PAPRIKA_MCP_TOKEN` opcional para o `/mcp`, a ferramenta nova `release_nodes`, hashes `changes` em todo resultado de escrita, updates `"campo.chave"` e `create_nodes {upsert: true}`.
+- **Layout e desenho:** layout em grade com receitas de bento, frames com contorno oval ou de qualquer path, tokens de sombra, e alças que mostram o que mudam antes de arrastar.
+- **Imagens de release assinadas** no GHCR (e no Docker Hub quando estiver configurado), com SBOM.
+
+A lista completa:
 
 - As alças dizem o que mudam antes do arrasto (PAP-A-121). Cantos, botão de girar, barras de padding e gap, pontas de seta e alças de gradiente têm forma e cursor próprios (as setas de redimensionar giram com o nó; o botão de girar tem seta curva e cursor de girar; as barras de gap são vazadas; as alças de gradiente são losangos). Parar o mouse 150 ms numa alça, ou chegar nela com Tab, acende o que ela vai mudar e mostra a propriedade e o valor (`Padding superior · 16`, `Gap · 20`, `Largura e altura · 320 × 140`, `Rotação · 0°`, `Fim da seta · ligado a Card`, `Ângulo · 90°`), e o rótulo acompanha o valor ao vivo durante o arrasto; o rótulo do arrasto do gap da grade passou a ser este. Fica igual com os renderizadores DOM e WASM·GPU. O hover não renderiza nenhum nó do canvas: numa página de 5 000 nós é só o commit da própria sobreposição, cerca de 2,6 ms por hover no jsdom, e o arrasto renderiza os mesmos nós de antes.
 - O `import_sprite` traz vários sprites de uma vez (PAP-A-131): `items` recebe uma entrada por sprite (`src`, `name`, `slice`, `tags`, até 64) com as opções de cor e escala em comum, e `grid` `{columns, gap}` os dispõe como um bloco, posicionado como um nó só ou em `x`/`y`; o lote inteiro é um passo de desfazer, e o resultado lista `spriteIds`, um resumo por sprite e a grade. Um agente que importa um elenco de folhas de personagem não calcula mais x e y sozinho; 18 folhas de 4 frames cada entram numa chamada em cerca de 0,2 s.
