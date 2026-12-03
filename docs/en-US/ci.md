@@ -2,7 +2,7 @@
 
 > Português: [docs/pt-BR/ci.md](../pt-BR/ci.md)
 
-Paprika's CI runs **only on pull requests** (`opened`, `synchronize`, `reopened`, `ready_for_review`). Nothing runs on push or after a merge: the PR run is the gate. A new push to the same PR cancels the run still in progress.
+Paprika's CI runs **only on pull requests** (`opened`, `synchronize`, `reopened`, `ready_for_review`). The PR run is the gate; after a merge only the light checks below run. A new push to the same PR cancels the run still in progress.
 
 The one workflow that runs on push is [`pages.yml`](../../.github/workflows/pages.yml): it is a deployment, not a check. When a change to the site or the docs reaches `main`, it builds `apps/site` and publishes it to GitHub Pages ([apps/site/README.md](../../apps/site/README.md)). [`docker-cache.yml`](../../.github/workflows/docker-cache.yml) also runs on push, only when something the Docker image packages changes: it is not a check either, it only writes the Docker layer cache that the PR job reads (see [Caches](#caches)). [`release-image.yml`](../../.github/workflows/release-image.yml) runs only on a pushed `v*` tag or by hand: it publishes a release's image, signed and with its SBOM ([docker.md](docker.md#published-images)).
 
@@ -120,4 +120,4 @@ Security updates (PRs for vulnerable dependencies outside the schedule) are a re
 
 To block merges on a red CI, add a rule (or ruleset) for `main` in **Settings → Rules** that requires the **CI OK** status check. CodeQL alerts also appear as the `CodeQL` check when code scanning is on.
 
-Because CodeQL only runs on PRs, `main` itself is never analyzed: alerts are listed on the PR rather than in a baseline for the default branch.
+[`main-health.yml`](../../.github/workflows/main-health.yml) runs on every push to `main`, weekly (Monday 06:17 UTC) and by hand: CodeQL for actions, JavaScript/TypeScript, Go and Rust, plus `go vet` and `govulncheck`. It gives `main` its own code scanning baseline and a check status, which MCP directories such as Glama read for their maintenance grade. It does not gate anything; the PR run still does.
