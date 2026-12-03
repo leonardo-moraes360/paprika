@@ -254,7 +254,7 @@ func ShapeText(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, bo
 				}
 				fi := fontIndex(face)
 				for _, g := range o.Glyphs {
-					if isSpaceRune(runes, g.ClusterIndex) {
+					if isSpaceRune(runes, g.TextIndex()) {
 						pen += g.Advance
 						continue
 					}
@@ -283,10 +283,9 @@ func isSpaceRune(runes []rune, i int) bool {
 
 func addLetterSpacing(o *shaping.Output, spacing fixed.Int26_6) {
 	for i := range o.Glyphs {
-		last := i == len(o.Glyphs)-1 || o.Glyphs[i+1].ClusterIndex != o.Glyphs[i].ClusterIndex
+		last := i == len(o.Glyphs)-1 || o.Glyphs[i+1].TextIndex() != o.Glyphs[i].TextIndex()
 		if last {
 			o.Glyphs[i].Advance += spacing
-			o.Glyphs[i].XAdvance += spacing
 			o.Advance += spacing
 		}
 	}
