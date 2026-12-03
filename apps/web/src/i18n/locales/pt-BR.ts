@@ -1,6 +1,7 @@
 import { appPtBR } from "./app";
 import { activityPtBR } from "./frontends/activity";
 import { workspaceNoticePtBR } from "./frontends/workspaceNotice";
+import { updateNoticePtBR } from "./frontends/updateNotice";
 import { historyPanelPtBR } from "./frontends/historyPanel";
 import { teamPtBR } from "./frontends/team";
 import { agentsPtBR } from "./frontends/agents";
@@ -56,6 +57,7 @@ export const ptBR: Translation = {
     team: teamPtBR,
     historyPanel: historyPanelPtBR,
     workspaceNotice: workspaceNoticePtBR,
+    updateNotice: updateNoticePtBR,
     activity: activityPtBR,
     editorLayout: {
       left: {

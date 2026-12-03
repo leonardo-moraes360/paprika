@@ -3,10 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from "react-i18next";
 import { Overview } from "@/components/frontends/overview";
 import { BrandPattern } from "@/components/ui/brand-pattern";
+import { AboutDialog, shownUpdate, UpdateDialog } from "@/components/frontends/update-notice";
+import { toVersionInfo } from "@/adapters/version";
 import { toProjectEntries, toWorkspaceEntries } from "@/adapters/workspaces";
 import { errorText } from "@/data/api";
 import { useLiveClient, type LiveClient } from "@/data/live";
 import { openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
+import { useVersion, useVersionActions } from "@/data/queries/version";
+import { usePersistedState } from "@/lib/use-persisted-state";
 import { useThemePreference } from "@/lib/use-theme-preference";
 import { RegionProfiler } from "@/perf";
 import { coverBody } from "./cover-image";
@@ -44,6 +48,8 @@ function routeCommitted(ms: number): Promise<void> {
     check();
   });
 }
+
+const skipCodec = { parse: (raw: string) => raw, serialize: (value: string) => value };
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -125,6 +131,20 @@ export function OverviewContainer() {
   const onMoveToProject = useCallback((id: string, projectId: string | null) => actions.move(id, projectId), [actions]);
   const onLanguageChange = useCallback((language: string) => void i18n.changeLanguage(language), [i18n]);
   const onSubmitProject = useCallback((name: string) => actions.createFolder(name), [actions]);
+  const versionQuery = useVersion();
+  const versionActions = useVersionActions();
+  const versionInfo = useMemo(() => toVersionInfo(versionQuery.data), [versionQuery.data]);
+  const [skipped, setSkipped] = usePersistedState("update.skipped", "", skipCodec);
+  const newVersion = shownUpdate(versionInfo, skipped);
+  const [versionDialog, setVersionDialog] = useState<"about" | "update" | null>(null);
+  const onOpenAbout = useCallback(() => setVersionDialog("about"), []);
+  const onOpenNewVersion = useCallback(() => setVersionDialog("update"), []);
+  const onAboutChange = useCallback((open: boolean) => {
+    if (!open) setVersionDialog((current) => (current === "about" ? null : current));
+  }, []);
+  const onUpdateChange = useCallback((open: boolean) => {
+    if (!open) setVersionDialog((current) => (current === "update" ? null : current));
+  }, []);
 
   return (
     <div className="h-dvh">
@@ -149,11 +169,19 @@ export function OverviewContainer() {
           onLanguageChange={onLanguageChange}
           theme={theme}
           onThemeChange={setTheme}
+          version={versionInfo?.version}
+          onOpenAbout={versionInfo ? onOpenAbout : undefined}
+          newVersion={newVersion}
+          onOpenNewVersion={onOpenNewVersion}
         />
       </RegionProfiler>
       <RegionProfiler id="overview-notice">
         <OverviewNotice />
       </RegionProfiler>
+      {versionInfo ? (
+        <AboutDialog open={versionDialog === "about"} onOpenChange={onAboutChange} info={versionInfo} onEnabledChange={versionActions.setEnabled} onCheckNow={versionActions.checkNow} />
+      ) : null}
+      {versionInfo?.latest ? <UpdateDialog open={versionDialog === "update"} onOpenChange={onUpdateChange} info={versionInfo} onSkip={setSkipped} /> : null}
       {opening ? <BrandPattern label={t("app.open.title")} className="fixed inset-0 z-50" /> : null}
     </div>
   );

@@ -32,6 +32,10 @@ export const overviewEn = {
     importFiles: "Import…",
     profile: "Open profile menu",
     languageCurrent: "Language: {{code}}",
+    version: "v{{version}}",
+    versionLabel: "About Paprika {{version}}",
+    newVersion: "New version",
+    newVersionLabel: "New version {{version}} available",
   },
   card: {
     more: "More actions",
@@ -118,6 +122,10 @@ export const overviewPtBR = {
     importFiles: "Importar…",
     profile: "Abrir menu do perfil",
     languageCurrent: "Idioma: {{code}}",
+    version: "v{{version}}",
+    versionLabel: "Sobre o Paprika {{version}}",
+    newVersion: "Nova versão",
+    newVersionLabel: "Nova versão {{version}} disponível",
   },
   card: {
     more: "Mais ações",

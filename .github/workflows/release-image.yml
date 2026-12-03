@@ -79,6 +79,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The release PR sets the root package.json version: a source build of the tag (docker compose up --build) reports it.
+      - name: The package.json version matches the tag
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          got=$(jq -r .version package.json)
+          if [ "$got" != "$VERSION" ]; then echo "::error::package.json says $got, the tag is $VERSION"; exit 1; fi
+
       # `latest`, `<major>.<minor>` and `<major>` move only for a stable release that is the newest
       # one, so a patch on an older line or a pre-release never takes them over. `<major>` is skipped
       # while the major is 0 (0.x makes no compatibility promise across minors).

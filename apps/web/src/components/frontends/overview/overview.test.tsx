@@ -597,6 +597,19 @@ describe("Overview", () => {
     expect(search).toHaveFocus();
   });
 
+  it("shows the version, opens About and offers a new version only when the owner passes one", async () => {
+    const user = userEvent.setup();
+    const onOpenAbout = vi.fn();
+    const onOpenNewVersion = vi.fn();
+    const view = setup({ version: "0.2.0", onOpenAbout, onOpenNewVersion });
+    await user.click(screen.getByRole("button", { name: "About Paprika 0.2.0" }));
+    expect(onOpenAbout).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: /New version/ })).not.toBeInTheDocument();
+    view.rerender(<Overview workspaces={workspaces} now={NOW} {...handlers()} version="0.2.0" onOpenAbout={onOpenAbout} newVersion="0.3.0" onOpenNewVersion={onOpenNewVersion} />);
+    await user.click(screen.getByRole("button", { name: "New version 0.3.0 available" }));
+    expect(onOpenNewVersion).toHaveBeenCalledOnce();
+  });
+
   it("renders on the server", () => {
     expect(renderToString(<Overview workspaces={workspaces} now={NOW} {...handlers()} />)).toContain("Workspaces");
   });

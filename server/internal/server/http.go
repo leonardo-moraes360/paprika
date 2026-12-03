@@ -37,6 +37,7 @@ type HTTPOptions struct {
 	Shot     Screenshotter
 	Team     TeamRoutes
 	MCPToken string
+	Updates  *UpdateChecker
 }
 
 type TeamRoutes interface {
@@ -381,6 +382,47 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			return
 		}
 		send(c.Writer, 200, jsonv.NewObject("ok", true, "version", float64(store.Version()), "file", store.Path(), "storage", "sqlite", "docId", store.DocID()), "")
+	})
+	updates := opts.Updates
+	if updates == nil {
+		updates = NewUpdateChecker(store.DB(), Version)
+	}
+	if updates.Log == nil {
+		updates.Log = logf
+	}
+	updatesCtx, stopUpdates := context.WithCancel(context.Background())
+	go updates.Run(updatesCtx)
+	engine.Any("/api/version", func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		send(c.Writer, 200, updates.Status(), "")
+	})
+	engine.Any("/api/version/check", func(c *gin.Context) {
+		switch c.Request.Method {
+		case http.MethodPut:
+			body, ok := parseJSON(c, z.Object(z.Field{Name: "enabled", Schema: z.Bool()}))
+			if !ok {
+				return
+			}
+			enabled, _ := body.Get("enabled")
+			if err := updates.SetEnabled(enabled == true); err != nil {
+				send(c.Writer, 409, errBody(err.Error()), "")
+				return
+			}
+		case http.MethodPost:
+			ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+			defer cancel()
+			if err := updates.Check(ctx); errors.Is(err, ErrUpdateDisabled) {
+				send(c.Writer, 409, errBody(err.Error()), "")
+				return
+			}
+		default:
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		send(c.Writer, 200, updates.Status(), "")
 	})
 	engine.Any("/api/document", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {
@@ -888,6 +930,7 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 		server: srv,
 		ln:     ln,
 		close: func() {
+			stopUpdates()
 			canvasRenderers.CompareAndSwap(renderers, nil)
 			stopOps()
 			stopPins()

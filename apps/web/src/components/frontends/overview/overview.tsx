@@ -64,6 +64,10 @@ function OverviewView({
   language,
   languages,
   onLanguageChange,
+  version,
+  onOpenAbout,
+  newVersion,
+  onOpenNewVersion,
   className,
 }: OverviewProps) {
   const { t } = useTranslation();
@@ -225,6 +229,10 @@ function OverviewView({
         language={language}
         languages={languages}
         onLanguageChange={onLanguageChange}
+        version={version}
+        onOpenAbout={onOpenAbout}
+        newVersion={newVersion}
+        onOpenNewVersion={onOpenNewVersion}
       />
       <main aria-labelledby={headingId} aria-busy={loading || undefined} className="flex min-w-0 flex-1 flex-col gap-6 overflow-auto px-10 py-7">
         <div className="flex flex-col gap-3">
