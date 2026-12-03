@@ -13,6 +13,9 @@ export const updateNoticeEn = {
     checkNow: "Check now",
     close: "Close",
     saveFailed: "Could not save: {{error}}",
+    feedbackTitle: "Ideas and problems",
+    feedbackBody: "Open an issue on GitHub with the version already filled in.",
+    feedbackAction: "Send a suggestion",
   },
   update: {
     title: "Paprika {{version}} is available",
@@ -59,6 +62,9 @@ export const updateNoticePtBR = {
     checkNow: "Verificar agora",
     close: "Fechar",
     saveFailed: "Não foi possível salvar: {{error}}",
+    feedbackTitle: "Ideias e problemas",
+    feedbackBody: "Abra um issue no GitHub com a versão já preenchida.",
+    feedbackAction: "Enviar sugestão",
   },
   update: {
     title: "Paprika {{version}} está disponível",

@@ -19,6 +19,8 @@ export type AboutDialogProps = {
   info: VersionInfo;
   onEnabledChange: (enabled: boolean) => Promise<unknown>;
   onCheckNow: () => Promise<unknown>;
+  /** Opens the suggestion dialog; without it the block is not shown. */
+  onOpenSuggestion?: () => void;
 };
 
 export type UpdateDialogProps = {

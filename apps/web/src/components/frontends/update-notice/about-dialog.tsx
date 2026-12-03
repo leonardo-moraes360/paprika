@@ -6,7 +6,7 @@ import { useAsyncAction } from "@/lib/use-async-action";
 import { cn } from "@/lib/utils";
 import type { AboutDialogProps } from "./types";
 
-export function AboutDialog({ open, onOpenChange, info, onEnabledChange, onCheckNow }: AboutDialogProps) {
+export function AboutDialog({ open, onOpenChange, info, onEnabledChange, onCheckNow, onOpenSuggestion }: AboutDialogProps) {
   const { t, i18n } = useTranslation();
   const save = useAsyncAction();
   const check = useAsyncAction();
@@ -70,6 +70,20 @@ export function AboutDialog({ open, onOpenChange, info, onEnabledChange, onCheck
         <p role="alert" className="text-sm text-red-ink">
           {t("frontends.updateNotice.about.saveFailed", { error })}
         </p>
+      ) : null}
+      {onOpenSuggestion ? (
+        <>
+          <div className="border-t border-line" />
+          <div className="flex items-center gap-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p className="text-base font-bold text-fg">{t("frontends.updateNotice.about.feedbackTitle")}</p>
+              <p className="text-sm leading-[1.45] text-muted">{t("frontends.updateNotice.about.feedbackBody")}</p>
+            </div>
+            <Button variant="secondary" size="sm" pendingAnnouncement={t("common.working")} onClick={onOpenSuggestion}>
+              {t("frontends.updateNotice.about.feedbackAction")}
+            </Button>
+          </div>
+        </>
       ) : null}
     </Dialog>
   );

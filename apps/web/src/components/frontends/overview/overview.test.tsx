@@ -610,6 +610,16 @@ describe("Overview", () => {
     expect(onOpenNewVersion).toHaveBeenCalledOnce();
   });
 
+  it("offers Send a suggestion in Community only when the owner handles it", async () => {
+    const user = userEvent.setup();
+    const onOpenSuggestion = vi.fn();
+    const view = setup({});
+    expect(screen.queryByRole("button", { name: "Send a suggestion" })).not.toBeInTheDocument();
+    view.rerender(<Overview workspaces={workspaces} now={NOW} {...handlers()} onOpenSuggestion={onOpenSuggestion} />);
+    await user.click(screen.getByRole("button", { name: "Send a suggestion" }));
+    expect(onOpenSuggestion).toHaveBeenCalledOnce();
+  });
+
   it("renders on the server", () => {
     expect(renderToString(<Overview workspaces={workspaces} now={NOW} {...handlers()} />)).toContain("Workspaces");
   });
