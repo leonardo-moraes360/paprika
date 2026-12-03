@@ -5,6 +5,28 @@ import { INTERRUPTED_MESSAGE, isInterruptedError, isOfflineError, OFFLINE_MESSAG
 import { showStatusToast } from "@/lib/notify";
 import { errorText } from "@/lib/use-async-action";
 
+const READ_ONLY_TOAST_ID = "team:read-only";
+
+/**
+ * A write the team refused because of your role (the server's `read only: your role in the team is commenter…`) is not
+ * a failure to report in red: it is the warning of the board, which says what the role allows and who can change it.
+ * Returns whether it showed that warning, so the caller skips its own toast.
+ */
+export function useReadOnlyNotice() {
+  const { t } = useTranslation();
+  return useCallback(
+    (error: unknown): boolean => {
+      const text = errorText(error);
+      if (!text.startsWith("read only")) return false;
+      const role = /\bviewer\b/.test(text) ? "viewer" : "commenter";
+      const description = text.includes("agents of this instance") ? t("app.shell.readOnly.agents", { role: t(`app.shell.readOnly.role.${role}`) }) : t(`app.shell.readOnly.${role}`);
+      showStatusToast({ status: "warning", id: READ_ONLY_TOAST_ID, title: t("app.shell.readOnly.title"), description });
+      return true;
+    },
+    [t],
+  );
+}
+
 /** The message a failed action shows: the connection text when offline (and, when the request had already left, that it may have been applied), else the server's own words (or a generic line). */
 export function useFailureText() {
   const { t } = useTranslation();
@@ -30,16 +52,18 @@ export function useApplyOps() {
   const live = useLiveClient().store;
   const { t } = useTranslation();
   const failure = useFailureText();
+  const readOnly = useReadOnlyNotice();
   return useCallback(
     async (ops: Op[], label: string): Promise<boolean> => {
       try {
         await untilShown(live, await apply(ops, label));
         return true;
       } catch (error) {
+        if (readOnly(error)) return false;
         showStatusToast({ status: "danger", title: t("app.shell.actionFailedTitle"), description: failure(error) });
         return false;
       }
     },
-    [apply, live, t, failure],
+    [apply, live, t, failure, readOnly],
   );
 }

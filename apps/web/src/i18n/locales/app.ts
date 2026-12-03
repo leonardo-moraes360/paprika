@@ -104,6 +104,13 @@ export const appEn = {
     renderers: { dom: "DOM", domMenu: "DOM (SVG)", cpu: "WASM · CPU", gpu: "WASM · GPU", wasmUnavailable: "this build has no WASM renderer", noWebGpu: "no WebGPU" },
     actionFailedTitle: "Could not apply the change",
     actionFailed: "The server did not accept it.",
+    readOnly: {
+      title: "You cannot edit this workspace",
+      commenter: "Your role in the team is commenter. Use Comment (I) to ask for the change, or ask an admin to change your role.",
+      viewer: "Your role in the team is viewer: this shared workspace is read only. Ask an admin to change your role.",
+      agents: "Agents of this Paprika are capped at {{role}}. Whoever runs this Paprika can lift the cap in the Team tab.",
+      role: { commenter: "commenting", viewer: "viewing" },
+    },
     selectionErrors: {
       nothingToGroup: "Select at least one layer.",
       nothingToUngroup: "Select at least one group.",
@@ -403,6 +410,13 @@ export const appPtBR: typeof appEn = {
     resizeSection: "Redimensionar",
     renderers: { dom: "DOM", domMenu: "DOM (SVG)", cpu: "WASM · CPU", gpu: "WASM · GPU", wasmUnavailable: "esta versão não tem o renderizador WASM", noWebGpu: "sem WebGPU" },
     actionFailedTitle: "Não foi possível aplicar a alteração",
+    readOnly: {
+      title: "Não dá para editar este workspace",
+      commenter: "Seu papel no time é comentarista. Use Comentar (I) para pedir a mudança, ou peça a um admin para mudar seu papel.",
+      viewer: "Seu papel no time é leitor: este workspace compartilhado é só leitura. Peça a um admin para mudar seu papel.",
+      agents: "Os agentes deste Paprika estão limitados a {{role}}. Quem roda este Paprika pode tirar o limite na aba Time.",
+      role: { commenter: "comentar", viewer: "ver" },
+    },
     actionFailed: "O servidor não a aceitou.",
     selectionErrors: {
       nothingToGroup: "Selecione pelo menos uma camada.",

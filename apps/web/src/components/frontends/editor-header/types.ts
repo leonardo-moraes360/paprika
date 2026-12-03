@@ -18,6 +18,8 @@ export type EditorHeaderLanguage = {
 export type EditorHeaderTeam = {
   name: string;
   online: number;
+  /** In a shared workspace where your role does not edit: the badge says comments only (commenter) or read only (viewer). */
+  access?: "commenter" | "viewer";
 };
 
 export type EditorHeaderProps = {

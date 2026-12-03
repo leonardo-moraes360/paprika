@@ -2,6 +2,11 @@ import type { AgentTone } from "@/components/ui/agent-tone";
 
 export type TeamConnection = "local" | "direct" | "relay" | "connecting" | "offline";
 
+export type TeamRole = "admin" | "editor" | "commenter" | "viewer";
+
+/** What the agents of this instance may do: `null` is the same as the person; never admin. */
+export type TeamAgentCap = Exclude<TeamRole, "admin"> | null;
+
 export type TeamAgentEntry = { id: string; name: string; tool?: string };
 
 export type TeamMemberEntry = {
@@ -10,6 +15,7 @@ export type TeamMemberEntry = {
   fingerprint: string;
   publicKey?: string;
   founder: boolean;
+  role: TeamRole;
   you: boolean;
   rotated?: boolean;
   addedByName?: string | null;
@@ -38,6 +44,11 @@ export type TeamInfo = {
   members: readonly TeamMemberEntry[];
   removed: readonly TeamRemovedEntry[];
   canRemove: boolean;
+  canInvite: boolean;
+  canChangeRoles: boolean;
+  /** Your role; `null` once you are no longer a member. */
+  role: TeamRole | null;
+  agentCap: TeamAgentCap;
   member: boolean;
 };
 
@@ -62,11 +73,14 @@ export type TeamInvitePreview = {
 export type TeamActions = {
   onCreateTeam: (name: string) => Promise<unknown>;
   onShareWorkspace?: () => Promise<unknown>;
-  onCreateInvite: (ttlSecs: number) => Promise<TeamInvite>;
+  onCreateInvite: (ttlSecs: number, role: Exclude<TeamRole, "admin">) => Promise<TeamInvite>;
   onRevokeInvites: () => Promise<unknown>;
   onInspectInvite: (link: string) => Promise<TeamInvitePreview>;
   onJoin: (link: string) => Promise<unknown>;
   onRemoveMember: (memberId: string) => Promise<unknown>;
+  onSetRole: (memberId: string, role: TeamRole) => Promise<unknown>;
+  onHandover: (memberId: string) => Promise<unknown>;
+  onSetAgentCap: (cap: TeamAgentCap) => Promise<unknown>;
   onLeave: () => Promise<unknown>;
   onRotateKey: () => Promise<{ fingerprint: string } | void>;
 };

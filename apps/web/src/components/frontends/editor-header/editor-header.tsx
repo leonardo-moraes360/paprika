@@ -8,6 +8,7 @@ import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { ConnectionStatus } from "@/components/ui/connection-status";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { Pill, PillDot } from "@/components/ui/pill";
+import { Tag } from "@/components/ui/tag";
 import { ThemeSwitch } from "@/components/ui/theme-switch";
 import { cn, focusRing } from "@/lib/utils";
 import type { EditorHeaderLanguage, EditorHeaderProps } from "./types";
@@ -87,6 +88,11 @@ export function EditorHeader({
         </Chip>
       ) : null}
       {agents > 0 ? (renderAgents ? renderAgents(agentsTrigger) : agentsTrigger) : null}
+      {team?.access ? (
+        <Tag tone={team.access === "commenter" ? "yellow" : "neutral"} data-testid="team-access">
+          {t(team.access === "commenter" ? "frontends.editorHeader.commentsOnly" : "frontends.editorHeader.readOnly")}
+        </Tag>
+      ) : null}
       {team ? (
         <Chip label={t("frontends.editorHeader.teamShow", { name: team.name })} onClick={onTeamClick}>
           <Pill icon={<PillDot className="bg-green" />}>{t("frontends.editorHeader.team", { name: team.name, count: team.online })}</Pill>

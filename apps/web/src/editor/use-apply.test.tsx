@@ -45,3 +45,31 @@ describe("an action that went through", () => {
     expect(settled).toBe(true);
   });
 });
+
+describe("a write the team refused by role", () => {
+  const refuse = async (message: string) => {
+    const view = await renderRegions({ regions: [["probe", <Probe key="p" />]] });
+    serve(view.rig, view.doc);
+    let ok: boolean | null = null;
+    const pending = apply!([{ op: "noop" } as never], "x").then((result) => (ok = result));
+    await act(async () => void (await Promise.resolve()));
+    await act(async () => {
+      view.rig.push({ type: "error", reqId: view.socket.lastReqId("ops") as string, message });
+      await pending;
+    });
+    return () => ok;
+  };
+
+  it("warns a commenter with what the role allows instead of a red failure", async () => {
+    const ok = await refuse("read only: your role in the team is commenter, so only comments and replies can be added in this shared workspace; ask a team admin to change your role");
+    expect(ok()).toBe(false);
+    expect(await screen.findByText("You cannot edit this workspace")).toBeInTheDocument();
+    expect(screen.getByText(/Use Comment \(I\) to ask for the change/)).toBeInTheDocument();
+    expect(screen.queryByText("Could not apply the change")).not.toBeInTheDocument();
+  });
+
+  it("names the cap when the refused write came from an agent of this instance", async () => {
+    await refuse("read only: agents of this instance are capped at viewer, so this shared workspace is read only; the person running this Paprika can lift the cap");
+    expect(await screen.findByText("Agents of this Paprika are capped at viewing. Whoever runs this Paprika can lift the cap in the Team tab.")).toBeInTheDocument();
+  });
+});

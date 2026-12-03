@@ -14,7 +14,11 @@ import { useAsyncAction, errorMessageOr, errorOrFallback } from "@/lib/use-async
 import { useNow } from "@/lib/use-now";
 import { copyText } from "@/lib/copy-text";
 import { countdown } from "./team-model";
-import type { TeamActions, TeamClock, TeamInfo, TeamInvite } from "./types";
+import type { TeamActions, TeamClock, TeamInfo, TeamInvite, TeamRole } from "./types";
+
+/** An invite never makes an admin: whoever joins is promoted afterwards, in People. */
+const inviteRoles = ["editor", "commenter", "viewer"] as const satisfies readonly TeamRole[];
+type InviteRole = (typeof inviteRoles)[number];
 
 const ttls = [
   { secs: 900, key: "ttl15m" },
@@ -33,6 +37,7 @@ type InviteDialogProps = TeamClock & {
 export function InviteDialog({ team, onCreateInvite, onRevokeInvites, onClose, now: nowProp, clock }: InviteDialogProps) {
   const { t, i18n } = useTranslation();
   const [ttl, setTtl] = useState(3600);
+  const [role, setRole] = useState<InviteRole>("editor");
   const [invite, setInvite] = useState<TeamInvite | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
@@ -44,14 +49,14 @@ export function InviteDialog({ team, onCreateInvite, onRevokeInvites, onClose, n
   const now = useNow(nowProp, clock);
 
   useEffect(() => {
-    const key = `${ttl}:${attempt}`;
+    const key = `${ttl}:${role}:${attempt}`;
     if (requested.current === key) return;
     requested.current = key;
     const mine = ++ticket.current;
     setInvite(null);
     setCreateError(null);
     setCopied(null);
-    onCreateInvite(ttl).then(
+    onCreateInvite(ttl, role).then(
       (result) => {
         if (ticket.current === mine) setInvite(result);
       },
@@ -59,7 +64,7 @@ export function InviteDialog({ team, onCreateInvite, onRevokeInvites, onClose, n
         if (ticket.current === mine) setCreateError(errorMessageOr(error, t("frontends.team.unknownError")));
       },
     );
-  }, [ttl, attempt, onCreateInvite, t]);
+  }, [ttl, role, attempt, onCreateInvite, t]);
 
   useEffect(() => {
     if (copied === null) return;
@@ -137,6 +142,21 @@ export function InviteDialog({ team, onCreateInvite, onRevokeInvites, onClose, n
                 <Copy aria-hidden="true" />
               </IconButton>
             </Tooltip>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span id="invite-role-label" className="text-xs font-semibold text-label">
+              {t("frontends.team.inviteAs")}
+            </span>
+            <SegmentedControl aria-labelledby="invite-role-label" aria-describedby="invite-role-hint" value={role} onValueChange={(value) => value && setRole(value as InviteRole)}>
+              {inviteRoles.map((option) => (
+                <SegmentedControlItem key={option} value={option}>
+                  {t(`frontends.team.role.${option}`)}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+            <p id="invite-role-hint" className="m-0 text-xs text-muted">
+              {t(`frontends.team.inviteRoleHint.${role}`)}
+            </p>
           </div>
           <div className="flex flex-col gap-1.5">
             <span id="invite-ttl-label" className="text-xs font-semibold text-label">

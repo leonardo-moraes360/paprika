@@ -44,7 +44,7 @@ export function KeysDialog({ team, rejected, lastRejectedReason, onInvite, onRem
       description={t("frontends.team.keysLead")}
       className="w-250"
       footer={
-        team.member ? (
+        team.member && team.canInvite ? (
           <Button pendingAnnouncement="" onClick={onInvite}>
             <UserPlus aria-hidden="true" />
             {t("frontends.team.invite")}
@@ -134,10 +134,6 @@ export function KeysDialog({ team, rejected, lastRejectedReason, onInvite, onRem
           {t("frontends.team.rejectedBody", { reason: lastRejectedReason ?? "" })}
         </NoticeCard>
       ) : null}
-      <p className="m-0 flex items-center gap-2 text-sm text-muted">
-        <Tag tone="yellow">{t("frontends.team.soon")}</Tag>
-        {t("frontends.team.rolesNote")}
-      </p>
     </Dialog>
   );
 }

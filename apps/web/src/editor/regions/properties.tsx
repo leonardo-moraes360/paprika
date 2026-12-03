@@ -12,7 +12,7 @@ import { showStatusToast } from "@/lib/notify";
 import { readPersisted, writePersisted } from "@/lib/persist";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 import { createRelativeClock, RelativeClockProvider } from "../relative-time";
-import { useFailureText } from "../use-apply";
+import { useFailureText, useReadOnlyNotice } from "../use-apply";
 import { usePanelActivity } from "./activity";
 
 const MemoPanel = memo(PropertiesPanel);
@@ -162,10 +162,14 @@ export function Properties({ header }: { header?: ReactNode } = {}) {
 
   // What the stable callbacks read at call time.
   const failure = useFailureText();
+  const readOnly = useReadOnlyNotice();
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const texts = useRef({ title: "", failure, staleTitle: "", staleDescription: "", staleApply: "" });
   texts.current = { title: t("app.properties.applyFailed"), failure, staleTitle: t("app.properties.stale.title"), staleDescription: t("app.properties.stale.description"), staleApply: t("app.properties.stale.apply") };
 
   const report = useCallback((error: unknown) => {
+    if (readOnlyRef.current(error)) return;
     // The panel hands its own `onError` only the message of the rejection: the text of `LiveOfflineError` and of `LiveInterruptedError` tell the two connection failures apart.
     const description = texts.current.failure(error);
     // One id: a rejected promise reported both here and by the panel's own `onError` shows one toast.

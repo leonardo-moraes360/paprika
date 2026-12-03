@@ -1,4 +1,4 @@
-import type { TeamAgentEntry, TeamConnection, TeamInfo, TeamInvite, TeamInvitePreview, TeamMemberEntry, TeamStatus } from "@/components/frontends/team";
+import type { TeamAgentCap, TeamAgentEntry, TeamConnection, TeamInfo, TeamInvite, TeamInvitePreview, TeamMemberEntry, TeamRole, TeamStatus } from "@/components/frontends/team";
 import type { RawTeamStatus } from "@/data/live/protocol";
 import { agentLabel, type AgentPresence } from "./agents";
 
@@ -19,6 +19,13 @@ export const secondsToMs = (seconds: number) => Math.round(seconds * 1000);
 export function voiceFingerprint(id: string): string {
   return (id.toUpperCase().match(/.{1,4}/g) ?? []).slice(0, 4).join(" · ");
 }
+
+const roles = new Set<TeamRole>(["admin", "editor", "commenter", "viewer"]);
+const roleOf = (value: unknown): TeamRole | null => (roles.has(value as TeamRole) ? (value as TeamRole) : null);
+const capOf = (value: unknown): TeamAgentCap => {
+  const role = roleOf(value);
+  return role === "admin" ? null : role;
+};
 
 const connections = new Set<TeamConnection>(["direct", "relay", "connecting", "offline"]);
 const connectionOf = (state: unknown): TeamConnection => (connections.has(state as TeamConnection) ? (state as TeamConnection) : "offline");
@@ -63,6 +70,7 @@ function toInfo(team: Rec, peers: readonly Rec[], presence: readonly AgentPresen
       fingerprint: text(member.fingerprint),
       publicKey: key,
       founder: member.founder === true,
+      role: roleOf(member.role) ?? (member.founder === true ? "admin" : "editor"),
       you,
       ...(member.rotated === true ? { rotated: true } : {}),
       addedByName: typeof member.addedByName === "string" ? member.addedByName : null,
@@ -88,6 +96,10 @@ function toInfo(team: Rec, peers: readonly Rec[], presence: readonly AgentPresen
       you: removed.you === true,
     })),
     canRemove: team.canRemove === true,
+    canInvite: team.canInvite === true,
+    canChangeRoles: team.canChangeRoles === true,
+    role: team.member === false ? null : roleOf(team.role),
+    agentCap: capOf(team.agentCap),
     member: team.member !== false,
   };
 }
@@ -120,8 +132,15 @@ export const toInvitePreview = (reply: { name: string; fingerprint: string; expi
   expired: reply.expired,
 });
 
-/** What the header chip shows: the team's name and how many people are online (peers connected, plus you). */
-export function headerTeam(status: TeamStatus | null): { name: string; online: number } | null {
+export type HeaderTeam = { name: string; online: number; access?: "commenter" | "viewer" };
+
+/**
+ * What the header chip shows: the team's name and how many people are online (peers connected, plus you), and, in a
+ * shared workspace where your role does not edit, the badge that says so.
+ */
+export function headerTeam(status: TeamStatus | null): HeaderTeam | null {
   if (!status?.team) return null;
-  return { name: status.team.name, online: status.peers.direct + status.peers.relay + 1 };
+  const role = status.team.role;
+  const access = status.workspace?.shared && (role === "commenter" || role === "viewer") ? role : undefined;
+  return { name: status.team.name, online: status.peers.direct + status.peers.relay + 1, ...(access ? { access } : {}) };
 }

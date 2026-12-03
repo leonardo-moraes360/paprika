@@ -6,7 +6,68 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { NoticeCard } from "@/components/ui/notice-card";
 import { errorMessageOr, useAsyncAction, errorOrFallback } from "@/lib/use-async-action";
-import type { TeamActions, TeamMemberEntry } from "./types";
+import type { TeamActions, TeamMemberEntry, TeamRole } from "./types";
+
+function ConfirmDialog({ title, description, confirmLabel, onConfirm, onClose }: { title: string; description: string; confirmLabel: string; onConfirm: () => Promise<unknown>; onClose: () => void }) {
+  const { t } = useTranslation();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      pendingAnnouncement={t("common.working")}
+      title={title}
+      description={description}
+      confirmLabel={confirmLabel}
+      cancelLabel={t("frontends.team.cancel")}
+      onConfirm={async () => {
+        setError(null);
+        try {
+          await onConfirm();
+        } catch (failure) {
+          setError(errorMessageOr(failure, t("frontends.team.unknownError")));
+          throw failure;
+        }
+      }}
+    >
+      {error !== null ? (
+        <p role="alert" className="m-0 text-sm font-medium text-red-ink">
+          {t("frontends.team.failed", { message: error })}
+        </p>
+      ) : null}
+    </AlertDialog>
+  );
+}
+
+/** Taking rights away (Admin to Editor, Editor to Commenter or Viewer) asks first; giving them does not. */
+export function DemoteDialog({ member, role, onSetRole, onClose }: { member: TeamMemberEntry; role: TeamRole; onSetRole: TeamActions["onSetRole"]; onClose: () => void }) {
+  const { t } = useTranslation();
+  const label = t(`frontends.team.role.${role}`);
+  return (
+    <ConfirmDialog
+      title={t("frontends.team.demoteTitle", { name: member.name, role: label.toLowerCase() })}
+      description={t("frontends.team.demoteBody", { name: member.name })}
+      confirmLabel={t("frontends.team.demoteConfirm", { role: label.toLowerCase() })}
+      onConfirm={() => onSetRole(member.id, role)}
+      onClose={onClose}
+    />
+  );
+}
+
+export function HandoverDialog({ member, onHandover, onClose }: { member: TeamMemberEntry; onHandover: TeamActions["onHandover"]; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <ConfirmDialog
+      title={t("frontends.team.handoverTitle", { name: member.name })}
+      description={t("frontends.team.handoverBody", { name: member.name })}
+      confirmLabel={t("frontends.team.handoverConfirm")}
+      onConfirm={() => onHandover(member.id)}
+      onClose={onClose}
+    />
+  );
+}
 
 export function RemoveMemberDialog({ member, onRemoveMember, onClose }: { member: TeamMemberEntry; onRemoveMember: TeamActions["onRemoveMember"]; onClose: () => void }) {
   const { t } = useTranslation();

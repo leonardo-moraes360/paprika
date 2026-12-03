@@ -36,6 +36,16 @@ describe("EditorHeader", () => {
     expect(screen.queryByRole("button", { name: /Show team/ })).not.toBeInTheDocument();
   });
 
+  it("says when your role in the team does not edit this shared workspace", () => {
+    const base = { path, connected: true, language: "en", theme: "system" as const, onLanguageChange: vi.fn(), onThemeChange: vi.fn() };
+    const { rerender } = setup({ team: { name: "Studio North", online: 2, access: "commenter" } });
+    expect(screen.getByTestId("team-access")).toHaveTextContent("Comments only");
+    rerender(<EditorHeader {...base} team={{ name: "Studio North", online: 2, access: "viewer" }} />);
+    expect(screen.getByTestId("team-access")).toHaveTextContent("Read only");
+    rerender(<EditorHeader {...base} team={{ name: "Studio North", online: 2 }} />);
+    expect(screen.queryByTestId("team-access")).not.toBeInTheDocument();
+  });
+
   it("counts the comments for you when there are any", async () => {
     const user = userEvent.setup();
     const onPinsClick = vi.fn();
