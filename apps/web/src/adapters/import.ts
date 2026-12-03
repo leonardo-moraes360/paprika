@@ -128,7 +128,8 @@ export function parseMarkup(kind: "svg" | "html", text: string): { nodes: NodeIn
 
 export type ConverterNoteKey =
   | "transformInvalid" | "opacityColor" | "gradients" | "invalidColor" | "invalidGeometry" | "textSkew" | "useNoHref" | "useExternal" | "useMissing" | "useCycle" | "usePercent"
-  | "noSvgElement" | "markupTooLarge" | "markupTooMany" | "markupTooDeep" | "styleTag" | "clipMask" | "tagNotImported" | "svgEmpty" | "backgroundImage" | "fontSize" | "position" | "sizeUnsupported" | "cssClasses" | "imgSrc" | "htmlEmpty" | "other";
+  | "noSvgElement" | "markupTooLarge" | "markupTooMany" | "markupTooDeep" | "styleTag" | "clipMask" | "tagNotImported" | "svgEmpty" | "backgroundImage" | "fontSize" | "position" | "sizeUnsupported" | "cssClasses" | "imgSrc" | "htmlEmpty"
+  | "spriteGroups" | "spriteTilemaps" | "spriteBlends" | "spritePaletteCut" | "spritePalettePadded" | "spriteOpacity" | "spriteZIndex" | "spriteClipped" | "spriteSlices" | "spriteTilesets" | "other";
 
 export type ConverterNote = { key: ConverterNoteKey; values: Record<string, string> };
 
@@ -164,6 +165,16 @@ const NOTES: readonly [RegExp, ConverterNoteKey, (match: RegExpMatchArray) => Re
   [/^CSS classes are not applied; only inline styles \(style=""\)$/, "cssClasses", () => ({})],
   [/^<img> without an http\(s\) or data:image\/ src skipped$/, "imgSrc", () => ({})],
   [/^the HTML has no elements to import$/, "htmlEmpty", () => ({})],
+  [/^layer groups flattened \((.*)\): their layers are kept in order, hidden groups hide their layers$/, "spriteGroups", (m) => ({ names: m[1]! })],
+  [/^tilemap layers skipped \((.*)\)$/, "spriteTilemaps", (m) => ({ names: m[1]! })],
+  [/^blend modes imported as normal \((.*)\)$/, "spriteBlends", (m) => ({ names: m[1]! })],
+  [/^palette cut from (\d+) to (\d+) colors$/, "spritePaletteCut", (m) => ({ from: m[1]!, to: m[2]! })],
+  [/^palette padded from (\d+) to (\d+) entries to cover the indexes the pixels use$/, "spritePalettePadded", (m) => ({ from: m[1]!, to: m[2]! })],
+  [/^(\d+) cels? with opacity below 100% imported at full opacity$/, "spriteOpacity", (m) => ({ count: m[1]! })],
+  [/^(\d+) cels? with a z-index imported in layer order$/, "spriteZIndex", (m) => ({ count: m[1]! })],
+  [/^(\d+) cels? cut to the canvas$/, "spriteClipped", (m) => ({ count: m[1]! })],
+  [/^(\d+) slices? skipped$/, "spriteSlices", (m) => ({ count: m[1]! })],
+  [/^(\d+) tilesets? skipped$/, "spriteTilesets", (m) => ({ count: m[1]! })],
 ];
 
 export function converterNote(text: string): ConverterNote {

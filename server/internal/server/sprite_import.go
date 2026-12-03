@@ -481,6 +481,38 @@ func buildImportedSprite(a *jsonv.Object) (*importedSprite, error) {
 	return s, nil
 }
 
+func (s *importedSprite) node(scale int) *jsonv.Object {
+	node := jsonv.NewObject("type", "sprite", "name", s.name, "gridWidth", float64(s.w), "gridHeight", float64(s.h),
+		"colorMode", s.mode, "palette", jsonv.FromGo(s.palette), "transparentIndex", s.transp, "frames", s.frames,
+		"width", float64(s.w*scale), "height", float64(s.h*scale), "children", s.layers)
+	if s.palette == nil {
+		node.Set("palette", []any{})
+	}
+	if len(s.tags) > 0 {
+		node.Set("tags", s.tags)
+	}
+	return node
+}
+
+func asepriteSpriteNode(data []byte, name string) (*jsonv.Object, []string, error) {
+	if !aseprite.IsAseprite(data) {
+		return nil, nil, errors.New("the file is not an Aseprite sprite (.ase or .aseprite)")
+	}
+	f, err := aseprite.Decode(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	s, err := spriteFromAseprite(f)
+	if err != nil {
+		return nil, nil, err
+	}
+	s.name = name
+	if s.name == "" {
+		s.name = "Sprite"
+	}
+	return s.node(defaultPixelScale(s.w, s.h)), append([]string{}, s.warnings...), nil
+}
+
 func registerSpriteImportTool(k spriteToolKit) {
 	k.add("import_sprite", z.Object(
 		z.Field{Name: "src", Schema: z.Union(z.String().Min(1).Max(5_000_000), z.Array(z.String().Min(1).Max(5_000_000)).Min(1).Max(core.SpriteMaxFrames))},
@@ -526,15 +558,7 @@ func registerSpriteImportTool(k spriteToolKit) {
 		if scale == 0 {
 			scale = defaultPixelScale(s.w, s.h)
 		}
-		node := jsonv.NewObject("type", "sprite", "name", s.name, "gridWidth", float64(s.w), "gridHeight", float64(s.h),
-			"colorMode", s.mode, "palette", jsonv.FromGo(s.palette), "transparentIndex", s.transp, "frames", s.frames,
-			"width", float64(s.w*scale), "height", float64(s.h*scale), "children", s.layers)
-		if s.palette == nil {
-			node.Set("palette", []any{})
-		}
-		if len(s.tags) > 0 {
-			node.Set("tags", s.tags)
-		}
+		node := s.node(scale)
 		for _, key := range []string{"x", "y"} {
 			if a.Has(key) {
 				node.Set(key, a.Num(key))

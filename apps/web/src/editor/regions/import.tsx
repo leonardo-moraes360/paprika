@@ -5,12 +5,13 @@ import { ImportDialog, type ImportRequest, type ImportedFilePayload } from "@/co
 import { activePageId } from "@/adapters/export";
 import { batchBySize, converterNote, fileKind, IMAGE_BYTES, IMAGE_DATA_URI_CHARS, IMPORT_BATCH_BYTES, imageNode, MarkupError, opsBytes, parseMarkup, placeNodes, refusalFor } from "@/adapters/import";
 import type { NodeInput } from "@paprika/core";
+import { ApiError, importAsepriteFile, isAsepriteName } from "@/data/api";
 import { isInterruptedError, isOfflineError, useLiveActions, useLiveClient } from "@/data/live";
 import { showStatusToast } from "@/lib/notify";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 
 /** What the dialog offers. A `.paprika.json` is not in the list: it is a whole document and is always refused (`refusalFor`), so offering it would only lead to an error. */
-const accept = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".html", ".htm"];
+const accept = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".html", ".htm", ".ase", ".aseprite"];
 
 /** The browser could not read the file (`FileReader` failed). */
 class UnreadableFile extends Error {}
@@ -59,6 +60,11 @@ export async function convert(t: TFunction, language: string, entry: ImportedFil
   const refusal = refusalFor(name);
   if (refusal) return { error: t(`app.collab.import.${refusal.code}`, { name }) };
   try {
+    if (isAsepriteName(name)) {
+      if (file.size > IMAGE_BYTES) return { error: t("app.collab.import.tooLarge", { name, size: file.size, limit: IMAGE_BYTES }) };
+      const { node, warnings = [] } = await importAsepriteFile(file, name);
+      return { name, group: [node as NodeInput], warnings };
+    }
     const kind = fileKind(name, file.type, entry.text);
     if (kind === "raster") {
       if (file.size > IMAGE_BYTES) return { error: t("app.collab.import.tooLarge", { name, size: file.size, limit: IMAGE_BYTES }) };
@@ -76,6 +82,7 @@ export async function convert(t: TFunction, language: string, entry: ImportedFil
     return { error: t("app.collab.import.unsupported", { name }) };
   } catch (error) {
     if (error instanceof UnreadableFile) return { error: t("app.collab.import.unreadable", { name }) };
+    if (error instanceof ApiError) return { error: t("app.collab.import.failed", { name, reason: error.message }) };
     if (error instanceof MarkupError) {
       return { error: error.notes.length === 0 ? t("app.collab.import.nothing", { name }) : t("app.collab.import.failed", { name, reason: listOf(language, error.notes.map((note) => noteText(t, note))) }) };
     }

@@ -57,12 +57,16 @@ func OpenDB(path string) (*sql.DB, error) {
 			return nil, err
 		}
 	}
-	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
+	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
+	if err := connect(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("abrindo %s: %w", path, err)
+	}
 	if _, err := migrateDB(context.Background(), db, path, migrationFiles, goMigrations); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrando %s: %w", path, err)
@@ -224,6 +228,17 @@ WHERE paprika_migration_lock.expires_at < ?`, owner, now.Add(migrationLockLease)
 			return nil, ctx.Err()
 		case <-time.After(50 * time.Millisecond):
 		}
+	}
+}
+
+func connect(db *sql.DB) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		err := db.Ping()
+		if err == nil || !isBusy(err) || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
