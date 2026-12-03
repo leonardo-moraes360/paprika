@@ -2743,10 +2743,14 @@ func (m *MCP) CallTool(ctx context.Context, name string, rawArgs any, present bo
 		}
 		if o, ok := rawArgs.(*jsonv.Object); ok {
 			o = rootIDAlias(o, t.schema.Keys())
-			rawArgs = o
 			if msg := unknownArgs(name, o, t.schema.Keys()); msg != "" {
 				return errorResult((&mcpError{codeInvalidParams, "Input validation error: Invalid arguments for tool " + name + ": " + msg}).Error())
 			}
+			linked, lerr := expandNodeLinks(o, t.schema.Keys())
+			if lerr != nil {
+				return errorResult((&mcpError{codeInvalidParams, "Input validation error: Invalid arguments for tool " + name + ": " + lerr.Error()}).Error())
+			}
+			rawArgs = linked
 		}
 		parsed, err := z.Parse(t.schema, rawArgs)
 		if err != nil {

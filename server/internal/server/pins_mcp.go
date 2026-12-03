@@ -26,8 +26,8 @@ func pinMCPError(id string, err error) error {
 	return err
 }
 
-func pinsResult(pins []Pin, extra ...any) ToolResult {
-	out := jsonv.NewObject("pins", jsonv.FromGo(pins))
+func pinsResult(store *Store, pins []Pin, extra ...any) ToolResult {
+	out := jsonv.NewObject("pins", jsonv.FromGo(store.pinsWithLinks(pins)))
 	for i := 0; i+1 < len(extra); i += 2 {
 		out.Set(extra[i].(string), extra[i+1])
 	}
@@ -48,7 +48,7 @@ func (m *MCP) addPinTools(add func(name string, schema *z.ObjectSchema, h func(c
 			}
 			return nil, err
 		}
-		return pinsResult(pins, "rev", float64(store.PinsRev())), nil
+		return pinsResult(store, pins, "rev", float64(store.PinsRev())), nil
 	})
 	add("release_nodes", z.Object(), func(_ context.Context, _ *jsonv.Object) (ToolResult, error) {
 		actor := m.actorName()
@@ -62,7 +62,7 @@ func (m *MCP) addPinTools(add func(name string, schema *z.ObjectSchema, h func(c
 		if err != nil {
 			return nil, pinMCPError(a.Str("id"), err)
 		}
-		return jsonResult(jsonv.NewObject("pin", jsonv.FromGo(pin))), nil
+		return jsonResult(jsonv.NewObject("pin", jsonv.FromGo(store.pinsWithLinks([]Pin{pin})[0]))), nil
 	})
 	add("reply_pin", z.Object(
 		z.Field{Name: "id", Schema: z.String().Min(1)},
@@ -107,7 +107,7 @@ func (m *MCP) addPinTools(add func(name string, schema *z.ObjectSchema, h func(c
 			}
 			return nil, err
 		}
-		return pinsResult(pins, "rev", float64(rev), "timedOut", len(pins) == 0), nil
+		return pinsResult(store, pins, "rev", float64(rev), "timedOut", len(pins) == 0), nil
 	})
 }
 
