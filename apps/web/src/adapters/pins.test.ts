@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ServerPin } from "@/data/queries/pins";
-import { pinActors, pinTarget, toPinEntries, toPinEntry } from "./pins";
+import { NO_PEOPLE, pinActors, pinForMe, pinPeople, pinRecipient, pinTarget, toPinEntries, toPinEntry } from "./pins";
 
 const base: ServerPin = { id: "x1", n: 1, workspaceId: "w", region: { x: 1, y: 2, width: 100, height: 40 }, text: "Make it bigger", author: "user", status: "open", createdAt: 10, updatedAt: 20 };
 
@@ -17,7 +17,7 @@ describe("toPinEntry", () => {
   const tones = { "agent:claude": "agent-2" } as const;
 
   it("maps the number, status, text, time and the author of the human as you", () => {
-    expect(toPinEntry(base, tones)).toEqual({ id: "x1", number: 1, status: "open", text: "Make it bigger", author: { name: "user", you: true }, createdAt: 10, target: { kind: "area", width: 100, height: 40 }, replies: [] });
+    expect(toPinEntry(base, tones)).toEqual({ id: "x1", number: 1, status: "open", text: "Make it bigger", author: { name: "user", you: true }, createdAt: 10, target: { kind: "area", width: 100, height: 40 }, replies: [], to: { kind: "any-agent" }, forMe: false });
   });
 
   it("gives the single reply to whoever resolved the pin, before whoever claimed it", () => {
@@ -57,5 +57,41 @@ describe("pinActors", () => {
       { ...base, id: "x2", resolvedBy: "agent:c", replies: [{ id: "r", author: "agent:a", text: "t", createdAt: 1 }, { id: "q", author: "user", text: "t", createdAt: 1 }] },
     ];
     expect(pinActors(pins).sort()).toEqual(["agent:a", "agent:b", "agent:c"]);
+  });
+});
+
+describe("recipients", () => {
+  const raw = { team: { members: [{ key: "k-me", name: "Leo", you: true }, { key: "k-ana", name: "Ana" }, { name: "no key" }] } };
+  const people = pinPeople(raw);
+
+  it("reads the members and this device from the team status, and nothing without a team", () => {
+    expect(people).toEqual({ team: true, self: "k-me", members: [{ id: "k-me", name: "Leo" }, { id: "k-ana", name: "Ana" }] });
+    expect(pinPeople(null)).toBe(NO_PEOPLE);
+    expect(pinPeople({ team: null })).toBe(NO_PEOPLE);
+  });
+
+  it("maps every kind of recipient", () => {
+    const tones = { "agent:claude": "agent-2", "person:k-ana": "agent-3" } as const;
+    expect(pinRecipient(undefined, tones, people)).toEqual({ kind: "any-agent" });
+    expect(pinRecipient("", tones, people)).toEqual({ kind: "any-agent" });
+    expect(pinRecipient("agent:claude", tones, people)).toEqual({ kind: "agent", name: "claude", tone: "agent-2" });
+    expect(pinRecipient("people", tones, people)).toEqual({ kind: "everyone", team: true });
+    expect(pinRecipient("people", tones, NO_PEOPLE)).toEqual({ kind: "everyone", team: false });
+    expect(pinRecipient("person:k-ana", tones, people)).toEqual({ kind: "person", name: "Ana", you: false, tone: "agent-3" });
+    expect(pinRecipient("person:k-me", tones, people)).toMatchObject({ kind: "person", name: "Leo", you: true });
+    expect(pinRecipient("person:abcdef0123", tones, people)).toMatchObject({ kind: "person", name: "abcdef01" });
+  });
+
+  it("is for me when it names me or everyone", () => {
+    expect(pinForMe("people", NO_PEOPLE)).toBe(true);
+    expect(pinForMe("person:k-me", people)).toBe(true);
+    expect(pinForMe("person:k-ana", people)).toBe(false);
+    expect(pinForMe("", people)).toBe(false);
+    expect(pinForMe("agent:claude", people)).toBe(false);
+    expect(toPinEntry({ ...base, to: "person:k-me" }, {}, people).forMe).toBe(true);
+  });
+
+  it("gives the people a comment is for a tone, and not everyone", () => {
+    expect(pinActors([{ ...base, to: "person:k-ana" }, { ...base, id: "x2", to: "people" }, { ...base, id: "x3", to: "agent:b" }]).sort()).toEqual(["agent:b", "person:k-ana"]);
   });
 });

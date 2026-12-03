@@ -7,8 +7,10 @@ import { filterPins, NewPinForm, PinCard, PinsPanel, type NewPinFormProps, type 
 
 const NOW = 10_000_000;
 
+const forMe: PinEntry = { id: "x4", number: 4, status: "open", text: "Is this price still right?", author: { name: "Ana", tone: "agent-3" }, createdAt: NOW - 60_000, target: { kind: "node", name: "Price" }, replies: [], to: { kind: "person", name: "Leo", you: true, tone: "agent-4" }, forMe: true };
+
 const pins: PinEntry[] = [
-  { id: "x1", number: 1, status: "open", text: "The title breaks badly on mobile.", author: { name: "you", you: true }, createdAt: NOW - 8 * 60_000, target: { kind: "node", name: "Title" }, replies: [] },
+  { id: "x1", number: 1, status: "open", text: "The title breaks badly on mobile.", author: { name: "you", you: true }, createdAt: NOW - 8 * 60_000, target: { kind: "node", name: "Title" }, replies: [], to: { kind: "any-agent" }, forMe: false },
   {
     id: "x2",
     number: 2,
@@ -19,8 +21,10 @@ const pins: PinEntry[] = [
     target: { kind: "node", name: "Button" },
     claimedBy: { name: "claude", tone: "agent-1" },
     replies: [{ id: "r1", author: { name: "claude", tone: "agent-1" }, text: "Raised to 44 px.", createdAt: NOW - 5_000 }],
+    to: { kind: "agent", name: "claude", tone: "agent-1" },
+    forMe: false,
   },
-  { id: "x3", number: 3, status: "resolved", text: "Fix the footer.", author: { name: "codex", tone: "agent-2" }, createdAt: NOW - 3_600_000, target: { kind: "area", width: 120.4, height: 48 }, replies: [] },
+  { id: "x3", number: 3, status: "resolved", text: "Fix the footer.", author: { name: "codex", tone: "agent-2" }, createdAt: NOW - 3_600_000, target: { kind: "area", width: 120.4, height: 48 }, replies: [], to: { kind: "any-agent" }, forMe: false },
 ];
 
 function panel(props: Partial<PinsPanelProps> = {}) {
@@ -70,7 +74,7 @@ describe("filterPins", () => {
 describe("PinsPanel", () => {
   it("shows the open pins first with counts in the filter", () => {
     panel();
-    expect(screen.getByRole("region", { name: "Pins" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Comments" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Open 2" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Resolved 1" })).toBeInTheDocument();
     const items = screen.getAllByRole("listitem");
@@ -108,7 +112,7 @@ describe("PinsPanel", () => {
   it("shows an empty message and closes", async () => {
     const user = userEvent.setup();
     const { onClose } = panel({ pins: [] });
-    expect(screen.getByText("No pins here.")).toBeInTheDocument();
+    expect(screen.getByText("No comments here.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledOnce();
   });
@@ -117,7 +121,7 @@ describe("PinsPanel", () => {
     await i18n.changeLanguage("pt-BR");
     try {
       panel();
-      expect(screen.getByRole("region", { name: "Apontamentos" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Comentários" })).toBeInTheDocument();
       expect(screen.getByRole("radio", { name: "Abertos 2" })).toBeInTheDocument();
       expect(screen.getByText("você · há 8 min · Título".replace("Título", "Title"))).toBeInTheDocument();
     } finally {
@@ -126,7 +130,7 @@ describe("PinsPanel", () => {
   });
 
   it("renders on the server", () => {
-    expect(renderToString(<PinsPanel pins={pins} now={NOW} onSelectPin={vi.fn()} />)).toContain("Pins");
+    expect(renderToString(<PinsPanel pins={pins} now={NOW} onSelectPin={vi.fn()} />)).toContain("Comments");
   });
 });
 
@@ -278,7 +282,7 @@ describe("PinCard", () => {
     const { onSetStatus, onDelete, onShow, rerender, ...rest } = card();
     await user.click(screen.getByRole("button", { name: "Mark resolved" }));
     expect(onSetStatus).toHaveBeenCalledWith("resolved");
-    await user.click(screen.getByRole("button", { name: "Delete pin" }));
+    await user.click(screen.getByRole("button", { name: "Delete comment" }));
     expect(onDelete).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Show on canvas" }));
     expect(onShow).toHaveBeenCalledOnce();
@@ -303,17 +307,54 @@ describe("PinCard", () => {
   });
 });
 
+describe("recipients", () => {
+  it("filters by who the comment is for, with the counts of open ones", async () => {
+    const user = userEvent.setup();
+    panel({ pins: [...pins, forMe], defaultAudience: "mine" });
+    expect(screen.getByRole("radio", { name: "For me 1" })).toBeChecked();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByText("Is this price still right?")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Agents 2" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(within(screen.getAllByRole("listitem")[1]!).getByTestId("pin-recipient")).toHaveTextContent("claude");
+    expect(filterPins([...pins, forMe], "all", "agents").map((pin) => pin.id)).toEqual(["x1", "x2", "x3"]);
+  });
+
+  it("names every recipient", () => {
+    const tag = (to: PinEntry["to"]) => {
+      const view = render(<PinsPanel pins={[{ ...forMe, to, forMe: false }]} defaultAudience="all" now={NOW} onSelectPin={vi.fn()} />);
+      const text = view.getByTestId("pin-recipient").textContent;
+      view.unmount();
+      return text;
+    };
+    expect(tag({ kind: "any-agent" })).toBe("Any agent");
+    expect(tag({ kind: "everyone", team: true })).toBe("Everyone on the team");
+    expect(tag({ kind: "everyone", team: false })).toBe("Just a note");
+    expect(tag({ kind: "person", name: "Ana" })).toBe("Ana");
+    expect(tag({ kind: "person", name: "Leo", you: true })).toBe("you");
+  });
+
+  it("changes who a comment is for from the card", async () => {
+    const user = userEvent.setup();
+    const onSetRecipient = vi.fn(() => Promise.resolve());
+    card({ recipients: [{ label: "Agents", options: [{ value: "", label: "Any agent" }] }, { label: "People", options: [{ value: "people", label: "Everyone on the team" }] }], recipientValue: "", onSetRecipient });
+    await user.click(screen.getByRole("combobox", { name: "To" }));
+    await user.click(await screen.findByRole("option", { name: "Everyone on the team" }));
+    expect(onSetRecipient).toHaveBeenCalledWith("people");
+  });
+});
+
 describe("NewPinForm", () => {
   it("sends the text, the recipient and the crop option", async () => {
     const user = userEvent.setup();
-    const { onSubmit } = form({ recipients: [{ value: "claude", label: "claude" }] });
+    const { onSubmit } = form({ recipients: [{ label: "Agents", options: [{ value: "", label: "Any agent" }, { value: "agent:claude", label: "claude" }] }] });
     expect(screen.getByText("Target: Title")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
     await user.type(screen.getByRole("textbox"), "Break it in two lines");
     expect(screen.getByText("21/500")).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Attach a crop of the area (PNG)" }));
     await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(onSubmit).toHaveBeenCalledWith({ text: "Break it in two lines", recipient: null, attachRegion: false });
+    expect(onSubmit).toHaveBeenCalledWith({ text: "Break it in two lines", recipient: "", attachRegion: false });
   });
 
   it("submits with Ctrl+Enter and cancels with Escape", async () => {
@@ -389,7 +430,7 @@ describe("NewPinForm", () => {
     await i18n.changeLanguage("pt-BR");
     try {
       form();
-      expect(screen.getByText("Novo apontamento")).toBeInTheDocument();
+      expect(screen.getByText("Novo comentário")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Enviar" })).toBeInTheDocument();
     } finally {
       await i18n.changeLanguage("en");

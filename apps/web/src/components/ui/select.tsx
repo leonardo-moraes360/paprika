@@ -48,9 +48,9 @@ export function Select({ options, groups = [], label, description, error, invali
           {options.map((option) => (
             <SelectOptionItem key={option.value} option={option} />
           ))}
-          {groups.map((group) => (
+          {groups.map((group, index) => (
             <SelectGroup key={group.label}>
-              <SelectSeparator className="mx-1 my-1 h-px bg-line" />
+              {index > 0 || options.length > 0 ? <SelectSeparator className="mx-1 my-1 h-px bg-line" /> : null}
               <SelectGroupLabel className="px-2 pt-1 pb-0.5 text-xs leading-[1.4] font-bold tracking-wide text-muted">{group.label}</SelectGroupLabel>
               {group.options.map((option) => (
                 <SelectOptionItem key={option.value} option={option} />

@@ -39,13 +39,13 @@ export type PinBadgeProps = Omit<ComponentProps<"span">, "children"> & {
   tone?: AgentColor;
 };
 
-export function PinBadge({ className, number, status = "open", tone = "agent-1", ...props }: PinBadgeProps) {
+export function PinBadge({ className, number, status = "open", tone, ...props }: PinBadgeProps) {
   return (
     <span
       data-status={status}
       className={cn(
         "inline-flex size-6.5 shrink-0 items-center justify-center rounded-full border-2 border-pin-ring text-xs font-bold forced-colors:border-[CanvasText] forced-colors:bg-[ButtonFace] forced-colors:text-[ButtonText]",
-        status === "claimed" ? toneSurface[tone] : badgeStatuses[status],
+        status === "resolved" ? badgeStatuses.resolved : tone || status === "claimed" ? toneSurface[tone ?? "agent-1"] : badgeStatuses.open,
         className,
       )}
       {...props}

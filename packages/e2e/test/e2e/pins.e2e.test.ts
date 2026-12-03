@@ -9,7 +9,7 @@ const NODE = '[data-paprika-id="plano"]';
 
 type Pin = { id: string; n: number; nodeId?: string; region: { x: number; y: number; width: number; height: number }; text: string; status: string; reply?: string };
 
-describe.skipIf(!existsSync(webRoot))("E2E: apontamentos para a IA", () => {
+describe.skipIf(!existsSync(webRoot))("E2E: comentários (apontamentos)", () => {
   let server: ExternalServer;
   let browser: Browser;
   let page: Page;
@@ -112,4 +112,31 @@ describe.skipIf(!existsSync(webRoot))("E2E: apontamentos para a IA", () => {
     await page.locator('[data-pin="1"][data-pin-status="open"]').waitFor({ state: "attached" });
     expect((await pins()).find((p) => p.n === 1)?.status).toBe("open");
   }, 20_000);
+
+  it("um comentário só como nota fica em Para mim e não vira tarefa para o agente", async () => {
+    const box = (await page.locator(NODE).boundingBox())!;
+    await page.locator('[aria-label^="Comentar"]').first().click();
+    await page.mouse.click(box.x + box.width / 2, box.y + 8);
+    const composer = page.getByTestId("new-pin-form");
+    await composer.waitFor();
+    await composer.getByRole("textbox").fill("Revisar o texto depois");
+    await composer.getByRole("combobox", { name: "Para" }).click();
+    await page.getByRole("option", { name: "Só uma nota" }).click();
+    await composer.getByRole("button", { name: "Enviar" }).click();
+    await waitFor(async () => (await pins()).some((p) => p.text === "Revisar o texto depois"));
+    const note = (await pins()).find((p) => p.text === "Revisar o texto depois")!;
+    expect(note).toMatchObject({ to: "people", status: "open" });
+    const listed = await tool("list_pins", {});
+    expect((listed.structuredContent!.pins as Pin[]).map((p) => p.id)).not.toContain(note.id);
+    const claim = await tool("claim_pin", { id: note.id });
+    expect(claim.isError).toBe(true);
+    const chip = page.getByRole("button", { name: "Mostrar 1 comentário para você" });
+    await chip.waitFor();
+    const panel = page.getByTestId("pins-panel");
+    if (!(await panel.isVisible())) await chip.click();
+    await panel.getByRole("radio", { name: /Para mim 1/ }).click();
+    await panel.getByRole("radio", { name: /Abertos/ }).click();
+    await panel.getByRole("button", { name: /Revisar o texto depois/ }).waitFor();
+    await expect(panel.getByRole("button", { name: /Deixe este plano/ }).count()).resolves.toBe(0);
+  }, 30_000);
 });

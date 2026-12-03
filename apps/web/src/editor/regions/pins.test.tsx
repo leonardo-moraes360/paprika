@@ -14,8 +14,8 @@ afterEach(() => {
 const pin = (over: Partial<ServerPin>): ServerPin => ({ id: "x1", n: 1, workspaceId: "doc-1", pageId: "page-0", region: { x: 0, y: 0, width: 20, height: 20 }, text: "Title breaks", author: "user", status: "open", createdAt: Date.now() - 60_000, updatedAt: Date.now(), ...over });
 
 function Header() {
-  const { pins, onPinsClick } = usePinsHeader();
-  return <button onClick={onPinsClick}>{`pins:${pins}`}</button>;
+  const { pins, pinsForYou, onPinsClick } = usePinsHeader();
+  return <button onClick={onPinsClick}>{`pins:${pins} forYou:${pinsForYou}`}</button>;
 }
 
 async function setup(pins: ServerPin[], initial = {}) {
@@ -52,7 +52,7 @@ describe("Pins region", () => {
 
   it("renders nothing until the editor flag opens it, and the header count follows the same list", async () => {
     const view = await setup(pins);
-    await screen.findByText("pins:2");
+    await screen.findByText("pins:2 forYou:0");
     expect(screen.queryByTestId("pins-panel")).toBeNull();
     await open(view);
     const panel = await screen.findByTestId("pins-panel");
@@ -60,7 +60,7 @@ describe("Pins region", () => {
     expect(within(panel).getByText("Title breaks")).toBeInTheDocument();
     expect(within(panel).queryByText("Footer")).toBeNull();
     expect(view.calls[0]!.url).toBe("/api/pins?workspaceId=doc-1&status=all");
-    await userEvent.setup().click(screen.getByRole("button", { name: "pins:2" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "pins:2 forYou:0" }));
     await waitFor(() => expect(screen.queryByTestId("pins-panel")).toBeNull());
   });
 
@@ -91,7 +91,7 @@ describe("Pins region", () => {
     expect(await within(await screen.findByTestId("pin-card")).findByText("Thanks")).toBeInTheDocument();
     await user.click(within(screen.getByTestId("pin-card")).getByRole("button", { name: "Mark resolved" }));
     await waitFor(() => expect(view.calls.find((c) => c.method === "PATCH")?.body).toEqual({ status: "resolved" }));
-    await user.click(within(screen.getByTestId("pin-card")).getByRole("button", { name: "Delete pin" }));
+    await user.click(within(screen.getByTestId("pin-card")).getByRole("button", { name: "Delete comment" }));
     await waitFor(() => expect(view.calls.some((c) => c.method === "DELETE" && c.url === "/api/pins/x2")).toBe(true));
     await waitFor(() => expect(screen.queryByTestId("pin-card")).toBeNull());
     expect(view.handle.current!.state.pinId).toBeNull();
@@ -134,6 +134,20 @@ describe("Pins region", () => {
     // The new pin was selected before the refetch brought it, and stays selected once it is in the list.
     await waitFor(() => expect(view.calls.filter((c) => c.method === "GET" && c.url.startsWith("/api/pins")).length).toBeGreaterThan(1));
     expect(view.handle.current!.state.pinId).toBe("new");
+  });
+
+  it("the To field sends who the comment is for, and a note counts as for you in the header", async () => {
+    const view = await setup([pin({ id: "x1", n: 1, to: "people" }), pin({ id: "x2", n: 2, to: "agent:claude" })], { tool: "pin", selection: ["n3"] });
+    await screen.findByText("pins:2 forYou:1");
+    const form = await screen.findByTestId("new-pin-form");
+    const user = userEvent.setup();
+    await user.type(within(form).getByRole("textbox"), "Check the copy");
+    await user.click(within(form).getByRole("combobox", { name: "To" }));
+    expect(await screen.findByRole("option", { name: "claude" })).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "Just a note" }));
+    await user.click(within(form).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(view.calls.some((c) => c.method === "POST" && c.url === "/api/pins")).toBe(true));
+    expect(view.calls.find((c) => c.method === "POST" && c.url === "/api/pins")!.body).toMatchObject({ text: "Check the copy", to: "people" });
   });
 
   it("a point the canvas made on an AREA opens the form for it and creates a pin without a node, on the page in view", async () => {
@@ -195,7 +209,7 @@ describe("Pins region", () => {
 
   it("keeps a selected pin the list has not brought yet (the list is loading), instead of forgetting it", async () => {
     const view = await setup(pins, { pinId: "x2" });
-    await screen.findByText("pins:2");
+    await screen.findByText("pins:2 forYou:0");
     expect(view.handle.current!.state.pinId).toBe("x2");
   });
 
@@ -221,7 +235,7 @@ describe("Pins region", () => {
     fakeHttp({ "GET /api/pins": () => jsonResponse({ error: "database is locked" }, 500) });
     const view = await renderRegions({ regions: [["pins", <Pins key="p" />]], initial: { dialogs: { history: false, pins: true, export: false, import: false, agents: false } } });
     serve(view.rig, view.doc);
-    expect(await screen.findByText("Could not load the pins.", undefined, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText("Could not load the comments.", undefined, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByText("database is locked")).toBeInTheDocument();
   });
 });

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveRig, type LiveRig } from "@/test/live-harness";
 import { LiveProvider } from "../live";
 import { fetchImage, fetchSprite } from "./export";
-import { pinsKey, useOpenPinCount, usePinActions, usePins, usePinsLiveSync, type ServerPin } from "./pins";
+import { pinsKey, useOpenPins, usePinActions, usePins, usePinsLiveSync, type ServerPin } from "./pins";
 import { teamCommands } from "./team";
 
 const reply = (body: BodyInit | null, init: ResponseInit = {}) => Promise.resolve(new Response(body, init));
@@ -42,8 +42,8 @@ describe("pins queries", () => {
     const list = renderHook(() => usePins("w 1"), { wrapper: Wrapper });
     await waitFor(() => expect(list.result.current.data).toHaveLength(3));
     expect(calls[0]!.url).toBe("/api/pins?workspaceId=w%201&status=all");
-    const count = renderHook(() => useOpenPinCount("w 1"), { wrapper: Wrapper });
-    await waitFor(() => expect(count.result.current).toBe(2));
+    const count = renderHook(() => useOpenPins("w 1"), { wrapper: Wrapper });
+    await waitFor(() => expect(count.result.current).toHaveLength(2));
   });
 
   it("refetches the list when the server announces a pins revision", async () => {
@@ -94,13 +94,15 @@ describe("pins queries", () => {
     await act(() => hook.result.current.reply("x1", "On it"));
     await act(() => hook.result.current.setStatus("x1", "resolved"));
     await act(() => hook.result.current.remove("x1"));
-    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(["POST /api/pins", "POST /api/pins/x1/replies", "PATCH /api/pins/x1", "DELETE /api/pins/x1"]);
-    expect(calls[0]!.body).toEqual({ workspaceId: "w1", nodeId: "n1", region: { x: 1, y: 2, width: 3, height: 4 }, text: "Hello" });
+    await act(() => hook.result.current.setTo("x1", "person:k1"));
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(["POST /api/pins", "POST /api/pins/x1/replies", "PATCH /api/pins/x1", "DELETE /api/pins/x1", "PATCH /api/pins/x1"]);
+    expect(calls[0]!.body).toEqual({ workspaceId: "w1", nodeId: "n1", region: { x: 1, y: 2, width: 3, height: 4 }, text: "Hello", to: "" });
+    expect(calls[4]!.body).toEqual({ to: "person:k1" });
     expect(calls[1]!.body).toEqual({ text: "On it" });
     expect(calls[2]!.body).toEqual({ status: "resolved" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: pinsKey("w1") });
-    // One refresh per command (create, reply, status, delete), no more: a command that refreshed twice would fetch the list twice.
-    expect(invalidate.mock.calls.length).toBe(4);
+    // One refresh per command (create, reply, status, delete, recipient), no more: a command that refreshed twice would fetch the list twice.
+    expect(invalidate.mock.calls.length).toBe(5);
   });
 
   it("rejects with the server's message", async () => {

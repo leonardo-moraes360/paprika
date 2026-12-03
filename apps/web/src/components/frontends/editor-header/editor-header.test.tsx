@@ -36,13 +36,23 @@ describe("EditorHeader", () => {
     expect(screen.queryByRole("button", { name: /Show team/ })).not.toBeInTheDocument();
   });
 
+  it("counts the comments for you when there are any", async () => {
+    const user = userEvent.setup();
+    const onPinsClick = vi.fn();
+    setup({ pins: 5, pinsForYou: 2, onPinsClick });
+    await user.click(screen.getByRole("button", { name: "Show 2 comments for you" }));
+    expect(onPinsClick).toHaveBeenCalledOnce();
+    expect(screen.getByText("2 for you")).toBeInTheDocument();
+    expect(screen.queryByText("5 open")).toBeNull();
+  });
+
   it("emits the chip clicks", async () => {
     const user = userEvent.setup();
     const onPinsClick = vi.fn();
     const onAgentsClick = vi.fn();
     const onTeamClick = vi.fn();
     setup({ pins: 2, agents: 3, team: { name: "Studio North", online: 2 }, onPinsClick, onAgentsClick, onTeamClick });
-    await user.click(screen.getByRole("button", { name: "Show 2 open pins" }));
+    await user.click(screen.getByRole("button", { name: "Show 2 open comments" }));
     await user.click(screen.getByRole("button", { name: "Agents: 3 active" }));
     await user.click(screen.getByRole("button", { name: "Show team Studio North" }));
     expect(onPinsClick).toHaveBeenCalledOnce();
@@ -55,7 +65,7 @@ describe("EditorHeader", () => {
 
   it("uses the singular for one open pin and marks the agents trigger as expanded", () => {
     setup({ pins: 1, agents: 1, agentsOpen: true, onPinsClick: vi.fn() });
-    expect(screen.getByRole("button", { name: "Show 1 open pin" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show 1 open comment" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Agents: 1 active" })).toHaveAttribute("aria-expanded", "true");
   });
 

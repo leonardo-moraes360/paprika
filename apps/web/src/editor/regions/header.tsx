@@ -33,7 +33,7 @@ export function Header() {
   const connected = useLive((s) => s.connected);
   const pageName = usePageName();
   const { agents, renderAgents } = useAgentsHeader();
-  const { pins, onPinsClick } = usePinsHeader();
+  const { pins, pinsForYou, onPinsClick } = usePinsHeader();
   const { team, onTeamClick } = useTeamHeader();
   const [theme, setTheme] = useThemePreference();
   useAssignPresenceTones();
@@ -61,6 +61,7 @@ export function Header() {
       <EditorHeader
         path={path}
         pins={pins}
+        pinsForYou={pinsForYou}
         onPinsClick={onPinsClick}
         agents={connected ? agents : 0}
         renderAgents={renderAgents}

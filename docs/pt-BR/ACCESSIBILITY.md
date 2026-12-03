@@ -58,10 +58,10 @@ Tudo nesta lista é verificado pela suíte ponta a ponta [`packages/e2e/test/e2e
 | `PageUp`, `PageDown` / com `Mod` | Trazer para frente, enviar para trás / para o topo, para o fundo |
 | `Enter` (canvas em foco) | Selecionar os filhos da seleção |
 | `Tab`, `Shift+Tab` (canvas em foco) | Selecionar o próximo / anterior irmão |
-| `Esc` | Fechar o histórico ou os pinos, senão selecionar o pai |
+| `Esc` | Fechar o histórico ou os comentários, senão selecionar o pai |
 | `Alt+C` | Centralizar o conteúdo |
 | `Alt+L` | Copiar um link para a seleção, senão para a página |
-| `Shift+I` | Mostrar ou ocultar os pinos |
+| `Shift+I` | Mostrar ou ocultar os comentários |
 | `V F R O T P S D G C B U A N I` | Escolher uma ferramenta |
 | `F2` (árvore de camadas) | Renomear a camada focada |
 | `Ctrl+Shift+H` (árvore de camadas) | Ocultar ou mostrar a camada focada |

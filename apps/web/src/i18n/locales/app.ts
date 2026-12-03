@@ -50,7 +50,7 @@ export const appEn = {
     },
     collab: {
       working: "working",
-      pinBadge: "Pin {{number}}",
+      pinBadge: "Comment {{number}}",
       verbs: {
         create_nodes: "creating",
         update_nodes: "editing",
@@ -170,7 +170,7 @@ export const appEn = {
       cloud: "Cloud",
       note: "Sticky note",
       connector: "Arrow (snaps to shapes)",
-      pin: "Point for the AI (click an element or drag an area)",
+      pin: "Comment (click an element or drag an area)",
     },
     pixelTools: {
       pencil: "Pencil",
@@ -201,7 +201,7 @@ export const appEn = {
     },
   },
   collab: {
-    pins: { loadFailed: "Could not load the pins.", nodeGone: "The selected node is gone." },
+    pins: { loadFailed: "Could not load the comments.", nodeGone: "The selected node is gone." },
     export: {
       scopeSelection: "Selection",
       scopePage: "Page",
@@ -350,7 +350,7 @@ export const appPtBR: typeof appEn = {
     },
     collab: {
       working: "trabalhando",
-      pinBadge: "Apontamento {{number}}",
+      pinBadge: "Comentário {{number}}",
       verbs: {
         create_nodes: "criando",
         update_nodes: "editando",
@@ -470,7 +470,7 @@ export const appPtBR: typeof appEn = {
       cloud: "Nuvem",
       note: "Nota adesiva",
       connector: "Seta (prende nas formas)",
-      pin: "Apontar para a IA (clique num elemento ou arraste uma área)",
+      pin: "Comentar (clique num elemento ou arraste uma área)",
     },
     pixelTools: {
       pencil: "Lápis",
@@ -501,7 +501,7 @@ export const appPtBR: typeof appEn = {
     },
   },
   collab: {
-    pins: { loadFailed: "Não foi possível carregar os apontamentos.", nodeGone: "O nó selecionado não existe mais." },
+    pins: { loadFailed: "Não foi possível carregar os comentários.", nodeGone: "O nó selecionado não existe mais." },
     export: {
       scopeSelection: "Seleção",
       scopePage: "Página",

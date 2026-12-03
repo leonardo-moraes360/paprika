@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- Comentários no app (parte 2 de comentários para humanos e agentes). A ferramenta de apontar agora é **Comentar** (`I`) e o painel é **Comentários** (`Shift+I`). A caixa de novo comentário tem o campo **Para**: qualquer agente (o padrão), um agente pelo nome, todos do time (**Só uma nota** sem modo time) ou uma pessoa. O painel filtra pelo destinatário (**Para mim**, **Agentes**, **Todos**) além do estado, cada item mostra para quem é, e o card troca o destinatário. Um pino para uma pessoa ganha a cor dela no canvas, e o chip da barra de cima diz "N para você" enquanto houver comentários abertos para você.
+
 - Comentários têm destinatário (servidor, MCP e sync do time; o app vem na próxima mudança). Cada apontamento agora traz `to`: qualquer agente (o padrão, e todo apontamento que já existe), um agente pelo nome (`agent:<nome>`), todos (`people`) ou uma pessoa do time (`person:<id>`). Só comentários para agentes são tarefas: `list_pins`, `openPins` e `wait_for_pins` mostram os de qualquer agente mais os endereçados a quem chama; `list_pins {to: "people" | "all"}` lê o resto. `claim_pin`, `resolve_pin` e `update_pin` recusam um comentário para pessoas ou para outro agente, e `reply_pin` segue funcionando em qualquer apontamento. A API HTTP aceita `to` no `POST /api/pins` e no `PATCH /api/pins/<id>`, e o sync do time leva o campo. O banco ganha a coluna `pins.recipient` (migração 3).
 
 ## 0.3.0 - 2026-12-03

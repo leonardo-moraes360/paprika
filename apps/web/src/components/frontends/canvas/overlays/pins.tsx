@@ -73,7 +73,6 @@ export function Pins() {
   return (
     <div data-testid="pins-layer">
       {shown.map((pin) => {
-        const claimed = pin.status === "claimed";
         const entry = (key: "outline" | "badge") => (el: HTMLElement | null) => {
           const mark = marks.current.get(pin.id) ?? { outline: null, badge: null };
           mark[key] = el;
@@ -86,7 +85,7 @@ export function Pins() {
               ref={entry("outline")}
               aria-hidden="true"
               className={`pointer-events-none absolute hidden rounded-md ${pin.nodeId ? "" : "bg-action/10"}`}
-              style={markEdge(!pin.nodeId, claimed && pin.tone ? toneVar[pin.tone] : ACTION)}
+              style={markEdge(!pin.nodeId, pin.tone ? toneVar[pin.tone] : ACTION)}
             />
             <div ref={entry("badge")} className={badgeShell} style={BADGE_SCALE}>
               <Pin
