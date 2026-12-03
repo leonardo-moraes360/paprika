@@ -83,6 +83,17 @@ The `check` of each rule becomes a lint finding that names the rule and the righ
 - Sharing a system across workspaces: that is [libraries](0007-component-libraries.md). A library publishes the components and tokens that this ADR organizes; the design system does not depend on libraries.
 - Code components from the user's repository (a P3 row in H).
 
+## Amendment (2026-12-03): the design system lives in the library
+
+Decided by the maintainer after [ADR 0007](0007-component-libraries.md) made libraries their own entity: **the design system lives in the library, with local extras in each workspace.**
+
+- A library is a document, so it carries the `designSystem` field and shows the virtual page like any workspace. Its rules, tokens and components are published together in each library version.
+- A workspace that loads libraries shows, on its Design system page, what it inherited from each library (read-only, with the library name and version and **Open in library**) and, apart from that, what is only its own: local tokens, local components and local rules.
+- `get_design_system` returns the sum, with `source: {libraryId, version}` or `"local"` on each token, component and rule. `set_design_rules` writes only local rules in a workspace; inherited rules change in the library.
+- The lint applies inherited and local rules alike, and its findings name where the rule comes from.
+- A workspace that loads no library keeps a design system of its own, as described above.
+- The board (PAP-A-143) gains an "Inherited from <library> vN" section; the rest stays.
+
 ## Consequences
 
 - Agents get one call instead of reading the outline plus a search through nodes plus guessing the rules.

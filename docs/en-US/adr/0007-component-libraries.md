@@ -84,6 +84,10 @@ Drawn first in the local Paprika with the guide's components; the 2026-11-25 fra
 
 Libraries between team peers (PAP-A-149: only admins and editors change a library, versions or changes as signed envelopes), libraries from another server by URL, and code components from the user's repository.
 
+## Amendment (2026-12-03): the design system travels with the library
+
+The library also holds its design system ([ADR 0019](0019-design-system.md), amendment): rules publish with the components and tokens in every version, consumers see them read-only on their Design system page next to their local rules, and `get_design_system` marks each item's source.
+
 ## Consequences
 
 - Agents search and reuse instead of copying trees; a script that redraws a guide page stops destroying components (upsert by key).

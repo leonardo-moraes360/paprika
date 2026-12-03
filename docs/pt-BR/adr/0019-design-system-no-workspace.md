@@ -83,6 +83,17 @@ O `check` de cada regra vira um aviso do lint que nomeia a regra e o token ou co
 - Compartilhar um sistema entre workspaces: isso são as [bibliotecas](0007-bibliotecas-de-componentes.md). Uma biblioteca publica os componentes e tokens que este ADR organiza; o design system não depende de bibliotecas.
 - Componentes de código do repositório do usuário (linha P3 em H).
 
+## Emenda (2026-12-03): o design system mora na biblioteca
+
+Decidido pelo mantenedor depois que o [ADR 0007](0007-bibliotecas-de-componentes.md) fez da biblioteca uma entidade própria: **o design system mora na biblioteca, com extras locais em cada workspace.**
+
+- A biblioteca é um documento, então leva o campo `designSystem` e mostra a página virtual como qualquer workspace. Regras, tokens e componentes são publicados juntos em cada versão da biblioteca.
+- Um workspace que carrega bibliotecas mostra, na página Design system, o que herdou de cada biblioteca (somente leitura, com nome e versão da biblioteca e **Abrir na biblioteca**) e, separado, o que é só dele: tokens, componentes e regras locais.
+- O `get_design_system` devolve a soma, com `source: {libraryId, version}` ou `"local"` em cada token, componente e regra. O `set_design_rules` grava só regras locais num workspace; as herdadas mudam na biblioteca.
+- O lint aplica as regras herdadas e as locais do mesmo jeito, e os avisos dizem de onde a regra vem.
+- Um workspace que não carrega biblioteca continua com um design system próprio, como descrito acima.
+- A prancha (PAP-A-143) ganha uma seção "Herdado de <biblioteca> vN"; o resto continua.
+
 ## Consequências
 
 - O agente ganha uma chamada no lugar de ler o outline, procurar nós e adivinhar as regras.

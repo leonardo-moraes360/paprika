@@ -83,6 +83,10 @@ Desenhada antes no Paprika local com os componentes do guia; os frames de 2026-1
 
 Bibliotecas entre peers do time (PAP-A-149: só admins e editores alteram uma biblioteca, versões como envelopes assinados), bibliotecas de outro servidor por URL e componentes de código do repositório do usuário.
 
+## Emenda (2026-12-03): o design system viaja com a biblioteca
+
+A biblioteca também guarda o seu design system ([ADR 0019](0019-design-system-no-workspace.md), emenda): as regras são publicadas com os componentes e tokens em cada versão, os consumidores as veem somente leitura na página Design system ao lado das regras locais, e o `get_design_system` marca a origem de cada item.
+
 ## Consequências
 
 - Os agentes buscam e reutilizam em vez de copiar árvores; um script que redesenha uma página do guia deixa de destruir componentes (upsert por chave).
