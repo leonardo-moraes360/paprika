@@ -515,15 +515,9 @@ func asepriteSpriteNode(data []byte, name string) (*jsonv.Object, []string, erro
 
 func registerSpriteImportTool(k spriteToolKit) {
 	k.add("import_sprite", z.Object(
-		z.Field{Name: "src", Schema: z.Union(z.String().Min(1).Max(5_000_000), z.Array(z.String().Min(1).Max(5_000_000)).Min(1).Max(core.SpriteMaxFrames))},
+		z.Field{Name: "src", Schema: z.Optional(spriteSrcSchema)},
 		z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
-		z.Field{Name: "slice", Schema: z.Optional(z.Object(
-			z.Field{Name: "width", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
-			z.Field{Name: "height", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
-			z.Field{Name: "margin", Schema: z.Optional(z.Int().Min(0).Max(4096))},
-			z.Field{Name: "spacing", Schema: z.Optional(z.Int().Min(0).Max(4096))},
-			z.Field{Name: "count", Schema: z.Optional(z.Int().Min(1).Max(core.SpriteMaxFrames))},
-		))},
+		z.Field{Name: "slice", Schema: spriteSliceSchema},
 		z.Field{Name: "colorMode", Schema: z.Optional(z.Enum("auto", "indexed", "rgba"))},
 		z.Field{Name: "duration", Schema: z.Optional(z.Int().Min(1).Max(65_535))},
 		z.Field{Name: "palette", Schema: z.Optional(z.Union(z.String().Min(1).Max(200_000), z.Array(z.Union(z.String().Min(1).Max(64), z.Object(
@@ -531,12 +525,17 @@ func registerSpriteImportTool(k spriteToolKit) {
 			z.Field{Name: "name", Schema: z.Optional(z.String().Max(100))},
 		))).Min(1).Max(core.SpriteMaxPalette)))},
 		z.Field{Name: "paletteMatch", Schema: z.Optional(z.Enum("exact", "nearest"))},
-		z.Field{Name: "tags", Schema: z.Optional(z.Array(z.Object(
-			z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
-			z.Field{Name: "from", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
-			z.Field{Name: "to", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
-			z.Field{Name: "direction", Schema: z.Optional(z.Enum("forward", "reverse", "pingpong", "pingpong_reverse"))},
-		)).Max(256))},
+		z.Field{Name: "tags", Schema: spriteTagsSchema},
+		z.Field{Name: "items", Schema: z.Optional(z.Array(z.Object(
+			z.Field{Name: "src", Schema: spriteSrcSchema},
+			z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
+			z.Field{Name: "slice", Schema: spriteSliceSchema},
+			z.Field{Name: "tags", Schema: spriteTagsSchema},
+		)).Min(1).Max(spriteBatchMax))},
+		z.Field{Name: "grid", Schema: z.Optional(z.Object(
+			z.Field{Name: "columns", Schema: z.Int().Min(1).Max(spriteBatchMax)},
+			z.Field{Name: "gap", Schema: z.Optional(z.Int().Min(0).Max(4096))},
+		))},
 		z.Field{Name: "pixelScale", Schema: z.Optional(z.Int().Min(1).Max(64))},
 		z.Field{Name: "parentId", Schema: z.Optional(z.Nullable(z.String()))},
 		z.Field{Name: "x", Schema: z.Optional(z.Number())},
@@ -544,6 +543,15 @@ func registerSpriteImportTool(k spriteToolKit) {
 		z.Field{Name: "place", Schema: k.placeSchema},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		if a.Has("items") {
+			return importSpriteBatch(k, a)
+		}
+		if !a.Has("src") {
+			return nil, errors.New("give src (one sprite) or items (several sprites)")
+		}
+		if a.Has("grid") {
+			return nil, errors.New("grid lays out items: pass the sprites in items")
+		}
 		s, err := buildImportedSprite(a)
 		if err != nil {
 			return nil, err
@@ -554,10 +562,7 @@ func registerSpriteImportTool(k spriteToolKit) {
 		if s.name == "" {
 			s.name = "Sprite"
 		}
-		scale := int(a.Num("pixelScale"))
-		if scale == 0 {
-			scale = defaultPixelScale(s.w, s.h)
-		}
+		scale := spriteImportScale(a, s)
 		node := s.node(scale)
 		for _, key := range []string{"x", "y"} {
 			if a.Has(key) {
@@ -577,25 +582,147 @@ func registerSpriteImportTool(k spriteToolKit) {
 		if err != nil {
 			return nil, err
 		}
-		var spriteID string
-		for _, id := range res.Created {
-			if n := core.GetNode(head.Doc, id); n != nil && n.Str("type") == "sprite" {
-				spriteID = id
-				break
+		ids := createdSprites(res, head)
+		out := importedSpriteSummary(s, scale, ids[0], head)
+		out.Set("created", []any{})
+		out.Set("version", float64(head.Version))
+		k.stamp(out, head)
+		return resultWithRoots(out, head.Doc, ids), nil
+	})
+}
+
+const spriteBatchMax = 64
+
+var (
+	spriteSrcSchema   = z.Union(z.String().Min(1).Max(5_000_000), z.Array(z.String().Min(1).Max(5_000_000)).Min(1).Max(core.SpriteMaxFrames))
+	spriteSliceSchema = z.Optional(z.Object(
+		z.Field{Name: "width", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
+		z.Field{Name: "height", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
+		z.Field{Name: "margin", Schema: z.Optional(z.Int().Min(0).Max(4096))},
+		z.Field{Name: "spacing", Schema: z.Optional(z.Int().Min(0).Max(4096))},
+		z.Field{Name: "count", Schema: z.Optional(z.Int().Min(1).Max(core.SpriteMaxFrames))},
+	))
+	spriteTagsSchema = z.Optional(z.Array(z.Object(
+		z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
+		z.Field{Name: "from", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
+		z.Field{Name: "to", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
+		z.Field{Name: "direction", Schema: z.Optional(z.Enum("forward", "reverse", "pingpong", "pingpong_reverse"))},
+	)).Max(256))
+)
+
+func spriteImportScale(a *jsonv.Object, s *importedSprite) int {
+	if scale := int(a.Num("pixelScale")); scale > 0 {
+		return scale
+	}
+	return defaultPixelScale(s.w, s.h)
+}
+
+func createdSprites(res *core.ApplyResult, head WorkspaceHead) []string {
+	var ids []string
+	for _, id := range res.Created {
+		if n := core.GetNode(head.Doc, id); n != nil && n.Str("type") == "sprite" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func importedSpriteSummary(s *importedSprite, scale int, id string, head WorkspaceHead) *jsonv.Object {
+	tagNames := []any{}
+	for _, t := range s.tags {
+		tagNames = append(tagNames, t.(*jsonv.Object).Str("name"))
+	}
+	return jsonv.NewObject(
+		"spriteId", id, "layerIds", jsonv.FromGo(core.GetNode(head.Doc, id).Strings("children")),
+		"gridWidth", float64(s.w), "gridHeight", float64(s.h), "colorMode", s.mode, "pixelScale", float64(scale),
+		"frames", float64(len(s.frames)), "paletteSize", float64(len(s.palette)), "tags", tagNames,
+		"warnings", jsonv.FromGo(append([]string{}, s.warnings...)),
+	)
+}
+
+func importSpriteBatch(k spriteToolKit, a *jsonv.Object) (ToolResult, error) {
+	for _, key := range []string{"src", "name", "slice", "tags"} {
+		if a.Has(key) {
+			return nil, fmt.Errorf("%s goes inside each entry of items, not beside it", key)
+		}
+	}
+	items := a.Arr("items")
+	sprites := make([]*importedSprite, len(items))
+	scales := make([]int, len(items))
+	nodes := make([]*jsonv.Object, len(items))
+	cellW, cellH := 0, 0
+	for i, raw := range items {
+		item := raw.(*jsonv.Object)
+		args := a.Spread()
+		args.DeleteAll([]string{"items", "grid"})
+		for _, key := range []string{"src", "slice", "tags"} {
+			if v, ok := item.Get(key); ok {
+				args.Set(key, v)
 			}
 		}
-		tagNames := []any{}
-		for _, t := range s.tags {
-			tagNames = append(tagNames, t.(*jsonv.Object).Str("name"))
+		s, err := buildImportedSprite(args)
+		if err != nil {
+			return nil, fmt.Errorf("items[%d]: %w", i, err)
 		}
-		out := jsonv.NewObject(
-			"created", []any{}, "version", float64(head.Version),
-			"spriteId", spriteID, "layerIds", jsonv.FromGo(core.GetNode(head.Doc, spriteID).Strings("children")),
-			"gridWidth", float64(s.w), "gridHeight", float64(s.h), "colorMode", s.mode, "pixelScale", float64(scale),
-			"frames", float64(len(s.frames)), "paletteSize", float64(len(s.palette)), "tags", tagNames,
-			"warnings", jsonv.FromGo(append([]string{}, s.warnings...)),
-		)
-		k.stamp(out, head)
-		return resultWithRoots(out, head.Doc, []string{spriteID}), nil
-	})
+		if item.Has("name") {
+			s.name = item.Str("name")
+		}
+		if s.name == "" {
+			s.name = fmt.Sprintf("Sprite %d", i+1)
+		}
+		sprites[i] = s
+		scales[i] = spriteImportScale(a, s)
+		nodes[i] = s.node(scales[i])
+		cellW = max(cellW, s.w*scales[i])
+		cellH = max(cellH, s.h*scales[i])
+	}
+	columns, gap := len(items), 40
+	if g := a.Obj("grid"); g != nil {
+		columns = min(int(g.Num("columns")), len(items))
+		if g.Has("gap") {
+			gap = int(g.Num("gap"))
+		}
+	}
+	rows := (len(items) + columns - 1) / columns
+	here, err := k.docOf(a)
+	if err != nil {
+		return nil, err
+	}
+	parent, _ := a.Get("parentId")
+	block := jsonv.NewObject("type", "frame", "width", float64(columns*cellW+(columns-1)*gap), "height", float64(rows*cellH+(rows-1)*gap))
+	var originX, originY float64
+	if a.Has("x") || a.Has("y") {
+		originX, originY = a.Num("x"), a.Num("y")
+	} else if p, use := importPlace(here, a); use {
+		resolved, err := core.ResolvePlace(here, parent, block, p)
+		if err != nil {
+			return nil, err
+		}
+		parent = resolved
+		originX, originY = block.Num("x"), block.Num("y")
+	}
+	ops := make([]any, len(items))
+	for i, node := range nodes {
+		node.Set("x", originX+float64((i%columns)*(cellW+gap)))
+		node.Set("y", originY+float64((i/columns)*(cellH+gap)))
+		ops[i] = jsonv.NewObject("op", "create", "parentId", parent, "node", node)
+	}
+	res, head, err := k.applyHere(a, ops, spriteArgLabel(a, fmt.Sprintf("import %d sprites", len(items))))
+	if err != nil {
+		return nil, err
+	}
+	ids := createdSprites(res, head)
+	if len(ids) != len(items) {
+		return nil, fmt.Errorf("created %d of %d sprites", len(ids), len(items))
+	}
+	list := make([]any, len(items))
+	for i, s := range sprites {
+		entry := importedSpriteSummary(s, scales[i], ids[i], head)
+		entry.Set("name", s.name)
+		list[i] = entry
+	}
+	out := jsonv.NewObject("created", []any{}, "version", float64(head.Version), "spriteIds", jsonv.FromGo(ids), "sprites", list,
+		"grid", jsonv.NewObject("columns", float64(columns), "rows", float64(rows), "cellWidth", float64(cellW), "cellHeight", float64(cellH), "gap", float64(gap), "x", originX, "y", originY))
+	k.stamp(out, head)
+	return resultWithRoots(out, head.Doc, ids), nil
 }
