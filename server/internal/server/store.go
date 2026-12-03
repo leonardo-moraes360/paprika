@@ -970,7 +970,13 @@ func ExportFrame(db *sql.DB, docID, rootID string) (string, []string, error) {
 	return jsonv.Stringify(out, "  ") + "\n", warnings, nil
 }
 
+var ErrReadOnly = errors.New("read only")
+
+type WriteGuard func(docID string, comment bool) error
+
 type Store struct {
+	guardMu      sync.RWMutex
+	guard        WriteGuard
 	mu           sync.Mutex
 	db           *sql.DB
 	path         string
@@ -1461,6 +1467,10 @@ func (s *Store) ApplyIn(id string, ops []any, actor, label, batch string) (*core
 	if aside {
 		target = id
 	}
+	if err := s.checkWrite(target, false); err != nil {
+		s.mu.Unlock()
+		return nil, WorkspaceHead{}, err
+	}
 	prevDoc := live.history.Doc()
 	prevUndo := append([]core.HistoryEntry(nil), live.history.Entries()...)
 	prevRedo := append([]core.HistoryEntry(nil), live.history.RedoEntries()...)
@@ -1565,6 +1575,10 @@ func (s *Store) stepWith(id, actor string, redo bool, run func(h *core.History) 
 	target := s.docID
 	if aside {
 		target = id
+	}
+	if err := s.checkWrite(target, false); err != nil {
+		s.mu.Unlock()
+		return StepResult{}, WorkspaceHead{}, err
 	}
 	prevDoc := live.history.Doc()
 	prevUndo := append([]core.HistoryEntry(nil), live.history.Entries()...)
@@ -1751,12 +1765,32 @@ func emit(ls []func(ChangeEvent), e ChangeEvent) {
 	}
 }
 
+func (s *Store) SetWriteGuard(g WriteGuard) {
+	s.guardMu.Lock()
+	s.guard = g
+	s.guardMu.Unlock()
+}
+
+func (s *Store) checkWrite(docID string, comment bool) error {
+	s.guardMu.RLock()
+	g := s.guard
+	s.guardMu.RUnlock()
+	if g == nil {
+		return nil
+	}
+	return g(docID, comment)
+}
+
 func (s *Store) Apply(ops []any, actor, label string) (*core.ApplyResult, error) {
 	return s.ApplyBatch(ops, actor, label, "")
 }
 
 func (s *Store) ApplyBatch(ops []any, actor, label, batch string) (*core.ApplyResult, error) {
 	s.mu.Lock()
+	if err := s.checkWrite(s.docID, false); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
 	prevDoc := s.history.Doc()
 	prevUndo, prevRedo := s.history.Entries(), s.history.RedoEntries()
 	r, err := s.history.ApplyBatch(ops, actor, label, batch)
@@ -1878,6 +1912,10 @@ func (s *Store) ApplyRemote(docID, name, actor, label string, opsFor func(cur *c
 
 func (s *Store) step(actor string, redo bool) (bool, error) {
 	s.mu.Lock()
+	if err := s.checkWrite(s.docID, false); err != nil {
+		s.mu.Unlock()
+		return false, err
+	}
 	prevDoc := s.history.Doc()
 	prevUndo := append([]core.HistoryEntry(nil), s.history.Entries()...)
 	prevRedo := append([]core.HistoryEntry(nil), s.history.RedoEntries()...)
@@ -2228,6 +2266,9 @@ func (s *Store) RenameWorkspace(id, name, actor string) (WorkspaceInfo, error) {
 	}
 	if info.Name == name {
 		return info, nil
+	}
+	if err := s.checkWrite(id, false); err != nil {
+		return WorkspaceInfo{}, err
 	}
 	if info.Active {
 		if _, err := s.Apply([]any{jsonv.NewObject("op", "rename_document", "name", name)}, actor, "renomear workspace"); err != nil {

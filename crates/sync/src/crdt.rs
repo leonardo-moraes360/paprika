@@ -207,6 +207,13 @@ impl Crdt {
         Ok(())
     }
 
+    pub fn pin_maps(&self) -> (Map<String, Value>, Map<String, Value>) {
+        (
+            json_map(&self.doc.get_map("pins")),
+            json_map(&self.doc.get_map("replies")),
+        )
+    }
+
     pub fn materialize(&self) -> Value {
         let tree = self.tree();
         let mut nodes = Map::new();

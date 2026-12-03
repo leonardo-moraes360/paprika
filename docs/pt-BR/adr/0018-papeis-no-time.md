@@ -114,7 +114,10 @@ B, mais workspaces "protegidos" em que as mudanças de um editor não entram dir
   importar o blob num fork para ver o que ele toca. Um envelope de comentarista para o documento do canvas é
   recusado.
 - A migração dos pinos para o documento próprio roda uma vez por workspace compartilhado em cada instância, como
-  commit dessa instância, e é idempotente.
+  commit dessa instância, e é idempotente. *Nota de implementação (parte 2):* não há commit de migração. O sidecar
+  sobrepõe `<doc>/pins` ao documento do canvas, então pinos antigos continuam aparecendo a partir do documento do
+  canvas até alguém mudá-los, e toda mudança nova vai para `<doc>/pins` (ver [sincronização de
+  time](../sincronizacao-time.md)).
 
 ### Versões
 

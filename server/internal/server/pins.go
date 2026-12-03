@@ -156,6 +156,9 @@ func (s *Store) CreatePin(workspaceID string, in NewPin, author string) (Pin, er
 	if err != nil {
 		return Pin{}, err
 	}
+	if err := s.checkWrite(docID, true); err != nil {
+		return Pin{}, err
+	}
 	text := cleanText(in.Text)
 	if text == "" {
 		return Pin{}, fmt.Errorf("%w: text cannot be blank", ErrPinInput)
@@ -313,6 +316,9 @@ func (s *Store) updatePin(id string, stmt string, args ...any) (Pin, error) {
 	if cur.Status == PinDeleted {
 		return Pin{}, ErrNoPin
 	}
+	if err := s.checkWrite(cur.WorkspaceID, true); err != nil {
+		return Pin{}, err
+	}
 	res, err := s.db.Exec(stmt, append(args, time.Now().UnixMilli(), id)...)
 	if err != nil {
 		return Pin{}, err
@@ -410,6 +416,9 @@ func (s *Store) ResolvePinAt(id, actor, reply, nodeID string) (Pin, error) {
 	if err != nil {
 		return Pin{}, err
 	}
+	if err := s.checkWrite(cur.WorkspaceID, true); err != nil {
+		return Pin{}, err
+	}
 	stmt, args := resolvePinSQL, []any{reply, actor, actor}
 	if nodeID != "" {
 		anchor, err := s.anchorArgs(cur.WorkspaceID, nodeID)
@@ -444,6 +453,9 @@ func (s *Store) ReplyPin(id, actor, text string) (Pin, error) {
 	}
 	if cur.Status == PinDeleted {
 		return Pin{}, ErrNoPin
+	}
+	if err := s.checkWrite(cur.WorkspaceID, true); err != nil {
+		return Pin{}, err
 	}
 	if _, err := s.insertReply(id, actor, text, time.Now().UnixMilli()); err != nil {
 		return Pin{}, err

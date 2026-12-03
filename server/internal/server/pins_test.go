@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -392,5 +393,47 @@ func TestPinRecipients(t *testing.T) {
 	}
 	if got, _ := s.GetPin("remote1"); got.To != "person:k2" {
 		t.Fatalf("synced to: %q", got.To)
+	}
+}
+
+func TestWriteGuardRefusesWithForbidden(t *testing.T) {
+	s, _ := openTemp(t)
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	role, active := "commenter", s.DocID()
+	s.SetWriteGuard(func(docID string, comment bool) error {
+		if docID != active || (role == "commenter" && comment) {
+			return nil
+		}
+		return fmt.Errorf("%w: %s", ErrReadOnly, role)
+	})
+	if code, body, _ := httpDo(t, srv, "POST", "/api/ops", nil, `{"ops":[{"op":"create","node":{"type":"rect","id":"r","width":4,"height":4}}]}`); code != 403 || !strings.Contains(body, "commenter") {
+		t.Fatalf("commenter ops: %d %s", code, body)
+	}
+	if _, err := s.Undo("user"); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("commenter undo: %v", err)
+	}
+	code, body, _ := httpDo(t, srv, "POST", "/api/pins", nil, `{"region":{"x":1,"y":2,"width":3,"height":4},"text":"maior"}`)
+	if code != 201 {
+		t.Fatalf("commenter pin: %d %s", code, body)
+	}
+	var created struct{ Pin Pin }
+	_ = json.Unmarshal([]byte(body), &created)
+	role = "viewer"
+	if code, body, _ := httpDo(t, srv, "POST", "/api/pins/"+created.Pin.ID+"/replies", nil, `{"text":"oi"}`); code != 403 {
+		t.Fatalf("viewer reply: %d %s", code, body)
+	}
+	if code, body, _ := httpDo(t, srv, "PATCH", "/api/pins/"+created.Pin.ID, nil, `{"status":"resolved"}`); code != 403 {
+		t.Fatalf("viewer resolve: %d %s", code, body)
+	}
+	if _, err := s.RenameWorkspace(s.DocID(), "Outro", "user"); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("viewer rename: %v", err)
+	}
+	s.SetWriteGuard(nil)
+	if code, body, _ := httpDo(t, srv, "POST", "/api/ops", nil, `{"ops":[{"op":"create","node":{"type":"rect","id":"r","width":4,"height":4}}]}`); code != 200 {
+		t.Fatalf("unguarded ops: %d %s", code, body)
 	}
 }

@@ -13,7 +13,62 @@ use crate::{
     crdt::{Change, Crdt},
     envelope::{Cert, Envelope},
     keys,
+    team::PINS_SUFFIX,
 };
+
+const DELETED: &str = "$deleted";
+
+pub fn pins_doc(doc: &str) -> String {
+    format!("{doc}{PINS_SUFFIX}")
+}
+
+pub fn base_doc(doc: &str) -> &str {
+    doc.strip_suffix(PINS_SUFFIX).unwrap_or(doc)
+}
+
+fn log_name(doc: &str) -> String {
+    doc.replace('/', ".")
+}
+
+fn split_changes(changes: &[Change]) -> (Vec<Change>, Vec<Change>) {
+    let mut canvas = Vec::new();
+    let mut pins = Vec::new();
+    for c in changes {
+        match c {
+            Change::Pin { id, value } => pins.push(Change::Pin {
+                id: id.clone(),
+                value: tombstone(value),
+            }),
+            Change::Reply { id, value } => pins.push(Change::Reply {
+                id: id.clone(),
+                value: tombstone(value),
+            }),
+            other => canvas.push(other.clone()),
+        }
+    }
+    (canvas, pins)
+}
+
+fn tombstone(value: &Value) -> Value {
+    if value.is_null() {
+        serde_json::json!({ DELETED: true })
+    } else {
+        value.clone()
+    }
+}
+
+fn overlay(target: &mut Value, key: &str, from: serde_json::Map<String, Value>) {
+    let Some(map) = target.get_mut(key).and_then(Value::as_object_mut) else {
+        return;
+    };
+    for (id, v) in from {
+        if v.get(DELETED).and_then(Value::as_bool) == Some(true) {
+            map.remove(&id);
+        } else {
+            map.insert(id, v);
+        }
+    }
+}
 
 pub struct SharedDoc {
     pub crdt: Crdt,
@@ -51,6 +106,7 @@ pub struct DocStore {
 }
 
 pub fn check_doc_id(id: &str) -> Result<()> {
+    let id = base_doc(id);
     if id.is_empty()
         || id.len() > 128
         || !id
@@ -160,11 +216,14 @@ impl DocStore {
             if path.extension().and_then(|e| e.to_str()) != Some("log") {
                 continue;
             }
-            let id = path
+            let stem = path
                 .file_stem()
                 .and_then(|s| s.to_str())
-                .unwrap_or_default()
-                .to_string();
+                .unwrap_or_default();
+            let id = match stem.strip_suffix(".pins") {
+                Some(base) => pins_doc(base),
+                None => stem.to_string(),
+            };
             if check_doc_id(&id).is_err() {
                 continue;
             }
@@ -190,7 +249,7 @@ impl DocStore {
     }
 
     fn append(&self, env: &Envelope) -> Result<()> {
-        let path = self.dir.join(format!("{}.log", env.doc));
+        let path = self.dir.join(format!("{}.log", log_name(&env.doc)));
         let mut f = fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -202,7 +261,18 @@ impl DocStore {
     }
 
     pub fn is_shared(&self, doc: &str) -> bool {
-        self.docs.contains_key(doc)
+        self.docs.contains_key(base_doc(doc))
+    }
+
+    pub fn state(&self, doc: &str) -> Option<Value> {
+        let base = base_doc(doc);
+        let mut state = self.docs.get(base)?.crdt.materialize();
+        if let Some(p) = self.docs.get(&pins_doc(base)) {
+            let (pins, replies) = p.crdt.pin_maps();
+            overlay(&mut state, "pins", pins);
+            overlay(&mut state, "replies", replies);
+        }
+        Some(state)
     }
 
     pub fn local(
@@ -211,8 +281,36 @@ impl DocStore {
         author: &SecretKey,
         cert: Option<Cert>,
         changes: &[Change],
-    ) -> Result<Option<Envelope>> {
+    ) -> Result<Vec<Envelope>> {
         check_doc_id(doc)?;
+        let base = base_doc(doc).to_string();
+        if !self.docs.contains_key(&base) {
+            bail!("workspace {base} is not shared with the team");
+        }
+        let (canvas, pins) = split_changes(changes);
+        let mut out = Vec::new();
+        if !canvas.is_empty()
+            && let Some(env) = self.local_one(&base, author, cert.clone(), &canvas)?
+        {
+            out.push(env);
+        }
+        if !pins.is_empty() {
+            let p = pins_doc(&base);
+            self.docs.entry(p.clone()).or_insert_with(SharedDoc::new);
+            if let Some(env) = self.local_one(&p, author, cert, &pins)? {
+                out.push(env);
+            }
+        }
+        Ok(out)
+    }
+
+    fn local_one(
+        &mut self,
+        doc: &str,
+        author: &SecretKey,
+        cert: Option<Cert>,
+        changes: &[Change],
+    ) -> Result<Option<Envelope>> {
         let shared = self
             .docs
             .get(doc)
@@ -239,20 +337,25 @@ impl DocStore {
         author: &SecretKey,
         cert: Option<Cert>,
         state: &Value,
-    ) -> Result<Envelope> {
+    ) -> Result<Vec<Envelope>> {
         check_doc_id(doc)?;
+        if doc.ends_with(PINS_SUFFIX) {
+            bail!("share the workspace {}, not its comments", base_doc(doc));
+        }
         if self.docs.contains_key(doc) {
             bail!("workspace {doc} is already shared");
         }
         self.docs.insert(doc.to_string(), SharedDoc::new());
         match self.local(doc, author, cert, &state_changes(state)) {
-            Ok(Some(env)) => Ok(env),
-            Ok(None) => {
+            Ok(envs) if envs.iter().any(|e| e.doc == doc) => Ok(envs),
+            Ok(_) => {
                 self.docs.remove(doc);
+                self.docs.remove(&pins_doc(doc));
                 bail!("nothing to share")
             }
             Err(e) => {
                 self.docs.remove(doc);
+                self.docs.remove(&pins_doc(doc));
                 Err(e)
             }
         }
@@ -409,7 +512,85 @@ mod tests {
             .unwrap();
         let dir2 = tempfile::tempdir().unwrap();
         let mut b = DocStore::open(dir2.path()).unwrap();
-        assert!(b.accept(&env, |_, _| false).is_err());
+        assert!(b.accept(&env[0], |_, _| false).is_err());
         assert!(!b.is_shared("d"));
+    }
+
+    #[test]
+    fn pins_live_in_their_own_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let ana = SecretKey::from_bytes(&[1; 32]);
+        let mut s = DocStore::open(dir.path()).unwrap();
+        let state = json!({"name": "D", "rootIds": [], "nodes": {},
+                           "pins": {"p1": {"text": "maior"}}, "replies": {}});
+        let envs = s.share("d1", &ana, None, &state).unwrap();
+        assert_eq!(
+            envs.iter().map(|e| e.doc.as_str()).collect::<Vec<_>>(),
+            vec!["d1", "d1/pins"]
+        );
+        assert!(s.docs["d1"].crdt.pin_maps().0.is_empty());
+        let envs = s
+            .local(
+                "d1",
+                &ana,
+                None,
+                &[
+                    Change::Pin {
+                        id: "p2".into(),
+                        value: json!({"text": "cor"}),
+                    },
+                    Change::Pin {
+                        id: "p1".into(),
+                        value: Value::Null,
+                    },
+                ],
+            )
+            .unwrap();
+        assert_eq!(envs.len(), 1);
+        assert_eq!(envs[0].doc, "d1/pins");
+        let m = s.state("d1").unwrap();
+        assert_eq!(m["pins"], json!({"p2": {"text": "cor"}}));
+        let s2 = DocStore::open(dir.path()).unwrap();
+        assert_eq!(s2.state("d1").unwrap(), m);
+        assert!(s2.is_shared("d1") && s2.is_shared("d1/pins"));
+        assert!(check_doc_id("d1/pins").is_ok());
+        assert!(check_doc_id("d1/other").is_err());
+        assert!(s.share("d2/pins", &ana, None, &state).is_err());
+    }
+
+    #[test]
+    fn older_pins_in_the_canvas_document_still_show_until_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let ana = SecretKey::from_bytes(&[1; 32]);
+        let mut s = DocStore::open(dir.path()).unwrap();
+        s.share(
+            "d1",
+            &ana,
+            None,
+            &json!({"name": "D", "rootIds": [], "nodes": {}}),
+        )
+        .unwrap();
+        s.docs["d1"]
+            .crdt
+            .apply_local(
+                keys::peer_id(&ana.public()),
+                &[Change::Pin {
+                    id: "old".into(),
+                    value: json!({"text": "antigo"}),
+                }],
+            )
+            .unwrap();
+        assert_eq!(s.state("d1").unwrap()["pins"]["old"]["text"], "antigo");
+        s.local(
+            "d1",
+            &ana,
+            None,
+            &[Change::Pin {
+                id: "old".into(),
+                value: Value::Null,
+            }],
+        )
+        .unwrap();
+        assert!(s.state("d1").unwrap()["pins"].get("old").is_none());
     }
 }

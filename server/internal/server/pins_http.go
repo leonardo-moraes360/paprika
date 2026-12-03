@@ -45,6 +45,8 @@ func pinError(w http.ResponseWriter, err error) {
 		send(w, 404, errBody(err.Error()), "")
 	case errors.Is(err, ErrPinInput):
 		send(w, 400, errBody(err.Error()), "")
+	case errors.Is(err, ErrReadOnly):
+		send(w, 403, errBody(err.Error()), "")
 	case errors.Is(err, ErrPinClaimed), errors.Is(err, ErrPinResolved):
 		send(w, 409, errBody(err.Error()), "")
 	default:
