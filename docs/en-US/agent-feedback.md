@@ -1399,3 +1399,17 @@ Task: draw "Aviso de nova versão" (the overview side menu with the version, the
 | 321 | Redraw a page safely | `redrawBoardPage` deletes the page before `create_nodes`; when the write failed it was unclear whether the old page was gone | Create the new page first and delete the old one only after the write succeeds | P3 |
 
 - Fine: `claim_pin` and `resolve_pin` re-anchored the two pins on the redrawn nodes, so the maintainer saw them resolved on the new page.
+
+## 2026-12-03 · Send a suggestion board (cloud dry run, then local Paprika over Remote Control)
+
+Task: draw "Enviar sugestão" (a new item in the overview's Community section, a block in About, the dialog that lists what goes with the issue, and an illustration of the prefilled GitHub issue form, dark and light) in workspace "Interface · marca (nov/2026)" with `docs/en-US/design/draw-suggestions.mjs` and the guide's components.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 322 | A one-line text input for a summary | The guide has a search field and a text area, but no plain single-line field; the board used the text area at 72 px | Add a "Campo de texto" component (label, placeholder, counter, focus) to page 07 | P2 |
+| 323 | Swap the icon of three nav items | Same as #318: each needs a frame with the hidden-icon instance and a path laid over it, so the items leave auto layout | Icon slot on "Ícone" parts (see #318) | P2 |
+| 324 | Leave a blank line in a monospaced block | A text node with `" "` is flagged `empty-text`; the script had to insert an 8 px spacer frame instead | Treat whitespace-only text with a set line height as intentional, or say so in the hint | P3 |
+| 325 | Read the board's own lint | 31 `non-text-contrast` warnings come from the guide's own field and divider strokes inside instances and bury the few that belong to the board | Same as #316: skip or group findings inside instances | P3 |
+| 326 | A PNG of the board from the local Docker image | `render_screenshot` through `paprika-render` (no Chromium) warned "13 nodes are not drawn yet": every JetBrains Mono text came out blank (the template block, the environment field and the URL bar of the GitHub mock) and the "no environment" dialog came out cut at the bottom; the same board rendered with Chromium was whole | The local image predated PAP-A-122: on v0.3.0 JetBrains Mono and monospace render. After rebuilding on v0.3.0 the monospaced text renders, but the "no environment" dialog is still cut below its buttons and the board's last block touches the bottom edge, while Chromium draws both whole: the estimated hug height for non-Inter fonts (PAP-A-133). The "▾" glyph also came out as an empty box (no glyph in the bundled fonts). Still open: list in the warning which nodes were skipped and why | P3 |
+
+- Fine: importing the guide export with `paprika import` into a throwaway database let the script run end to end in the cloud before touching the maintainer's Paprika.

@@ -1402,3 +1402,17 @@ Tarefa: desenhar "Aviso de nova versão" (o menu lateral do overview com a vers�
 | 321 | Redesenhar uma página com segurança | O `redrawBoardPage` apaga a página antes do `create_nodes`; quando a escrita falhou, não ficou claro se a página antiga já tinha ido | Criar a página nova primeiro e apagar a antiga só depois que a escrita der certo | P3 |
 
 - Funcionou: `claim_pin` e `resolve_pin` ancoraram de novo os dois pinos nos nós redesenhados, e o mantenedor os viu resolvidos na página nova.
+
+## 2026-12-03 · Prancha "Enviar sugestão" (ensaio na nuvem, depois Paprika local por Remote Control)
+
+Tarefa: desenhar "Enviar sugestão" (um item novo na seção Comunidade do overview, um bloco no Sobre, o diálogo que lista o que vai junto com o issue e uma ilustração do issue form do GitHub pré-preenchido, escuro e claro) no workspace "Interface · marca (nov/2026)" com `docs/en-US/design/draw-suggestions.mjs` e os componentes do guia.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 322 | Um campo de texto de uma linha para o resumo | O guia tem campo de busca e área de texto, mas nenhum campo simples de uma linha; a prancha usou a área de texto com 72 px | Criar um componente "Campo de texto" (rótulo, placeholder, contador, foco) na página 07 | P2 |
+| 323 | Trocar o ícone de três itens de navegação | Igual ao #318: cada um vira um frame com a instância de ícone escondido e um path por cima, e os itens saem do auto layout | Slot de ícone nas partes "Ícone" (ver #318) | P2 |
+| 324 | Deixar uma linha em branco num bloco monoespaçado | Um texto com `" "` é marcado `empty-text`; o script teve de pôr um frame espaçador de 8 px | Tratar texto só com espaço e altura de linha definida como intencional, ou dizer isso na dica | P3 |
+| 325 | Ler o lint da própria prancha | 31 avisos `non-text-contrast` vêm dos traços de campos e divisórias do próprio guia dentro das instâncias e escondem os poucos que são da prancha | Igual ao #316: pular ou agrupar achados dentro de instâncias | P3 |
+| 326 | Um PNG da prancha pela imagem Docker local | O `render_screenshot` pelo `paprika-render` (sem Chromium) avisou "13 nodes are not drawn yet": todo texto em JetBrains Mono saiu em branco (bloco do template, campo de ambiente e barra de URL da ilustração do GitHub) e o diálogo "sem ambiente" saiu cortado embaixo; a mesma prancha renderizada com Chromium saiu inteira | A imagem local era anterior ao PAP-A-122: na v0.3.0 JetBrains Mono e monospace saem renderizados. Com a imagem reconstruída na v0.3.0 o texto monoespaçado aparece, mas o diálogo "sem ambiente" continua cortado abaixo dos botões e o último bloco encosta na borda de baixo da prancha, enquanto o Chromium desenha os dois inteiros: é a altura hug estimada para fontes fora da Inter (PAP-A-133). O glifo "▾" também saiu como caixa vazia (sem glifo nas fontes embutidas). Segue aberto: listar no aviso quais nós ficaram de fora e por quê | P3 |
+
+- Funcionou: importar o export do guia com `paprika import` num banco descartável deixou o script rodar inteiro na nuvem antes de mexer no Paprika do mantenedor.

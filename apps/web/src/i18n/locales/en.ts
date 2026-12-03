@@ -9,6 +9,7 @@ import { propertiesPanelEn } from "./frontends/propertiesPanel";
 import { activityEn } from "./frontends/activity";
 import { workspaceNoticeEn } from "./frontends/workspaceNotice";
 import { updateNoticeEn } from "./frontends/updateNotice";
+import { suggestionEn } from "./frontends/suggestion";
 import { historyPanelEn } from "./frontends/historyPanel";
 import { teamEn } from "./frontends/team";
 import { agentsEn } from "./frontends/agents";
@@ -58,6 +59,7 @@ export const en = {
     historyPanel: historyPanelEn,
     workspaceNotice: workspaceNoticeEn,
     updateNotice: updateNoticeEn,
+    suggestion: suggestionEn,
     activity: activityEn,
     editorLayout: {
       left: {

@@ -1,5 +1,5 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
-import { Archive, Briefcase, Download, Globe, Languages, Layers, Network, Plus, Upload } from "lucide-react";
+import { Archive, Briefcase, Download, Globe, Languages, Layers, Lightbulb, Network, Plus, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar } from "@/components/ui/avatar";
@@ -40,6 +40,7 @@ export type SidebarProps = {
   onOpenAbout?: () => void;
   newVersion?: string | null;
   onOpenNewVersion?: () => void;
+  onOpenSuggestion?: () => void;
 };
 
 export function Sidebar({
@@ -65,6 +66,7 @@ export function Sidebar({
   onOpenAbout,
   newVersion,
   onOpenNewVersion,
+  onOpenSuggestion,
 }: SidebarProps) {
   const { t } = useTranslation();
   const formatForDisplay = useFormatForDisplay();
@@ -205,6 +207,7 @@ export function Sidebar({
       <div className="flex flex-col gap-0.5 px-2.5 pb-2">
         <NavItem icon={<Globe />} label={t("frontends.overview.sidebar.explore")} trailing={t("frontends.overview.sidebar.soon")} disabled />
         <NavItem icon={<Network />} label={t("frontends.overview.sidebar.federations")} trailing={t("frontends.overview.sidebar.soon")} disabled />
+        {onOpenSuggestion ? <NavItem icon={<Lightbulb />} label={t("frontends.overview.sidebar.suggest")} onClick={onOpenSuggestion} /> : null}
       </div>
       <div className="flex-1" />
       {onOpenImport || profile || showLanguage || showTheme || showVersion ? (

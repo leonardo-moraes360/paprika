@@ -47,6 +47,17 @@ describe("AboutDialog", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Could not check: GitHub answered 503");
   });
 
+  it("offers the suggestion dialog only when the owner handles it", async () => {
+    const user = userEvent.setup();
+    const onOpenSuggestion = vi.fn();
+    const { rerender } = render(<AboutDialog open onOpenChange={vi.fn()} info={base} onEnabledChange={vi.fn()} onCheckNow={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Send a suggestion" })).not.toBeInTheDocument();
+    rerender(<AboutDialog open onOpenChange={vi.fn()} info={base} onEnabledChange={vi.fn()} onCheckNow={vi.fn()} onOpenSuggestion={onOpenSuggestion} />);
+    expect(screen.getByText("Ideas and problems")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send a suggestion" }));
+    expect(onOpenSuggestion).toHaveBeenCalledOnce();
+  });
+
   it("says when saving the choice fails", async () => {
     const user = userEvent.setup();
     render(<AboutDialog open onOpenChange={vi.fn()} info={base} onEnabledChange={() => Promise.reject(new Error("disk full"))} onCheckNow={vi.fn()} />);

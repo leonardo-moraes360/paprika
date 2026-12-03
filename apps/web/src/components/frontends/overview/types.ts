@@ -72,5 +72,6 @@ export type OverviewProps = {
   onOpenAbout?: () => void;
   newVersion?: string | null;
   onOpenNewVersion?: () => void;
+  onOpenSuggestion?: () => void;
   className?: string;
 };
