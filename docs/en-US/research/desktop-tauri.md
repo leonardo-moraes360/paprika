@@ -10,10 +10,10 @@ Baseline: `main` at 78b712d, Tauri CLI 2.13.0 (released 2026-11-28), WebKitGTK 2
 
 ## Summary
 
-- **It works.** A 3.6 MB Rust shell starts the unchanged `paprika` binary as a sidecar, waits for its `canvas:` line on stderr and points the window at `http://127.0.0.1:<port>`. The web app, the WebSocket and MCP over HTTP need no change. The Linux `.deb` is 22.2 MiB; the AppImage is 95.3 MiB because it carries WebKitGTK and GStreamer.
+- **It works.** A 3.6 MB Rust shell starts the `paprika` binary as a sidecar, waits for its `canvas:` line on stderr and points the window at `http://127.0.0.1:<port>`. The web app, the WebSocket and MCP over HTTP need no change. The Linux `.deb` is 22.2 MiB; the AppImage is 95.3 MiB because it carries WebKitGTK and GStreamer.
 - **The webview is the weak spot, not Tauri.** WebView2 (Windows) is Chromium, so WebGPU works. WKWebView (macOS) has WebGPU only from macOS 26 (Tahoe). WebKitGTK (Linux) has no WebGPU, so the canvas falls back to the WASM renderer on the CPU or to the DOM. The renderer fallback that exists today covers this; parity is tested only on Chromium, so WebKit becomes a new target for the visual tests.
-- **Two blockers found in the prototype** (details below): WebKitGTK crashed the whole app on the overview → canvas View Transition, and the sidecar survives the shell when the shell is killed.
-- **Recommendation:** go ahead with Tauri plus the Go binary as a sidecar, behind the fixes listed in [Next steps](#next-steps). Keep Docker and the plain binary as they are. Electron stays the fallback if WebKit parity turns out too costly.
+- **Two blockers found in the prototype, both fixed in the same PR** (details below): WebKitGTK crashed the whole app on the overview → canvas View Transition (now a GPU-free transition where there is no GPU), and the sidecar survived a killed shell (now `paprika serve --exit-on-stdin-close` with a graceful shutdown).
+- **Recommendation:** go ahead with Tauri plus the Go binary as a sidecar, with the steps in [Next steps](#next-steps). Keep Docker and the plain binary as they are. Electron stays the fallback if WebKit parity turns out too costly.
 
 ## What the prototype does
 
@@ -23,9 +23,9 @@ Baseline: `main` at 78b712d, Tauri CLI 2.13.0 (released 2026-11-28), WebKitGTK 2
 | --- | --- |
 | `scripts/prepare.mjs` | Cross-compiles `server/cmd/paprika` (`CGO_ENABLED=0`, `-s -w`, `-trimpath`) to `src-tauri/binaries/paprika-<target-triple>`, the name Tauri's `externalBin` expects. Go builds every OS/arch from one machine because SQLite is pure Go (modernc). |
 | `src-tauri/tauri.conf.json` | One window; `externalBin: binaries/paprika`; `apps/web/dist/client` bundled as the `web/` resource; `.deb` and AppImage targets. The window starts on `splash/index.html`. |
-| `src-tauri/src/main.rs` | Picks port 4777 when free, else `0`; runs `paprika serve --db <app data>/paprika.db --port … --web <resources>/web`; reads stderr until `[paprika] canvas: <url>`; writes `<app data>/mcp-url.txt`; navigates the window there; kills the server on exit. `PAPRIKA_DESKTOP_PATH=/w/<id>` opens a workspace directly. |
+| `src-tauri/src/main.rs` | Picks port 4777 when free, else `0`; runs `paprika serve --exit-on-stdin-close --db <app data>/paprika.db --port … --web <resources>/web` with a stdin pipe; reads stderr until `[paprika] canvas: <url>`; writes `<app data>/mcp-url.txt`; navigates the window there with `?transition=simple` when it detects software rendering (Linux without a `/dev/dri/renderD*` node, or `LIBGL_ALWAYS_SOFTWARE=1`) and `?transition=auto` otherwise; on exit closes the pipe, waits up to 7 s and only then kills. `PAPRIKA_DESKTOP_PATH=/w/<id>` opens a workspace directly. |
 
-No IPC, no Tauri plugin and no change to `server/` or `apps/web/`. The shell uses `std::process::Command` instead of `tauri-plugin-shell`, which would add capabilities and a JS API that the app does not need.
+No IPC and no Tauri plugin. Two small changes outside `apps/desktop/` came out of the findings: the transition flag in `apps/web` (F1) and the graceful shutdown in `server` (F2). The shell uses `std::process::Command` instead of `tauri-plugin-shell`, which would add capabilities and a JS API that the app does not need.
 
 ### How it was checked (Linux, in the cloud container)
 
@@ -49,13 +49,29 @@ DISPLAY=:99 WEBKIT_DISABLE_DMABUF_RENDERER=1 paprika-desktop   # under Xvfb
 
 Clicking a workspace card in the overview killed the whole app (exit 139, `SIGSEGV` in `libwebkit2gtk-4.1.so.0`, called from a JavaScriptCore timer on the UI thread). Opening `/w/<id>` directly worked. With `document.startViewTransition` removed by an injected script, the same click worked. So the crash is in WebKitGTK's View Transitions path ([PR #288](https://github.com/leonardo-moraes360/paprika/pull/288)).
 
-Caveat: it was observed under Xvfb with software GL (`llvmpipe`, no DRI3), and `WEBKIT_DISABLE_COMPOSITING_MODE=1` did not help. It must be reproduced on a Linux desktop with a GPU before it is reported upstream. In any case, a crash in the webview takes the whole app down, which a browser tab never does. The app should skip View Transitions on WebKitGTK until this is cleared (one feature check in `open-transition.ts`).
+Caveat: it was observed under Xvfb with software GL (`llvmpipe`, no DRI3), and `WEBKIT_DISABLE_COMPOSITING_MODE=1` did not help. It must be reproduced on a Linux desktop with a GPU before it is reported upstream. In any case, a crash in the webview takes the whole app down, which a browser tab never does.
+
+**Fixed in this PR.** The overview → canvas passage has a mode flag (`apps/web/src/overview/open-transition-mode.ts`):
+
+| Flag | What happens |
+| --- | --- |
+| `view` | Today's View Transitions (card → canvas, pattern → canvas growing out of the card). |
+| `simple` | No View Transitions. A document in hand within 300 ms opens at once; a slower one gets the same brand pattern (a CSS opacity animation, no snapshots), then the route replaces it. Nothing new is drawn, so the design step is not needed. |
+| `auto` (default) | `view` with hardware graphics, `simple` without: WebGPU, or a WebGL context that is not flagged with `failIfMajorPerformanceCaveat` and whose renderer is not a known software rasterizer (llvmpipe, SwiftShader, …). |
+
+`?transition=auto|view|simple` sets it and is kept in local storage (`paprika.open-transition`), so a shell sets it once.
+WebKit masks the WebGL renderer (WebKitGTK on llvmpipe reports `Apple GPU` and no caveat), so the page cannot tell software rendering apart there. The desktop shell can: on Linux it passes `?transition=simple` when there is no DRM render node or `LIBGL_ALWAYS_SOFTWARE=1`. Checked under Xvfb: the same click that crashed now opens the canvas, with `auto` from the shell and with `?transition=simple`.
 
 ### F2. The sidecar outlives a crashed shell (blocker)
 
 After the crash in F1, `paprika serve` kept running with PID 1 as its parent and kept port 4777. The next start of the app then fell back to a random port, on the same database. The `RunEvent::Exit` handler only runs on a clean exit.
 
-Fix (cross-platform, small): a `paprika serve --exit-with-stdin` flag (or env) that shuts down when stdin closes, with the shell holding the pipe. The OS closes the pipe on any death of the parent, `SIGKILL` included, on Linux, macOS and Windows. The shell should also close stdin to ask for a clean exit instead of `kill()` (which is `SIGKILL` on Unix: SQLite in WAL mode survives it, but it skips the WAL checkpoint and the graceful shutdown of the team sidecar).
+**Fixed in this PR.**
+
+- `paprika serve --exit-on-stdin-close` shuts down when stdin closes. The OS closes the pipe on any death of the parent, `SIGKILL` included, on Linux, macOS and Windows. The shell holds the pipe and, on a normal exit, closes it and waits up to 7 s before killing.
+- Shutdown is graceful for every `serve`, with or without the flag: `SIGINT`/`SIGTERM` or stdin EOF stops new connections, gives open HTTP requests (an MCP tool call in flight) up to 5 s (`http.Server.Shutdown`), then closes the team sidecar, `paprika-render` and SQLite (which checkpoints the WAL). A second signal still kills at once. The server logs `encerrando…` and `encerrado`.
+- A trap found while testing it: when the parent dies, the server's stderr is a broken pipe too, and Go kills a process with `SIGPIPE` on the first write to a broken fd 2, which was the `encerrando…` line. With the flag the server ignores `SIGPIPE`, so the write fails quietly and the shutdown runs. `TestServeExitsCleanlyWhenParentPipesClose` reproduces it (it fails with `signal: broken pipe` without the fix).
+- Checked in the app: `kill -9` and `kill -TERM` on the shell both left no `paprika` process and no `paprika.db-wal` (the WAL was checkpointed).
 
 ### F3. Screenshots need `paprika-render` bundled
 
@@ -106,12 +122,40 @@ Consequences:
 - **stdio:** the `.deb` installs the sidecar as `/usr/bin/paprika`, so `paprika mcp --db ~/.local/share/org.paprikaspice.desktop/paprika.db` works with no extra step. On macOS it lives in `Paprika.app/Contents/MacOS/paprika`, and on Windows next to `Paprika.exe`. The app should offer to put it on the `PATH` or print the absolute path in the snippet.
 - **Security:** the same as today: no token on loopback (ADR 0015 step 1 covers it). A desktop app makes the server always on while the window is open, so a default `PAPRIKA_MCP_TOKEN` generated per install and placed in the snippets is worth considering.
 
-## Updates
+## Updates and rollout
 
-- Tauri's updater checks a static `latest.json` (or an endpoint), downloads, verifies a **minisign signature** with the public key in `tauri.conf.json`, and installs. The signing key is separate from OS code signing. On Linux it updates AppImages only; `.deb` users update through their package manager.
-- `tauri-action` can generate `latest.json` and attach it to the GitHub release.
-- The server's update notice (opt-in, off by default) stays the source of truth for "is there a new version". With `install = desktop`, its dialog says "Update" and the shell runs the updater. No new network call is added while the check is off.
-- Releases stay manual: the workflow runs on the tag the maintainer pushes, as `release-image.yml` does.
+How an update reaches people:
+
+1. **Detect.** The server's update check (opt-in, off by default) stays the single source of "is there a new version", so nothing leaves the machine while it is off. With `install = desktop` (F5) the dialog says "Update" instead of showing `compose pull` or `git pull`.
+2. **Download and verify.** `tauri-plugin-updater` reads a `latest.json` (version, notes, date, and one URL and **minisign signature** per platform), downloads the bundle and checks the signature with the public key in `tauri.conf.json` before installing. That key is separate from OS code signing; its private half lives only in the release workflow secrets.
+3. **Install.** Windows (NSIS/MSI) and macOS (`.app.tar.gz`) update in place; on Linux only the AppImage self-updates, and `.deb` users update through their package manager or a new download.
+
+Rollout, from simplest to most controlled:
+
+| Level | How | When |
+| --- | --- | --- |
+| Channels | Two manifests: `stable/latest.json` (only stable tags) and `beta/latest.json` (pre-releases too). The shell picks the endpoint at runtime (`updater_builder().endpoints(…)`), from a "Beta updates" preference. | From the first release |
+| Staged rollout | `latest.json` carries a `rollout` percentage (an extra field the updater ignores). The shell hashes a random install id (created once, kept in the app data folder, never sent) into 0–99 and only offers the update when the bucket is below the percentage. Raising it is a commit to the manifest, no rebuild. | Once there are users outside the maintainer |
+| Pause | Set `rollout` to 0, or point the manifest back at the previous version. | Bad release found |
+| Roll back | Ship a higher patch version with the fix or the revert. Downgrades stay off (the updater only moves forward), so a database migrated by the bad version is never opened by an older binary (ADR 0014 migrations only go up). | Always |
+
+The manifests are static files, so they can live on GitHub Pages next to the site (`paprikaspice.org/desktop/stable/latest.json`) or as release assets; the site is the better place because the rollout field changes without touching a release. Releases stay manual: the workflow runs on the tag the maintainer pushes, writes the manifests with `rollout: 0`, and the maintainer raises it.
+
+## Distribution channels
+
+| Channel | OS | Effort | Notes |
+| --- | --- | --- | --- |
+| GitHub Releases | All | Low (`tauri-action` uploads) | Primary source: bundles, `SHA256SUMS`, updater signatures. Every other channel points here. |
+| Download page on paprikaspice.org | All | Low | Detects the OS, links the right asset, shows the checksum. Needs a page in `apps/site` (design first). |
+| Homebrew cask (own tap, `leonardo-moraes360/tap`) | macOS | Low | `brew install --cask paprika`; the official tap later, once it has users. Needs signed and notarized builds. |
+| winget | Windows | Medium | A manifest PR to `microsoft/winget-pkgs` per release (automatable). Unsigned installers are accepted but SmartScreen still warns. |
+| Scoop bucket | Windows | Low | For developers; portable install. |
+| Flathub | Linux | Medium-high | GNOME runtime brings WebKitGTK; the sidecar needs `--share=network` for the localhost server and, for MCP stdio, a host-side `paprika` binary, because agents outside the sandbox cannot run the one inside. |
+| AUR | Linux | Low (community) | Usually maintained by users from the `.deb`/AppImage. |
+| Mac App Store, Microsoft Store | — | High | Sandboxing gets in the way of a local server for outside agents and of the sidecars. Not recommended. |
+| Docker image | — | Already exists | Stays the server-only channel (headless, teams, CI). |
+
+Start with GitHub Releases plus the download page; add the Homebrew tap and winget once builds are signed.
 
 ## Signing and notarization
 
@@ -123,17 +167,34 @@ Consequences:
 
 The sidecars (`paprika`, `paprika-render`) are inside the bundle and must be signed with it. Tauri signs `externalBin` on macOS as part of the bundle. All of this is a cost and an account decision for the maintainer; the first releases can ship unsigned, marked as such.
 
-## CI build
+## Cross build: Windows, Linux and macOS
 
-A `release-desktop.yml` on tag push (manual release, as today), with a matrix:
+What has to be built per target, and where:
 
-| Runner | Targets | Notes |
-| --- | --- | --- |
-| `ubuntu-22.04` | `.deb`, `.AppImage` (x64) | Build on the oldest glibc to support; `libwebkit2gtk-4.1-dev` and friends from apt |
-| `macos-latest` | `.dmg`/`.app` (arm64; `universal-apple-darwin` if Intel is wanted) | `paprika-render` needs both arches for universal |
-| `windows-latest` | `.msi` / NSIS `.exe` (x64) | WebView2 bootstrapper by default |
+| Piece | Tool | Cross-compiles? | Notes |
+| --- | --- | --- | --- |
+| Web app | `pnpm build` | Yes (platform-free) | Once, shared by every job (artifact). |
+| `paprika` | Go, `CGO_ENABLED=0` | Yes, from any runner | `prepare.mjs` maps the Rust triple to `GOOS`/`GOARCH`; checked here for `linux/amd64`, `windows/amd64` and `darwin/amd64`. |
+| `paprika-render`, `paprika-sync` | Cargo | Natively per runner | wgpu/vello and Iroh pull platform crates; cross-compiling them is not worth it while hosted runners exist for each OS. |
+| Shell + bundle | `tauri-action` | Natively per runner | Bundling needs the OS tools (`dpkg`/`appimagetool`, `hdiutil`/`codesign`/`notarytool`, NSIS/WiX/`signtool`). |
 
-Each job: `pnpm build` (web app), `prepare.mjs` (Go sidecar for the target), `cargo build` of `paprika-render`, then `tauri-apps/tauri-action`. Go cross-compiles in seconds; the Rust parts are the slow part (the shell took 2m26s cold here; `paprika-render` is heavier). Pull requests should only build the Linux bundle when `apps/desktop/**` changes, as the other jobs are selected by `ci-plan.mjs`.
+Matrix of a `release-desktop.yml` (tag push, plus `workflow_dispatch` with a dry-run input, like `release-image.yml`):
+
+| Runner | Rust target | Bundles | Signing |
+| --- | --- | --- | --- |
+| `ubuntu-22.04` | `x86_64-unknown-linux-gnu` | `.deb`, `.AppImage`, `.rpm` | AppImage updater signature; optional GPG on `SHA256SUMS` |
+| `ubuntu-22.04-arm` | `aarch64-unknown-linux-gnu` | same | same |
+| `macos-latest` | `universal-apple-darwin` (arm64 + x64) | `.dmg`, `.app.tar.gz` (updater) | Developer ID + notarization |
+| `windows-latest` | `x86_64-pc-windows-msvc` | NSIS `.exe`, `.msi` | Authenticode or Azure Trusted Signing |
+
+Details that bite:
+
+- **glibc baseline.** Linux bundles run only on a glibc at least as new as the builder's, so build on the oldest Ubuntu to support (22.04), not `ubuntu-latest`.
+- **macOS universal.** The shell, `paprika` (two `go build` + `lipo`) and `paprika-render` (both Rust targets) must all be universal, or the bundle is refused for one architecture. Tauri signs the `externalBin` sidecars inside the `.app`; notarization fails if any binary is unsigned or lacks the hardened runtime.
+- **Windows names.** Sidecars must be `paprika-x86_64-pc-windows-msvc.exe` and so on. NSIS does not replace an unchanged-version sidecar on reinstall (Tauri #15134): every build must carry a new version.
+- **WebView2.** The installer embeds the WebView2 bootstrapper (online) by default; an offline installer adds about 130 MB. Windows 11 ships WebView2, Windows 10 mostly too.
+- **Time and cache.** The shell took 2m26s cold here; with `paprika-render` and three OSes expect 15–25 min per release, so `Swatinem/rust-cache` per target and the Go build cache matter. Pull requests only build the Linux `.deb` when `apps/desktop/**`, `server/**` or `apps/web/**` changes (one more entry in `ci-plan.mjs`), and never sign.
+- **Smoke test per OS.** After bundling: install, start headless (Xvfb on Linux), wait for `canvas:` and call MCP `initialize` and `tools/list` over HTTP, then close stdin and expect exit 0, as checked by hand in this spike.
 
 ## Size
 
@@ -147,17 +208,35 @@ Each job: `pnpm build` (web app), `prepare.mjs` (Go sidecar for the target), `ca
 
 `paprika-render` and the WASM renderer will add to that; the Go binary is the bulk and is the same one the Docker image carries.
 
+## Performance tests for the desktop app
+
+The `perf` suite (rule 7) measures the server and the canvas in Chromium. The desktop app adds four things to measure, two of them new:
+
+| What | How | Measured in this spike (Linux, Xvfb, software GL) | Proposed budget |
+| --- | --- | --- | --- |
+| Start to server ready | Launch → `[paprika] canvas:` on stderr, timed by the shell (`PAPRIKA_DESKTOP_TIMINGS=1` printing it) | 187–226 ms over 3 runs | ≤ 1 s |
+| Start to overview interactive | Launch → the overview's first render after the workspaces query, reported by the app to the shell (`?perf=1`) | not measured | ≤ 2 s cold |
+| Memory at idle on the overview | RSS of the shell, the webview processes and `paprika` | shell 128 MiB, WebKitWebProcess 197 MiB, WebKitNetworkProcess 56 MiB, `paprika` 39 MiB (≈ 420 MiB, shared libraries counted per process) | report only at first; budget after a GPU baseline |
+| Shutdown | stdin closed → exit 0 | under the 5 s grace in every run | ≤ 1 s idle, ≤ 5 s with a request in flight |
+| Canvas frame times in WebKit | The existing browser scenarios of `packages/e2e/test/perf/perf.test.ts` (wheel pan/zoom p95, agent-created 200-node frame) on a Playwright `webkit` project | not run | the Chromium budgets, `enforce: false` until WebKit has a baseline |
+| Bundle size | Size of each bundle in the release job | `.deb` 22.2 MiB, AppImage 95.3 MiB | fail on +10% without a note |
+
+How to run them:
+
+- **Startup, memory, shutdown** need the real app: a small Node script (`apps/desktop/scripts/perf.mjs`) that installs or runs the built shell, under Xvfb on Linux, reads the shell's timing lines, samples RSS of the process tree with `ps`/`/proc` (Windows: `Get-Process`; macOS: `ps -o rss`) and writes the same `scenario | measured | budget | status` report as `pnpm test:perf`.
+- **Canvas** needs a WebKit engine: Playwright's WebKit is close to WebKitGTK and WKWebView but not the same build, so it catches engine-level regressions, not webview packaging ones. For the real webview, `tauri-driver` gives WebDriver on Linux (WebKitWebDriver) and Windows (Edge driver), not on macOS.
+- **Where:** like the other long runs, on GitHub from a pushed branch, by hand or in the release dry run. Not in `pnpm check`. Hosted runners have no GPU, so CI numbers are the software-rendering worst case; GPU numbers come from the maintainer's machine (`pnpm test:gpu` style).
+
 ## Next steps
 
 If ADR 0017 is accepted, in this order:
 
-1. `paprika serve --exit-with-stdin` and graceful exit from the shell (F2).
-2. Skip View Transitions on WebKitGTK; reproduce F1 on a real GPU and report upstream (F1).
-3. Bundle `paprika-render` (and `paprika-sync`) (F3).
-4. `install = desktop` in the update notice, then `tauri-plugin-updater` (F5).
-5. Design first: splash, "Connect an agent" with the real MCP URL, desktop menu and about/update (F4). Drawn in Paprika before any code.
-6. Playwright `webkit` project for the parity and E2E suites.
-7. `release-desktop.yml` with Linux first, then macOS and Windows once the signing decision is made.
+1. Bundle `paprika-render` (and `paprika-sync`) (F3).
+2. `install = desktop` in the update notice, then `tauri-plugin-updater` with stable and beta manifests on the site (F5, [Updates and rollout](#updates-and-rollout)).
+3. Design first: splash, "Connect an agent" with the real MCP URL, desktop menu, about/update, and the download page on the site (F4). Drawn in Paprika before any code.
+4. Reproduce F1 on a Linux desktop with a GPU and report it to WebKit; drop the shell's software check if `auto` turns out safe there.
+5. Playwright `webkit` project for the parity, E2E and canvas perf suites; `apps/desktop/scripts/perf.mjs` for startup, memory and shutdown.
+6. `release-desktop.yml`: Linux first, then macOS and Windows once the signing decision is made; Homebrew tap and winget after that.
 
 ## Sources
 

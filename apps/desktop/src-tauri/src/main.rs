@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{Manager, RunEvent, Url};
 
 const PREFERRED_PORT: u16 = 4777;
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(7);
 const READY_PREFIX: &str = "[paprika] canvas: ";
 
 struct Server(Mutex<Option<Child>>);
@@ -23,6 +24,40 @@ fn sidecar_path() -> PathBuf {
         "paprika"
     };
     dir.join(name)
+}
+
+fn software_rendering() -> bool {
+    if !cfg!(target_os = "linux") {
+        return false;
+    }
+    if std::env::var("LIBGL_ALWAYS_SOFTWARE").is_ok_and(|v| v == "1" || v == "true") {
+        return true;
+    }
+    let has_render_node = std::fs::read_dir("/dev/dri")
+        .map(|entries| {
+            entries
+                .flatten()
+                .any(|e| e.file_name().to_string_lossy().starts_with("renderD"))
+        })
+        .unwrap_or(false);
+    !has_render_node
+}
+
+fn start_url(base: Url) -> Url {
+    let mut url = match std::env::var("PAPRIKA_DESKTOP_PATH") {
+        Ok(path) => base.join(&path).unwrap_or(base),
+        Err(_) => base,
+    };
+    let has_flag = url.query_pairs().any(|(k, _)| k == "transition");
+    if !has_flag {
+        let mode = if software_rendering() {
+            "simple"
+        } else {
+            "auto"
+        };
+        url.query_pairs_mut().append_pair("transition", mode);
+    }
+    url
 }
 
 fn port_free(port: u16) -> bool {
@@ -39,6 +74,7 @@ fn spawn_server(data_dir: &Path, web_dir: &Path) -> Result<(Child, Url), String>
     let db = data_dir.join("paprika.db");
     let mut cmd = Command::new(sidecar_path());
     cmd.arg("serve")
+        .arg("--exit-on-stdin-close")
         .arg("--db")
         .arg(&db)
         .arg("--port")
@@ -46,7 +82,7 @@ fn spawn_server(data_dir: &Path, web_dir: &Path) -> Result<(Child, Url), String>
         .arg("--host")
         .arg("127.0.0.1")
         .env("PAPRIKA_INSTALL", "desktop")
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
     if web_dir.join("_shell.html").exists() || web_dir.join("index.html").exists() {
@@ -84,10 +120,24 @@ fn spawn_server(data_dir: &Path, web_dir: &Path) -> Result<(Child, Url), String>
             Ok((child, url))
         }
         Err(_) => {
-            let _ = child.kill();
+            stop_server(child);
             Err("paprika did not report its address within 20 s".into())
         }
     }
+}
+
+fn stop_server(mut child: Child) {
+    drop(child.stdin.take());
+    let deadline = Instant::now() + SHUTDOWN_GRACE;
+    while Instant::now() < deadline {
+        match child.try_wait() {
+            Ok(Some(_)) => return,
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) => break,
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 fn show_error(app: &tauri::AppHandle, message: &str) {
@@ -125,10 +175,7 @@ fn main() {
             std::thread::spawn(move || match spawn_server(&data_dir, &web_dir) {
                 Ok((child, url)) => {
                     *handle.state::<Server>().0.lock().unwrap() = Some(child);
-                    let url = match std::env::var("PAPRIKA_DESKTOP_PATH") {
-                        Ok(path) => url.join(&path).unwrap_or(url),
-                        Err(_) => url,
-                    };
+                    let url = start_url(url);
                     if let Some(window) = handle.get_webview_window("main") {
                         let _ = window.navigate(url);
                     }
@@ -142,9 +189,8 @@ fn main() {
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
-            if let Some(mut child) = handle.state::<Server>().0.lock().unwrap().take() {
-                let _ = child.kill();
-                let _ = child.wait();
+            if let Some(child) = handle.state::<Server>().0.lock().unwrap().take() {
+                stop_server(child);
             }
         }
     });

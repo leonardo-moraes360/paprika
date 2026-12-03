@@ -29,17 +29,19 @@ Constraints:
 
 Option 1.
 
-- The shell starts `paprika serve` with the database in the app data folder, port 4777 when free (else a free port), and the bundled web app. It points the window at the server's URL. No IPC and no change to the web app.
+- The shell starts `paprika serve` with the database in the app data folder, port 4777 when free (else a free port), and the bundled web app. It points the window at the server's URL. No IPC; the web app only reads the `?transition=` flag.
 - `paprika-render` (and `paprika-sync` for team mode) ship as more sidecars next to `paprika`, where the server already looks for them.
-- The server exits when the shell dies (stdin closed), and the shell asks for a clean exit.
-- Updates use `tauri-plugin-updater` with its own signing key. The server's opt-in update notice reports `install = desktop` and hands off to it.
+- The server exits when the shell dies (`paprika serve --exit-on-stdin-close`), and the shell asks for a clean exit by closing stdin. Both are in place since the spike.
+- Updates use `tauri-plugin-updater` with its own signing key, stable and beta manifests and a staged-rollout percentage, as static files on the site. The server's opt-in update notice reports `install = desktop` and hands off to it.
+- Distribution starts with GitHub Releases and a download page; Homebrew and winget follow once builds are signed. App stores are out.
 - Docker and the plain binary stay as they are.
 
 ## Consequences
 
 - **Webview differences.** WebKitGTK (Linux) has no WebGPU, and WKWebView has it only from macOS 26. The canvas falls back to the CPU or the DOM there. WebKit becomes a target for the parity and E2E suites (Playwright `webkit` project).
-- **A crash in the webview takes the whole app down.** The spike hit one in WebKitGTK on View Transitions (F1). The web app must feature-check WebKit paths that Chromium never exercised.
+- **A crash in the webview takes the whole app down.** The spike hit one in WebKitGTK on View Transitions (F1), now avoided by the open transition flag (`auto`/`view`/`simple`). The web app must feature-check WebKit paths that Chromium never exercised.
 - **Signing costs.** macOS notarization needs an Apple Developer account (99 USD/year); Windows without Authenticode shows a SmartScreen warning. Unsigned early builds are possible but must say so.
-- **CI.** A tag-triggered `release-desktop.yml` matrix (Linux, macOS, Windows). Rust builds dominate the time.
+- **CI.** A tag-triggered `release-desktop.yml` matrix (Linux x64 and arm64, macOS universal, Windows x64). Go cross-compiles; the Rust parts build natively per runner and dominate the time.
+- **Performance.** Startup, memory, shutdown and bundle size get their own desktop perf script; canvas frame times run on a Playwright `webkit` project.
 - **Size.** About 22 MiB as a `.deb`, about 95 MiB as an AppImage, mostly the Go binary and, for AppImage, WebKitGTK.
 - **If WebKit parity proves too costly,** option 2 (Electron) keeps every other part of this decision: the sidecar, the data folder, the updater flow and the CI matrix.

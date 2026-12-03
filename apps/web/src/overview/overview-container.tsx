@@ -18,6 +18,12 @@ import { previewFor } from "./workspace-preview";
 import { showOpenFailure } from "./open-failure";
 import { OverviewNotice } from "./overview-notice";
 import { openWithTransition } from "./open-transition";
+import { hasHardwareGraphics, type OpenTransitionMode, readOpenTransitionFlag, resolveOpenTransitionMode } from "./open-transition-mode";
+
+function openTransitionMode(): OpenTransitionMode {
+  const flag = readOpenTransitionFlag();
+  return resolveOpenTransitionMode(flag, flag === "auto" && hasHardwareGraphics());
+}
 
 /** Resolves `true` once the live store shows workspace `id`, `false` after `ms` or when the server refuses the `view`. */
 function documentShown(client: LiveClient, id: string, view: Promise<void>, ms: number): Promise<boolean> {
@@ -89,6 +95,7 @@ export function OverviewContainer() {
   const onRetry = useCallback(() => void refetch(), [refetch]);
 
   const [opening, setOpening] = useState(false);
+  const transitionMode = useRef<OpenTransitionMode | null>(null);
   const inFlight = useRef(false);
   const onOpen = useCallback(
     (id: string) => {
@@ -101,6 +108,7 @@ export function OverviewContainer() {
       const start = typeof document.startViewTransition === "function" ? (update: () => Promise<void>) => document.startViewTransition(update) : null;
       void openWithTransition({
         startViewTransition: start,
+        mode: (transitionMode.current ??= openTransitionMode()),
         reducedMotion: typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
         root,
         card: document.querySelector<HTMLElement>(`[data-workspace-id="${CSS.escape(id)}"]`),

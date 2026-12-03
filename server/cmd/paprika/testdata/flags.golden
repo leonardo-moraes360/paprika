@@ -36,6 +36,7 @@
 [paprika serve]
 --db	-	string	"paprika.db"
 --doc	-	string	""
+--exit-on-stdin-close	-	bool	"false"
 --help	-h	bool	"false"
 --host	-	string	"127.0.0.1"
 --port	-p	int	"4777"

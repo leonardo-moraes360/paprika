@@ -234,6 +234,15 @@ func (s *RunningServer) Close() error {
 	return s.server.Close()
 }
 
+func (s *RunningServer) Shutdown(ctx context.Context) error {
+	s.close()
+	if err := s.server.Shutdown(ctx); err != nil {
+		_ = s.server.Close()
+		return err
+	}
+	return nil
+}
+
 type wsHub struct {
 	mu       sync.Mutex
 	conns    map[*websocket.Conn]*outbox

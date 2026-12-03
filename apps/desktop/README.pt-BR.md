@@ -23,4 +23,7 @@ pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage
 - Porta 4777 quando livre, senão uma porta livre; a URL do MCP vai para `mcp-url.txt` na mesma pasta.
 - `PAPRIKA_DESKTOP_PATH=/w/<id>` abre um workspace direto.
 
-Lacunas conhecidas (F1–F5 no spike): sem `paprika-render` embutido, o servidor pode sobreviver a um shell que caiu, o WebKitGTK cai na transição de abertura.
+- O servidor roda com `--exit-on-stdin-close`: encerra de forma limpa quando o shell sai ou cai.
+- No Linux sem nó de render DRM (ou com `LIBGL_ALWAYS_SOFTWARE=1`) a janela abre com `?transition=simple`, a transição de abertura sem View Transitions (F1 no spike).
+
+Lacunas conhecidas (F3–F5 no spike): sem `paprika-render` embutido, sem atualizador, sem interface para a URL do MCP.
