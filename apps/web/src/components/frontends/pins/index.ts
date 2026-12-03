@@ -3,6 +3,7 @@ export { PinCard } from "./pin-card";
 export { PinsPanel } from "./pins-panel";
 export { filterPins, pinCounts } from "./pins-model";
 export type {
+  PinLinks,
   NewPinFormProps,
   NewPinInput,
   PinAuthor,

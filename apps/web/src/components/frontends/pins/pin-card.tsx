@@ -11,10 +11,11 @@ import { relativeParts } from "@/lib/relative-time";
 import { useAsyncAction } from "@/lib/use-async-action";
 import { useNow } from "@/lib/use-now";
 import { targetLabel } from "./pin-target";
+import { PinText } from "./pin-text";
 import type { PinAuthor, PinCardProps } from "./types";
 import { usePinHotkeys } from "./use-pin-hotkeys";
 
-function PinCardBody({ pin, now: nowProp, clock, onReply, onSetStatus, onDelete, onShow, onClose, maxLength = 2000, className }: PinCardProps) {
+function PinCardBody({ pin, links, now: nowProp, clock, onReply, onSetStatus, onDelete, onShow, onClose, maxLength = 2000, className }: PinCardProps) {
   const { t } = useTranslation();
   const now = useNow(nowProp, clock);
   const [draft, setDraft] = useState("");
@@ -56,7 +57,9 @@ function PinCardBody({ pin, now: nowProp, clock, onReply, onSetStatus, onDelete,
             </IconButton>
           ) : null}
         </div>
-        <p className="m-0 text-base leading-[1.45] break-words whitespace-pre-wrap text-fg">{pin.text}</p>
+        <p className="m-0 text-base leading-[1.45] break-words whitespace-pre-wrap text-fg">
+          <PinText text={pin.text} links={links} />
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           <PinStatusChip status={pin.status} tone={pin.claimedBy?.tone}>
             {pin.status === "open" ? t("frontends.pins.statusOpen") : pin.status === "resolved" ? t("frontends.pins.statusResolved") : (pin.claimedBy?.name ?? t("frontends.pins.statusClaimed"))}
@@ -76,7 +79,7 @@ function PinCardBody({ pin, now: nowProp, clock, onReply, onSetStatus, onDelete,
           <div className="flex flex-col gap-2.5" role="list" aria-label={t("frontends.pins.thread")}>
             {pin.replies.map((entry) => (
               <PinReply key={entry.id} role="listitem" tone={entry.author.you ? "you" : (entry.author.tone ?? "agent-1")} author={name(entry.author)} time={ago(entry.createdAt)}>
-                {entry.text}
+                <PinText text={entry.text} links={links} />
               </PinReply>
             ))}
           </div>

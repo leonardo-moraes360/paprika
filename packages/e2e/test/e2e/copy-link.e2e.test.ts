@@ -221,5 +221,35 @@ describe.skipIf(!existsSync(webRoot))(
       expect(await currentPage(tab)).toBe("Dois");
       await tab.close();
     });
+
+    it("um link do mesmo workspace colado num pino vira uma etiqueta que leva ao nó", async () => {
+      const link = `${external.url}/w/${ws}?page=pg-dois&node=alvo`;
+      const res = await fetch(`${external.url}/api/pins`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          workspaceId: ws,
+          pageId: "pg-um",
+          nodeId: "f-um",
+          region: { x: 0, y: 0, width: 200, height: 120 },
+          text: `Use o espaçamento de ${link} aqui`,
+        }),
+      });
+      expect(res.ok).toBe(true);
+      await page
+        .getByRole("list", { name: "Páginas" })
+        .getByRole("button", { name: "Um", exact: true })
+        .click();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Shift+I");
+      const panel = page.getByTestId("pins-panel");
+      await panel.getByRole("button", { name: /Use o espaçamento de/ }).click();
+      const chip = page
+        .getByTestId("pin-card")
+        .getByRole("button", { name: "Ir para Alvo" });
+      await chip.click();
+      await expect.poll(() => selectedIds(page), POLL).toEqual(["alvo"]);
+      expect(await currentPage(page)).toBe("Dois");
+    });
   },
 );

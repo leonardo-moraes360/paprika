@@ -42,8 +42,11 @@ export type PinsPanelProps = PinClock & {
   className?: string;
 };
 
+export type PinLinks = { describe: (href: string) => string | null; open: (href: string) => void };
+
 export type PinCardProps = PinClock & {
   pin: PinEntry;
+  links?: PinLinks;
   onReply: (text: string) => Promise<unknown>;
   onSetStatus: (status: "open" | "resolved") => Promise<unknown>;
   onDelete: () => Promise<unknown>;
