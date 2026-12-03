@@ -6,6 +6,17 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-03
+
+The third release. What it brings:
+
+- **Text in any font without Chromium.** Screenshots and raster exports draw every font family again: the server fetches it from Google Fonts on first use (or reads it from a local folder offline), shapes it in Go with kerning, ligatures, right-to-left and Arabic joining, and falls back per character to Noto for CJK, Arabic, Indic, Thai and color emoji ([ADR 0016](docs/en-US/adr/0016-server-text-beyond-inter.md)). Against Chrome with the same fonts, text-only boards score 0.98 or more.
+- **Links to nodes and pages.** **Copy link** (`Alt+L`) on the canvas, the layers and the pages; a pasted link opens the node, shows as a chip in pins, and every MCP tool takes it in place of an id.
+- **New version notice**, off by default, in **About Paprika**.
+- **MCP:** every tool parameter has a description.
+
+The full list:
+
 - **New version notice, off by default.** Click the version at the bottom of the overview side menu (**About Paprika**) and tick **Tell me when there is a new version**: the server then asks GitHub for the newest release once a day (anonymous, nothing about your workspaces) and a **New version** item appears in the side menu when there is one. It opens how to update: a ready prompt for your agent (the main tab) or the Compose, image and source commands, plus **Skip this version**. Nothing updates on its own. `PAPRIKA_UPDATE_CHECK=on|off` decides on the server for every browser; a `dev` build never checks. Images built by `docker compose up --build` now report the root `package.json` version with `+src` (`0.2.0+src`) instead of `dev`. HTTP: `GET /api/version`, `PUT` and `POST /api/version/check`.
 - Every MCP tool parameter now has a description (167 were missing one), so agents and MCP directories such as Glama can tell what each argument does; a Go test keeps it that way. A `glama.json` at the repository root names the maintainer for the Glama listing.
 - Screenshots and raster exports without Chromium draw text in any font again (PAP-A-122, [ADR 0016](docs/en-US/adr/0016-server-text-beyond-inter.md)). `paprika-render` used to leave out text in any family other than Inter. Now the server fetches the family from Google Fonts on first use and caches it in `<data>/fonts/cache`, or reads it from `<data>/fonts/local` / `PAPRIKA_FONT_DIRS` offline. It shapes the text in Go (`go-text/typesetting`: kerning, ligatures, Arabic joining, right-to-left) and falls back per character to Inter and then to the Noto family of the script (CJK, Arabic, Hebrew, Indic, Thai, emoji). `warnings` names a font that could not be loaded and characters no font covers. Each font goes to the sidecar once (a new `LoadFont` call), so later screenshots send only glyph ids. Inter text and the canvas are unchanged. A space between a fallback font and the next word keeps the width of the font that owns it, not the fallback's (an emoji font's space is as wide as an emoji). Against Chrome with the same font files, text-only boards score 0.98 or more at scale 1 and 0.99 or more at scale 2.

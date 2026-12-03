@@ -6,6 +6,17 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-03
+
+A terceira versão. O que ela traz:
+
+- **Texto em qualquer fonte sem Chromium.** Screenshots e exports raster voltam a desenhar toda família de fonte: o servidor a busca no Google Fonts no primeiro uso (ou a lê de uma pasta local offline), faz o shaping em Go com kerning, ligaduras, direita para a esquerda e junção do árabe, e cai, caractere a caractere, na Noto para CJK, árabe, índicas, tailandês e emoji colorido ([ADR 0016](adr/0016-texto-no-servidor-alem-da-inter.md)). Contra o Chrome com as mesmas fontes, pranchas só de texto marcam 0,98 ou mais.
+- **Links para nós e páginas.** **Copiar link** (`Alt+L`) no canvas, nas camadas e nas páginas; um link colado abre o nó, vira chip nos pinos, e toda ferramenta MCP o aceita no lugar de um id.
+- **Aviso de versão nova**, desligado por padrão, em **Sobre o Paprika**.
+- **MCP:** todo parâmetro de ferramenta tem descrição.
+
+A lista completa:
+
 - **Aviso de versão nova, desligado por padrão.** Clique na versão no rodapé do menu lateral do overview (**Sobre o Paprika**) e marque **Avisar quando houver versão nova**: o servidor passa a perguntar ao GitHub pela versão mais nova uma vez por dia (anônimo, nada dos seus workspaces) e um item **Nova versão** aparece no menu lateral quando houver uma. Ele abre como atualizar: um prompt pronto para o seu agente (a aba principal) ou os comandos do Compose, da imagem e do código-fonte, mais **Pular esta versão**. Nada se atualiza sozinho. `PAPRIKA_UPDATE_CHECK=on|off` decide no servidor para todos os navegadores; um build `dev` nunca verifica. Imagens montadas pelo `docker compose up --build` agora informam a versão do `package.json` da raiz com `+src` (`0.2.0+src`) em vez de `dev`. HTTP: `GET /api/version`, `PUT` e `POST /api/version/check`.
 - Todo parâmetro das ferramentas MCP agora tem descrição (faltava em 167), então agentes e diretórios de MCP como o Glama entendem o que cada argumento faz; um teste Go garante isso. Um `glama.json` na raiz do repositório indica o mantenedor para a listagem no Glama.
 - Screenshots e exports raster sem Chromium voltam a desenhar texto em qualquer fonte (PAP-A-122, [ADR 0016](adr/0016-texto-no-servidor-alem-da-inter.md)). O `paprika-render` deixava de fora texto em qualquer família além da Inter. Agora o servidor busca a família no Google Fonts no primeiro uso e a guarda em `<data>/fonts/cache`, ou a lê de `<data>/fonts/local` / `PAPRIKA_FONT_DIRS` offline. Ele faz o shaping em Go (`go-text/typesetting`: kerning, ligaduras, junção do árabe, direita para a esquerda) e, caractere a caractere, cai na Inter e depois na família Noto da escrita (CJK, árabe, hebraico, índicas, tailandês, emoji). O `warnings` aponta uma fonte que não carregou e caracteres que nenhuma fonte cobre. Cada fonte vai ao sidecar uma vez (uma chamada nova, `LoadFont`), e os screenshots seguintes mandam só ids de glifo. Texto em Inter e o canvas não mudam. Um espaço entre uma fonte de fallback e a palavra seguinte mantém a largura da fonte dona dele, não a do fallback (o espaço de uma fonte de emoji é tão largo quanto um emoji). Contra o Chrome com os mesmos arquivos de fonte, pranchas só de texto marcam 0,98 ou mais na escala 1 e 0,99 ou mais na escala 2.
