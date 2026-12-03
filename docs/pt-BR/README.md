@@ -115,7 +115,7 @@ A lista completa de ferramentas e atalhos está em [Usando o canvas](canvas.md).
 | Entender como ele é construído | [Arquitetura](arquitetura.md) · [Servidor Go](../../server/README.pt-BR.md) · [Decisões (ADRs)](adr/) |
 | Conferir uma tela contra o board aprovado | [Verificação visual](verificacao-visual.md) |
 | Ver o que o MCP de outro agente ensinou sobre o nosso | [Estudo de MCP: Paper 0.5.19](research/paper-mcp-0.5.19.md) |
-| Ver o que está planejado | [Backlog](backlog.md) |
+| Ver o que está planejado | [Roadmap](ROADMAP.md) · [Backlog](backlog.md) |
 
 ## Bom saber
 

@@ -1,0 +1,29 @@
+🇺🇸 English | [🇧🇷 Português](docs/pt-BR/ROADMAP.md)
+
+# Roadmap
+
+Where Paprika is going, in three horizons. This page is the short version: every line points to the [backlog](docs/en-US/backlog.md), which holds the scope, the slices and the status. Releases are cut by hand, only with the maintainer's ok, so there are no dates here. Last revised on 2026-12-03, after v0.4.0.
+
+## Now
+
+- **Connect your agent:** a panel with ready-made configs for each MCP client ([backlog, I](docs/en-US/backlog.md#i-agent-layer-mcp-and-cli)).
+- **Design system on the canvas:** one page per workspace with tokens, components, recipes and rules, and `get_design_system` for agents (PAP-A-142, PAP-A-143).
+- **Component libraries across workspaces:** publish a versioned library once, reuse it as a linked copy anywhere (PAP-A-145..147).
+
+## Next
+
+- **Adversarial visual verification:** prove with numbers that each app screen matches its approved board, in light and dark (PAP-A-150..152).
+- **Fonts in exports:** fonts as workspace assets, `@font-face` in code exports, embedded subsets in SVG and PDF (PAP-A-154..156).
+- **Chat on the canvas:** a workspace channel shared by people and the agents connected through the MCP; no model or API key inside Paprika (PAP-A-157..159).
+- **Rendering parity and write cost:** DOM × vello at fractional zoom (PAP-A-105), and what is left of the server write cost (PAP-A-060).
+
+## Later
+
+- **Desktop app and updates:** decide ADR 0017, then the Tauri app with a signed updater and rollback ([section AH](docs/en-US/backlog.md#ah-desktop-app-with-tauri-2026-12-03), PAP-A-161).
+- **Motion:** motion tokens and animations in the app interface, with reduced motion respected (PAP-A-162..164).
+- **Team mode for the new features:** libraries and chat over team sync (PAP-A-149, PAP-A-160).
+- **Everything else marked P3** in the [backlog](docs/en-US/backlog.md): overview leftovers, MCP ergonomics, performance, style, typography and pixel art follow-ups.
+
+## How this page changes
+
+The order comes from the [backlog's priority order](docs/en-US/backlog.md#priority-order-revised-2026-12-03). When the backlog is reprioritized, this page changes in the same pull request. Ideas and bugs go through [issues](https://github.com/leonardo-moraes360/paprika/issues/new/choose).
