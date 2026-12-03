@@ -6,6 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- Um link de nó colado num pino aparece como etiqueta (PAP-A-125, parte 2). Num pino ou numa resposta, um link do mesmo workspace vira uma etiqueta com o nome do nó (`Nome +2` para vários nós, o nome da página para um link de página) que leva até ele ao clicar, como abrir o link; outros links continuam texto. Só o cartão de pino aberto a renderiza.
 - Links para um nó ou uma página (PAP-A-125, parte 1). **Copiar link** no menu do botão direito do canvas e no menu das camadas, **Copiar link da página** num menu novo nas páginas (clique direito ou Shift+F10), e `Alt+L` (a seleção, senão a página) copiam `<origem>/w/<workspace>?page=<página>&node=<id>[,<id>]`, com um toast que mostra o link (e deixa copiar à mão quando a área de transferência é recusada). Abrir o link troca para a página, seleciona os nós e centraliza a vista, sem trocar o workspace ativo do servidor; um nó que sumiu abre a página dele (ou a primeira) com um aviso. Copiar e abrir não renderizam nenhum nó do canvas além do que selecionar e trocar de página já renderizam.
 - O painel de camadas ficava vazio ao abrir uma página cujo conteúdo ainda não tinha sido carregado (uma página que a aba só tinha como esboço): agora lista as camadas da página assim que elas chegam.
 

@@ -4,6 +4,7 @@ import {
   nodeLinkPath,
   nodeLinkUrl,
   parseLinkSearch,
+  parseNodeLink,
 } from "./node-link";
 
 describe("node links", () => {
@@ -44,5 +45,20 @@ describe("node links", () => {
     expect(
       linkNodeIds(Array.from({ length: 80 }, (_, i) => `n${i}`).join(",")),
     ).toHaveLength(64);
+  });
+});
+
+describe("links in text", () => {
+  it("reads a link to a workspace, its page and its nodes", () => {
+    expect(
+      parseNodeLink("http://127.0.0.1:4777/w/ws1?page=p1&node=a,b"),
+    ).toEqual({ workspaceId: "ws1", page: "p1", node: "a,b" });
+    expect(parseNodeLink("https://team.example/w/ws%201/")).toEqual({
+      workspaceId: "ws 1",
+    });
+    expect(parseNodeLink("http://127.0.0.1:4777/")).toBeNull();
+    expect(parseNodeLink("http://127.0.0.1:4777/w/ws1/extra")).toBeNull();
+    expect(parseNodeLink("ftp://host/w/ws1")).toBeNull();
+    expect(parseNodeLink("not a url")).toBeNull();
   });
 });

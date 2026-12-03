@@ -27,6 +27,8 @@ export const appEn = {
     missingPage: "This page no longer exists",
     openedItsPage: "We opened the page {{page}}, where it was.",
     openedFirstPage: "We opened the first page.",
+    element: "Element",
+    more: "{{name}} +{{count}}",
   },
   overview: {
     loadFailed: "Could not load the workspaces.",
@@ -325,6 +327,8 @@ export const appPtBR: typeof appEn = {
     missingPage: "Esta página não existe mais",
     openedItsPage: "Abrimos a página {{page}}, onde ele estava.",
     openedFirstPage: "Abrimos a primeira página.",
+    element: "Elemento",
+    more: "{{name}} +{{count}}",
   },
   overview: {
     loadFailed: "Não foi possível carregar os workspaces.",

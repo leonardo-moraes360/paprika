@@ -6,7 +6,7 @@ import { dismissToasts } from "@/lib/notify";
 import { renderRegions, serve } from "@/test/collab-harness";
 import { makeDocument } from "@/test/live-harness";
 import type { LinkSearch } from "@/lib/node-link";
-import { OpenLink, useCopyLink } from "./use-node-link";
+import { OpenLink, useCopyLink, usePinLinks } from "./use-node-link";
 
 const writeText = vi.fn<(text: string) => Promise<void>>();
 
@@ -172,5 +172,36 @@ describe("opening a link", () => {
     expect(
       await screen.findByText("This page no longer exists"),
     ).toBeInTheDocument();
+  });
+});
+
+let pinLinks: ReturnType<typeof usePinLinks> | null = null;
+function PinProbe() {
+  pinLinks = usePinLinks();
+  return null;
+}
+
+describe("links in pins", () => {
+  it("names the node, the nodes or the page of a link to this workspace, and nothing for another one", async () => {
+    await setup([["pin", <PinProbe key="pin" />]]);
+    const base = `${window.location.origin}/w/doc-1`;
+    expect(pinLinks!.describe(`${base}?page=page-0&node=n2`)).toBe("Rect 2");
+    expect(pinLinks!.describe(`${base}?page=page-0&node=n2,n3`)).toBe(
+      "Rect 2 +1",
+    );
+    expect(pinLinks!.describe(`${base}?page=page-1`)).toBe("Page 2");
+    expect(pinLinks!.describe(`${base}?node=gone`)).toBe("Element");
+    expect(
+      pinLinks!.describe(`${window.location.origin}/w/other?node=n2`),
+    ).toBeNull();
+    expect(pinLinks!.describe("https://example.com/")).toBeNull();
+  });
+
+  it("opens a link to this workspace like the address bar does", async () => {
+    const view = await setup([["pin", <PinProbe key="pin" />]]);
+    act(() => pinLinks!.open(`${window.location.origin}/w/doc-1?node=n2`));
+    await waitFor(() =>
+      expect(view.handle.current!.state.selection).toEqual(["n2"]),
+    );
   });
 });

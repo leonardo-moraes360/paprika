@@ -47,3 +47,27 @@ export function nodeLinkUrl(
   while (end > 0 && origin[end - 1] === "/") end -= 1;
   return `${origin.slice(0, end)}${nodeLinkPath(workspaceId, pageId, ids)}`;
 }
+
+export type NodeLink = LinkSearch & { workspaceId: string };
+
+export function parseNodeLink(href: string): NodeLink | null {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (parts.length !== 2 || parts[0] !== "w") return null;
+  let workspaceId: string;
+  try {
+    workspaceId = decodeURIComponent(parts[1]!);
+  } catch {
+    return null;
+  }
+  return {
+    workspaceId,
+    ...parseLinkSearch(Object.fromEntries(url.searchParams)),
+  };
+}
