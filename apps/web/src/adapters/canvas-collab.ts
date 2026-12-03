@@ -52,7 +52,7 @@ export function toCanvasAgents(
 const samePin = (a: CanvasPin, b: CanvasPin) =>
   a.id === b.id && a.number === b.number && a.status === b.status && a.tone === b.tone && a.nodeId === b.nodeId && a.pageId === b.pageId && a.label === b.label && a.region.x === b.region.x && a.region.y === b.region.y && a.region.width === b.region.width && a.region.height === b.region.height;
 
-/** The pins the canvas draws: the ones not resolved (a resolved pin leaves the canvas), with the tone of the agent that claimed it. */
+/** The pins the canvas draws: the ones not resolved (a resolved pin leaves the canvas), with the tone of the agent that claimed it, or of the person a comment is for. */
 export function toCanvasPins(pins: readonly ServerPin[], tones: AgentTones, label: (number: number) => string, previous: readonly CanvasPin[] = []): readonly CanvasPin[] {
   const before = new Map(previous.map((pin) => [pin.id, pin]));
   const out: CanvasPin[] = [];
@@ -62,7 +62,7 @@ export function toCanvasPins(pins: readonly ServerPin[], tones: AgentTones, labe
       id: pin.id,
       number: pin.n,
       status: pin.status,
-      ...(pin.status === "claimed" && pin.claimedBy ? { tone: toneFor(pin.claimedBy, tones) } : {}),
+      ...(pin.status === "claimed" && pin.claimedBy ? { tone: toneFor(pin.claimedBy, tones) } : pin.to?.startsWith("person:") ? { tone: toneFor(pin.to, tones) } : {}),
       nodeId: pin.nodeId && !pin.nodeMissing ? pin.nodeId : null,
       pageId: pin.pageId ?? null,
       region: pin.region,

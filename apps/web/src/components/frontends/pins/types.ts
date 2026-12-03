@@ -5,6 +5,14 @@ export type { PinStatus };
 
 export type PinFilter = "open" | "resolved" | "all";
 
+export type PinAudience = "mine" | "agents" | "all";
+
+export type PinRecipient =
+  | { kind: "any-agent" }
+  | { kind: "agent"; name: string; tone?: AgentColor }
+  | { kind: "everyone"; team: boolean }
+  | { kind: "person"; name: string; you?: boolean; tone?: AgentColor };
+
 export type PinTarget = { kind: "node"; name: string } | { kind: "area"; width: number; height: number } | { kind: "missing" };
 
 export type PinAuthor = { name: string; you?: boolean; tone?: AgentColor };
@@ -26,6 +34,8 @@ export type PinEntry = {
   target: PinTarget;
   claimedBy?: { name: string; tone: AgentColor };
   replies: readonly PinReplyEntry[];
+  to: PinRecipient;
+  forMe: boolean;
 };
 
 export type PinClock = { now?: number; clock?: () => number };
@@ -35,6 +45,9 @@ export type PinsPanelProps = PinClock & {
   filter?: PinFilter;
   defaultFilter?: PinFilter;
   onFilterChange?: (filter: PinFilter) => void;
+  audience?: PinAudience;
+  defaultAudience?: PinAudience;
+  onAudienceChange?: (audience: PinAudience) => void;
   selectedId?: string | null;
   onSelectPin: (id: string) => void;
   onClose?: () => void;
@@ -50,6 +63,9 @@ export type PinCardProps = PinClock & {
   onReply: (text: string) => Promise<unknown>;
   onSetStatus: (status: "open" | "resolved") => Promise<unknown>;
   onDelete: () => Promise<unknown>;
+  recipients?: readonly PinRecipientGroup[];
+  recipientValue?: string;
+  onSetRecipient?: (value: string) => Promise<unknown>;
   onShow?: () => void;
   onClose?: () => void;
   maxLength?: number;
@@ -58,14 +74,17 @@ export type PinCardProps = PinClock & {
 
 export type PinRecipientOption = { value: string; label: string };
 
+export type PinRecipientGroup = { label: string; options: readonly PinRecipientOption[] };
+
 export type PinReference = { id: string; kind: "image" | "link"; name: string; detail?: string };
 
-export type NewPinInput = { text: string; recipient: string | null; attachRegion: boolean };
+export type NewPinInput = { text: string; recipient: string; attachRegion: boolean };
 
 export type NewPinFormProps = {
   number: number;
   target: PinTarget;
-  recipients?: readonly PinRecipientOption[];
+  recipients?: readonly PinRecipientGroup[];
+  defaultRecipient?: string;
   references?: readonly PinReference[];
   onSubmit: (input: NewPinInput) => Promise<unknown>;
   onCancel: () => void;

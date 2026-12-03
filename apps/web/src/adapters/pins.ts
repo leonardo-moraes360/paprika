@@ -1,8 +1,43 @@
-import type { PinAuthor, PinEntry, PinReplyEntry, PinTarget } from "@/components/frontends/pins";
+import type { PinAuthor, PinEntry, PinRecipient, PinReplyEntry, PinTarget } from "@/components/frontends/pins";
+import type { RawTeamStatus } from "@/data/live/protocol";
 import type { ServerPin } from "@/data/queries/pins";
 import { agentLabel, toneFor, type AgentTones } from "./agents";
 
 export type { AgentTones };
+
+/** Who can receive a comment besides the agents: the team members (by node key) and which of them is this device. */
+export type PinPeople = { team: boolean; self: string | null; members: readonly { id: string; name: string }[] };
+
+export const NO_PEOPLE: PinPeople = { team: false, self: null, members: [] };
+
+/** The people of the team status of the sidecar (`team.members`, each with `key`, `name` and `you`); no team gives `NO_PEOPLE`. */
+export function pinPeople(raw: RawTeamStatus | null | undefined): PinPeople {
+  const team = raw && typeof raw === "object" ? (raw as Record<string, unknown>).team : null;
+  if (!team || typeof team !== "object") return NO_PEOPLE;
+  const list = (team as Record<string, unknown>).members;
+  const members: { id: string; name: string }[] = [];
+  let self: string | null = null;
+  for (const member of Array.isArray(list) ? list : []) {
+    if (!member || typeof member !== "object") continue;
+    const { key, name, you } = member as Record<string, unknown>;
+    if (typeof key !== "string" || !key) continue;
+    members.push({ id: key, name: typeof name === "string" && name ? name : key.slice(0, 8) });
+    if (you === true) self = key;
+  }
+  return { team: true, self, members };
+}
+
+/** A comment is for this person when it names them or everyone on the team (in solo mode, the notes). */
+export const pinForMe = (to: string | undefined, people: PinPeople) => to === "people" || (people.self !== null && to === `person:${people.self}`);
+
+export function pinRecipient(to: string | undefined, tones: AgentTones, people: PinPeople): PinRecipient {
+  if (!to) return { kind: "any-agent" };
+  if (to === "people") return { kind: "everyone", team: people.team };
+  if (to.startsWith("agent:")) return { kind: "agent", name: agentLabel(to), tone: toneFor(to, tones) };
+  const id = to.replace(/^person:/, "");
+  const member = people.members.find((candidate) => candidate.id === id);
+  return { kind: "person", name: member?.name ?? id.slice(0, 8), you: id === people.self, tone: toneFor(to, tones) };
+}
 
 const authorOf = (actor: string, tones: AgentTones): PinAuthor => (actor === "user" ? { name: "user", you: true } : { name: agentLabel(actor), tone: toneFor(actor, tones) });
 
@@ -21,8 +56,8 @@ function repliesOf(pin: ServerPin, tones: AgentTones): PinReplyEntry[] {
 const cache = new WeakMap<ServerPin, { key: string; entry: PinEntry }>();
 
 /** Server pin to panel entry; the same pin with the same tones gives the same object (a refetch of unchanged pins re-renders no row). */
-export function toPinEntry(pin: ServerPin, tones: AgentTones): PinEntry {
-  const key = [pin.author, pin.claimedBy ?? "", ...(pin.replies?.map((reply) => reply.author) ?? []), pin.resolvedBy ?? ""].map((actor) => (actor ? (tones[actor] ?? "") : "")).join("|");
+export function toPinEntry(pin: ServerPin, tones: AgentTones, people: PinPeople = NO_PEOPLE): PinEntry {
+  const key = [pin.author, pin.claimedBy ?? "", ...(pin.replies?.map((reply) => reply.author) ?? []), pin.resolvedBy ?? "", pin.to ?? ""].map((actor) => (actor ? (tones[actor] ?? "") : "")).join("|") + `|${people.team}|${people.self ?? ""}|${people.members.map((member) => member.name).join(",")}`;
   const hit = cache.get(pin);
   if (hit && hit.key === key) return hit.entry;
   const entry: PinEntry = {
@@ -35,18 +70,20 @@ export function toPinEntry(pin: ServerPin, tones: AgentTones): PinEntry {
     target: pinTarget(pin),
     ...(pin.claimedBy ? { claimedBy: { name: agentLabel(pin.claimedBy), tone: toneFor(pin.claimedBy, tones) } } : {}),
     replies: repliesOf(pin, tones),
+    to: pinRecipient(pin.to, tones, people),
+    forMe: pinForMe(pin.to, people),
   };
   cache.set(pin, { key, entry });
   return entry;
 }
 
-export const toPinEntries = (pins: readonly ServerPin[], tones: AgentTones): PinEntry[] => pins.map((pin) => toPinEntry(pin, tones));
+export const toPinEntries = (pins: readonly ServerPin[], tones: AgentTones, people: PinPeople = NO_PEOPLE): PinEntry[] => pins.map((pin) => toPinEntry(pin, tones, people));
 
-/** Actors (`agent:<name>`) that appear in the pins, so the container can give them a tone. */
+/** Actors (`agent:<name>`, and the people a comment is for as `person:<id>`) that appear in the pins, so the container can give them a tone. */
 export function pinActors(pins: readonly ServerPin[]): string[] {
   const out = new Set<string>();
   for (const pin of pins) {
-    for (const actor of [pin.author, pin.claimedBy, pin.resolvedBy, ...(pin.replies?.map((reply) => reply.author) ?? [])]) if (actor && actor !== "user") out.add(actor);
+    for (const actor of [pin.author, pin.claimedBy, pin.resolvedBy, pin.to, ...(pin.replies?.map((reply) => reply.author) ?? [])]) if (actor && actor !== "user" && actor !== "people") out.add(actor);
   }
   return [...out];
 }

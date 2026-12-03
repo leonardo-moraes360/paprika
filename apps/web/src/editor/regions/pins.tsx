@@ -2,11 +2,11 @@ import { useFormatForDisplay } from "@tanstack/react-hotkeys";
 import { layout, type Document } from "@paprika/core";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { NewPinForm, PinCard, PinsPanel, type NewPinInput, type PinTarget } from "@/components/frontends/pins";
-import { pageOfNode } from "@/adapters/agents";
-import { pinActors, toPinEntries } from "@/adapters/pins";
+import { NewPinForm, PinCard, PinsPanel, type NewPinInput, type PinRecipientGroup, type PinTarget } from "@/components/frontends/pins";
+import { agentLabel, pageOfNode, presenceActors } from "@/adapters/agents";
+import { pinActors, pinForMe, pinPeople, toPinEntries, type PinPeople } from "@/adapters/pins";
 import { useLive, useLiveClient } from "@/data/live";
-import { useOpenPinCount, usePinActions, usePins, usePinsLiveSync, type PinRegion, type ServerPin } from "@/data/queries/pins";
+import { useOpenPins, usePinActions, usePins, usePinsLiveSync, type PinRegion, type ServerPin } from "@/data/queries/pins";
 import { showStatusToast } from "@/lib/notify";
 import { useAgentTones, useAssignTones } from "../collab";
 import { useEditor, useEditorActions } from "../editor-store";
@@ -15,13 +15,40 @@ import { usePinLinks } from "../use-node-link";
 
 const NO_PINS: readonly ServerPin[] = [];
 
-/** What the header's pins chip needs: how many pins are not resolved, and a click that opens the panel. Safe to call from the header: it reads the same cached query as the panel. */
+/** The team members and this device's key, from the team status the live store holds (none without team mode). */
+function usePinPeople(): PinPeople {
+  const team = useLive((s) => s.team);
+  return useMemo(() => pinPeople(team), [team]);
+}
+
+/** The choices of the To field: any agent and the agents in sight, then everyone on the team (a note in solo mode) and each other member. */
+function useRecipientGroups(people: PinPeople, pins: readonly ServerPin[]): PinRecipientGroup[] {
+  const { t } = useTranslation();
+  const agents = useLive((s) => s.agents);
+  return useMemo(() => {
+    const actors = new Set(presenceActors(agents).filter((actor) => actor.startsWith("agent:")));
+    for (const pin of pins) if (pin.to?.startsWith("agent:")) actors.add(pin.to);
+    const members = people.members.filter((member) => member.id !== people.self);
+    return [
+      { label: t("frontends.pins.groupAgents"), options: [{ value: "", label: t("frontends.pins.anyAgent") }, ...[...actors].map((actor) => ({ value: actor, label: agentLabel(actor) }))] },
+      {
+        label: t("frontends.pins.groupPeople"),
+        options: [{ value: "people", label: people.team ? t("frontends.pins.everyone") : t("frontends.pins.note") }, ...members.map((member) => ({ value: `person:${member.id}`, label: member.name }))],
+      },
+    ];
+  }, [agents, people, pins, t]);
+}
+
+/** What the header's comments chip needs: the open comments for this person (the chip says "N for you"), the open ones in all, and a click that opens the panel. Safe to call from the header: it reads the same cached query as the panel. */
 export function usePinsHeader() {
   const docId = useLive((s) => s.doc?.id ?? "");
-  const pins = useOpenPinCount(docId);
+  const open = useOpenPins(docId);
+  const people = usePinPeople();
+  const pins = open?.length ?? 0;
+  const pinsForYou = useMemo(() => (open ?? []).filter((pin) => pinForMe(pin.to, people)).length, [open, people]);
   const { toggleDialog } = useEditorActions();
   const onPinsClick = useCallback(() => toggleDialog("pins"), [toggleDialog]);
-  return { pins, onPinsClick };
+  return { pins, pinsForYou, onPinsClick };
 }
 
 /**
@@ -55,6 +82,7 @@ function NewPin({ docId }: { docId: string }) {
   const area = point && !point.nodeId ? point.region : null;
   const name = useLive((s) => (nodeId ? (s.doc?.nodes[nodeId]?.name ?? null) : null));
   const actions = usePinActions(docId);
+  const recipients = useRecipientGroups(usePinPeople(), pins);
   const exists = useLive((s) => (nodeId ? Boolean(s.doc?.nodes[nodeId]) : false));
   const number = useMemo(() => pins.reduce((max, pin) => Math.max(max, pin.n), 0) + 1, [pins]);
   const onCancel = useCallback(() => {
@@ -66,13 +94,13 @@ function NewPin({ docId }: { docId: string }) {
       const doc = client.store.state.doc;
       if (area) {
         // An area (or a spot) on the page in view: no node, the box the person drew.
-        const pin = await actions.create({ workspaceId: docId, pageId, nodeId: null, region: area, text: input.text });
+        const pin = await actions.create({ workspaceId: docId, pageId, nodeId: null, region: area, text: input.text, to: input.recipient });
         setTool("select");
         setPin(pin.id);
         return;
       }
       if (!doc || !nodeId || !doc.nodes[nodeId]) throw new Error(t("app.collab.pins.nodeGone"));
-      const pin = await actions.create({ workspaceId: docId, pageId: pageOfNode(doc, nodeId), nodeId, region: point?.region ?? nodeRegion(doc, nodeId), text: input.text });
+      const pin = await actions.create({ workspaceId: docId, pageId: pageOfNode(doc, nodeId), nodeId, region: point?.region ?? nodeRegion(doc, nodeId), text: input.text, to: input.recipient });
       setTool("select");
       setPin(pin.id);
     },
@@ -80,7 +108,7 @@ function NewPin({ docId }: { docId: string }) {
   );
   if (!area && (!nodeId || !exists)) return null;
   const target: PinTarget = area ? { kind: "area", width: area.width, height: area.height } : { kind: "node", name: name || (nodeId as string) };
-  return <NewPinForm key={area ? `${area.x},${area.y},${area.width},${area.height}` : nodeId} number={number} target={target} maxLength={2000} showAttachRegion={false} showChangeHint={false} submitShortcut={submitShortcut} onSubmit={onSubmit} onCancel={onCancel} />;
+  return <NewPinForm key={area ? `${area.x},${area.y},${area.width},${area.height}` : nodeId} number={number} target={target} recipients={recipients} maxLength={2000} showAttachRegion={false} showChangeHint={false} submitShortcut={submitShortcut} onSubmit={onSubmit} onCancel={onCancel} />;
 }
 
 function PinsPanels({ docId }: { docId: string }) {
@@ -94,8 +122,10 @@ function PinsPanels({ docId }: { docId: string }) {
   const tones = useAgentTones();
   const { closeDialog, setPin, select, setPage, focus } = useEditorActions();
   const selectedId = useEditor((s) => s.pinId);
+  const people = usePinPeople();
+  const recipients = useRecipientGroups(people, pins);
   useAssignTones(useMemo(() => pinActors(pins), [pins]));
-  const entries = useMemo(() => toPinEntries(pins, tones), [pins, tones]);
+  const entries = useMemo(() => toPinEntries(pins, tones, people), [pins, tones, people]);
   const selected = selectedId ? entries.find((entry) => entry.id === selectedId) : undefined;
 
   const failed = useRef(false);
@@ -129,6 +159,8 @@ function PinsPanels({ docId }: { docId: string }) {
   const pinId = selected?.id ?? "";
   const onReply = useCallback((text: string) => actions.reply(pinId, text), [actions, pinId]);
   const onSetStatus = useCallback((status: "open" | "resolved") => actions.setStatus(pinId, status), [actions, pinId]);
+  const onSetRecipient = useCallback((to: string) => actions.setTo(pinId, to), [actions, pinId]);
+  const recipientValue = pins.find((pin) => pin.id === pinId)?.to ?? "";
   const onDelete = useCallback(async () => {
     await actions.remove(pinId);
     setPin(null);
@@ -145,8 +177,21 @@ function PinsPanels({ docId }: { docId: string }) {
 
   return (
     <div className="fixed start-66 top-30 z-30 flex max-h-[calc(100dvh-8.5rem)] w-85 max-w-[calc(100vw-1.5rem)] flex-col gap-3 overflow-y-auto" data-testid="pins-region">
-      <PinsPanel pins={entries} selectedId={selectedId} onSelectPin={onSelectPin} onClose={onClose} shortcut={shortcut} />
-      {selected ? <PinCard pin={selected} links={links} onReply={onReply} onSetStatus={onSetStatus} onDelete={onDelete} onShow={onShow} onClose={onCloseCard} /> : null}
+      <PinsPanel pins={entries} defaultAudience={people.team ? "mine" : "all"} selectedId={selectedId} onSelectPin={onSelectPin} onClose={onClose} shortcut={shortcut} />
+      {selected ? (
+        <PinCard
+          pin={selected}
+          links={links}
+          recipients={recipients}
+          recipientValue={recipientValue}
+          onSetRecipient={onSetRecipient}
+          onReply={onReply}
+          onSetStatus={onSetStatus}
+          onDelete={onDelete}
+          onShow={onShow}
+          onClose={onCloseCard}
+        />
+      ) : null}
     </div>
   );
 }

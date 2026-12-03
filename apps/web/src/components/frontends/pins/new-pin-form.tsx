@@ -8,19 +8,18 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Kbd } from "@/components/ui/kbd";
 import { PinBadge, PinBubble } from "@/components/ui/pin-bubble";
 import { Pill } from "@/components/ui/pill";
-import { Select } from "@/components/ui/select";
 import { TextArea } from "@/components/ui/text-area";
 import { useAsyncAction, errorOrFallback } from "@/lib/use-async-action";
 import { targetLabel } from "./pin-target";
+import { RecipientSelect } from "./recipient-select";
 import type { NewPinFormProps } from "./types";
 import { usePinHotkeys } from "./use-pin-hotkeys";
-
-const ANY = "__any__";
 
 export function NewPinForm({
   number,
   target,
   recipients = [],
+  defaultRecipient = "",
   references = [],
   onSubmit,
   onCancel,
@@ -35,17 +34,15 @@ export function NewPinForm({
 }: NewPinFormProps) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
-  const [recipient, setRecipient] = useState(ANY);
+  const [recipient, setRecipient] = useState(defaultRecipient);
   const [attachRegion, setAttachRegion] = useState(defaultAttachRegion);
   const action = useAsyncAction();
   const scope = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const options = [{ value: ANY, label: t("frontends.pins.anyAgent") }, ...recipients];
-  
   const submit = () => {
     const body = text.trim();
     if (!body || action.pending) return undefined;
-    return action.run(() => onSubmit({ text: body, recipient: recipient === ANY ? null : recipient, attachRegion }));
+    return action.run(() => onSubmit({ text: body, recipient, attachRegion }));
   };
   usePinHotkeys(scope, { submit: () => void submit(), cancel: onCancel });
 
@@ -108,7 +105,7 @@ export function NewPinForm({
         {recipients.length > 0 ? (
           <div className="flex items-center gap-2">
             <span className="flex-1 text-sm font-semibold text-muted">{t("frontends.pins.to")}</span>
-            <Select aria-label={t("frontends.pins.to")} options={options} value={recipient} onValueChange={(next) => setRecipient(next ?? ANY)} className="w-55" fieldClassName="w-55" />
+            <RecipientSelect label={t("frontends.pins.to")} groups={recipients} value={recipient} onChange={setRecipient} />
           </div>
         ) : null}
         <div className="flex items-center gap-1.5 border-t border-line pt-3">

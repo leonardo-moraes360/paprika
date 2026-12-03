@@ -30,6 +30,7 @@ function Chip({ label, onClick, children }: { label: string; onClick?: () => voi
 export function EditorHeader({
   path,
   pins = 0,
+  pinsForYou = 0,
   onPinsClick,
   agents = 0,
   agentsOpen,
@@ -72,7 +73,13 @@ export function EditorHeader({
         <Breadcrumb label={t("frontends.editorHeader.path")} items={[...path]} className="min-w-0" />
       </div>
       <div className="flex-1" />
-      {pins > 0 ? (
+      {pinsForYou > 0 ? (
+        <Chip label={t("frontends.editorHeader.pinsForYouShow", { count: pinsForYou })} onClick={onPinsClick}>
+          <Pill tone="green" icon={<MapPin />}>
+            {t("frontends.editorHeader.pinsForYou", { count: pinsForYou })}
+          </Pill>
+        </Chip>
+      ) : pins > 0 ? (
         <Chip label={t("frontends.editorHeader.pinsShow", { count: pins })} onClick={onPinsClick}>
           <Pill tone="red" icon={<MapPin />}>
             {t("frontends.editorHeader.pinsOpen", { count: pins })}

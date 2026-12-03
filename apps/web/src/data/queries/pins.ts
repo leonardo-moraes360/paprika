@@ -20,6 +20,8 @@ export type ServerPin = {
   region: PinRegion;
   text: string;
   author: string;
+  /** Who the comment is for: `""` any agent, `"agent:<name>"`, `"people"` (everyone on the team, a note in solo mode) or `"person:<id>"`. */
+  to?: string;
   status: ServerPinStatus;
   claimedBy?: string;
   reply?: string;
@@ -29,7 +31,7 @@ export type ServerPin = {
   updatedAt: number;
 };
 
-export type NewServerPin = { workspaceId: string; pageId?: string | null; nodeId?: string | null; region: PinRegion; text: string };
+export type NewServerPin = { workspaceId: string; pageId?: string | null; nodeId?: string | null; region: PinRegion; text: string; to?: string };
 
 export const pinsKey = (workspaceId: string) => ["pins", workspaceId] as const;
 
@@ -46,8 +48,8 @@ export const pinsQuery = (workspaceId: string) =>
 
 export const usePins = (workspaceId: string) => useQuery(pinsQuery(workspaceId));
 
-/** Number of pins not resolved (open or claimed), from the same cached query as the panel. */
-export const useOpenPinCount = (workspaceId: string) => useQuery({ ...pinsQuery(workspaceId), select: (pins) => pins.filter((pin) => pin.status !== "resolved").length }).data ?? 0;
+/** Pins not resolved (open or claimed), from the same cached query as the panel. */
+export const useOpenPins = (workspaceId: string) => useQuery({ ...pinsQuery(workspaceId), select: (pins) => pins.filter((pin) => pin.status !== "resolved") }).data;
 
 /** The server announces a pins revision over the socket: refetch the list of this workspace. Mount once per editor. */
 export function usePinsLiveSync(workspaceId: string) {
@@ -68,6 +70,7 @@ export type PinActions = {
   create: (input: NewServerPin) => Promise<ServerPin>;
   setStatus: (id: string, status: "open" | "resolved") => Promise<ServerPin>;
   reply: (id: string, text: string) => Promise<ServerPin>;
+  setTo: (id: string, to: string) => Promise<ServerPin>;
   remove: (id: string) => Promise<void>;
 };
 
@@ -77,11 +80,15 @@ export function usePinActions(workspaceId: string): PinActions {
   const refresh = useCallback(() => client.invalidateQueries({ queryKey: pinsKey(workspaceId) }), [client, workspaceId]);
   const create = useMutation({
     mutationFn: (input: NewServerPin) =>
-      api<{ pin: ServerPin }>("/api/pins", jsonRequest("POST", { workspaceId: input.workspaceId, pageId: input.pageId ?? undefined, nodeId: input.nodeId ?? undefined, region: input.region, text: input.text })).then((r) => r.pin),
+      api<{ pin: ServerPin }>("/api/pins", jsonRequest("POST", { workspaceId: input.workspaceId, pageId: input.pageId ?? undefined, nodeId: input.nodeId ?? undefined, region: input.region, text: input.text, to: input.to ?? "" })).then((r) => r.pin),
     onSettled: refresh,
   });
   const patch = useMutation({
     mutationFn: ({ id, status }: { id: string; status: "open" | "resolved" }) => api<{ pin: ServerPin }>(`/api/pins/${encodeURIComponent(id)}`, jsonRequest("PATCH", { status })).then((r) => r.pin),
+    onSettled: refresh,
+  });
+  const retarget = useMutation({
+    mutationFn: ({ id, to }: { id: string; to: string }) => api<{ pin: ServerPin }>(`/api/pins/${encodeURIComponent(id)}`, jsonRequest("PATCH", { to })).then((r) => r.pin),
     onSettled: refresh,
   });
   const reply = useMutation({
@@ -95,11 +102,13 @@ export function usePinActions(workspaceId: string): PinActions {
   const { mutateAsync: createAsync } = create;
   const { mutateAsync: patchAsync } = patch;
   const { mutateAsync: replyAsync } = reply;
+  const { mutateAsync: retargetAsync } = retarget;
   const { mutateAsync: removeAsync } = remove;
   return {
     create: createAsync,
     setStatus: useCallback((id, status) => patchAsync({ id, status }), [patchAsync]),
     reply: useCallback((id, text) => replyAsync({ id, text }), [replyAsync]),
+    setTo: useCallback((id, to) => retargetAsync({ id, to }), [retargetAsync]),
     remove: removeAsync,
   };
 }

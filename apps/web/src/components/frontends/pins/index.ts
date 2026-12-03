@@ -1,7 +1,8 @@
 export { NewPinForm } from "./new-pin-form";
 export { PinCard } from "./pin-card";
 export { PinsPanel } from "./pins-panel";
-export { filterPins, pinCounts } from "./pins-model";
+export { audienceCounts, filterPins, inAudience, pinCounts } from "./pins-model";
+export { forAgents } from "./pin-target";
 export type {
   PinLinks,
   NewPinFormProps,
@@ -10,6 +11,9 @@ export type {
   PinCardProps,
   PinEntry,
   PinFilter,
+  PinAudience,
+  PinRecipient,
+  PinRecipientGroup,
   PinRecipientOption,
   PinReference,
   PinReplyEntry,

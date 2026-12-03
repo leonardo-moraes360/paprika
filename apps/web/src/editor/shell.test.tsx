@@ -553,7 +553,7 @@ describe("keyboard scope (E1)", () => {
   /** Focus on a button inside each region that is not the stage or the layers: no edit key may touch the document, the selection or the tool. */
   const regionFocus: [string, () => Promise<HTMLElement>][] = [
     ["the history", async () => within(await screen.findByRole("region", { name: "History" })).getAllByRole("button")[0]!],
-    ["the pins", async () => within(await screen.findByRole("region", { name: "Pins" })).getAllByRole("button")[0]!],
+    ["the pins", async () => within(await screen.findByRole("region", { name: "Comments" })).getAllByRole("button")[0]!],
     ["the header", async () => within(screen.getAllByRole("banner")[0]!).getAllByRole("button")[0]!],
     ["the pages panel", async () => within(screen.getByRole("list", { name: "Pages" })).getAllByRole("button")[0]!],
   ];
@@ -702,9 +702,9 @@ describe("keyboard scope (E1)", () => {
     (document.activeElement as HTMLElement | null)?.blur();
     await user.keyboard("r");
     await user.keyboard("{Shift>}i{/Shift}");
-    expect(await screen.findByRole("region", { name: "Pins" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Comments" })).toBeInTheDocument();
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Pins" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Comments" })).not.toBeInTheDocument());
     expect(selectedCount()).toBe(1);
     expect(screen.getByRole("button", { name: "Rectangle" })).toHaveAttribute("aria-pressed", "true");
     view.unmount();

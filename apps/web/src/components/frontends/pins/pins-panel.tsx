@@ -10,19 +10,33 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { relativeParts } from "@/lib/relative-time";
 import { useNow } from "@/lib/use-now";
 import { cn, focusRing } from "@/lib/utils";
-import { targetLabel } from "./pin-target";
-import { filterPins, pinCounts } from "./pins-model";
-import type { PinEntry, PinFilter, PinsPanelProps } from "./types";
+import { recipientTone, targetLabel } from "./pin-target";
+import { audienceCounts, filterPins, inAudience, pinCounts } from "./pins-model";
+import { RecipientTag } from "./recipient-tag";
+import type { PinAudience, PinEntry, PinFilter, PinsPanelProps } from "./types";
 
 const filters: PinFilter[] = ["open", "resolved", "all"];
+const audiences: PinAudience[] = ["mine", "agents", "all"];
 
-export function PinsPanel({ pins, now: nowProp, clock, filter, defaultFilter = "open", onFilterChange, selectedId = null, onSelectPin, onClose, shortcut, className }: PinsPanelProps) {
+export function PinsPanel({ pins, now: nowProp, clock, filter, defaultFilter = "open", onFilterChange, audience, defaultAudience = "all", onAudienceChange, selectedId = null, onSelectPin, onClose, shortcut, className }: PinsPanelProps) {
   const { t } = useTranslation();
   const now = useNow(nowProp, clock);
   const [inner, setInner] = useState<PinFilter>(defaultFilter);
   const current = filter ?? inner;
-  const counts = pinCounts(pins);
-  const list = filterPins(pins, current);
+  const [innerAudience, setInnerAudience] = useState<PinAudience>(defaultAudience);
+  const who = audience ?? innerAudience;
+  const counts = pinCounts(pins.filter((pin) => inAudience(pin, who)));
+  const perAudience = audienceCounts(pins);
+  const list = filterPins(pins, current, who);
+  const audienceLabels: Record<PinAudience, string> = {
+    mine: t("frontends.pins.audienceMine", { count: perAudience.mine }),
+    agents: t("frontends.pins.audienceAgents", { count: perAudience.agents }),
+    all: t("frontends.pins.audienceAll"),
+  };
+  const changeAudience = (next: PinAudience) => {
+    if (audience === undefined) setInnerAudience(next);
+    onAudienceChange?.(next);
+  };
   const labels: Record<PinFilter, string> = {
     open: t("frontends.pins.filterOpen", { count: counts.open }),
     resolved: t("frontends.pins.filterResolved", { count: counts.resolved }),
@@ -53,6 +67,13 @@ export function PinsPanel({ pins, now: nowProp, clock, filter, defaultFilter = "
           </IconButton>
         ) : null}
       </div>
+      <SegmentedControl stretch aria-label={t("frontends.pins.audience")} value={who} onValueChange={(value) => changeAudience(value as PinAudience)}>
+        {audiences.map((id) => (
+          <SegmentedControlItem key={id} value={id}>
+            {audienceLabels[id]}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
       <SegmentedControl stretch aria-label={t("frontends.pins.filter")} value={current} onValueChange={(value) => change(value as PinFilter)}>
         {filters.map((id) => (
           <SegmentedControlItem key={id} value={id}>
@@ -73,8 +94,9 @@ export function PinsPanel({ pins, now: nowProp, clock, filter, defaultFilter = "
                   onClick={() => onSelectPin(pin.id)}
                   className={cn("flex w-full cursor-pointer items-start gap-2.5 rounded-lg p-2.5 text-start transition-colors motion-reduce:transition-none hover:bg-surface aria-current:bg-surface", focusRing)}
                 >
-                  <PinBadge number={pin.number} status={pin.status} tone={pin.claimedBy?.tone} />
+                  <PinBadge number={pin.number} status={pin.status} tone={pin.claimedBy?.tone ?? recipientTone(pin.to)} />
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <RecipientTag to={pin.to} />
                     <span className="text-sm leading-[1.4] break-words text-fg">{pin.text}</span>
                     <span className="text-xs text-muted">{meta(pin)}</span>
                   </span>

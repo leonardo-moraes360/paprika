@@ -10,21 +10,24 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { relativeParts } from "@/lib/relative-time";
 import { useAsyncAction } from "@/lib/use-async-action";
 import { useNow } from "@/lib/use-now";
-import { targetLabel } from "./pin-target";
+import { recipientTone, targetLabel } from "./pin-target";
+import { RecipientSelect } from "./recipient-select";
+import { RecipientTag } from "./recipient-tag";
 import { PinText } from "./pin-text";
 import type { PinAuthor, PinCardProps } from "./types";
 import { usePinHotkeys } from "./use-pin-hotkeys";
 
-function PinCardBody({ pin, links, now: nowProp, clock, onReply, onSetStatus, onDelete, onShow, onClose, maxLength = 2000, className }: PinCardProps) {
+function PinCardBody({ pin, links, now: nowProp, clock, onReply, onSetStatus, onDelete, recipients = [], recipientValue = "", onSetRecipient, onShow, onClose, maxLength = 2000, className }: PinCardProps) {
   const { t } = useTranslation();
   const now = useNow(nowProp, clock);
   const [draft, setDraft] = useState("");
   const reply = useAsyncAction();
   const status = useAsyncAction();
   const remove = useAsyncAction();
+  const retarget = useAsyncAction();
   const scope = useRef<HTMLDivElement>(null);
-  const busy = reply.pending || status.pending || remove.pending;
-  const failure = reply.error ?? status.error ?? remove.error;
+  const busy = reply.pending || status.pending || remove.pending || retarget.pending;
+  const failure = reply.error ?? status.error ?? remove.error ?? retarget.error;
   const error = failure === null ? null : failure.trim() ? failure : t("frontends.pins.unknownError");
   const ago = (at: number) => {
     const parts = relativeParts(at, now, 30);
@@ -47,7 +50,7 @@ function PinCardBody({ pin, links, now: nowProp, clock, onReply, onSetStatus, on
     <PinBubble className={className} data-testid="pin-card">
       <div ref={scope} className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <PinBadge number={pin.number} status={pin.status} tone={pin.claimedBy?.tone} />
+          <PinBadge number={pin.number} status={pin.status} tone={pin.claimedBy?.tone ?? recipientTone(pin.to)} />
           <span className="truncate text-sm font-semibold text-fg">{name(pin.author)}</span>
           <span className="shrink-0 text-sm text-muted">{ago(pin.createdAt)}</span>
           <span className="flex-1" />
@@ -57,6 +60,14 @@ function PinCardBody({ pin, links, now: nowProp, clock, onReply, onSetStatus, on
             </IconButton>
           ) : null}
         </div>
+        {onSetRecipient && recipients.length > 0 ? (
+          <div className="flex items-center gap-2">
+            <span className="flex-1 text-sm font-semibold text-muted">{t("frontends.pins.to")}</span>
+            <RecipientSelect label={t("frontends.pins.to")} groups={recipients} value={recipientValue} disabled={busy} onChange={(next) => void retarget.run(() => onSetRecipient(next))} />
+          </div>
+        ) : (
+          <RecipientTag to={pin.to} />
+        )}
         <p className="m-0 text-base leading-[1.45] break-words whitespace-pre-wrap text-fg">
           <PinText text={pin.text} links={links} />
         </p>

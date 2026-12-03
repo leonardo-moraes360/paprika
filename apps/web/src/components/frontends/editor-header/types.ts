@@ -23,6 +23,8 @@ export type EditorHeaderTeam = {
 export type EditorHeaderProps = {
   path: readonly EditorHeaderCrumb[];
   pins?: number;
+  /** Open comments for this person (named to them or to everyone): when there are any, the chip counts these instead of every open one. */
+  pinsForYou?: number;
   onPinsClick?: () => void;
   agents?: number;
   agentsOpen?: boolean;

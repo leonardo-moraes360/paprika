@@ -17,13 +17,13 @@ export type PinProps = Omit<ComponentProps<typeof ButtonPrimitive>, "children" |
   tone?: AgentColor;
 };
 
-export function Pin({ className, number, status = "open", tone = "agent-1", pendingAnnouncement = "", ...props }: PinProps) {
+export function Pin({ className, number, status = "open", tone, pendingAnnouncement = "", ...props }: PinProps) {
   return (
     <ButtonPrimitive
       pendingAnnouncement={pendingAnnouncement}
       data-status={status}
       className={slot(
-        `inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-2 border-pin-ring text-xs font-bold shadow-pin forced-colors:border-[CanvasText] forced-colors:bg-[ButtonFace] forced-colors:text-[ButtonText] ${focusRing} focus-visible:outline-offset-1 ${status === "claimed" ? toneSurface[tone] : statuses[status]}`,
+        `inline-flex size-[26px] cursor-pointer items-center justify-center rounded-full border-2 border-pin-ring text-xs font-bold shadow-pin forced-colors:border-[CanvasText] forced-colors:bg-[ButtonFace] forced-colors:text-[ButtonText] ${focusRing} focus-visible:outline-offset-1 ${status === "resolved" ? statuses.resolved : tone || status === "claimed" ? toneSurface[tone ?? "agent-1"] : statuses.open}`,
         className,
       )}
       {...props}

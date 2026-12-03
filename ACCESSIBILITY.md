@@ -58,10 +58,10 @@ Everything in this list is checked by the end-to-end suite [`packages/e2e/test/e
 | `PageUp`, `PageDown` / with `Mod` | Bring forward, send backward / to front, to back |
 | `Enter` (canvas focused) | Select the children of the selection |
 | `Tab`, `Shift+Tab` (canvas focused) | Select the next / previous sibling |
-| `Esc` | Close the history or the pins, otherwise select the parent |
+| `Esc` | Close the history or the comments, otherwise select the parent |
 | `Alt+C` | Center the content |
 | `Alt+L` | Copy a link to the selection, otherwise to the page |
-| `Shift+I` | Show or hide the pins |
+| `Shift+I` | Show or hide the comments |
 | `V F R O T P S D G C B U A N I` | Pick a tool |
 | `F2` (layers tree) | Rename the focused layer |
 | `Ctrl+Shift+H` (layers tree) | Hide or show the focused layer |
