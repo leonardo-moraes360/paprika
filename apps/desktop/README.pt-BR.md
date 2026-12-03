@@ -15,7 +15,7 @@ cd apps/desktop/src-tauri
 pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage
 ```
 
-Os pacotes saem em `src-tauri/target/release/bundle/`. `pnpm dlx @tauri-apps/cli@2.13.0 dev` roda sem empacotar.
+`GO` e `RUSTC` trocam as ferramentas que o `prepare.mjs` roda. Os pacotes saem em `src-tauri/target/release/bundle/`. `pnpm dlx @tauri-apps/cli@2.13.0 dev` roda sem empacotar.
 
 ## Em execução
 

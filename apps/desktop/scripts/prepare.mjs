@@ -7,7 +7,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "../../..");
 const tauri = resolve(here, "../src-tauri");
 
-const triple = process.env.TAURI_TARGET_TRIPLE || execFileSync("rustc", ["--print", "host-tuple"], { encoding: "utf8" }).trim();
+const tools = { go: process.env.GO || "go", rustc: process.env.RUSTC || "rustc" };
+const run = (cmd, args, options) => execFileSync(cmd, args, options);
+
+const triple = process.env.TAURI_TARGET_TRIPLE || run(tools.rustc, ["--print", "host-tuple"], { encoding: "utf8" }).trim();
 const goTargets = {
   "x86_64-unknown-linux-gnu": ["linux", "amd64"],
   "aarch64-unknown-linux-gnu": ["linux", "arm64"],
@@ -24,8 +27,8 @@ const out = join(tauri, "binaries", `paprika-${triple}${ext}`);
 mkdirSync(dirname(out), { recursive: true });
 
 const version = process.env.PAPRIKA_VERSION || "0.0.0-desktop";
-execFileSync(
-  "go",
+run(
+  tools.go,
   ["build", "-tags", "nodynamic", "-buildvcs=false", "-trimpath", `-ldflags=-s -w -X github.com/leonardo-moraes360/paprika/server/internal/server.Version=${version}`, "-o", out, "./cmd/paprika"],
   { cwd: join(repo, "server"), stdio: "inherit", env: { ...process.env, CGO_ENABLED: "0", GOOS: goos, GOARCH: goarch } },
 );

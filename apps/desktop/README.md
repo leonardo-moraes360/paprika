@@ -15,7 +15,7 @@ cd apps/desktop/src-tauri
 pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage
 ```
 
-The bundles land in `src-tauri/target/release/bundle/`. `pnpm dlx @tauri-apps/cli@2.13.0 dev` runs it without bundling.
+`GO` and `RUSTC` override the tools `prepare.mjs` runs. The bundles land in `src-tauri/target/release/bundle/`. `pnpm dlx @tauri-apps/cli@2.13.0 dev` runs it without bundling.
 
 ## Runtime
 
