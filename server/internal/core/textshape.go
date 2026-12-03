@@ -221,6 +221,7 @@ func ShapeText(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, bo
 		outs := make([]shaping.Output, len(parts))
 		for i, p := range parts {
 			outs[i] = shaper.Shape(p)
+			fm.fixSpaces(&outs[i], runes, size)
 			if spacing != 0 {
 				addLetterSpacing(&outs[i], spacing)
 			}
@@ -275,6 +276,26 @@ func ShapeText(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, bo
 		}
 	}
 	return run
+}
+
+func (m *shapeFontmap) fixSpaces(o *shaping.Output, runes []rune, size fixed.Int26_6) {
+	for i := range o.Glyphs {
+		g := &o.Glyphs[i]
+		if !isSpaceRune(runes, g.TextIndex()) {
+			continue
+		}
+		face := m.ResolveFace(runes[g.TextIndex()])
+		if face == o.Face {
+			continue
+		}
+		gid, ok := face.NominalGlyph(runes[g.TextIndex()])
+		if !ok {
+			continue
+		}
+		adv := fixed.Int26_6(math.Round(float64(face.HorizontalAdvance(gid)) * float64(size) / float64(face.Upem())))
+		o.Advance += adv - g.Advance
+		g.Advance = adv
+	}
 }
 
 func isSpaceRune(runes []rune, i int) bool {

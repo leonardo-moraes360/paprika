@@ -8,8 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-text/typesetting/di"
 	"github.com/go-text/typesetting/font"
+	"github.com/go-text/typesetting/language"
+	"github.com/go-text/typesetting/shaping"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"golang.org/x/image/math/fixed"
 )
 
 type testFonts struct {
@@ -201,5 +205,33 @@ func TestDisplayListDrawsShapedTextWhenFontsAreGiven(t *testing.T) {
 	}
 	if wasm := BuildDisplayList(r.Doc, boxes, "", DisplayListOptions{}); wasm.Painted["fake"] {
 		t.Fatal("the browser path is unchanged")
+	}
+}
+
+func TestShapeTextGivesASpaceTheAdvanceOfTheFontThatOwnsIt(t *testing.T) {
+	fonts := newTestFonts(t)
+	inter := fonts.Face("Inter", 400, false)
+	arabic := fonts.fallback["Noto Sans Arabic"]
+	size := fixed.I(20)
+	runes := []rune("ب ")
+	shape := func(f *ShapeFace) shaping.Output {
+		return (&shaping.HarfbuzzShaper{}).Shape(shaping.Input{Text: runes, RunStart: 0, RunEnd: len(runes), Direction: di.DirectionRTL, Face: f.Face, Size: size, Script: language.Arabic})
+	}
+	out := shape(arabic)
+	fm := &shapeFontmap{chain: []*ShapeFace{inter}, fonts: fonts, byFace: map[*font.Face]*ShapeFace{}}
+	fm.fixSpaces(&out, runes, size)
+	gid, _ := inter.Face.NominalGlyph(' ')
+	want := fixed.Int26_6(math.Round(float64(inter.Face.HorizontalAdvance(gid)) * float64(size) / float64(inter.Face.Upem())))
+	for _, g := range out.Glyphs {
+		if runes[g.TextIndex()] == ' ' && g.Advance != want {
+			t.Fatalf("space advance %v, Inter %v", g.Advance, want)
+		}
+	}
+	var sum fixed.Int26_6
+	for _, g := range out.Glyphs {
+		sum += g.Advance
+	}
+	if sum != out.Advance {
+		t.Fatalf("run advance %v, glyphs %v", out.Advance, sum)
 	}
 }
