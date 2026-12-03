@@ -2512,6 +2512,58 @@ describe("API: MCP", () => {
     expect(missing.isError).toBe(true);
   });
 
+  it("comentários com Para: só os de agentes viram tarefa, os de pessoas ficam só para leitura", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const make = async (text: string, to?: string) => {
+      const res = await fetch(`${srv.url}/api/pins`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ region: { x: 0, y: 0, width: 10, height: 10 }, text, ...(to === undefined ? {} : { to }) }),
+      });
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { pin: { id: string; to: string } }).pin;
+    };
+    const forPeople = await make("Comentário para o time", "people");
+    const forOther = await make("Só para outro agente", "agent:outro");
+    const forAny = await make("Qualquer agente");
+    expect(forPeople.to).toBe("people");
+    expect(forAny.to).toBe("");
+    const badTo = await fetch(`${srv.url}/api/pins`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ region: { x: 0, y: 0, width: 1, height: 1 }, text: "x", to: "ninguém" }),
+    });
+    expect(badTo.status).toBe(400);
+
+    const texts = (r: unknown) => ((r as WithStruct).structuredContent.pins as { text: string }[]).map((p) => p.text);
+    const agents = texts(await call(client, "list_pins", {}));
+    expect(agents).toContain("Qualquer agente");
+    expect(agents).not.toContain("Comentário para o time");
+    expect(agents).not.toContain("Só para outro agente");
+    expect(texts(await call(client, "list_pins", { to: "people" }))).toEqual(["Comentário para o time"]);
+    expect(texts(await call(client, "list_pins", { to: "all" }))).toEqual(expect.arrayContaining(["Comentário para o time", "Só para outro agente"]));
+
+    const refused = (await client.callTool({ name: "claim_pin", arguments: { id: forPeople.id } })) as ToolResult;
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toContain("comment for people");
+    const other = (await client.callTool({ name: "resolve_pin", arguments: { id: forOther.id, reply: "feito" } })) as ToolResult;
+    expect(other.isError).toBe(true);
+    expect(textOf(other)).toContain("agent:outro");
+    const replied = (await call(client, "reply_pin", { id: forPeople.id, text: "Vi, obrigado" })) as WithStruct;
+    expect((replied.structuredContent.pin as { status: string }).status).toBe("open");
+
+    const patched = await fetch(`${srv.url}/api/pins/${forPeople.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ to: "" }),
+    });
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as { pin: { to: string } }).pin.to).toBe("");
+    const claimed = (await call(client, "claim_pin", { id: forPeople.id })) as WithStruct;
+    expect((claimed.structuredContent.pin as { status: string }).status).toBe("claimed");
+    for (const id of [forPeople.id, forOther.id, forAny.id]) await fetch(`${srv.url}/api/pins/${id}`, { method: "DELETE" });
+  });
+
   it("radius aceita um valor ou [tl, tr, br, bl] em frame, rect e image", async () => {
     const c = client;
     expect(textOf(await call(c, "get_design_guide", {}))).toMatch(/\[tl, tr, br, bl\]/);

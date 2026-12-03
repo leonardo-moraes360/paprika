@@ -6,6 +6,8 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- Comments have a recipient (server, MCP and team sync; the app follows in the next change). Each pin now carries `to`: any agent (the default, and every existing pin), one agent by name (`agent:<name>`), everyone (`people`) or one team member (`person:<id>`). Only comments for agents are tasks: `list_pins`, `openPins` and `wait_for_pins` show pins for any agent plus the ones named to the caller; `list_pins {to: "people" | "all"}` reads the rest. `claim_pin`, `resolve_pin` and `update_pin` refuse a comment for people or for another agent, and `reply_pin` still works on any pin. The HTTP API takes `to` on `POST /api/pins` and `PATCH /api/pins/<id>`, and team sync carries it. The database gains a `pins.recipient` column (migration 3).
+
 ## 0.3.0 - 2026-12-03
 
 The third release. What it brings:

@@ -25,12 +25,14 @@ var newPinBody = z.Object(
 	z.Field{Name: "nodeId", Schema: z.Optional(z.String())},
 	z.Field{Name: "region", Schema: pinRegionSchema},
 	z.Field{Name: "text", Schema: z.String().Min(1).Max(MaxPinText)},
+	z.Field{Name: "to", Schema: z.Optional(z.String().Max(200))},
 )
 
 var patchPinBody = z.Object(
 	z.Field{Name: "status", Schema: z.Optional(z.Enum(PinOpen, PinResolved))},
 	z.Field{Name: "text", Schema: z.Optional(z.String().Min(1).Max(MaxPinText))},
 	z.Field{Name: "reply", Schema: z.Optional(z.String().Max(MaxPinReply))},
+	z.Field{Name: "to", Schema: z.Optional(z.String().Max(200))},
 )
 
 func regionOf(o *jsonv.Object) PinRegion {
@@ -86,7 +88,7 @@ func registerPinRoutes(engine *gin.Engine, store *Store) {
 			if !ok {
 				return
 			}
-			pin, err := store.CreatePin(b.Str("workspaceId"), NewPin{PageID: b.Str("pageId"), NodeID: b.Str("nodeId"), Region: regionOf(b.Obj("region")), Text: b.Str("text")}, "user")
+			pin, err := store.CreatePin(b.Str("workspaceId"), NewPin{PageID: b.Str("pageId"), NodeID: b.Str("nodeId"), Region: regionOf(b.Obj("region")), Text: b.Str("text"), To: b.Str("to")}, "user")
 			if err != nil {
 				pinError(c.Writer, err)
 				return
@@ -142,11 +144,25 @@ func registerPinRoutes(engine *gin.Engine, store *Store) {
 				}
 				pin, err = store.ResolvePin(id, "user", reply)
 			default:
-				if !b.Has("text") {
-					send(c.Writer, 400, errBody("pass status or text"), "")
+				if b.Has("to") {
+					if err := ValidPinTo(b.Str("to")); err != nil {
+						pinError(c.Writer, err)
+						return
+					}
+				}
+				switch {
+				case b.Has("text") && b.Has("to"):
+					if pin, err = store.EditPin(id, b.Str("text")); err == nil {
+						pin, err = store.SetPinTo(id, b.Str("to"))
+					}
+				case b.Has("text"):
+					pin, err = store.EditPin(id, b.Str("text"))
+				case b.Has("to"):
+					pin, err = store.SetPinTo(id, b.Str("to"))
+				default:
+					send(c.Writer, 400, errBody("pass status, text or to"), "")
 					return
 				}
-				pin, err = store.EditPin(id, b.Str("text"))
 			}
 			if err != nil {
 				pinError(c.Writer, err)
