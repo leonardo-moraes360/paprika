@@ -327,7 +327,7 @@ func (s *Store) updatePin(id string, stmt string, args ...any) (Pin, error) {
 	return p, err
 }
 
-func (s *Store) ClaimPin(id, actor string) (Pin, error) {
+func (s *Store) workablePin(id, actor string) (Pin, error) {
 	cur, err := s.GetPin(id)
 	if err != nil {
 		return Pin{}, err
@@ -338,10 +338,26 @@ func (s *Store) ClaimPin(id, actor string) (Pin, error) {
 	if err := agentMayWork(cur, actor); err != nil {
 		return Pin{}, err
 	}
-	switch cur.Status {
-	case PinResolved:
+	if cur.Status == PinResolved {
 		return Pin{}, ErrPinResolved
-	case PinClaimed:
+	}
+	return cur, nil
+}
+
+func (s *Store) agentWorkablePin(id, actor string) (Pin, error) {
+	cur, err := s.workablePin(id, actor)
+	if err == nil && cur.Status == PinClaimed && cur.ClaimedBy != actor && strings.HasPrefix(actor, "agent:") {
+		return Pin{}, fmt.Errorf("%w (%s)", ErrPinClaimed, cur.ClaimedBy)
+	}
+	return cur, err
+}
+
+func (s *Store) ClaimPin(id, actor string) (Pin, error) {
+	cur, err := s.workablePin(id, actor)
+	if err != nil {
+		return Pin{}, err
+	}
+	if cur.Status == PinClaimed {
 		if cur.ClaimedBy == actor {
 			return cur, nil
 		}
@@ -367,21 +383,9 @@ func (s *Store) ReanchorPin(id, actor, nodeID string) (Pin, error) {
 	if nodeID == "" {
 		return Pin{}, fmt.Errorf("%w: nodeId cannot be blank", ErrPinInput)
 	}
-	cur, err := s.GetPin(id)
+	cur, err := s.agentWorkablePin(id, actor)
 	if err != nil {
 		return Pin{}, err
-	}
-	if cur.Status == PinDeleted {
-		return Pin{}, ErrNoPin
-	}
-	if err := agentMayWork(cur, actor); err != nil {
-		return Pin{}, err
-	}
-	switch {
-	case cur.Status == PinResolved:
-		return Pin{}, ErrPinResolved
-	case cur.Status == PinClaimed && cur.ClaimedBy != actor && strings.HasPrefix(actor, "agent:"):
-		return Pin{}, fmt.Errorf("%w (%s)", ErrPinClaimed, cur.ClaimedBy)
 	}
 	args, err := s.anchorArgs(cur.WorkspaceID, nodeID)
 	if err != nil {
@@ -402,21 +406,9 @@ func (s *Store) ResolvePinAt(id, actor, reply, nodeID string) (Pin, error) {
 	if len([]rune(reply)) > MaxPinReply {
 		return Pin{}, fmt.Errorf("%w: reply is longer than %d characters", ErrPinInput, MaxPinReply)
 	}
-	cur, err := s.GetPin(id)
+	cur, err := s.agentWorkablePin(id, actor)
 	if err != nil {
 		return Pin{}, err
-	}
-	if cur.Status == PinDeleted {
-		return Pin{}, ErrNoPin
-	}
-	if err := agentMayWork(cur, actor); err != nil {
-		return Pin{}, err
-	}
-	switch {
-	case cur.Status == PinResolved:
-		return Pin{}, ErrPinResolved
-	case cur.Status == PinClaimed && cur.ClaimedBy != actor && strings.HasPrefix(actor, "agent:"):
-		return Pin{}, fmt.Errorf("%w (%s)", ErrPinClaimed, cur.ClaimedBy)
 	}
 	stmt, args := resolvePinSQL, []any{reply, actor, actor}
 	if nodeID != "" {
