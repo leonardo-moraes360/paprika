@@ -254,3 +254,81 @@ func TestImportSpriteMapsOntoAPalette(t *testing.T) {
 		}
 	}
 }
+
+func TestImportSpriteBatchGrid(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	red := color.NRGBA{R: 255, A: 255}
+	sheet := spriteDataURL("image/png", pngOf(t, 4, 2, map[[2]int]color.NRGBA{{0, 0}: red, {2, 0}: red}))
+	tall := spriteDataURL("image/png", pngOf(t, 2, 4, map[[2]int]color.NRGBA{{0, 0}: red}))
+	ase := spriteDataURL("application/octet-stream", asetest.Encode(importAse(), asetest.Options{}))
+	r, text := callTool(t, m, "import_sprite", obj(
+		"items", []any{
+			obj("src", sheet, "name", "Walk", "slice", obj("width", 2.0, "height", 2.0), "tags", []any{obj("name", "walk", "from", 0.0, "to", 1.0)}),
+			obj("src", tall),
+			obj("src", ase, "name", "Knight"),
+		},
+		"grid", obj("columns", 2.0, "gap", 10.0), "pixelScale", 4.0, "x", 100.0, "y", 50.0, "label", "import cast"))
+	if r == nil {
+		t.Fatal(text)
+	}
+	sc := r.Obj("structuredContent")
+	ids := sc.Strings("spriteIds")
+	if len(ids) != 3 {
+		t.Fatalf("spriteIds %v", ids)
+	}
+	grid := sc.Obj("grid")
+	if grid.Num("columns") != 2 || grid.Num("rows") != 2 || grid.Num("cellWidth") != 16 || grid.Num("cellHeight") != 16 || grid.Num("gap") != 10 {
+		t.Fatalf("grid %v", grid)
+	}
+	nodes := s.Doc().Obj("nodes")
+	want := []struct {
+		name  string
+		x, y  float64
+		frame int
+	}{{"Walk", 100, 50, 2}, {"Sprite 2", 126, 50, 1}, {"Knight", 100, 76, 2}}
+	for i, w := range want {
+		n := nodes.Obj(ids[i])
+		if n.Str("name") != w.name || n.Num("x") != w.x || n.Num("y") != w.y || len(n.Arr("frames")) != w.frame {
+			t.Errorf("sprite %d: %s at %v,%v with %d frames, want %+v", i, n.Str("name"), n.Num("x"), n.Num("y"), len(n.Arr("frames")), w)
+		}
+	}
+	sprites := sc.Arr("sprites")
+	if sprites[0].(*jsonv.Object).Arr("tags")[0] != "walk" || !strings.Contains(strings.Join(sprites[2].(*jsonv.Object).Strings("warnings"), "\n"), "groups flattened") {
+		t.Fatalf("sprites %v", sprites)
+	}
+	if !s.CanUndo() {
+		t.Fatal("nothing to undo")
+	}
+	if ok, err := s.Undo("agent:test"); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	for _, id := range ids {
+		if nodes := s.Doc().Obj("nodes"); nodes.Has(id) {
+			t.Fatalf("undo left %s: the batch is not one step", id)
+		}
+	}
+
+	r, text = callTool(t, m, "import_sprite", obj("items", []any{obj("src", tall), obj("src", tall)}))
+	if r == nil {
+		t.Fatal(text)
+	}
+	free := r.Obj("structuredContent").Obj("grid")
+	if free.Num("columns") != 2 || free.Num("rows") != 1 {
+		t.Fatalf("default grid %v", free)
+	}
+
+	for _, c := range []struct {
+		args *jsonv.Object
+		want string
+	}{
+		{obj(), "give src (one sprite) or items"},
+		{obj("src", tall, "grid", obj("columns", 2.0)), "grid lays out items"},
+		{obj("src", tall, "items", []any{obj("src", tall)}), "src goes inside each entry of items"},
+		{obj("items", []any{obj("src", tall), obj("src", "https://example.com/a.png")}), "items[1]: src"},
+	} {
+		if r, text := callTool(t, m, "import_sprite", c.args); r != nil || !strings.Contains(text, c.want) {
+			t.Errorf("%v: %q want %q", c.args, text, c.want)
+		}
+	}
+}
