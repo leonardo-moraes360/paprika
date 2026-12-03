@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in Paprika does not work as expected.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Writing in Portuguese is fine. This issue is public: do not paste client names, keys, tokens or private files.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Screenshots help; you can paste images here.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a workspace
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Canvas and editing
+        - MCP and agents
+        - Pixel art
+        - Import and export
+        - Team and sync
+        - Workspaces overview
+        - Docs and site
+        - Other
+  - type: textarea
+    id: environment
+    attributes:
+      label: Version and environment
+      description: Filled in by the app when you open this from Paprika. Edit or delete freely.
+      render: text

@@ -1,0 +1,44 @@
+name: Idea
+description: Suggest an improvement or a new feature for Paprika.
+title: "[Idea]: "
+labels: ["idea"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping shape Paprika. Writing in Portuguese is fine.
+        This issue is public: do not paste client names, keys, tokens or private files.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the situation, not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds you tried
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Canvas and editing
+        - MCP and agents
+        - Pixel art
+        - Import and export
+        - Team and sync
+        - Workspaces overview
+        - Docs and site
+        - Other
+  - type: textarea
+    id: environment
+    attributes:
+      label: Version and environment
+      description: Filled in by the app when you open this from Paprika. Edit or delete freely.
+      render: text
