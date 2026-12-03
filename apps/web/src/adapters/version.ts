@@ -8,7 +8,7 @@ export function toVersionInfo(status: ServerVersion | undefined): VersionInfo | 
   if (!status || typeof status.version !== "string" || !status.version) return undefined;
   const install = installs.has(status.install as UpdateInstall) ? (status.install as UpdateInstall) : "source";
   const locked = locks.has(status.check?.locked as UpdateLock) ? (status.check.locked as UpdateLock) : "dev";
-  const checkedAt = status.checkedAt ? Date.parse(status.checkedAt) : NaN;
+  const checkedAt = status.checkedAt ? Date.parse(status.checkedAt) : Number.NaN;
   const latest = status.latest && typeof status.latest.version === "string" && /^https:\/\/github\.com\//.test(status.latest.url) ? { version: status.latest.version, url: status.latest.url } : undefined;
   return {
     version: status.version,

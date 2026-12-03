@@ -262,7 +262,7 @@ export function Sidebar({
                   onClick={onOpenAbout}
                   className={cn("shrink-0 cursor-pointer rounded-sm px-1 text-xs font-semibold whitespace-nowrap text-muted underline-offset-2 hover:text-fg hover:underline", focusRing)}
                 >
-                  {t("frontends.overview.sidebar.version", { version: (version ?? "").replace(/\+.*$/, "") })}
+                  {t("frontends.overview.sidebar.version", { version: (version ?? "").split("+", 1)[0] ?? "" })}
                 </button>
               ) : null}
               {showTheme ? (

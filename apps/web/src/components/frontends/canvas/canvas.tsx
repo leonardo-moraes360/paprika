@@ -312,6 +312,7 @@ function CanvasBody(props: CanvasProps) {
         <div
           ref={viewportRef}
           tabIndex={-1}
+          role="presentation"
           data-testid="viewport"
           data-viewport=""
           className={cn(

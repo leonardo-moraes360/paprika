@@ -929,12 +929,8 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			logf("erro HTTP: " + err.Error())
 		}
 	}()
-	hostForURL := opts.Host
-	if strings.Contains(hostForURL, ":") {
-		hostForURL = "[" + hostForURL + "]"
-	}
 	return &RunningServer{
-		URL:    fmt.Sprintf("http://%s:%d", hostForURL, port),
+		URL:    (&url.URL{Scheme: "http", Host: net.JoinHostPort(opts.Host, strconv.Itoa(port))}).String(),
 		Port:   port,
 		server: srv,
 		ln:     ln,

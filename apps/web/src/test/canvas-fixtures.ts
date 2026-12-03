@@ -43,11 +43,13 @@ export function everyKindDocument(): Document {
 /** Page and node ids of `everyKindDocument`. */
 export const PAGE = "page";
 
+const DEFAULT_VIEWPORT = { width: 1000, height: 800 };
+
 /**
  * jsdom has no layout. This gives the elements a size from their own inline style (a node) or from `viewport` (the canvas
  * viewport), and places a node on screen through the world's `transform`, so the code that measures the DOM gets what a browser would.
  */
-export function stubLayout(viewport = { width: 1000, height: 800 }) {
+export function stubLayout(viewport = DEFAULT_VIEWPORT) {
   const original = HTMLElement.prototype.getBoundingClientRect;
   const px = (value: string) => Number.parseFloat(value) || 0;
   const rect = (left: number, top: number, width: number, height: number): DOMRect => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;

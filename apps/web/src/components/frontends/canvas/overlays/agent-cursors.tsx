@@ -156,7 +156,7 @@ export function AgentCursors() {
       const outlines: Box[] = [];
       for (const id of agent.nodes.length > MAX_OUTLINES ? agent.nodes.slice(0, MAX_OUTLINES) : agent.nodes) {
         const box = rt.measure(id);
-        outlines.push(box ? coveredBox(box) : { x: NaN, y: NaN, width: 0, height: 0 });
+        outlines.push(box ? coveredBox(box) : { x: Number.NaN, y: Number.NaN, width: 0, height: 0 });
       }
       let frame: Box | null = null;
       if (agent.activity === "writing" && !agent.idle) {

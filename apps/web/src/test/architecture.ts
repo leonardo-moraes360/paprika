@@ -95,10 +95,11 @@ export function specifiers(scanned: Scanned): Specifier[] {
   };
   for (const match of text.matchAll(/\b(?:import|export)\b[^;'"`]*?\bfrom\s*(["'`])([^"'`]*)\1/g)) if (isCode(match)) found.push({ value: match[2] as string, dynamic: false });
   for (const match of text.matchAll(/\bimport\s*(["'`])([^"'`]*)\1/g)) if (isCode(match)) found.push({ value: match[2] as string, dynamic: false });
-  for (const match of text.matchAll(/\bimport\s*\(\s*([^)]*?)\s*\)/g)) {
+  for (const match of text.matchAll(/\bimport\s*\(([^)]*)\)/g)) {
     if (!isCode(match)) continue;
-    const literal = /^(["'`])([^"'`$]*)\1$/.exec(match[1] as string);
-    found.push(literal ? { value: literal[2] as string, dynamic: true } : { value: `<non-literal ${match[1]}>`, dynamic: true });
+    const argument = (match[1] as string).trim();
+    const literal = /^(["'`])([^"'`$]*)\1$/.exec(argument);
+    found.push(literal ? { value: literal[2] as string, dynamic: true } : { value: `<non-literal ${argument}>`, dynamic: true });
   }
   for (const match of text.matchAll(/\brequire\s*\(\s*(["'`])([^"'`]*)\1\s*\)/g)) if (isCode(match)) found.push({ value: match[2] as string, dynamic: true });
   return found;
@@ -177,6 +178,13 @@ type Frame = { kind: "paren" | "bracket" | "object" | "body" | "arrow"; open: nu
 
 const isWordChar = (char: string | undefined) => char !== undefined && /[\w$]/.test(char);
 
+const trailingWord = (text: string) => {
+  const trimmed = text.trimEnd();
+  let start = trimmed.length;
+  while (start > 0 && isWordChar(trimmed[start - 1])) start -= 1;
+  return start < trimmed.length ? trimmed.slice(start) : undefined;
+};
+
 /** What the code does at import time, from one pass over the brackets of the `code` view of a file. */
 function walk(code: string): { deferred: Range[]; depthAt: Uint16Array } {
   const deferred: Range[] = [];
@@ -246,11 +254,11 @@ function walk(code: string): { deferred: Range[]; depthAt: Uint16Array } {
     } else if (char === "{") {
       const before = skipBack(i - 1);
       const head = code.slice(Math.max(0, i - 200), i);
-      const word = /([\w$]+)\s*$/.exec(head)?.[1];
+      const word = trailingWord(head);
       if (nextBody !== null) {
         stack.push({ kind: "body", open: i, fnStart: nextBody });
         nextBody = null;
-      } else if (code[before] === ")" || /\)\s*:\s*[^{}();=]*$/.test(head) || (functionKeyword >= 0 && stack.length === functionDepth)) {
+      } else if (code[before] === ")" || /\)\s*:[^{}();=]*$/.test(head) || (functionKeyword >= 0 && stack.length === functionDepth)) {
         stack.push({ kind: "body", open: i, fnStart: functionKeyword >= 0 ? functionKeyword : -1 });
         functionKeyword = -1;
       } else if ((word && /^(?:else|try|finally|do|static)$/.test(word)) || /\bclass\b[^{;=()]*$/.test(head)) stack.push({ kind: "body", open: i, fnStart: -1 });
@@ -279,7 +287,7 @@ export function createsAtModuleScope({ code }: Scanned, pattern: RegExp) {
   for (const match of code.matchAll(pattern)) {
     const at = match.index as number;
     // The name of a function being declared (`function createPerfLog() {`) is not a call.
-    if (/\bfunction\s*\*?\s*$/.test(code.slice(Math.max(0, at - 20), at))) continue;
+    if (/\bfunction\s*(?:\*\s*)?$/.test(code.slice(Math.max(0, at - 20), at))) continue;
     if (!deferred.some(([start, end]) => at >= start && at < end)) return true;
   }
   return false;
@@ -530,7 +538,7 @@ export function typedSpecifiers(scanned: Scanned): TypedSpecifier[] {
 export const mutableState = { id: "mutable module state (let)" };
 export const mutableCollectionRule = { id: "Map or Set at module scope" };
 /** An EMPTY `Map` or `Set` is a cache waiting to be filled; one made from its contents (`new Set(["a", "b"])`) is a constant lookup table and is fine. */
-const mutableCollection = /(?<![\w$.])new\s+(?:Map|Set)\s*(?:<[^()]*?>)?\s*\(\s*\)/g;
+const mutableCollection = /(?<![\w$.])new\s+(?:Map|Set)\s*(?:<(?:[^()<>]|<(?:[^()<>]|<[^()<>]*>)*>)*>\s*)?\(\s*\)/g;
 
 const adapterPackages = [/^@paprika\/core$/];
 const adapterTypeOnlyPaths = [/^data\/live\/protocol$/, /^data\/queries\/[\w-]+$/, /^components\/frontends\/[\w-]+(?:\/[\w.-]+)?$/];

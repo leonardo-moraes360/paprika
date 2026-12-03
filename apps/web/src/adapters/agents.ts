@@ -24,8 +24,9 @@ export function toneFor(actor: string, given: Readonly<Record<string, AgentColor
   const known = given[actor];
   if (known) return known;
   let hash = 0;
-  for (const char of actor) hash = (hash * 31 + char.charCodeAt(0)) | 0;
-  return tones[Math.abs(hash) % tones.length]!;
+  for (const char of actor) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0;
+  const distance = hash > 0x7fffffff ? 0x100000000 - hash : hash;
+  return tones[distance % tones.length]!;
 }
 
 const readTools = new Set(["get_nodes", "find_nodes", "get_document_outline", "get_design_guide", "path_info", "render_screenshot", "lint_design", "export_code", "get_history", "list_workspaces", "get_selection", "export_image"]);

@@ -134,7 +134,7 @@ function alphaOf(s: string | undefined): number | undefined {
 function angleOf(s: string): number | undefined {
   const t = s.trim();
   if (t === "none") return 0;
-  const m = /^(-?\d*\.?\d+)(deg|turn|rad|grad)?$/.exec(t);
+  const m = /^(-?(?:\d+(?:\.\d+)?|\.\d+))(deg|turn|rad|grad)?$/.exec(t);
   if (!m) return undefined;
   const n = Number(m[1]);
   if (!Number.isFinite(n)) return undefined;
@@ -197,7 +197,7 @@ function peelPercent(s: string): { color: string; pct?: number } {
   }
   if (last < 0) return { color: t };
   const tail = t.slice(last + 1).trim();
-  if (/^\d*\.?\d+%$/.test(tail)) {
+  if (/^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(tail)) {
     const n = num(tail.slice(0, -1));
     if (n === undefined) return { color: t };
     return { color: t.slice(0, last).trim(), pct: n };

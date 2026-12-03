@@ -84,9 +84,11 @@ describe("E2E: clickable card links in the HTML export", () => {
     const b = await page.locator('a[href="/inner"]').boundingBox();
     await page.mouse.click(b!.x + 4, b!.y + b!.height / 2);
     await page.waitForURL("**/inner");
+    expect(new URL(page.url()).pathname).toBe("/inner");
     await page.goto("http://paprika.test/start");
     await page.mouse.click(295, 195);
     await page.waitForURL("**/card");
+    expect(new URL(page.url()).pathname).toBe("/card");
     await page.unroute("**/*");
   });
 

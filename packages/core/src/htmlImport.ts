@@ -27,7 +27,7 @@ const SKIP = new Set(["head", "script", "style", "template", "noscript", "meta",
 const INLINE = new Set(["span", "b", "strong", "i", "em", "a", "u", "small", "code", "label", "br", "sup", "sub", "mark", "abbr", "s", "font"]);
 const HEADING: Record<string, number> = { h1: 32, h2: 24, h3: 18.72, h4: 16, h5: 13.28, h6: 10.72 };
 
-const PX = /^(-?(?:\d+\.?\d*|\.\d+))(px)?$/;
+const PX = /^(-?(?:\d+(?:\.\d*)?|\.\d+))(px)?$/;
 
 function px(v: string | undefined): number | undefined {
   if (v === undefined) return undefined;
@@ -78,11 +78,29 @@ function visibleText(el: MarkupElement, pre: boolean): string {
   };
   walk(el);
   if (pre) return out;
-  return out
-    .split("\n")
-    .map((l) => l.replace(/^ +| +$/g, ""))
-    .join("\n")
-    .replace(/^\n+|\n+$/g, "");
+  return trimChar(
+    out
+      .split("\n")
+      .map((l) => trimChar(l, " "))
+      .join("\n"),
+    "\n",
+  );
+}
+
+function dropShadowOf(filter: string): RegExpExecArray | null {
+  for (let at = filter.indexOf("drop-shadow("); at >= 0; at = filter.indexOf("drop-shadow(", at + 1)) {
+    const m = /^drop-shadow\((-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\s+(\S.*)\)$/.exec(filter.slice(at));
+    if (m) return m;
+  }
+  return null;
+}
+
+function trimChar(s: string, c: string): string {
+  let start = 0;
+  let end = s.length;
+  while (start < end && s[start] === c) start++;
+  while (end > start && s[end - 1] === c) end--;
+  return s.slice(start, end);
 }
 
 function textStyleOf(css: ReadonlyMap<string, string>, tag: string, parent: TextStyle, ctx: Ctx): TextStyle {
@@ -166,7 +184,7 @@ function boxProps(node: NodeInput, css: ReadonlyMap<string, string>, ctx: Ctx, f
   if (node.type === "group") return;
   const fill = color(css.get("background-color") ?? css.get("background"), ctx);
   if (fill && (!foreign || (fill !== "transparent" && fill !== "none"))) node.fill = fill;
-  const border = /^(\d+(?:\.\d+)?)px\s+(solid|dashed|dotted|double)\s+(.+)$/.exec((css.get("border") ?? "").trim());
+  const border = /^(\d+(?:\.\d+)?)px\s+(solid|dashed|dotted|double)\s+(\S.*)$/.exec((css.get("border") ?? "").trim());
   if (border) {
     const c = color(border[3], ctx);
     if (c) {
@@ -176,7 +194,7 @@ function boxProps(node: NodeInput, css: ReadonlyMap<string, string>, ctx: Ctx, f
   }
   const radius = px(css.get("border-radius"));
   if (radius !== undefined && radius > 0 && node.type !== "ellipse") node.radius = radius;
-  const shadow = /^(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px(?:\s+(-?[\d.]+)px)?\s+(.+)$/.exec((css.get("box-shadow") ?? "").trim());
+  const shadow = /^(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px(?:\s+(-?[\d.]+)px)?\s+(\S.*)$/.exec((css.get("box-shadow") ?? "").trim());
   if (shadow) {
     const c = color(shadow[5], ctx);
     if (c) node.shadow = { x: Number(shadow[1]), y: Number(shadow[2]), blur: Number(shadow[3]), spread: Number(shadow[4] ?? 0), color: c };
@@ -216,7 +234,7 @@ function parseShadowLayers(raw: string, ctx: Ctx) {
   if (parts.length < 2 && !/^inset\b/.test(raw)) return;
   const parsed: { x: number; y: number; blur: number; spread: number; color: string; inner?: boolean }[] = [];
   for (const part of parts) {
-    const m = /^(inset\s+)?(-?\d{1,8}(?:\.\d{1,8})?)px\s+(-?\d{1,8}(?:\.\d{1,8})?)px\s+(\d{1,8}(?:\.\d{1,8})?)px(?:\s+(-?\d{1,8}(?:\.\d{1,8})?)px)?\s+(.+)$/.exec(part);
+    const m = /^(inset\s+)?(-?\d{1,8}(?:\.\d{1,8})?)px\s+(-?\d{1,8}(?:\.\d{1,8})?)px\s+(\d{1,8}(?:\.\d{1,8})?)px(?:\s+(-?\d{1,8}(?:\.\d{1,8})?)px)?\s+(\S.*)$/.exec(part);
     if (!m) return;
     const c = color(m[6], ctx);
     if (!c) return;
@@ -277,7 +295,7 @@ function parseFilterFns(raw: string): FilterIn | undefined {
 }
 
 function parseOutlineCss(css: ReadonlyMap<string, string>, ctx: Ctx): { color: string; width: number; style: "solid" | "dashed" | "dotted"; offset?: number } | undefined {
-  const m = /^(\d{1,8}(?:\.\d{1,8})?)px\s+(solid|dashed|dotted)\s+(.+)$/.exec((css.get("outline") ?? "").trim());
+  const m = /^(\d{1,8}(?:\.\d{1,8})?)px\s+(solid|dashed|dotted)\s+(\S.*)$/.exec((css.get("outline") ?? "").trim());
   if (!m) return;
   const c = color(m[3], ctx);
   if (!c) return;
@@ -326,7 +344,7 @@ function pathNode(el: MarkupElement, css: ReadonlyMap<string, string>, ctx: Ctx)
   if (cap && cap !== "round") node.strokeCap = cap;
   const join = p.attrs.get("stroke-linejoin");
   if (join && join !== "round") node.strokeJoin = join;
-  const ds = /drop-shadow\((-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\s+(.+)\)$/.exec((css.get("filter") ?? "").trim());
+  const ds = dropShadowOf((css.get("filter") ?? "").trim());
   if (ds) node.shadow = { x: Number(ds[1]), y: Number(ds[2]), blur: Number(ds[3]), spread: 0, color: ds[4] };
   return node;
 }

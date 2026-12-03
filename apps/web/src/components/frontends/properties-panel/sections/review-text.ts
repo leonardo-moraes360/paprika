@@ -21,10 +21,10 @@ const parsers: Record<string, (message: string) => ReviewText | null> = {
   "unnamed-frame": () => ({ key: "unnamed-frame", values: {} }),
   "hug-without-layout": (m) => match(m, /^(width and height|width|height) "hug" on a frame without layout/, ([axes]) => ({ key: `hug-without-layout-${axesKey(axes!)}`, values: {} })),
   overflow: (m) =>
-    match(m, /^goes outside "(.*)" \((\S+)×(\S+)\)( and will be clipped)?$/, ([parent, width, height, clipped]) => ({ key: clipped ? "overflow-clipped" : "overflow", values: { parent: parent!, width: width!, height: height! } })),
+    match(m, /^goes outside "(.*)" \(([^\s×]+)×([^\s)]+)\)( and will be clipped)?$/, ([parent, width, height, clipped]) => ({ key: clipped ? "overflow-clipped" : "overflow", values: { parent: parent!, width: width!, height: height! } })),
   "hug-was-meant": (m) => match(m, /^default 100×100 (\S+) frame;/, ([mode]) => ({ key: "hug-was-meant", values: { mode: mode! } })),
   "layout-overflow": (m) =>
-    match(m, /^(\S+) children leave "(.*)" \((\S+)×(\S+)\) on (width and height|width|height): (.*)$/, ([mode, name, width, height, axes, listed]) => ({
+    match(m, /^(\S+) children leave "(.*)" \(([^\s×]+)×([^\s)]+)\) on (width and height|width|height): (.*)$/, ([mode, name, width, height, axes, listed]) => ({
       key: `layout-overflow-${axesKey(axes!)}`,
       values: { mode: mode!, name: name!, width: width!, height: height!, listed: listed! },
     })),
@@ -36,7 +36,7 @@ const parsers: Record<string, (message: string) => ReviewText | null> = {
   "detached-sibling": (m) => match(m, /^touches no sibling in "(.*)" \(nearest gap (\S+)px\)$/, ([parent, gap]) => ({ key: "detached-sibling", values: { parent: parent!, gap: gap! } })),
   "near-gap": (m) => match(m, /^(\S+)px from "(.*)" \(under 4px\)$/, ([gap, name]) => ({ key: "near-gap", values: { gap: gap!, name: name! } })),
   "fully-hidden": (m) => match(m, /^fully hidden behind opaque "(.*)"$/, ([name]) => ({ key: "fully-hidden", values: { name: name! } })),
-  "overlapping-boards": (m) => match(m, /^overlaps "(.*)"; nearest free spot is (\S+),(\S+)$/, ([name, x, y]) => ({ key: "overlapping-boards", values: { name: name!, x: x!, y: y! } })),
+  "overlapping-boards": (m) => match(m, /^overlaps "(.*)"; nearest free spot is ([^\s,]+),(\S+)$/, ([name, x, y]) => ({ key: "overlapping-boards", values: { name: name!, x: x!, y: y! } })),
   "covered-by-overlay": (m) => match(m, /^painted above opaque frame "(.*?)" which covers it;/, ([name]) => ({ key: "covered-by-overlay", values: { name: name! } })),
 };
 

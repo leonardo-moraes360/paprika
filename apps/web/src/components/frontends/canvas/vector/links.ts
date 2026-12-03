@@ -15,8 +15,10 @@ export function attachableAt(rt: CanvasRuntime, clientX: number, clientY: number
   return null;
 }
 
+const ORIGIN: Pt = { x: 0, y: 0 };
+
 /** An end of an arrow at a screen point: the node under it, else the point itself (rounded, relative to `origin` — the corner of the arrow's parent). */
-export function endAt(rt: CanvasRuntime, clientX: number, clientY: number, origin: Pt = { x: 0, y: 0 }, exclude?: string): ConnectorEnd {
+export function endAt(rt: CanvasRuntime, clientX: number, clientY: number, origin: Pt = ORIGIN, exclude?: string): ConnectorEnd {
   const id = attachableAt(rt, clientX, clientY, exclude);
   if (id) return { nodeId: id };
   const p = rt.toWorld(clientX, clientY);

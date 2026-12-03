@@ -15,5 +15,9 @@ export function WasmCanvas({ layer }: { layer: WasmLayer }) {
   const [kept, setKept] = useState<"cpu" | "gpu" | null>(mode === "dom" ? null : mode);
   if (mode !== "dom" && mode !== kept) setKept(mode);
   if (!kept) return null;
-  return <canvas key={kept} ref={layer.setCanvas} data-mode={kept} data-testid="wasm-layer" aria-hidden="true" className={cn("pointer-events-none absolute inset-0 size-full", mode === "dom" && "invisible")} />;
+  return (
+    <div aria-hidden="true" className="contents">
+      <canvas key={kept} ref={layer.setCanvas} data-mode={kept} data-testid="wasm-layer" className={cn("pointer-events-none absolute inset-0 size-full", mode === "dom" && "invisible")} />
+    </div>
+  );
 }

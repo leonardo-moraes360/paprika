@@ -134,7 +134,7 @@ describe("loading and the backend", () => {
     expect(canvas).toHaveAttribute("data-backend", "cpu");
     expect(canvas.dataset.detail).toBe("no adapter · forced by mode=cpu");
     expect(canvas.dataset.creates).toBe("1");
-    expect(canvas).toHaveAttribute("aria-hidden", "true");
+    expect(canvas.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
   it("reports webgpu with the adapter when the module has a hardware one", async () => {
@@ -149,7 +149,7 @@ describe("loading and the backend", () => {
     await elapse();
     const canvas = layer(viewport)!;
     expect([canvas.width, canvas.height]).toEqual([1000, 800]);
-    expect(canvas.nextElementSibling).toBe(world);
+    expect(canvas.parentElement!.nextElementSibling).toBe(world);
     expect(canvas.className).toContain("pointer-events-none");
   });
 

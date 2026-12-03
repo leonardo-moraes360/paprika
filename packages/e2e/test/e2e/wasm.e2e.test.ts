@@ -493,7 +493,7 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
     await expect.poll(() => layerAttr(page, "data-backend")).toMatch(/^(cpu|webgpu)$/);
     await chooseRenderer(page, "dom");
     await expect.poll(() => layerAttr(page, "data-requested")).toBe("dom");
-    expect(await page.getByTestId("wasm-layer").getAttribute("aria-hidden")).toBe("true");
+    expect(await page.getByTestId("wasm-layer").evaluate((el) => el.closest('[aria-hidden="true"]') !== null)).toBe(true);
     expect(await layerAttr(page, "data-creates")).toBe("1");
     // And so is going back to the DOM.
     await page.goto(await canvasUrl());

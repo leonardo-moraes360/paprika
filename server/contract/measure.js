@@ -1,5 +1,10 @@
 (() => {
   const r2 = (v) => Math.round(v * 100) / 100;
+  const trimSpaces = (t) => {
+    let end = t.length;
+    while (end > 0 && t[end - 1] === " ") end--;
+    return t.slice(0, end);
+  };
   const els = Array.from(document.querySelectorAll("[data-paprika-id]"));
   for (const el of els) el.style.transform = "none";
   const boxes = {};
@@ -36,7 +41,7 @@
     if (!out.length) continue;
     const offset = base - out[0].top;
     lines[id] = out
-      .map((l) => ({ t: l.t.replace(/ +$/, ""), x: r2(l.x - b.left), y: r2(l.top + offset - b.top) }))
+      .map((l) => ({ t: trimSpaces(l.t), x: r2(l.x - b.left), y: r2(l.top + offset - b.top) }))
       .filter((l) => l.t);
   }
   return { boxes, lines };
