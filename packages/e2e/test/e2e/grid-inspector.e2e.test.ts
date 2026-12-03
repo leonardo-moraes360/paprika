@@ -95,13 +95,14 @@ describe.skipIf(!existsSync(webDist))("E2E: grade no inspector e no canvas (ADR 
       await page.mouse.move(gap.x + gap.width / 2, gap.y + gap.height / 2);
       await page.mouse.down();
       await page.mouse.move(gap.x + gap.width / 2 + 24, gap.y + gap.height / 2, { steps: 6 });
-      await expect.poll(() => page.locator('[data-testid="grid-gap-value"]').textContent(), POLL).toMatch(/^gap coluna \d+$/);
-      expect(await page.locator('[data-testid="grid-gap-band"]').count()).toBe(1);
+      await expect.poll(() => page.locator('[data-testid="spacing-hint"]').textContent(), POLL).toMatch(/^Gap entre colunas · \d+$/);
+      expect(await page.locator('[data-testid="spacing-band"]').count()).toBe(1);
       await page.screenshot({ path: join(process.env.PAPRIKA_SHOTS ?? "/tmp", `grid-gap-drag-${renderer}.png`) });
       expect((await layoutOf()).gap).toBe(12);
       await page.mouse.up();
       await expect.poll(async () => (await layoutOf()).gap as number, POLL).toBeGreaterThan(12);
-      expect(await page.locator('[data-testid="grid-gap-value"]').count()).toBe(0);
+      await page.mouse.move(gap.x - 200, gap.y - 200);
+      await expect.poll(() => page.locator('[data-testid="spacing-hint"]').count(), POLL).toBe(0);
       await page.keyboard.press("ControlOrMeta+z");
       await expect.poll(async () => (await layoutOf()).gap, POLL).toBe(12);
 

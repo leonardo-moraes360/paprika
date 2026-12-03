@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Gradient } from "@paprika/core";
 import { angleFrom, dragGradient, gradientEnds, nudgeGradient, parseHandle, placeHandles } from "./gradient";
 import { closesPath, dragAnchor, penAnchor, penOps, withoutDoublePress } from "./pen";
-import { gridGapHandles, layoutAfterDrag, layoutAfterStep, packPadding, paddingAfterDrag, spacingHandles, unchangedSpacing, worldDeltaToLocal } from "./spacing";
+import { gridGapHandles, layoutAfterDrag, layoutAfterStep, packPadding, paddingAfterDrag, paddingBand, spacingHandles, unchangedSpacing, worldDeltaToLocal } from "./spacing";
 import { toSvgPoint } from "./path-edit";
 
 const paint = { stroke: "stroke-value", fill: "fill-value" };
@@ -123,6 +123,21 @@ describe("spacing handles", () => {
     expect(handles.find((h) => h.id === "padding-bottom")).toMatchObject({ x: 100, y: 70 });
     expect(handles.find((h) => h.id === "padding-left")).toMatchObject({ x: 40, y: 50 });
     expect(handles.find((h) => h.id === "gap-0")).toMatchObject({ kind: "gap", x: 95, y: 40, axis: "x" });
+  });
+
+  it("gives each gap the band it spaces and each padding side its own band", () => {
+    const row = spacingHandles({ w: 200, h: 100 }, [10, 20, 30, 40], [box(40, 10, 50, 60), box(100, 10, 50, 60)], "row");
+    expect(row.find((h) => h.id === "gap-0")?.band).toEqual({ x: 90, y: 10, w: 10, h: 60 });
+    const column = spacingHandles({ w: 100, h: 200 }, [0, 0, 0, 0], [box(10, 0, 80, 50), box(10, 70, 80, 50)], "column");
+    expect(column.find((h) => h.id === "gap-0")?.band).toEqual({ x: 10, y: 50, w: 80, h: 20 });
+    const wrapped = spacingHandles({ w: 200, h: 200 }, [0, 0, 0, 0], [box(0, 0, 80, 50), box(90, 0, 80, 50), box(0, 60, 80, 50)], "row");
+    expect(wrapped.filter((h) => h.kind === "gap")[1]?.band).toEqual({ x: 0, y: 50, w: 170, h: 10 });
+    const frame = { w: 200, h: 100 };
+    const pad: [number, number, number, number] = [10, 20, 30, 40];
+    expect(paddingBand(frame, pad, "top")).toEqual({ x: 0, y: 0, w: 200, h: 10 });
+    expect(paddingBand(frame, pad, "right")).toEqual({ x: 180, y: 0, w: 20, h: 100 });
+    expect(paddingBand(frame, pad, "bottom")).toEqual({ x: 0, y: 70, w: 200, h: 30 });
+    expect(paddingBand(frame, pad, "left")).toEqual({ x: 0, y: 0, w: 40, h: 100 });
   });
 
   it("puts a gap handle between the lines of a wrapped layout too", () => {
