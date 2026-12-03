@@ -88,6 +88,21 @@ describe("PagesPanel", () => {
     expect(within(row("Archive")).queryByRole("img")).not.toBeInTheDocument();
   });
 
+  it("pins a Design system entry above the pages that opens the page and shows when it is active", async () => {
+    const onOpenDs = vi.fn();
+    const { rerender } = setup({ designSystem: { active: false, onOpen: onOpenDs } });
+    const entry = screen.getByTestId("design-system-entry");
+    await userEvent.click(within(entry).getByRole("button", { name: "Design system" }));
+    expect(onOpenDs).toHaveBeenCalledTimes(1);
+    rerender(<PagesPanel pages={pages} activePageId={null} onOpen={vi.fn()} onCreate={vi.fn()} onRename={vi.fn()} onDelete={vi.fn()} designSystem={{ active: true, onOpen: onOpenDs }} />);
+    expect(within(screen.getByTestId("design-system-entry")).getByRole("button", { name: "Design system" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("has no Design system entry when the workspace has none", () => {
+    setup();
+    expect(screen.queryByTestId("design-system-entry")).toBeNull();
+  });
+
   it("opens a page when it is clicked", async () => {
     const user = userEvent.setup();
     const { onOpen } = setup();

@@ -1,0 +1,111 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import "@/i18n";
+import { DesignSystemPage, type DesignSystemPageProps, type DsSection } from "./index";
+
+const local: DsSection = {
+  key: "local",
+  tokenGroups: [
+    { title: "brand", kind: "color", tokens: [{ name: "accent", value: "#c43d27", modes: ["#ff7a5c"] }] },
+    { title: "space", kind: "scale", tokens: [{ name: "space.4", value: "4", length: 4 }, { name: "space.8", value: "8", length: 8 }] },
+  ],
+  componentGroups: [{ title: "Buttons", components: [{ id: "btn", name: "Primary button", size: "120 × 40", props: ["size: sm | md"], slots: [] }] }],
+  rules: [
+    { id: "r1", text: "Colors come from tokens.", check: { kind: "token-only", props: ["fill"] }, editable: true },
+    { id: "r2", text: "Short sentences.", editable: true },
+  ],
+};
+const inherited: DsSection = { key: "lib@3", library: { id: "lib", name: "Brand", version: 3 }, tokenGroups: [], componentGroups: [], rules: [{ id: "x1", text: "One primary per view.", editable: false }] };
+
+function setup(props: Partial<DesignSystemPageProps> = {}) {
+  const handlers = { onSaveRule: vi.fn(async () => {}), onDeleteRule: vi.fn(async () => {}), onOpenComponent: vi.fn(), onOpenLibrary: vi.fn() };
+  render(
+    <DesignSystemPage
+      sections={[inherited, local]}
+      modes={["dark"]}
+      counts={{ tokens: 3, components: 1, rules: 3, localRules: 2 }}
+      ruleOptions={{ collections: ["space"], fontTokens: [], tokens: ["accent", "space.4", "space.8"], components: [{ id: "btn", name: "Primary button" }] }}
+      newRuleId="r3"
+      lintCounts={{ r1: 2 }}
+      {...handlers}
+      {...props}
+    />,
+  );
+  return handlers;
+}
+
+describe("DesignSystemPage", () => {
+  it("shows the inherited part read only, apart from the local one, with the library and its counts", async () => {
+    const h = setup();
+    const lib = screen.getByTestId("ds-inherited-lib");
+    expect(within(lib).getByText("One primary per view.")).toBeTruthy();
+    expect(within(lib).queryByRole("button", { name: /Edit rule/ })).toBeNull();
+    expect(within(lib).getByText("Brand v3")).toBeTruthy();
+    await userEvent.click(within(lib).getByRole("button", { name: "Open in library" }));
+    expect(h.onOpenLibrary).toHaveBeenCalledWith("lib");
+    const mine = screen.getByTestId("ds-local");
+    expect(within(mine).getByRole("button", { name: "Edit rule r1" })).toBeTruthy();
+    expect(within(mine).getByText("checked by the lint · token-only")).toBeTruthy();
+    expect(within(mine).getByText("2 findings")).toBeTruthy();
+    expect(within(mine).getByText("guidance only")).toBeTruthy();
+    expect(screen.getByText("3 tokens · 1 components · 3 rules (2 local)")).toBeTruthy();
+  });
+
+  it("draws swatches per mode, the scale and the components, and opens a component on the canvas", async () => {
+    const h = setup();
+    const row = document.querySelector('[data-token="accent"]') as HTMLElement;
+    expect(within(row).getByLabelText("#c43d27")).toBeTruthy();
+    expect(within(row).getByLabelText("#ff7a5c")).toBeTruthy();
+    expect(document.querySelector('[data-token="space.8"]')).toBeTruthy();
+    const card = document.querySelector('[data-component="btn"]') as HTMLElement;
+    expect(within(card).getByText("size: sm | md")).toBeTruthy();
+    await userEvent.click(within(card).getByRole("button", { name: "Open on the canvas" }));
+    expect(h.onOpenComponent).toHaveBeenCalledWith("btn");
+  });
+
+  it("edits a rule in place and saves it as one rule with its check", async () => {
+    const h = setup();
+    await userEvent.click(screen.getByRole("button", { name: "Edit rule r2" }));
+    const editor = screen.getByTestId("ds-rule-editor");
+    const text = within(editor).getByRole("textbox", { name: "Text" });
+    await userEvent.clear(text);
+    await userEvent.type(text, "Spacing follows the scale.");
+    await userEvent.click(within(editor).getByRole("radio", { name: /scale · a value/ }));
+    await userEvent.click(within(editor).getByRole("button", { name: "Save rule" }));
+    expect(h.onSaveRule).toHaveBeenCalledWith({ id: "r2", text: "Spacing follows the scale.", check: { kind: "scale", props: ["gap", "padding"], collection: "space" } }, "r2");
+    expect(screen.queryByTestId("ds-rule-editor")).toBeNull();
+  });
+
+  it("a new rule needs a text, takes the new id, and Escape cancels", async () => {
+    const h = setup();
+    await userEvent.click(screen.getByRole("button", { name: "New rule" }));
+    const editor = screen.getByTestId("ds-rule-editor");
+    await userEvent.click(within(editor).getByRole("button", { name: "Save rule" }));
+    expect(within(editor).getByText("Write the rule's text.")).toBeTruthy();
+    expect(h.onSaveRule).not.toHaveBeenCalled();
+    await userEvent.type(within(editor).getByRole("textbox", { name: "Text" }), "Frases curtas.");
+    await userEvent.click(within(editor).getByRole("button", { name: "Save rule" }));
+    expect(h.onSaveRule).toHaveBeenCalledWith({ id: "r3", text: "Frases curtas." }, null);
+    await userEvent.click(screen.getByRole("button", { name: "New rule" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("ds-rule-editor")).toBeNull();
+  });
+
+  it("keeps the editor open with the error when saving fails, and deletes a rule", async () => {
+    const h = setup({ onSaveRule: vi.fn(async () => Promise.reject(new Error("refused"))) });
+    await userEvent.click(screen.getByRole("button", { name: "Edit rule r1" }));
+    await userEvent.click(within(screen.getByTestId("ds-rule-editor")).getByRole("button", { name: "Save rule" }));
+    expect(await screen.findByText("refused")).toBeTruthy();
+    expect(screen.getByTestId("ds-rule-editor")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete rule r2" }));
+    expect(h.onDeleteRule).toHaveBeenCalledWith("r2");
+  });
+
+  it("read only hides editing", () => {
+    setup({ readOnly: true });
+    expect(screen.queryByRole("button", { name: /Edit rule/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New rule" })).toBeNull();
+  });
+});

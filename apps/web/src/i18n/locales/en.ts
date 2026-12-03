@@ -11,6 +11,7 @@ import { workspaceNoticeEn } from "./frontends/workspaceNotice";
 import { updateNoticeEn } from "./frontends/updateNotice";
 import { suggestionEn } from "./frontends/suggestion";
 import { historyPanelEn } from "./frontends/historyPanel";
+import { designSystemEn } from "./frontends/designSystem";
 import { teamEn } from "./frontends/team";
 import { agentsEn } from "./frontends/agents";
 import { pinsEn } from "./frontends/pins";
@@ -57,6 +58,7 @@ export const en = {
     pins: pinsEn,
     team: teamEn,
     historyPanel: historyPanelEn,
+    designSystem: designSystemEn,
     workspaceNotice: workspaceNoticeEn,
     updateNotice: updateNoticeEn,
     suggestion: suggestionEn,
@@ -77,6 +79,7 @@ export const en = {
     },
     pagesPanel: {
       title: "Pages",
+      designSystem: "Design system",
       newPage: "New page",
       pageList: "Pages",
       empty: "No pages yet.",
