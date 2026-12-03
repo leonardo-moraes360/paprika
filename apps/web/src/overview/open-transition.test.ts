@@ -101,6 +101,39 @@ describe("openWithTransition", () => {
     expect(root.dataset.viewTransition).toBeUndefined();
     expect(card.style.getPropertyValue("view-transition-name")).toBe("");
   });
+
+  describe("simple mode", () => {
+    it("never starts a view transition and navigates when the document is in hand within 300 ms", async () => {
+      const { deps, log, root } = setup({ mode: "simple", readyAt: 120 });
+      const done = openWithTransition(deps);
+      await vi.advanceTimersByTimeAsync(120);
+      await expect(done).resolves.toBe("plain");
+      expect(log).toEqual(["navigate@120"]);
+      expect(root.dataset.viewTransition).toBeUndefined();
+    });
+
+    it("covers a slow load with the pattern for the fade-in plus one cycle, then navigates without a view transition", async () => {
+      const { deps, log } = setup({ mode: "simple", readyAt: 400 });
+      const done = openWithTransition(deps);
+      await vi.advanceTimersByTimeAsync(OPEN_TIMING.threshold);
+      expect(log).toEqual(["pattern@300"]);
+      await vi.advanceTimersByTimeAsync(OPEN_TIMING.fadeIn + OPEN_TIMING.cycle);
+      await expect(done).resolves.toBe("pattern-simple");
+      expect(log).toEqual(["pattern@300", "navigate@1200"]);
+    });
+
+    it("still navigates at once where the browser has no View Transitions API", async () => {
+      const { deps, log } = setup({ mode: "simple", startViewTransition: null, readyAt: null });
+      await expect(openWithTransition(deps)).resolves.toBe("plain");
+      expect(log).toEqual(["navigate@0"]);
+    });
+
+    it("navigates at once with prefers-reduced-motion", async () => {
+      const { deps, log } = setup({ mode: "simple", reducedMotion: true, readyAt: null });
+      await expect(openWithTransition(deps)).resolves.toBe("plain");
+      expect(log).toEqual(["navigate@0"]);
+    });
+  });
 });
 
 describe("cardInsets", () => {

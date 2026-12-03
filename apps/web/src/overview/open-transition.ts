@@ -1,3 +1,5 @@
+import type { OpenTransitionMode } from "./open-transition-mode";
+
 /**
  * Timing of the passage from the overview to the canvas (design "App · nova interface", page "2 · Editor",
  * "Transição da home para o canvas"). The CSS in `styles.css` (`.brand-pattern*`, `::view-transition-*`) uses the
@@ -21,13 +23,15 @@ export const OPEN_TIMING = {
 } as const;
 
 export type OpenTransitionKind = "open-fade" | "open-card" | "open-reveal";
-export type OpenPath = "plain" | "fade" | "card" | "pattern";
+export type OpenPath = "plain" | "fade" | "card" | "pattern" | "pattern-simple";
 
 type ViewTransitionLike = { finished: Promise<unknown> };
 
 export type OpenTransitionDeps = {
   /** `document.startViewTransition` bound to the document, or `null` where the browser has none. */
   startViewTransition: ((update: () => Promise<void>) => ViewTransitionLike) | null;
+  /** `simple` never calls `startViewTransition` (see `open-transition-mode.ts`); absent means `view`. */
+  mode?: OpenTransitionMode;
   reducedMotion: boolean;
   /** `<html>`: carries `data-view-transition` (which CSS applies) and the card's box (`--open-*`). */
   root: HTMLElement;
@@ -76,6 +80,8 @@ async function run(deps: OpenTransitionDeps, kind: OpenTransitionKind) {
 /**
  * Opens a workspace from its card.
  * - No View Transitions API: navigates (the route shows its own opening state).
+ * - `simple` mode (no hardware graphics, or forced), where the API exists: no view transition. With `prefers-reduced-motion` or the document in
+ *   hand within 300 ms it navigates; otherwise the brand pattern covers the wait as below, and the route replaces it.
  * - `prefers-reduced-motion`: a 150 ms fade, no pattern.
  * - Document in hand within 300 ms: the card becomes the canvas (shared element `paprika-open`), 250 ms.
  * - Otherwise: the brand pattern covers the screen (300 ms fade-in), swaps colors every 300 ms while the document
@@ -86,6 +92,7 @@ export async function openWithTransition(deps: OpenTransitionDeps): Promise<Open
     await deps.navigate();
     return "plain";
   }
+  if (deps.mode === "simple") return openSimple(deps);
   if (deps.reducedMotion) {
     await run(deps, "open-fade");
     return "fade";
@@ -97,11 +104,25 @@ export async function openWithTransition(deps: OpenTransitionDeps): Promise<Open
     await run(deps, "open-card");
     return "card";
   }
+  await holdPattern(deps);
+  await run(deps, "open-reveal");
+  return "pattern";
+}
+
+async function holdPattern(deps: OpenTransitionDeps) {
   deps.showPattern();
   const shownAt = deps.now();
   await deps.ready(OPEN_TIMING.settle);
   const least = OPEN_TIMING.fadeIn + OPEN_TIMING.cycle - (deps.now() - shownAt);
   if (least > 0) await deps.sleep(least);
-  await run(deps, "open-reveal");
-  return "pattern";
+}
+
+async function openSimple(deps: OpenTransitionDeps): Promise<OpenPath> {
+  if (deps.reducedMotion || (await deps.ready(OPEN_TIMING.threshold))) {
+    await deps.navigate();
+    return "plain";
+  }
+  await holdPattern(deps);
+  await deps.navigate();
+  return "pattern-simple";
 }

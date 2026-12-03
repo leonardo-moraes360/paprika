@@ -13,7 +13,8 @@ type Sample = { at: number; vt: string; pattern: boolean; route: string };
 /**
  * Overview → canvas (design "App · nova interface", "2 · Editor", "Transição da home para o canvas"): records, from the
  * click, which view transition is in flight (`data-view-transition`), whether the brand pattern is up and which route
- * is in the DOM. The server's messages can be held back to make the document slow.
+ * is in the DOM. The server's messages can be held back to make the document slow. `?transition=` picks the mode, since
+ * headless Chromium without a GPU resolves `auto` to `simple`.
  */
 describe.skipIf(!existsSync(webRoot))("E2E: transição do overview para o canvas", () => {
   let external: ExternalServer;
@@ -22,7 +23,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: transição do overview para o canva
   const workspace = async (name: string) =>
     ((await (await fetch(`${external.url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json", origin: external.url }, body: JSON.stringify({ name }) })).json()) as { workspace: { id: string } }).workspace.id;
 
-  async function open(id: string, { delay = 0, reducedMotion = false } = {}): Promise<{ page: Page; samples: Sample[] }> {
+  async function open(id: string, { delay = 0, reducedMotion = false, transition = "view" } = {}): Promise<{ page: Page; samples: Sample[] }> {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: reducedMotion ? "reduce" : "no-preference" });
     const page = await context.newPage();
     await pinLocale(page, "pt-BR");
@@ -35,7 +36,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: transição do overview para o canva
         else ws.send(message);
       });
     });
-    await page.goto(`${external.url}/`);
+    await page.goto(`${external.url}/?transition=${transition}`);
     await page.locator(`[data-workspace-id="${id}"]`).waitFor();
     await page.evaluate(() => {
       const w = window as unknown as { __samples: Sample[]; __t0: number };
@@ -96,6 +97,26 @@ describe.skipIf(!existsSync(webRoot))("E2E: transição do overview para o canva
     const { page, samples } = await open(id, { delay: 1200, reducedMotion: true });
     expect(samples.some((s) => s.pattern)).toBe(false);
     expect(samples.some((s) => s.vt === "open-fade")).toBe(true);
+    await page.context().close();
+  }, 30_000);
+
+  it("modo simple, documento rápido: abre sem view transition e sem padrão", async () => {
+    const id = await workspace("Simples rápido");
+    const { page, samples } = await open(id, { transition: "simple" });
+    expect(samples.some((s) => s.vt !== "-")).toBe(false);
+    expect(samples.some((s) => s.pattern)).toBe(false);
+    expect(samples.at(-1)?.route).toBe("editor");
+    await page.context().close();
+  }, 30_000);
+
+  it("modo simple, documento lento: o padrão cobre a espera e a rota o substitui, sem view transition", async () => {
+    const id = await workspace("Simples lento");
+    const { page, samples } = await open(id, { delay: 1200, transition: "simple" });
+    const shown = samples.find((s) => s.pattern);
+    const editor = samples.find((s) => s.route === "editor");
+    expect(shown?.at).toBeGreaterThanOrEqual(250);
+    expect((editor?.at ?? 0) - (shown?.at ?? 0)).toBeGreaterThanOrEqual(850);
+    expect(samples.some((s) => s.vt !== "-")).toBe(false);
     await page.context().close();
   }, 30_000);
 });

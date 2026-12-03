@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -28,6 +30,7 @@ type serveOptions struct {
 	TeamName    string
 	TeamNoRelay bool
 	TeamBind    string
+	ExitOnStdin bool
 }
 
 type mcpOptions struct {
@@ -61,6 +64,7 @@ func newServeCmd(h handlers) *cobra.Command {
 	cmd.Flags().StringVar(&o.TeamName, "team-name", os.Getenv("USER"), "Seu nome para o time; o padrão vem de $USER")
 	cmd.Flags().BoolVar(&o.TeamNoRelay, "team-no-relay", false, "Sem relays públicos nem busca de endereço (só rede local; testes)")
 	cmd.Flags().StringVar(&o.TeamBind, "team-bind", "", "Endereço UDP do endpoint Iroh (ex.: 127.0.0.1:0)")
+	cmd.Flags().BoolVar(&o.ExitOnStdin, "exit-on-stdin-close", false, "Encerra (com saída limpa) quando o stdin fecha: para quem sobe o servidor como processo filho (app desktop)")
 	return cmd
 }
 
@@ -112,9 +116,15 @@ func (r *serverRun) startUI() error {
 	return nil
 }
 
+const shutdownGrace = 5 * time.Second
+
 func (r *serverRun) shutdown() {
 	if r.http != nil {
-		r.http.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+		if err := r.http.Shutdown(ctx); err != nil {
+			logf("encerramento: requisições ainda abertas após " + shutdownGrace.String() + "; fechadas à força")
+		}
+		cancel()
 	}
 	if r.teamSvc != nil {
 		r.teamSvc.Close()
@@ -160,6 +170,10 @@ func runServe(o serveOptions) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if o.ExitOnStdin {
+		signal.Ignore(syscall.SIGPIPE)
+		go stopOnEOF(os.Stdin, stop)
+	}
 	go server.WatchMemory(ctx, server.ApplyMemoryLimit(logf), logf)
 	if o.Host != "127.0.0.1" && o.Host != "localhost" {
 		logf("AVISO: exposto fora do loopback e sem autenticação.")
@@ -168,8 +182,16 @@ func runServe(o serveOptions) error {
 		return err
 	}
 	<-ctx.Done()
+	stop()
+	logf("encerrando…")
 	r.shutdown()
+	logf("encerrado")
 	return nil
+}
+
+func stopOnEOF(r io.Reader, stop func()) {
+	_, _ = io.Copy(io.Discard, r)
+	stop()
 }
 
 func runMCP(o mcpOptions) error {
