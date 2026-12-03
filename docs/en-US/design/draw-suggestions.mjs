@@ -174,7 +174,7 @@ function github(c) {
       ghField(c, "GitHub · título", "Add a title *", "[Idea]: Atalho para duplicar a página atual"),
       ghField(c, "GitHub · problema", "What problem would this solve? *", "…", { h: 56, hint: "Describe the situation, not the solution." }),
       ghField(c, "GitHub · proposta", "What would you like to happen?", "…", { h: 56 }),
-      ghField(c, "GitHub · área", "Area", "Canvas ▾"),
+      ghField(c, "GitHub · área", "Area", "Canvas and editing"),
       ghField(c, "GitHub · ambiente", "Version and environment", ["Paprika 0.3.0 · Docker Compose", "Chrome 131 · Linux · pt-BR"], { h: 54, hint: "Filled in by the app. Edit or delete freely." }),
       row("GitHub · ações", { w: "fill", gap: 8 }, [
         { type: "frame", name: "GitHub · ações · espaço", width: "fill", height: 1 },
