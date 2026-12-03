@@ -4,7 +4,7 @@
 
 Obrigado pelo interesse! O Paprika é uma ferramenta de design pequena e local para agentes de IA. Relatos de bug, ideias, correções na documentação e pull requests são bem-vindos.
 
-Ao participar, você concorda em seguir o [Código de Conduta](CODE_OF_CONDUCT.md). Problemas de segurança seguem a [política de segurança](SECURITY.md), nunca issues públicas.
+Ao participar, você concorda em seguir o [Código de Conduta](CODE_OF_CONDUCT.md). Problemas de segurança seguem a [política de segurança](SECURITY.md), nunca issues públicas. Problemas de acessibilidade são bem-vindos como issues com o rótulo `accessibility`; o [ACCESSIBILITY.md](ACCESSIBILITY.md) diz o que incluir e o que as mudanças de interface precisam manter funcionando.
 
 ## Antes de começar
 
