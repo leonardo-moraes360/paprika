@@ -1,0 +1,26 @@
+🇺🇸 English | [🇧🇷 Português](README.pt-BR.md)
+
+# Paprika desktop (prototype)
+
+A Tauri 2 shell that starts the `paprika` Go server as a sidecar and opens the web app in a window. This is the prototype from the [desktop spike](../../docs/en-US/research/desktop-tauri.md); the decision is [ADR 0017](../../docs/en-US/adr/0017-desktop-app-tauri.md) (Proposed). It is not part of the pnpm workspace, `pnpm build` or CI.
+
+## Build (Linux)
+
+Needs Go, Rust and the WebKitGTK headers (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev`).
+
+```sh
+pnpm build
+node apps/desktop/scripts/prepare.mjs
+cd apps/desktop/src-tauri
+pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage
+```
+
+The bundles land in `src-tauri/target/release/bundle/`. `pnpm dlx @tauri-apps/cli@2.13.0 dev` runs it without bundling.
+
+## Runtime
+
+- Data: `paprika.db` in the app data folder (`~/.local/share/org.paprikaspice.desktop/` on Linux).
+- Port 4777 when free, else a free port; the MCP URL is written to `mcp-url.txt` in the same folder.
+- `PAPRIKA_DESKTOP_PATH=/w/<id>` opens a workspace directly.
+
+Known gaps (F1–F5 in the spike): no `paprika-render` bundled, the server can outlive a crashed shell, WebKitGTK crashes on the open transition.

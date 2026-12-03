@@ -1,0 +1,26 @@
+[🇺🇸 English](README.md) | 🇧🇷 Português
+
+# Paprika desktop (protótipo)
+
+Um shell Tauri 2 que inicia o servidor Go `paprika` como sidecar e abre o app web numa janela. É o protótipo do [spike de desktop](../../docs/pt-BR/research/desktop-tauri.md); a decisão é o [ADR 0017](../../docs/pt-BR/adr/0017-app-desktop-tauri.md) (Proposto). Não faz parte do workspace pnpm, do `pnpm build` nem da CI.
+
+## Build (Linux)
+
+Precisa de Go, Rust e dos headers do WebKitGTK (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev`).
+
+```sh
+pnpm build
+node apps/desktop/scripts/prepare.mjs
+cd apps/desktop/src-tauri
+pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage
+```
+
+Os pacotes saem em `src-tauri/target/release/bundle/`. `pnpm dlx @tauri-apps/cli@2.13.0 dev` roda sem empacotar.
+
+## Em execução
+
+- Dados: `paprika.db` na pasta de dados do app (`~/.local/share/org.paprikaspice.desktop/` no Linux).
+- Porta 4777 quando livre, senão uma porta livre; a URL do MCP vai para `mcp-url.txt` na mesma pasta.
+- `PAPRIKA_DESKTOP_PATH=/w/<id>` abre um workspace direto.
+
+Lacunas conhecidas (F1–F5 no spike): sem `paprika-render` embutido, o servidor pode sobreviver a um shell que caiu, o WebKitGTK cai na transição de abertura.
