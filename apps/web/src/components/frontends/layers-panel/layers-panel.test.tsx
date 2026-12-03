@@ -322,6 +322,7 @@ describe("LayersPanel", () => {
     const user = userEvent.setup();
     const onContextAction = vi.fn();
     const contextActions = vi.fn(() => [
+      { id: "copyLink", label: "Copy link", shortcut: "alt+l", separatorBefore: true },
       { id: "center", label: "Center content", checked: true, separatorBefore: true },
       { id: "convert", label: "Convert to path" },
       { id: "toFrame", label: "Convert to frame", disabled: true, hint: "Edit the component" },
@@ -331,6 +332,7 @@ describe("LayersPanel", () => {
     const menu = await screen.findByRole("menu", { name: "Layer actions" });
     expect(contextActions).toHaveBeenCalledWith(["title"]);
     expect(within(menu).getByRole("menuitemcheckbox", { name: "Center content" })).toBeChecked();
+    expect(within(menu).getByRole("menuitem", { name: /Copy link/ })).toHaveAttribute("aria-keyshortcuts", "Alt+L");
     expect(within(menu).getByRole("menuitem", { name: "Convert to frame Edit the component" })).toHaveAttribute("aria-disabled", "true");
     await user.click(within(menu).getByRole("menuitem", { name: "Convert to path" }));
     expect(onContextAction).toHaveBeenCalledWith("convert", ["title"]);

@@ -80,6 +80,7 @@ export const canvasEn = {
       label: "Layers under the cursor",
       center: "Center content",
       convert: "Convert to path",
+      copyLink: "Copy link",
     },
   },
   text: {
@@ -219,6 +220,7 @@ export const canvasPtBR: typeof canvasEn = {
       label: "Camadas sob o cursor",
       center: "Centralizar conteúdo",
       convert: "Converter em caminho",
+      copyLink: "Copiar link",
     },
   },
   text: {

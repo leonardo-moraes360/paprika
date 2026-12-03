@@ -121,6 +121,7 @@ export type CanvasProps = {
   onConvertToPath?: (ids: readonly string[]) => void;
   /** The layers menu asked to centre the content of these layers. */
   onCenterContent?: (ids: readonly string[]) => void;
+  onCopyLink?: (ids: readonly string[]) => void;
   /** What the nodes the canvas creates carry (see `CanvasDefaults`). */
   defaults: CanvasDefaults;
   /** Loads the WASM renderer (`crates/render`). Absent when the build has none: the canvas paints with the DOM and reports `unavailable`. */
