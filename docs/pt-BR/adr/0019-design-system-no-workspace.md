@@ -1,0 +1,91 @@
+[🇺🇸 English](../../en-US/adr/0019-design-system.md) | 🇧🇷 Português
+
+# ADR 0019: Um design system por workspace (regras, página virtual e `get_design_system`)
+
+- **Status:** Proposto
+- **Data:** 2026-12-03
+- **Backlog:** PAP-A-142 (modelo e `get_design_system`), PAP-A-143 (página no canvas, UI), PAP-A-144 (lint), seção AI
+- **Código hoje:** `server/internal/core/schema.go` (`DocumentSchema`: `tokens`, `modes`, `tokenMeta`, `assets`), `server/internal/core/component.go` e `component_props.go` (componentes e instâncias), `server/internal/core/lint.go` (`raw-color`, `unknown-token`), `server/internal/server/mcp.go` (`get_design_guide` com `topic: "styles"`), `packages/core` (o mesmo modelo em TypeScript)
+
+## Contexto
+
+A leva 4 decidiu (2026-11-22) que o design system é "uma página especial mais `get_design_system`", e o trabalho parou junto com o PAP-B-053..060. Voltou em 2026-12-03 como P1.
+
+O que um workspace já tem, na `main`:
+
+| Peça | Onde | O que um agente lê hoje |
+| --- | --- | --- |
+| Tokens com tipo e modos | `tokens`, `modes`, `tokenMeta` no documento | valores pelo `get_document_outline`; `set_tokens` grava |
+| Componentes, props, variantes, slots | frames com `component: true`, instâncias com `instanceOf` | `find_nodes`, `get_nodes`; não há lista de componentes com suas props |
+| Receitas de estilo | o guia do servidor (`get_design_guide {topic: "styles"}`), PAP-A-099 | o mesmo texto para todo workspace |
+| Regras do workspace | em lugar nenhum | nada: o agente só sabe que "o botão primário usa `$accent`" por uma pessoa ou pelas pranchas |
+
+Desde 2026-12-03 o mantenedor usa um workspace só, "Paprika", com 42 páginas (guia da marca, app, site e outros). O guia da marca é um conjunto de páginas, não um workspace próprio.
+
+Então o que falta não é guardar tokens ou componentes: é **uma chamada que diz ao agente qual é o sistema deste workspace**, um lugar onde as pessoas o vejam e regras escritas para o lint cobrar.
+
+## Opções
+
+### A. Regras no documento, página virtual desenhada pelo app (recomendada)
+
+- O documento ganha um campo opcional, `designSystem`, com o que não está em nenhum outro lugar: regras escritas, a ordem e os grupos dos componentes e quais páginas guardam o sistema (para o guia dentro do workspace "Paprika").
+- A lista de páginas mostra uma entrada **Design system** quando o workspace tem tokens ou componentes. Ela não é um nó `page`: o app a desenha a partir de `tokens`, `modes`, `tokenMeta`, dos componentes e de `designSystem`. Nunca fica desatualizada, não custa nada no histórico nem no sync, e o export do workspace leva o campo como qualquer outro.
+- `get_design_system` lê exatamente o que a página mostra.
+
+### B. Uma página com nós gerados
+
+O servidor mantém uma página real e regenera os nós dela a cada mudança de token ou componente. Dá para exportar como prancha, mas cada mudança de token reescreve centenas de nós: ruído no histórico, no desfazer por autor, no sync do time e no delta do WebSocket. E convida as pessoas a editar nós que a próxima regeneração joga fora.
+
+### C. Só uma aba no painel
+
+Uma aba **Design system** ao lado de Camadas e Páginas, sem página. É o menor trabalho, mas o sistema fica fora de vista enquanto se desenha, e a aba não tem espaço para prévias de componentes num tamanho útil.
+
+## Desenho da opção A
+
+### Documento
+
+```jsonc
+"designSystem": {
+  "version": 7,                       // sobe a cada escrita em tokens, componentes ou neste campo
+  "pages": ["pg_guide_01", "pg_guide_07"],  // opcional: páginas que guardam os componentes do sistema
+  "groups": [{ "name": "Botões", "components": ["btn-primary", "btn-ghost"] }],
+  "rules": [
+    {
+      "id": "r1",
+      "text": "Ações primárias usam o Botão primário; um por tela.",
+      "check": { "kind": "prefer-component", "component": "btn-primary", "match": "button" }
+    },
+    { "id": "r2", "text": "Cores vêm dos tokens.", "check": { "kind": "token-only", "props": ["fill", "stroke", "color"] } }
+  ]
+}
+```
+
+- `text` sempre existe, para pessoas e agentes. `check` é opcional; sem ele a regra é só orientação.
+- Tipos de checagem no primeiro corte: `token-only` (as props listadas precisam ser `$token`), `scale` (uma prop de comprimento precisa ser de um grupo de tokens, como espaçamento), `font` (famílias limitadas aos tokens listados), `prefer-component` (um frame cujo nome ou papel bate é uma cópia feita à mão de um componente).
+- Os dois cores validam o campo (`DocumentSchema` em Go e TypeScript, goldens compartilhados como hoje).
+
+### MCP
+
+- `get_design_system {workspaceId?, include?}` devolve numa chamada: tokens por tipo e coleção com o valor de cada modo, componentes com chave, nome, grupo, props, variantes, slots e tamanho, as regras, as receitas que se aplicam e `designSystem.version`. `include` corta a resposta (por exemplo, só `components`).
+- `set_design_rules` adiciona, edita ou remove regras num passo de desfazer, com escritas parciais como o resto do MCP.
+- As instruções do servidor dizem: chame `get_design_system` antes de desenhar num workspace que tem um, e de novo quando `changes.tokens` ou um componente mudar (os tokens de mudança por domínio do PAP-A-027).
+
+### Página (UI, PAP-A-143)
+
+Desenhada antes no Paprika local com os componentes do guia. Três seções: tokens (amostras, escalas, tipografia), componentes (prévias vivas dos másters, agrupadas), regras (texto, com selo quando há checagem e a contagem de avisos atuais do lint). As regras são editadas no lugar; tokens e componentes abrem onde moram. A prancha vai ao mantenedor antes de qualquer código.
+
+### Lint (PAP-A-144)
+
+O `check` de cada regra vira um aviso do lint que nomeia a regra e o token ou componente certo. O `raw-color` continua; quando uma regra `token-only` cobre cor, o aviso dele traz o texto da regra.
+
+## O que este ADR não decide
+
+- Compartilhar um sistema entre workspaces: isso são as [bibliotecas](0007-bibliotecas-de-componentes.md). Uma biblioteca publica os componentes e tokens que este ADR organiza; o design system não depende de bibliotecas.
+- Componentes de código do repositório do usuário (linha P3 em H).
+
+## Consequências
+
+- O agente ganha uma chamada no lugar de ler o outline, procurar nós e adivinhar as regras.
+- Um campo opcional novo no documento, nos dois cores; documentos sem ele funcionam como hoje. Sem migração do SQLite: o campo viaja no documento como o `tokenMeta`.
+- A página virtual é nova no app (toda outra página é um nó). A lista de páginas, os links (PAP-A-125) e o snapshot por página (ADR 0008) precisam tratá-la como uma vista sem nós.
+- Se a escolha for B, o custo vai para o ruído no histórico e no sync, e o lint precisa ignorar a página gerada.
