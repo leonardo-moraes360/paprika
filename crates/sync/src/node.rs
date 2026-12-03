@@ -1170,9 +1170,9 @@ impl Node {
                 };
                 let path = self.0.cfg.data.join(AGENT_CAP_FILE);
                 match cap {
-                    Some(r) => std::fs::write(&path, r.as_str())?,
+                    Some(r) => tokio::fs::write(&path, r.as_str()).await?,
                     None => {
-                        let _ = std::fs::remove_file(&path);
+                        let _ = tokio::fs::remove_file(&path).await;
                     }
                 }
                 self.0.state.lock().unwrap().agent_cap = cap;
