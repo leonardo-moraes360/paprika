@@ -2,7 +2,7 @@
 
 # ADR 0018: Papéis no time (quem aprova, quem edita, quem só olha)
 
-- **Status:** Proposto
+- **Status:** Aceito (decisão do mantenedor, 2026-12-03: opção B)
 - **Data:** 2026-12-03
 - **Backlog:** M "papéis de aprovação" (pool P2), a última parte que falta de "Edição multiusuário em tempo real"
 - **Código hoje:** `crates/sync/src/team.rs` (arquivo do time, roster), `crates/sync/src/node.rs` (`on_envs`, `gate_versions`), `crates/sync/src/crdt.rs`, `server/internal/team` (`/api/team/*`), `apps/web/src/editor/regions/team.tsx`
@@ -132,7 +132,7 @@ sincronizacao-time.md). Todo mundo do time atualiza junto, como numa troca de fo
   MCP dizendo o papel, e o canvas passa para o modo de visualização com um aviso. Workspaces locais, não
   compartilhados, não mudam.
 - Aba **Time**: o papel ao lado de cada pessoa, seletor de papel em **Convidar**, **Mudar papel** e **Tornar
-  admin** em cada linha para admins, **Passar a fundação** na linha do fundador. Desenhado antes de construir
+  admin** em cada linha para admins, **Passar a fundação** na linha do fundador. A chave atual da cadeia do fundador mostra a etiqueta **Fundador** ao lado do papel **admin**. Desenhado antes de construir
   (regra 6 do AGENTS).
 
 ### Entrega
@@ -143,14 +143,14 @@ sincronizacao-time.md). Todo mundo do time atualiza junto, como numa troca de fo
 3. Prancha, depois a aba Time e o canvas só leitura.
 4. Limite de agentes no certificado, mensagens de erro no MCP, docs.
 
-## Perguntas para o mantenedor
+## Decisões do mantenedor (2026-12-03)
 
-1. **A, B ou C?** Recomendação: B, com C num ADR posterior se quiser um portão de revisão.
-2. **Quem convida?** Recomendação: só admins. A alternativa é qualquer editor convidar e um admin aprovar a
-   entrada (uma entrada pendente que o admin assina junto), o que custa um passo a mais e deixa quem entra
-   esperando quando nenhum admin está online.
-3. **O fundador:** manter a cadeia do fundador como admin permanente que pode passar a fundação e então sair
-   (recomendado), ou tirar o lugar especial do fundador de vez quando houver admins.
+1. **Opção B.** C fica de fora; se quiser um portão de revisão, ele ganha um ADR próprio em cima dos papéis de B.
+2. **Só admins convidam.** Um convite assinado por quem não é admin não conta, e a interface só oferece
+   **Convidar** para admins.
+3. **O fundador continua admin permanente e pode passar a fundação e então sair**, como no desenho acima.
+4. **O fundador ganha uma etiqueta extra** (**Fundador**) ao lado do papel **admin**, na aba Time e na lista de
+   chaves do time, para todos saberem quem detém a cadeia do fundador.
 
 ## Consequências
 

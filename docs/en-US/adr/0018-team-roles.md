@@ -2,7 +2,7 @@
 
 # ADR 0018: Roles in a team (who approves, who edits, who only looks)
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer's decision, 2026-12-03: option B)
 - **Date:** 2026-12-03
 - **Backlog:** M "approval roles" (P2 pool), the last missing part of "Real-time multi-user editing"
 - **Code today:** `crates/sync/src/team.rs` (team file, roster), `crates/sync/src/node.rs` (`on_envs`, `gate_versions`), `crates/sync/src/crdt.rs`, `server/internal/team` (`/api/team/*`), `apps/web/src/editor/regions/team.tsx`
@@ -128,7 +128,7 @@ team-sync.md). Everyone in a team updates together, as for a format change.
 - A write the instance's role does not allow is refused before `applyOps`: HTTP 403, an MCP tool error naming the
   role, and the canvas switches to view mode with a notice. Local, unshared workspaces are not affected.
 - **Time** tab: the role next to each person, a role picker in **Convidar**, **Mudar papel** and **Tornar
-  admin** on each row for admins, **Passar a fundação** on the founder's row. Designed before it is built
+  admin** on each row for admins, **Passar a fundação** on the founder's row. The founder chain's current key shows a **Fundador** label next to its **admin** role. Designed before it is built
   (AGENTS rule 6).
 
 ### Delivery
@@ -139,14 +139,14 @@ team-sync.md). Everyone in a team updates together, as for a format change.
 3. Board, then the Time tab and the read-only canvas.
 4. Agent caps in the certificate, MCP error messages, docs.
 
-## Questions for the maintainer
+## Maintainer decisions (2026-12-03)
 
-1. **A, B or C?** Recommendation: B, with C as a later ADR if a review gate is wanted.
-2. **Who invites?** Recommendation: only admins. The alternative is that any editor invites and an admin approves
-   the join (a pending entry the admin co-signs), which costs a second step and leaves joiners waiting when no
-   admin is online.
-3. **The founder:** keep the founder chain as a permanent admin that can hand over and then leave (recommended),
-   or drop the founder's special place entirely once there are admins.
+1. **Option B.** C stays out; if a review gate is wanted it gets its own ADR on top of B's roles.
+2. **Only admins invite.** An invite signed by a non-admin does not count, and the UI offers **Convidar** to admins
+   only.
+3. **The founder stays a permanent admin and can hand over, then leave**, as designed above.
+4. **The founder gets an extra label** (**Fundador**) next to the **admin** role, in the Time tab and the team
+   keys list, so everyone can tell who holds the founder chain.
 
 ## Consequences
 
