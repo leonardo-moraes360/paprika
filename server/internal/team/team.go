@@ -30,6 +30,8 @@ type Service struct {
 	stopDocs  func()
 	stopPins  func()
 	sync      *syncer
+	role      string
+	shared    map[string]bool
 }
 
 func New(ctx context.Context, store *server.Store, opts Options, log func(string)) (*Service, error) {
@@ -44,6 +46,7 @@ func New(ctx context.Context, store *server.Store, opts Options, log func(string
 		return nil, err
 	}
 	t.sc = sc
+	store.SetWriteGuard(t.guard)
 	t.sync.enqueue(t.sync.start)
 	t.stopDocs = store.OnChange(func(ev server.ChangeEvent) { t.sync.enqueue(func() { t.sync.onChange(ev) }) })
 	t.stopPins = store.OnPins(func(docID string) { t.sync.enqueue(func() { t.sync.pushPins(docID) }) })
@@ -98,6 +101,7 @@ func (t *Service) Close() {
 	if t.stopPins != nil {
 		t.stopPins()
 	}
+	t.store.SetWriteGuard(nil)
 	t.sync.flush()
 	t.sync.close()
 	t.side().Close()
@@ -107,8 +111,10 @@ func (t *Service) onEvent(ev Event) {
 	switch ev.Type() {
 	case "status":
 		raw, _ := json.Marshal(ev["status"])
+		role, shared := accessOf(raw)
 		t.mu.Lock()
 		t.status = raw
+		t.role, t.shared = role, shared
 		t.mu.Unlock()
 		t.broadcast(t.statusMessage(raw))
 	case "presence":
@@ -151,7 +157,8 @@ func (t *Service) onEvent(ev Event) {
 				}
 			}
 		}
-		t.sync.enqueue(func() { t.sync.onRemote(doc, state, by) })
+		pushes := t.sync.pushes.Load()
+		t.sync.enqueue(func() { t.sync.onRemote(doc, state, by, pushes) })
 	case "log":
 		t.log(fmt.Sprintf("sync: %v", ev["msg"]))
 	case "rejected":
@@ -390,4 +397,40 @@ func (t *Service) Routes(r gin.IRoutes) {
 		}
 		t.call(c.Writer, c.Request, map[string]any{"t": "join", "link": body.Link})
 	})
+}
+
+func accessOf(raw json.RawMessage) (string, map[string]bool) {
+	var st struct {
+		Team *struct {
+			Member bool   `json:"member"`
+			Role   string `json:"role"`
+		} `json:"team"`
+		Docs []struct {
+			ID string `json:"id"`
+		} `json:"docs"`
+	}
+	if json.Unmarshal(raw, &st) != nil || st.Team == nil || !st.Team.Member {
+		return "", nil
+	}
+	shared := make(map[string]bool, len(st.Docs))
+	for _, d := range st.Docs {
+		shared[d.ID] = true
+	}
+	return st.Team.Role, shared
+}
+
+func (t *Service) guard(docID string, comment bool) error {
+	t.mu.Lock()
+	role, shared := t.role, t.shared[docID]
+	t.mu.Unlock()
+	if !shared {
+		return nil
+	}
+	switch {
+	case role == "viewer":
+		return fmt.Errorf("%w: your role in the team is viewer, so this shared workspace is read only for you; ask an admin to change your role", server.ErrReadOnly)
+	case role == "commenter" && !comment:
+		return fmt.Errorf("%w: your role in the team is commenter, so you can only add and answer comments in this shared workspace; ask an admin to change your role", server.ErrReadOnly)
+	}
+	return nil
 }

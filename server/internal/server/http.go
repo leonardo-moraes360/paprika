@@ -467,6 +467,10 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			actor = b.Str("actor")
 		}
 		res, err := store.Apply(b.Arr("ops"), actor, b.Str("label"))
+		if errors.Is(err, ErrReadOnly) {
+			send(c.Writer, 403, errBody(err.Error()), "")
+			return
+		}
 		if err != nil {
 			send(c.Writer, 422, errBody(err.Error()), "")
 			return
@@ -530,6 +534,10 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			info, err := store.RenameWorkspace(id, name, "user")
 			if errors.Is(err, ErrNoWorkspace) {
 				send(c.Writer, 404, errBody(`workspace "`+id+`" does not exist`), "")
+				return
+			}
+			if errors.Is(err, ErrReadOnly) {
+				send(c.Writer, 403, errBody(err.Error()), "")
 				return
 			}
 			if err != nil {

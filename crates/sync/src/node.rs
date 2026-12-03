@@ -840,19 +840,28 @@ impl Node {
                 Some(from),
             );
         }
+        let mut bases: Vec<String> = Vec::new();
         for doc in changed {
+            let base = crate::store::base_doc(&doc).to_string();
+            if !bases.contains(&base) {
+                bases.push(base);
+            }
+        }
+        for doc in bases {
             self.emit_remote(&doc, &fresh);
         }
     }
 
     fn emit_remote(&self, doc: &str, envs: &[Envelope]) {
         let st = self.0.state.lock().unwrap();
-        let Some(shared) = st.docs.as_ref().and_then(|d| d.docs.get(doc)) else {
+        let Some(state) = st.docs.as_ref().and_then(|d| d.state(doc)) else {
             return;
         };
-        let state = shared.crdt.materialize();
         let mut by: Vec<String> = Vec::new();
-        for env in envs.iter().filter(|e| e.doc == doc) {
+        for env in envs
+            .iter()
+            .filter(|e| crate::store::base_doc(&e.doc) == doc)
+        {
             let member = env
                 .cert
                 .as_ref()
@@ -972,7 +981,7 @@ impl Node {
         let mut docs: Vec<Value> = st
             .docs
             .as_ref()
-            .map(|d| d.docs.iter().map(|(id, doc)| json!({"id": id, "envelopes": doc.envs.len(), "authors": doc.have.len()})).collect())
+            .map(|d| d.docs.iter().filter(|(id, _)| !id.ends_with(crate::team::PINS_SUFFIX)).map(|(id, doc)| json!({"id": id, "envelopes": doc.envs.len(), "authors": doc.have.len()})).collect())
             .unwrap_or_default();
         docs.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
         let team = st.team.as_ref().map(|t| {
@@ -1246,14 +1255,14 @@ impl Node {
             "share" => {
                 let doc = cmd["doc"].as_str().context("doc")?;
                 let (key, cert) = self.signer(cmd["author"].as_str().unwrap_or_default());
-                let env =
+                let envs =
                     self.0
                         .state
                         .lock()
                         .unwrap()
                         .docs()
                         .share(doc, &key, cert, &cmd["state"])?;
-                self.broadcast(PeerMsg::Envs { envs: vec![env] }, None);
+                self.broadcast(PeerMsg::Envs { envs }, None);
                 Ok(json!({"doc": doc}))
             }
             "local" => {
@@ -1261,35 +1270,38 @@ impl Node {
                 let changes: Vec<Change> =
                     serde_json::from_value(cmd["changes"].clone()).context("changes")?;
                 let (key, cert) = self.signer(cmd["author"].as_str().unwrap_or_default());
-                let env = {
+                let envs = {
                     let mut st = self.0.state.lock().unwrap();
                     if !st.docs().is_shared(doc) {
                         return Ok(json!({"shared": false}));
                     }
                     st.docs().local(doc, &key, cert, &changes)?
                 };
-                let seq = env.as_ref().map(|e| e.seq);
-                if let Some(env) = env {
-                    self.broadcast(PeerMsg::Envs { envs: vec![env] }, None);
+                let seq = envs.first().map(|e| e.seq);
+                if !envs.is_empty() {
+                    self.broadcast(PeerMsg::Envs { envs }, None);
                 }
                 Ok(json!({"shared": true, "seq": seq}))
             }
             "state" => {
                 let doc = cmd["doc"].as_str().context("doc")?;
                 let st = self.0.state.lock().unwrap();
-                let shared = st
-                    .docs
+                st.docs
                     .as_ref()
-                    .and_then(|d| d.docs.get(doc))
-                    .with_context(|| format!("workspace {doc} is not shared"))?;
-                Ok(shared.crdt.materialize())
+                    .and_then(|d| d.state(doc))
+                    .with_context(|| format!("workspace {doc} is not shared"))
             }
             "docs" => {
                 let st = self.0.state.lock().unwrap();
                 let ids: Vec<&String> = st
                     .docs
                     .as_ref()
-                    .map(|d| d.docs.keys().collect())
+                    .map(|d| {
+                        d.docs
+                            .keys()
+                            .filter(|k| !k.ends_with(crate::team::PINS_SUFFIX))
+                            .collect()
+                    })
                     .unwrap_or_default();
                 Ok(json!(ids))
             }

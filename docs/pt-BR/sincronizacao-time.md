@@ -207,9 +207,20 @@ permissão, não uma dica de interface:
   uma mudança só conta se quem assinou tinha o direito naquele momento. Uma assinatura nova sempre leva um `at`
   depois de tudo o que está no arquivo do time, então uma ação que segue uma promoção nunca fica datada antes
   dela, mesmo com relógios desencontrados.
-- O documento do canvas de um workspace aceita envelopes de editores e admins; `<doc>/pins` (comentários, parte 2
-  do ADR 0018) também de comentaristas. Um envelope recusado conta em `rejected` com o motivo
-  `may not write <doc>`.
+- O documento do canvas de um workspace aceita envelopes de editores e admins; `<doc>/pins` também de
+  comentaristas. Um envelope recusado conta em `rejected` com o motivo `may not write <doc>`.
+- **Os pinos têm documento próprio.** O sidecar divide cada conjunto de mudanças: mudanças `pin` e `reply` vão para
+  o documento Loro `<doc>/pins` (arquivo de log `<doc>.pins.log`), o resto para o documento do canvas. Um pino ou
+  resposta removido fica guardado como `{"$deleted": true}` para poder vencer um valor mais antigo. `state` e
+  `remote` sobrepõem `<doc>/pins` ao documento do canvas, então o Go continua vendo um estado só. Pinos gravados
+  antes desta mudança ficam no documento do canvas e continuam aparecendo até alguém mudá-los; a mudança então vai
+  para `<doc>/pins`. Não há commit de migração separado. `docs`, `status` e `share` nunca listam nem aceitam um id
+  `/pins`.
+- **O servidor recusa antes.** A instância de um leitor recusa toda escrita num workspace compartilhado, e a de um
+  comentarista toda escrita que não seja comentário, antes de qualquer coisa chegar ao sidecar: o HTTP responde
+  `403` (`/api/ops`, renomear o workspace, as rotas de pinos), o MCP e o WebSocket devolvem o erro, que diz o
+  papel e manda pedir a um admin. Workspaces não compartilhados continuam editáveis. A conferência dos peers
+  continua sendo a que vale.
 
 ### Remover membro, trocar chave
 

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
@@ -26,6 +27,7 @@ type syncer struct {
 	pinSnaps map[string]*pinSnap
 	lastID   string
 	last     *core.Document
+	pushes   atomic.Int64
 }
 
 func newSyncer(t *Service) *syncer {
@@ -75,7 +77,11 @@ func (s *syncer) flush() {
 func (s *syncer) call(cmd map[string]any) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return s.t.side().Call(ctx, cmd)
+	res, err := s.t.side().Call(ctx, cmd)
+	if err == nil && cmd["t"] == "local" {
+		s.pushes.Add(1)
+	}
+	return res, err
 }
 
 func metaKey(doc string) string { return "team.synced." + doc }
@@ -181,8 +187,13 @@ func (s *syncer) onChange(ev server.ChangeEvent) {
 	s.setSynced(ev.DocID, ev.Version)
 }
 
-func (s *syncer) onRemote(doc string, rawState json.RawMessage, by []string) {
+func (s *syncer) onRemote(doc string, rawState json.RawMessage, by []string, pushes int64) {
 	s.shared[doc] = true
+	if s.pushes.Load() != pushes {
+		if fresh, err := s.call(map[string]any{"t": "state", "doc": doc}); err == nil {
+			rawState = fresh
+		}
+	}
 	state, err := stateDoc(rawState)
 	if err != nil {
 		s.t.log("sync: invalid state from the sidecar: " + err.Error())

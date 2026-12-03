@@ -111,7 +111,9 @@ admin (or a new **reviewer** role) approves or rejects, like a pull request on t
   envelopes and sequence numbers. Then the check is one string comparison on the envelope's `doc`, with no need to
   import the blob into a fork to see what it touches. A commenter's envelope for the canvas document is refused.
 - The migration of pins into their own document runs once per shared workspace on each instance, as a commit by
-  that instance, and is idempotent.
+  that instance, and is idempotent. *Implementation note (part 2):* there is no migration commit. The sidecar
+  overlays `<doc>/pins` on the canvas document, so older pins keep showing from the canvas document until someone
+  changes them, and every new change goes to `<doc>/pins` (see [team sync](../team-sync.md)).
 
 ### Versions
 

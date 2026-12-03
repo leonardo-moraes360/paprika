@@ -202,9 +202,18 @@ Every peer checks it when it accepts an envelope, so a role is a permission, not
 - Authority (founder chain, admins, removals, rotations, handovers) is replayed in `at` order, so a change counts
   only if its signer had the right at that moment. A new signature always takes an `at` later than everything in
   the team file, so an action that follows a promotion is never dated before it, even across clock skew.
-- The canvas document of a workspace takes envelopes from editors and admins; `<doc>/pins` (comments, part 2 of
-  ADR 0018) also from commenters. A refused envelope is counted in `rejected` with the reason
-  `may not write <doc>`.
+- The canvas document of a workspace takes envelopes from editors and admins; `<doc>/pins` also from commenters.
+  A refused envelope is counted in `rejected` with the reason `may not write <doc>`.
+- **Pins live in their own document.** The sidecar splits every change set: `pin` and `reply` changes go to the
+  Loro document `<doc>/pins` (log file `<doc>.pins.log`), the rest to the canvas document. A removed pin or reply
+  is stored as `{"$deleted": true}` so it can win over an older value. `state` and `remote` overlay `<doc>/pins` on
+  the canvas document, so Go still sees one state. Pins written before this change stay in the canvas document and
+  keep showing until someone changes them; the change then lands in `<doc>/pins`. There is no separate migration
+  commit. `docs`, `status` and `share` never list or take a `/pins` id.
+- **The server refuses first.** A viewer's instance refuses every write to a shared workspace, and a commenter's
+  instance every write except comments, before anything reaches the sidecar: HTTP answers `403` (`/api/ops`,
+  renaming the workspace, the pin routes), the MCP and the WebSocket return the error, which names the role and
+  says to ask an admin. Workspaces that are not shared stay writable. The peers' check stays the real one.
 
 ### Removing a member, rotating a key
 

@@ -2,11 +2,13 @@ package team
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/leonardo-moraes360/paprika/server/internal/server"
 )
 
 func TestJoinByInviteThenSync(t *testing.T) {
@@ -183,15 +185,16 @@ func TestRolesDecideWhoWritesAndTheFounderHandsOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "B gets the card", func() bool { return core.GetNode(b.store.Doc(), "card") != nil })
-	if _, err := b.store.Apply(ops(t, `[{"op":"update","id":"card","props":{"fill":"#000000"}}]`), "user", "leitor"); err != nil {
-		t.Fatal(err)
+	paint := ops(t, `[{"op":"update","id":"card","props":{"fill":"#000000"}}]`)
+	eventually(t, "B is read only", func() bool {
+		_, err := b.store.Apply(paint, "user", "leitor")
+		return errors.Is(err, server.ErrReadOnly)
+	})
+	if _, err := b.store.CreatePin("", server.NewPin{Text: "olha"}, "user"); !errors.Is(err, server.ErrReadOnly) {
+		t.Fatalf("viewer pin: %v", err)
 	}
-	deadline := time.Now().Add(1500 * time.Millisecond)
-	for time.Now().Before(deadline) {
-		if a.store.Doc().Obj("nodes").Obj("card").Str("fill") == "#000000" {
-			t.Fatal("a viewer's edit got in")
-		}
-		time.Sleep(50 * time.Millisecond)
+	if a.store.Doc().Obj("nodes").Obj("card").Str("fill") == "#000000" {
+		t.Fatal("a viewer's edit got in")
 	}
 	var me struct {
 		ID string `json:"id"`
@@ -201,6 +204,23 @@ func TestRolesDecideWhoWritesAndTheFounderHandsOver(t *testing.T) {
 	if _, err := b.team.Sidecar().Call(ctx, map[string]any{"t": "invite.create", "ttlSecs": 600}); err == nil || !strings.Contains(err.Error(), "only an admin") {
 		t.Fatalf("viewer invite: %v", err)
 	}
+	call(t, a, map[string]any{"t": "member.role", "key": me.ID, "role": "commenter"})
+	eventually(t, "Bruno comments", func() bool {
+		_, err := b.store.CreatePin("", server.NewPin{Text: "olha"}, "user")
+		return err == nil
+	})
+	if _, err := b.store.Apply(paint, "user", "comentarista"); !errors.Is(err, server.ErrReadOnly) || !strings.Contains(err.Error(), "commenter") {
+		t.Fatalf("commenter edit: %v", err)
+	}
+	eventually(t, "A sees Bruno's comment", func() bool {
+		pins, _ := a.store.ListPins(server.PinFilter{Status: "all"})
+		for _, p := range pins {
+			if p.Text == "olha" {
+				return true
+			}
+		}
+		return false
+	})
 	call(t, a, map[string]any{"t": "member.role", "key": me.ID, "role": "admin"})
 	eventually(t, "Bruno is admin", func() bool {
 		var st struct {
