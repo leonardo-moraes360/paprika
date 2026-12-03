@@ -1414,3 +1414,17 @@ Task: draw "Enviar sugestão" (a new item in the overview's Community section, a
 | 327 | Draw the Team roles board on the maintainer's Paprika | A column hugging a band whose text wraps measured 450 px while `paprika-render` drew ~468 px, cutting the panel footer; the "⋯" (U+22EF) came out as an empty box with no warning from `lint_design` | Same root as PAP-A-133 (hug height with wrapped text); make `lint_design` flag characters no bundled font covers, as `render_screenshot` already does | P3 |
 
 - Fine: importing the guide export with `paprika import` into a throwaway database let the script run end to end in the cloud before touching the maintainer's Paprika.
+
+## 2026-12-03 · Design system and libraries boards (local Paprika over Remote Control)
+
+Task: draw "ADR 0019 · Página de design system" (`docs/en-US/design/draw-design-system.mjs`) and "ADR 0007 · Bibliotecas" (`docs/en-US/design/draw-libraries.mjs`), dark and light, as new pages of the merged "Paprika" workspace (ybtt2h84fl), with the guide's components (page 07) for every control.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 328 | Know the guide's components and their props before drawing | No MCP call lists components with their props, variants and parts; the script read a 38 MB export of the merged workspace (50,882 nodes) with Python to find keys, prop names and part ids | `get_design_system` with `include: ["components"]` (ADR 0019) | P1 |
+| 329 | Make a fixed-width instance narrower (Campo numérico 160 px, Menu dropdown 280 px) | `width` on the instance root was accepted with no error and ignored: the instances kept their size and overflowed their row (`layout-overflow` only) | Honor `width` on an instance root, or refuse it with the reason, as overrides on parts already are | P2 |
+| 330 | A menu item without the shortcut, with a long label ("Carregar biblioteca…") | The guide's Item de menu label is 100 px fixed; `width` is not an allowed override on a part ("root: fill; copies: fill, color, text, …"), so the label wrapped. Workaround: hide the shortcut part, make the label transparent and lay a text over it | Label `width: "fill"` in the guide component; allow `width` (fill/hug) as a copy override | P2 |
+| 331 | A hug-height instance whose text wraps more than the component's default | A Toast de status with a longer description came out cut at the bottom, and hug columns holding instances with wrapped notes reported `layout-overflow` while the render showed them whole | Same root as #320 and PAP-A-133: re-measure hug instances after their text overrides | P3 |
+| 332 | Read the board's own lint | 120 `non-text-contrast` warnings from strokes inside guide instances | Same as #316/#325 | P3 |
+
+- Fine: every tool took `workspaceId`, so both pages were drawn in ybtt2h84fl without switching the active workspace, and fills like `$docs.dark.bg` resolved against the workspace's real tokens.
