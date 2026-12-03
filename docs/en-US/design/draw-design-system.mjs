@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Prancha "ADR 0019 · Página de design system" (PAP-A-143): a entrada Design system fixa no topo da lista de páginas,
 // a página virtual aberta no canvas (Tokens, Componentes, Regras), editar uma regra no lugar e um aviso do lint que cita
-// a regra, em escuro e claro. Todo controle é instância do guia da marca (página 07 Componentes): Cabeçalho de seção,
+// a regra, em escuro e claro. Emenda de 2026-12-03 do ADR 0019: o design system mora na biblioteca, com extras locais;
+// a página separa o que veio de "Marca Paprika v3" (só leitura, Abrir na biblioteca) do que é só deste workspace. Todo controle é instância do guia da marca (página 07 Componentes): Cabeçalho de seção,
 // Item de página, Botão, Pílula, Campo de busca, Campo numérico, Menu dropdown, Item de navegação, Alternador, Área de
 // texto, Radio, Checkbox e Nota do inspector. Peças novas, marcadas "(novo)": o ícone do design system, as amostras de
 // token, a linha de regra e o bloco de código.
@@ -147,11 +148,12 @@ function components(c) {
 }
 
 // ------------------------------------------------------------------ página aberta: regras
+const LIB = "Marca Paprika v3";
 const RULES = [
-  { id: "r1", text: "Ações principais usam o Botão primário; uma por tela.", check: "prefer-component", hits: 2 },
-  { id: "r2", text: "Cores vêm de tokens.", check: "token-only", hits: 1 },
+  { id: "r1", text: "Ações principais usam o Botão primário; uma por tela.", check: "prefer-component", hits: 2, lib: true },
+  { id: "r2", text: "Cores vêm de tokens.", check: "token-only", hits: 1, lib: true },
+  { id: "r4", text: "Texto em Inter; código em JetBrains Mono.", check: "font", hits: 0, lib: true },
   { id: "r3", text: "Espaçamentos seguem a escala space.*.", check: "scale", hits: 5 },
-  { id: "r4", text: "Texto em Inter; código em JetBrains Mono.", check: "font", hits: 0 },
   { id: "r5", text: "Frases curtas, sem ponto de exclamação.", check: null, hits: null },
 ];
 function ruleRow(c, r, hot = false) {
@@ -162,13 +164,16 @@ function ruleRow(c, r, hot = false) {
     T(`${name} · texto`, r.text, { width: "fill", fontSize: 13, color: c.ink }),
     inst(c, "pilula", `${name} · selo`, { texto: r.check ? `checado pelo lint · ${r.check}` : "só orientação", icone: false }),
     ...count,
-    button(c, `${name} · Editar`, "Editar", "secundario-pequeno"),
+    r.lib ? inst(c, "pilula", `${name} · biblioteca`, { texto: LIB, icone: false }) : button(c, `${name} · Editar`, "Editar", "secundario-pequeno"),
   ]);
 }
-function rules(c, hot) {
-  return col("Regras · lista", { w: "fill", gap: 2, pad: 6, fill: c.tile, radius: 10, stroke: { color: c.line, width: 1 } }, [
-    ...RULES.map((r) => ruleRow(c, r, r.id === hot)),
-    row("Regras · nova", { w: "fill", pad: [6, 10, 6, 12] }, [button(c, "Regras · Nova regra", "+ Nova regra", "secundario-pequeno")]),
+function rules(c, lib, hot) {
+  const list = RULES.filter((r) => !!r.lib === lib);
+  const name = lib ? "Regras herdadas" : "Regras locais";
+  return col(`${name} · lista`, { w: "fill", gap: 2, pad: 6, fill: c.tile, radius: 10, stroke: { color: c.line, width: 1 } }, [
+    row(`${name} · topo`, { w: "fill", pad: [6, 10, 2, 12] }, [h3(c, `${name} · título`, lib ? "Regras · da biblioteca" : "Regras · locais")]),
+    ...list.map((r) => ruleRow(c, r, r.id === hot)),
+    ...(lib ? [] : [row(`${name} · nova`, { w: "fill", pad: [6, 10, 6, 12] }, [button(c, `${name} · Nova regra`, "+ Nova regra", "secundario-pequeno")])]),
   ]);
 }
 
@@ -179,15 +184,21 @@ function dsPage(c) {
       T("Página · título", "Design system", { fontSize: 22, fontWeight: 700, color: c.ink }),
       inst(c, "pilula", "Página · versão", { texto: "versão 7", icone: false }),
       { type: "frame", name: "Página · espaço", width: "fill", height: 1 },
-      T("Página · resumo", "41 tokens · 18 componentes · 5 regras", { fontSize: 12, color: c.muted }),
+      T("Página · resumo", "41 tokens · 18 componentes · 5 regras (2 locais)", { fontSize: 12, color: c.muted }),
     ]),
-    note(c, "Página · explica", "Vista do app, sem nós: lida de tokens, modes, tokenMeta, componentes e designSystem. É o que get_design_system devolve. Tokens e componentes abrem onde vivem; regras se editam aqui."),
-    inst(c, "secao", "Seção · Tokens", { titulo: "TOKENS", acoes: false }),
-    row("Tokens", { w: "fill", gap: 12, align: "start" }, [colorTable(c), brandColors(c), spacing(c), typeScale(c)]),
-    inst(c, "secao", "Seção · Componentes", { titulo: "COMPONENTES", acoes: false }),
+    note(c, "Página · explica", "Vista do app, sem nós: lida de tokens, modes, tokenMeta, componentes e designSystem, somando as bibliotecas carregadas e o que é só deste workspace. É o que get_design_system devolve, com source em cada item."),
+    inst(c, "secao", "Seção · Herdado", { titulo: `HERDADO DE ${LIB.toUpperCase()}`, acoes: false }),
+    row("Herdado · origem", { w: "fill", gap: 10 }, [
+      inst(c, "pilula", "Herdado · selo", { texto: `biblioteca · ${LIB}`, icone: false }),
+      note(c, "Herdado · só leitura", "Somente leitura aqui: tokens, componentes e regras mudam na biblioteca e chegam numa nova versão."),
+      { type: "frame", name: "Herdado · espaço", width: "fill", height: 1 },
+      button(c, "Herdado · Abrir na biblioteca", "Abrir na biblioteca", "secundario-pequeno"),
+    ]),
+    row("Herdado · tokens", { w: "fill", gap: 12, align: "start" }, [colorTable(c), brandColors(c), typeScale(c)]),
     components(c),
-    inst(c, "secao", "Seção · Regras", { titulo: "REGRAS", acoes: true }),
-    rules(c),
+    rules(c, true),
+    inst(c, "secao", "Seção · Local", { titulo: "SÓ DESTE WORKSPACE", acoes: true }),
+    row("Local", { w: "fill", gap: 12, align: "start" }, [spacing(c), rules(c, false)]),
   ]);
 }
 
@@ -250,7 +261,7 @@ function lintWarning(c) {
         { type: "rect", name: "Aviso · preenchimento · cor", width: 18, height: 18, radius: 4, fill: "#EE4A35" },
         T("Aviso · preenchimento · valor", "#EE4A35", { width: "fill", fontFamily: "JetBrains Mono", fontSize: 12, color: c.ink }),
       ]),
-      inst(c, "nota-inspector", "Aviso · nota", { tom: "aviso", texto: "Regra r2 · Cores vêm de tokens. #EE4A35 é uma cor crua; o token certo é $red." }),
+      inst(c, "nota-inspector", "Aviso · nota", { tom: "aviso", texto: "Regra r2 de Marca Paprika v3 · Cores vêm de tokens. #EE4A35 é uma cor crua; o token certo é $red." }),
       row("Aviso · ações", { w: "fill", gap: 8 }, [
         button(c, "Aviso · Trocar", "Usar $red", "primario-pequeno"),
         button(c, "Aviso · Ver regra", "Ver regra r2", "secundario-pequeno"),
@@ -260,9 +271,13 @@ function lintWarning(c) {
       "{ \"rule\": \"design-rule\", \"ruleId\": \"r2\",",
       "  \"check\": \"token-only\", \"prop\": \"fill\",",
       "  \"node\": \"Card · plano Pro\", \"value\": \"#EE4A35\",",
+      "  \"source\": { \"libraryId\": \"marca-paprika\",",
+      "              \"version\": 3 },",
       "  \"text\": \"Cores vêm de tokens.\",",
       "  \"suggest\": \"$red\" }",
     ]),
+    // Folga: a altura hug do cenário sai ~17 px menor que os filhos quando a nota da instância quebra linha (feedback #333).
+    { type: "frame", name: "Aviso · folga", width: "fill", height: 8 },
   ]);
 }
 
@@ -270,11 +285,11 @@ function scenarios(c) {
   return [
     [
       { w: 300, title: "1 · Lista de páginas", text: "Design system fica fixo no topo, com ícone próprio, acima das páginas do workspace. Aparece quando o workspace tem tokens ou componentes. Não é um nó: não renomeia, não apaga, não arrasta.", node: pageList(c, "Lista") },
-      { w: 1300, title: "2 · A página aberta no canvas", text: "Três seções. Tokens: amostras por coleção e modo, escala de espaçamento e tipografia. Componentes: prévias vivas dos másters, nos grupos de designSystem.groups. Regras: texto, selo quando há checagem, avisos atuais e Editar.", node: editor(c) },
+      { w: 1300, title: "2 · A página aberta no canvas", text: "Duas partes. Herdado de Marca Paprika v3: tokens, componentes e regras da biblioteca, só leitura, com o selo da biblioteca e Abrir na biblioteca; regras herdadas não têm Editar. Só deste workspace: tokens e regras locais, com Editar e + Nova regra. Cada regra mostra o selo de checagem e os avisos atuais.", node: editor(c) },
     ],
     [
-      { title: "3 · Editar uma regra no lugar", text: "Editar abre a linha ali mesmo: texto, tipo de checagem (token-only, scale, font, prefer-component ou nenhuma) e os campos do tipo escolhido. A contagem de avisos se refaz ao salvar.", node: editRule(c) },
-      { title: "4 · Aviso do lint que cita a regra", text: "A checagem vira aviso no nó: diz qual regra, o valor errado e o token certo, com a troca a um clique. Agentes recebem o mesmo pelo lint_design.", node: lintWarning(c) },
+      { title: "3 · Editar uma regra no lugar", text: "Só regras locais se editam aqui (r3 é deste workspace). Editar abre a linha ali mesmo: texto, tipo de checagem (token-only, scale, font, prefer-component ou nenhuma) e os campos do tipo escolhido. A contagem de avisos se refaz ao salvar.", node: editRule(c) },
+      { title: "4 · Aviso do lint que cita a regra", text: "A checagem vira aviso no nó: diz qual regra e de onde ela vem (r2 é de Marca Paprika v3), o valor errado e o token certo, com a troca a um clique. Agentes recebem o mesmo pelo lint_design.", node: lintWarning(c) },
     ],
   ];
 }
@@ -284,7 +299,7 @@ const board = (c) =>
     page: PAGE,
     label: "ADR 0019 · PAP-A-143",
     title: "Página de design system (opção A, página virtual)",
-    text: "A página Design system é desenhada pelo app a partir do documento: tokens, modos, componentes e o campo designSystem (grupos e regras). Não tem nós, não pesa no histórico nem no sync, e mostra o mesmo que get_design_system. Controles do guia (p.07): Cabeçalho de seção, Item de página, Botão, Pílula, Campo de busca, Campo numérico, Menu dropdown, Item de navegação, Alternador, Área de texto, Radio, Checkbox e Nota do inspector. Novos: ícone do design system, amostra de token, linha de regra e bloco de código.",
+    text: "A página Design system é desenhada pelo app a partir do documento: tokens, modos, componentes e o campo designSystem (grupos e regras). Não tem nós, não pesa no histórico nem no sync, e mostra o mesmo que get_design_system. Controles do guia (p.07): Cabeçalho de seção, Item de página, Botão, Pílula, Campo de busca, Campo numérico, Menu dropdown, Item de navegação, Alternador, Área de texto, Radio, Checkbox e Nota do inspector. Novos: ícone do design system, amostra de token, linha de regra e bloco de código. Emenda de 2026-12-03: o design system mora na biblioteca, com extras locais; a página mostra à parte o que veio da biblioteca (só leitura) e o que é só deste workspace, e o lint diz de onde vem cada regra.",
   }, scenarios(c));
 
 await drawBoard(call, { page: PAGE, ticket: TICKET, png: args.png, file: "design-system" }, Object.values(THEMES), board);
