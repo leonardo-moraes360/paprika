@@ -56,6 +56,15 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+export const isAsepriteName = (name: string) => /\.(ase|aseprite)$/i.test(name);
+
+export const importAsepriteFile = (file: Blob, name: string) =>
+  api<{ node: Record<string, unknown>; warnings?: string[] }>(`/api/sprite/import?name=${encodeURIComponent(name)}`, {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream" },
+    body: file,
+  });
+
 export const jsonRequest = (method: "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown): RequestInit => ({
   method,
   ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),

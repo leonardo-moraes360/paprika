@@ -142,6 +142,22 @@ describe("converter notes", () => {
     for (const note of notes) expect(converterNote(note), note).not.toMatchObject({ key: "other" });
   });
 
+  it("knows every note the server writes when it imports an .aseprite file", () => {
+    const notes = {
+      "layer groups flattened (gear, fx): their layers are kept in order, hidden groups hide their layers": ["spriteGroups", { names: "gear, fx" }],
+      "tilemap layers skipped (map)": ["spriteTilemaps", { names: "map" }],
+      "blend modes imported as normal (hat)": ["spriteBlends", { names: "hat" }],
+      "palette cut from 300 to 256 colors": ["spritePaletteCut", { from: "300", to: "256" }],
+      "palette padded from 3 to 5 entries to cover the indexes the pixels use": ["spritePalettePadded", { from: "3", to: "5" }],
+      "1 cel with opacity below 100% imported at full opacity": ["spriteOpacity", { count: "1" }],
+      "2 cels with a z-index imported in layer order": ["spriteZIndex", { count: "2" }],
+      "3 cels cut to the canvas": ["spriteClipped", { count: "3" }],
+      "1 slice skipped": ["spriteSlices", { count: "1" }],
+      "4 tilesets skipped": ["spriteTilesets", { count: "4" }],
+    };
+    for (const [text, [key, values]] of Object.entries(notes)) expect(converterNote(text), text).toEqual({ key, values });
+  });
+
   it("keeps what the sentence quotes, and shows a sentence it does not know as the detail of `other`", () => {
     expect(converterNote('<use> target "#abc" was not found')).toEqual({ key: "useMissing", values: { id: "abc" } });
     expect(converterNote('font-size "2em" is not px; skipped')).toEqual({ key: "fontSize", values: { value: "2em" } });
