@@ -123,7 +123,7 @@ After changing `packages/core`: `pnpm build && pnpm go:golden`, then make `pnpm 
 
 ## Login (experimental)
 
-`paprika serve --login` (or `PAPRIKA_LOGIN=1`) turns on the owner profile of [ADR 0015](../docs/en-US/adr/0015-access-encryption-backups.md) (PAP-A-182). The screens come with PAP-A-185; until then the flow is HTTP only:
+`paprika serve --login` (or `PAPRIKA_LOGIN=1`) turns on the owner profile of [ADR 0015](../docs/en-US/adr/0015-access-encryption-backups.md) (PAP-A-182). The app shows the first setup and unlock screens (PAP-A-185); the HTTP flow underneath is:
 
 - Without `<db>.keys` the instance is in **setup**: `/api/*`, `/ws` and `/mcp` answer `423`. The first browser that opens a page over loopback gets a `paprika_setup` cookie, valid for 30 minutes; a second browser is refused, and after the window only a restart opens another. `Authorization: Bearer <PAPRIKA_TOKEN>` can claim the setup too.
 - `POST /api/auth/setup` `{name, password}` (12 characters or more) returns 6 recovery codes and writes nothing; `POST /api/auth/setup/confirm` `{code}` with one of them writes `<db>.keys` (mode 0600) and the `profile` row, and signs the browser in.

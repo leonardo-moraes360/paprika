@@ -123,7 +123,7 @@ Depois de mudar `packages/core`: `pnpm build && pnpm go:golden`, e faça o `pnpm
 
 ## Login (experimental)
 
-`paprika serve --login` (ou `PAPRIKA_LOGIN=1`) liga o perfil do dono do [ADR 0015](../docs/pt-BR/adr/0015-acesso-criptografia-backups.md) (PAP-A-182). As telas vêm com o PAP-A-185; até lá o fluxo é só por HTTP:
+`paprika serve --login` (ou `PAPRIKA_LOGIN=1`) liga o perfil do dono do [ADR 0015](../docs/pt-BR/adr/0015-acesso-criptografia-backups.md) (PAP-A-182). O app mostra as telas de primeira configuração e de destravar (PAP-A-185); o fluxo HTTP por baixo é:
 
 - Sem `<db>.keys` a instância está em **configuração**: `/api/*`, `/ws` e `/mcp` respondem `423`. O primeiro navegador que abre uma página pelo loopback recebe o cookie `paprika_setup`, válido por 30 minutos; um segundo navegador é recusado, e depois da janela só um reinício abre outra. `Authorization: Bearer <PAPRIKA_TOKEN>` também reserva a configuração.
 - `POST /api/auth/setup` `{name, password}` (12 caracteres ou mais) devolve 6 códigos de recuperação e não grava nada; `POST /api/auth/setup/confirm` `{code}` com um deles grava `<db>.keys` (modo 0600) e a linha de `profile`, e entra com o navegador.
