@@ -112,5 +112,5 @@ before code: PAP-A-184, 185, 187, 188 and 189. PAP-A-178 has no new screen.
 
 ## Open
 
-- The Argon2id parameters, measured on low-end hardware in PAP-A-182.
+- The Argon2id parameters, measured on low-end hardware in PAP-A-182. Part 1 starts from RFC 9106's second recommendation (t=3, 64 MiB, 4 lanes): about 50 ms on 4 cloud vCPUs, 150 ms with one lane. The keystore stores its parameters, so they can rise without breaking existing files; `go test ./internal/keystore -bench Argon2id` measures them on another machine.
 - Retention defaults (proposed: 7 daily and 4 weekly).

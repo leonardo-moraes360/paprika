@@ -43,7 +43,7 @@ Once fixed, the issue is disclosed through a GitHub Security Advisory. You will 
 Paprika is a **local** tool. The design assumptions are:
 
 - The server binds to `127.0.0.1` by default and validates the `Host` and `Origin` headers to block DNS rebinding and CSRF from pages open in the browser.
-- There is **no login yet** (it comes with PAP-A-182, [ADR 0015](docs/en-US/adr/0015-access-encryption-backups.md)). With `PAPRIKA_TOKEN` set, every surface (`/api/*`, `/ws`, `/mcp` and the app) requires it, as `Authorization: Bearer` or a browser cookie derived from it; `serve` refuses a non-loopback `--host` without it unless `--insecure-no-auth` is given. Without the token, anyone who can reach the port can read and edit the document.
+- Login is **experimental and off by default**: `serve --login` asks for the owner's password and keeps the API locked until then ([server README](server/README.md#login-experimental), PAP-A-182, [ADR 0015](docs/en-US/adr/0015-access-encryption-backups.md)); its screens come with PAP-A-185 and the data is not encrypted at rest yet. With `PAPRIKA_TOKEN` set, every surface (`/api/*`, `/ws`, `/mcp` and the app) requires it, as `Authorization: Bearer` or a browser cookie derived from it; `serve` refuses a non-loopback `--host` without it unless `--insecure-no-auth` is given. Without the token, anyone who can reach the port can read and edit the document.
 - MCP clients (agents) are trusted to edit the document, but their input is still validated (zod schemas in TypeScript, the equivalent checks in Go) and every write is an atomic transaction.
 - Screenshots run a headless Chromium that fetches `https://` images referenced by the document.
 

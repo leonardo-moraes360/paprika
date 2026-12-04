@@ -41,6 +41,7 @@
 --help	-h	bool	"false"
 --host	-	string	"127.0.0.1"
 --insecure-no-auth	-	bool	"false"
+--login	-	bool	"false"
 --port	-p	int	"4777"
 --team	-	bool	"false"
 --team-bind	-	string	""

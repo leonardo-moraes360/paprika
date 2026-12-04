@@ -121,8 +121,18 @@ After changing `packages/core`: `pnpm build && pnpm go:golden`, then make `pnpm 
 - `GET /mcp` answers 405 (stateless server without a standalone SSE stream; MCP clients handle it).
 - A failing undo keeps its entry in the history instead of dropping it.
 
+## Login (experimental)
+
+`paprika serve --login` (or `PAPRIKA_LOGIN=1`) turns on the owner profile of [ADR 0015](../docs/en-US/adr/0015-access-encryption-backups.md) (PAP-A-182). The screens come with PAP-A-185; until then the flow is HTTP only:
+
+- Without `<db>.keys` the instance is in **setup**: `/api/*`, `/ws` and `/mcp` answer `423`. The first browser that opens a page over loopback gets a `paprika_setup` cookie, valid for 30 minutes; a second browser is refused, and after the window only a restart opens another. `Authorization: Bearer <PAPRIKA_TOKEN>` can claim the setup too.
+- `POST /api/auth/setup` `{name, password}` (12 characters or more) returns 6 recovery codes and writes nothing; `POST /api/auth/setup/confirm` `{code}` with one of them writes `<db>.keys` (mode 0600) and the `profile` row, and signs the browser in.
+- After a restart the instance is **locked** (`423`, and a JSON-RPC error on `/mcp`, also for the token). `POST /api/auth/unlock` `{password}` unlocks it and signs in; `{code, newPassword}` spends a recovery code and sets a new password. Five wrong attempts from one address start a wait that doubles up to 15 minutes (`429` with `Retry-After`).
+- Once unlocked, a browser needs its `paprika_session` cookie (`HttpOnly`, `Secure`, `SameSite=Strict`; 24 hours idle, 7 days at most) and agents keep using `PAPRIKA_TOKEN`. `GET /api/auth/state` tells which state the instance is in; `POST /api/auth/logout`, `/lock`, `/password` `{current, new}` and `/recovery-codes` `{password}` do what they say. A password change ends the other sessions.
+- The database is not encrypted yet (PAP-A-186): deleting `<db>.keys` turns the instance back to setup without losing data.
+
 ## Known limitations
 
 - Floating-point math (`Math.pow`, `sin`, `cos`) can differ from V8 in the last bit; the fixtures pass today, but a path whose bounds land exactly on a rounding boundary could round differently.
 - The WebSocket error for malformed JSON is worded differently from `JSON.parse`'s message.
-- No login yet: without `PAPRIKA_TOKEN` the server answers anyone who reaches the port, so `--host` beyond loopback requires the token (or `--insecure-no-auth`).
+- Login is experimental and off by default (see above): without it and without `PAPRIKA_TOKEN` the server answers anyone who reaches the port, so `--host` beyond loopback requires the token (or `--insecure-no-auth`).

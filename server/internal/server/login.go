@@ -1,0 +1,846 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gin-gonic/gin"
+	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
+)
+
+const (
+	SessionCookie = "paprika_session"
+	SetupCookie   = "paprika_setup"
+
+	StateSetup    = "setup"
+	StateLocked   = "locked"
+	StateUnlocked = "unlocked"
+
+	setupWindow      = 30 * time.Minute
+	sessionIdle      = 24 * time.Hour
+	sessionMax       = 7 * 24 * time.Hour
+	authBodyLimit    = 16 << 10
+	maxProfileName   = 80
+	freeAttempts     = 5
+	maxLockout       = 15 * time.Minute
+	limiterCap       = 4096
+	concurrentArgon2 = 2
+
+	lockedRPCCode = -32002
+)
+
+const lockedMessage = "This Paprika is locked: the owner must unlock it in the browser with the password."
+const setupMessage = "This Paprika has no owner profile yet: finish the first setup in the browser."
+
+type LoginOptions struct {
+	KeysPath string
+	KDF      keystore.KDF
+	Now      func() time.Time
+}
+
+type session struct {
+	created  time.Time
+	lastSeen time.Time
+}
+
+type setupClaim struct {
+	owner   [32]byte
+	from    string
+	at      time.Time
+	expired bool
+}
+
+type pendingSetup struct {
+	owner [32]byte
+	ks    *keystore.Keystore
+	name  string
+}
+
+type attempts struct {
+	fails int
+	until time.Time
+	last  time.Time
+}
+
+type login struct {
+	mu       sync.Mutex
+	store    *Store
+	path     string
+	kdf      keystore.KDF
+	now      func() time.Time
+	logf     func(string)
+	access   *accessGate
+	internal string
+
+	ks       *keystore.Keystore
+	claim    *setupClaim
+	pending  *pendingSetup
+	sessions map[[32]byte]*session
+	tries    map[string]*attempts
+	argon2   chan struct{}
+}
+
+func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(string)) *login {
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	kdf := opts.KDF
+	if kdf.Alg == "" {
+		kdf = keystore.DefaultKDF
+	}
+	return &login{
+		store:    store,
+		path:     opts.KeysPath,
+		kdf:      kdf,
+		now:      now,
+		logf:     logf,
+		access:   access,
+		internal: randomToken(),
+		sessions: map[[32]byte]*session{},
+		tries:    map[string]*attempts{},
+		argon2:   make(chan struct{}, concurrentArgon2),
+	}
+}
+
+func randomToken() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func hashOf(v string) [32]byte { return sha256.Sum256([]byte(v)) }
+
+func (l *login) state() string {
+	if l.ks != nil {
+		return StateUnlocked
+	}
+	if keystore.Exists(l.path) {
+		return StateLocked
+	}
+	return StateSetup
+}
+
+func (l *login) State() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.state()
+}
+
+func (l *login) bearerOK(r *http.Request) bool {
+	return l.access.enabled() && l.access.bearerOK(r)
+}
+
+func (l *login) internalOK(r *http.Request) bool {
+	c, err := r.Cookie(AccessCookie)
+	return err == nil && sameSecret(c.Value, l.internal)
+}
+
+func (l *login) sessionKey(r *http.Request) ([32]byte, bool) {
+	c, err := r.Cookie(SessionCookie)
+	if err != nil || c.Value == "" {
+		return [32]byte{}, false
+	}
+	return hashOf(c.Value), true
+}
+
+func (l *login) sessionOKLocked(r *http.Request) bool {
+	key, ok := l.sessionKey(r)
+	if !ok {
+		return false
+	}
+	s, ok := l.sessions[key]
+	if !ok {
+		return false
+	}
+	now := l.now()
+	if now.Sub(s.lastSeen) > sessionIdle || now.Sub(s.created) > sessionMax {
+		delete(l.sessions, key)
+		return false
+	}
+	s.lastSeen = now
+	return true
+}
+
+func (l *login) authorizedLocked(r *http.Request) bool {
+	if l.ks == nil {
+		return false
+	}
+	return l.bearerOK(r) || l.internalOK(r) || l.sessionOKLocked(r)
+}
+
+func (l *login) authorized(r *http.Request) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.authorizedLocked(r)
+}
+
+func (l *login) personLocked(r *http.Request) bool {
+	return l.ks != nil && l.sessionOKLocked(r)
+}
+
+func isAuthPath(p string) bool { return p == "/api/auth" || strings.HasPrefix(p, "/api/auth/") }
+
+func (l *login) check(w http.ResponseWriter, r *http.Request) bool {
+	p := r.URL.Path
+	if !isAPIPath(p) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			l.maybeClaimSetup(w, r)
+		}
+		return true
+	}
+	if p == "/api/health" || isAuthPath(p) {
+		return true
+	}
+	l.mu.Lock()
+	st := l.state()
+	ok := st == StateUnlocked && l.authorizedLocked(r)
+	l.mu.Unlock()
+	if ok {
+		return true
+	}
+	if st != StateUnlocked {
+		msg := lockedMessage
+		if st == StateSetup {
+			msg = setupMessage
+		}
+		switch {
+		case p == "/mcp":
+			jsonRPCHTTPError(w, http.StatusLocked, lockedRPCCode, msg, nil)
+		case p == "/ws":
+			w.WriteHeader(http.StatusLocked)
+		default:
+			send(w, http.StatusLocked, jsonv.NewObject("error", msg, "state", st), "")
+		}
+		return false
+	}
+	switch {
+	case p == "/mcp":
+		w.Header().Set("WWW-Authenticate", `Bearer realm="paprika"`)
+		jsonRPCHTTPError(w, http.StatusUnauthorized, -32001, "Unauthorized: sign in to this Paprika in the browser, or send Authorization: Bearer <PAPRIKA_TOKEN>", nil)
+	case p == "/ws":
+		w.WriteHeader(http.StatusUnauthorized)
+	default:
+		send(w, http.StatusUnauthorized, jsonv.NewObject("error", "unauthorized: sign in with the owner's password", "state", st), "")
+	}
+	return false
+}
+
+func remoteHost(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func (l *login) maybeClaimSetup(w http.ResponseWriter, r *http.Request) {
+	if !loopbackRemote(r) {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.claim != nil || l.state() != StateSetup {
+		return
+	}
+	value := randomToken()
+	l.claim = &setupClaim{owner: hashOf(value), from: remoteHost(r), at: l.now()}
+	setCookie(w, SetupCookie, value, int(setupWindow/time.Second))
+	l.logf(fmt.Sprintf("login: primeira configuração reservada para o navegador em %s (vale %s)", l.claim.from, setupWindow))
+}
+
+func setCookie(w http.ResponseWriter, name, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+}
+
+func clearCookie(w http.ResponseWriter, name string) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+}
+
+func (l *login) setupOwner(r *http.Request) ([32]byte, bool) {
+	if c, err := r.Cookie(SetupCookie); err == nil && c.Value != "" {
+		return hashOf(c.Value), true
+	}
+	if l.bearerOK(r) {
+		return hashOf("bearer:" + l.access.token), true
+	}
+	return [32]byte{}, false
+}
+
+func (l *login) claimExpiredLocked() bool {
+	if l.claim == nil {
+		return false
+	}
+	if !l.claim.expired && l.now().Sub(l.claim.at) > setupWindow {
+		l.claim.expired = true
+		l.pending = nil
+		l.logf("login: a janela da primeira configuração expirou; reinicie o servidor para abrir outra")
+	}
+	return l.claim.expired
+}
+
+func (l *login) issueSession(w http.ResponseWriter) {
+	value := randomToken()
+	now := l.now()
+	l.sessions[hashOf(value)] = &session{created: now, lastSeen: now}
+	setCookie(w, SessionCookie, value, int(sessionMax/time.Second))
+}
+
+func (l *login) dropOtherSessions(r *http.Request) {
+	keep, ok := l.sessionKey(r)
+	for k := range l.sessions {
+		if !ok || k != keep {
+			delete(l.sessions, k)
+		}
+	}
+}
+
+func (l *login) retryAfter(host string) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	a, ok := l.tries[host]
+	if !ok {
+		return 0
+	}
+	if d := a.until.Sub(l.now()); d > 0 {
+		return d
+	}
+	return 0
+}
+
+func (l *login) failed(host string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	if len(l.tries) >= limiterCap {
+		for k, a := range l.tries {
+			if now.Sub(a.last) > time.Hour {
+				delete(l.tries, k)
+			}
+		}
+	}
+	a, ok := l.tries[host]
+	if !ok {
+		if len(l.tries) >= limiterCap {
+			host = "*"
+			if a, ok = l.tries[host]; !ok {
+				a = &attempts{}
+				l.tries[host] = a
+			}
+		} else {
+			a = &attempts{}
+			l.tries[host] = a
+		}
+	}
+	a.fails++
+	a.last = now
+	if a.fails >= freeAttempts {
+		wait := time.Duration(math.Pow(2, float64(a.fails-freeAttempts))) * time.Second
+		if wait > maxLockout || wait <= 0 {
+			wait = maxLockout
+		}
+		a.until = now.Add(wait)
+	}
+}
+
+func (l *login) succeeded(host string) {
+	l.mu.Lock()
+	delete(l.tries, host)
+	l.mu.Unlock()
+}
+
+func (l *login) slowKDF(ctx context.Context, fn func()) error {
+	select {
+	case l.argon2 <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-l.argon2 }()
+	fn()
+	return nil
+}
+
+func readAuthBody(c *gin.Context, into any) bool {
+	if c.Request.Method != http.MethodPost {
+		send(c.Writer, http.StatusMethodNotAllowed, errBody("method not allowed"), "")
+		return false
+	}
+	data, err := io.ReadAll(io.LimitReader(c.Request.Body, authBodyLimit+1))
+	if err != nil || len(data) > authBodyLimit {
+		send(c.Writer, http.StatusRequestEntityTooLarge, errBody("body too large"), "")
+		return false
+	}
+	if len(strings.TrimSpace(string(data))) == 0 {
+		data = []byte("{}")
+	}
+	if err := json.Unmarshal(data, into); err != nil {
+		send(c.Writer, http.StatusBadRequest, errBody("invalid JSON body"), "")
+		return false
+	}
+	return true
+}
+
+func (l *login) stateBody(r *http.Request) *jsonv.Object {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	st := l.state()
+	body := jsonv.NewObject("login", true, "state", st, "authenticated", st == StateUnlocked && l.authorizedLocked(r))
+	if st == StateSetup {
+		owner, mine := l.setupOwner(r)
+		expired := l.claimExpiredLocked()
+		setup := jsonv.NewObject("claimed", l.claim != nil, "expired", expired)
+		if l.claim != nil {
+			setup.Set("mine", mine && owner == l.claim.owner)
+			setup.Set("from", l.claim.from)
+			setup.Set("expiresAt", l.claim.at.Add(setupWindow).UTC().Format(time.RFC3339))
+		}
+		setup.Set("pending", l.pending != nil && mine && l.pending.owner == owner)
+		setup.Set("minPassword", float64(keystore.MinPassword))
+		body.Set("setup", setup)
+	}
+	if st == StateUnlocked && l.personLocked(r) {
+		body.Set("recoveryCodesLeft", float64(l.ks.CodesLeft()))
+		if name, ok := l.profileName(); ok {
+			body.Set("profile", jsonv.NewObject("name", name))
+		}
+	}
+	return body
+}
+
+func (l *login) profileName() (string, bool) {
+	var name string
+	if err := l.store.DB().QueryRow(`SELECT name FROM profile WHERE id = 1`).Scan(&name); err != nil {
+		return "", false
+	}
+	return name, true
+}
+
+func (l *login) saveProfile(name string) error {
+	_, err := l.store.DB().Exec(`INSERT INTO profile (id, name, created_at) VALUES (1, ?, ?)
+ON CONFLICT(id) DO UPDATE SET name = excluded.name`, name, l.now().UnixMilli())
+	return err
+}
+
+func codesBody(codes []string) []any {
+	out := make([]any, len(codes))
+	for i, c := range codes {
+		out[i] = c
+	}
+	return out
+}
+
+func tooMany(c *gin.Context, wait time.Duration) {
+	secs := int(math.Ceil(wait.Seconds()))
+	c.Writer.Header().Set("Retry-After", strconv.Itoa(secs))
+	send(c.Writer, http.StatusTooManyRequests, jsonv.NewObject("error", "too many attempts: wait before trying again", "retryAfter", float64(secs)), "")
+}
+
+func (l *login) routes(r gin.IRoutes) {
+	r.Any("/api/auth/state", func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet {
+			send(c.Writer, http.StatusMethodNotAllowed, errBody("method not allowed"), "")
+			return
+		}
+		send(c.Writer, http.StatusOK, l.stateBody(c.Request), "")
+	})
+	r.Any("/api/auth/setup", l.handleSetup)
+	r.Any("/api/auth/setup/confirm", l.handleConfirm)
+	r.Any("/api/auth/unlock", l.handleUnlock)
+	r.Any("/api/auth/logout", l.handleLogout)
+	r.Any("/api/auth/lock", l.handleLock)
+	r.Any("/api/auth/password", l.handlePassword)
+	r.Any("/api/auth/recovery-codes", l.handleRecoveryCodes)
+}
+
+func validName(name string) (string, bool) {
+	name = strings.TrimSpace(name)
+	n := utf8.RuneCountInString(name)
+	return name, n >= 1 && n <= maxProfileName
+}
+
+func (l *login) handleSetup(c *gin.Context) {
+	var in struct {
+		Name     string `json:"name"`
+		Password string `json:"password"`
+	}
+	if !readAuthBody(c, &in) {
+		return
+	}
+	name, ok := validName(in.Name)
+	if !ok {
+		send(c.Writer, http.StatusBadRequest, errBody(fmt.Sprintf("name must have 1 to %d characters", maxProfileName)), "")
+		return
+	}
+	if err := keystore.CheckPassword(in.Password); err != nil {
+		send(c.Writer, http.StatusBadRequest, errBody(err.Error()), "")
+		return
+	}
+	owner, status, msg := l.setupGate(c.Request)
+	if status != 0 {
+		send(c.Writer, status, errBody(msg), "")
+		return
+	}
+	var (
+		ks    *keystore.Keystore
+		codes []string
+		err   error
+	)
+	if kerr := l.slowKDF(c.Request.Context(), func() { ks, codes, err = keystore.New(in.Password, l.kdf) }); kerr != nil {
+		return
+	}
+	if err != nil {
+		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
+		return
+	}
+	ks.EnsureKey("dek", 32)
+	ks.EnsureKey("sidecar", 32)
+	l.mu.Lock()
+	if _, status, msg := l.setupGateLocked(c.Request); status != 0 {
+		l.mu.Unlock()
+		send(c.Writer, status, errBody(msg), "")
+		return
+	}
+	l.pending = &pendingSetup{owner: owner, ks: ks, name: name}
+	l.mu.Unlock()
+	send(c.Writer, http.StatusOK, jsonv.NewObject("codes", codesBody(codes), "next", "/api/auth/setup/confirm"), "")
+}
+
+func (l *login) setupGate(r *http.Request) ([32]byte, int, string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.setupGateLocked(r)
+}
+
+func (l *login) setupGateLocked(r *http.Request) ([32]byte, int, string) {
+	if l.state() != StateSetup {
+		return [32]byte{}, http.StatusConflict, "this Paprika already has an owner profile"
+	}
+	owner, ok := l.setupOwner(r)
+	if !ok {
+		if l.claim != nil {
+			return owner, http.StatusConflict, "the first setup is already in progress in another browser"
+		}
+		return owner, http.StatusForbidden, "open this Paprika in a browser on the same computer to start the first setup"
+	}
+	if l.claim == nil {
+		l.claim = &setupClaim{owner: owner, from: remoteHost(r), at: l.now()}
+		l.logf(fmt.Sprintf("login: primeira configuração reservada para %s via credencial de acesso", l.claim.from))
+	}
+	if l.claimExpiredLocked() {
+		return owner, http.StatusGone, "the first-setup window expired: restart the server to open a new one"
+	}
+	if owner != l.claim.owner {
+		return owner, http.StatusConflict, "the first setup is already in progress in another browser"
+	}
+	return owner, 0, ""
+}
+
+func (l *login) handleConfirm(c *gin.Context) {
+	var in struct {
+		Code string `json:"code"`
+	}
+	if !readAuthBody(c, &in) {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	owner, status, msg := l.setupGateLocked(c.Request)
+	if status != 0 {
+		send(c.Writer, status, errBody(msg), "")
+		return
+	}
+	p := l.pending
+	if p == nil || p.owner != owner {
+		send(c.Writer, http.StatusConflict, errBody("start the setup first: POST /api/auth/setup"), "")
+		return
+	}
+	if _, ok := p.ks.MatchCode(in.Code); !ok {
+		send(c.Writer, http.StatusBadRequest, errBody("that is not one of the recovery codes shown"), "")
+		return
+	}
+	if err := l.saveProfile(p.name); err != nil {
+		send(c.Writer, http.StatusInternalServerError, errBody("saving the profile: "+err.Error()), "")
+		return
+	}
+	if err := p.ks.Save(l.path); err != nil {
+		send(c.Writer, http.StatusInternalServerError, errBody("saving the keystore: "+err.Error()), "")
+		return
+	}
+	l.ks = p.ks
+	l.pending = nil
+	l.claim = nil
+	clearCookie(c.Writer, SetupCookie)
+	l.issueSession(c.Writer)
+	l.logf(fmt.Sprintf("login: perfil criado e chaveiro gravado em %s (de %s)", l.path, remoteHost(c.Request)))
+	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateUnlocked, "recoveryCodesLeft", float64(l.ks.CodesLeft())), "")
+}
+
+type unlockInput struct {
+	Password    string `json:"password"`
+	Code        string `json:"code"`
+	NewPassword string `json:"newPassword"`
+}
+
+func (l *login) sealed() (*keystore.Sealed, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ks != nil {
+		return l.ks.Sealed(), nil
+	}
+	return keystore.Load(l.path)
+}
+
+func (l *login) handleUnlock(c *gin.Context) {
+	var in unlockInput
+	if !readAuthBody(c, &in) {
+		return
+	}
+	host := remoteHost(c.Request)
+	if wait := l.retryAfter(host); wait > 0 {
+		tooMany(c, wait)
+		return
+	}
+	if l.State() == StateSetup {
+		send(c.Writer, http.StatusConflict, errBody(setupMessage), "")
+		return
+	}
+	if in.Code != "" {
+		l.unlockWithCode(c, host, in)
+		return
+	}
+	if in.Password == "" {
+		send(c.Writer, http.StatusBadRequest, errBody("send password, or code and newPassword"), "")
+		return
+	}
+	sealed, err := l.sealed()
+	if err != nil {
+		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
+		return
+	}
+	var ks *keystore.Keystore
+	if kerr := l.slowKDF(c.Request.Context(), func() { ks, err = sealed.UnlockPassword(in.Password) }); kerr != nil {
+		return
+	}
+	if errors.Is(err, keystore.ErrWrongSecret) {
+		l.failed(host)
+		send(c.Writer, http.StatusUnauthorized, errBody("wrong password"), "")
+		return
+	}
+	if err != nil {
+		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
+		return
+	}
+	l.succeeded(host)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ks == nil {
+		l.ks = ks
+		l.logf("login: destravado com a senha (de " + host + ")")
+	} else {
+		ks.Wipe()
+	}
+	l.issueSession(c.Writer)
+	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateUnlocked, "recoveryCodesLeft", float64(l.ks.CodesLeft())), "")
+}
+
+func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
+	if err := keystore.CheckPassword(in.NewPassword); err != nil {
+		send(c.Writer, http.StatusBadRequest, errBody("a recovery code needs a new password: "+err.Error()), "")
+		return
+	}
+	sealed, err := l.sealed()
+	if err != nil {
+		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
+		return
+	}
+	var (
+		ks *keystore.Keystore
+		id string
+	)
+	ks, id, err = sealed.UnlockCode(in.Code)
+	if errors.Is(err, keystore.ErrWrongSecret) {
+		l.failed(host)
+		send(c.Writer, http.StatusUnauthorized, errBody("wrong recovery code"), "")
+		return
+	}
+	if err != nil {
+		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
+		return
+	}
+	ks.DropSlot(id)
+	if kerr := l.slowKDF(c.Request.Context(), func() { err = ks.SetPassword(in.NewPassword) }); kerr != nil {
+		return
+	}
+	if err == nil {
+		err = ks.Save(l.path)
+	}
+	if err != nil {
+		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
+		return
+	}
+	l.succeeded(host)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ks != nil {
+		l.ks.Wipe()
+	}
+	l.ks = ks
+	clear(l.sessions)
+	l.issueSession(c.Writer)
+	l.logf(fmt.Sprintf("login: destravado com um código de recuperação, senha trocada (de %s; restam %d códigos)", host, ks.CodesLeft()))
+	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateUnlocked, "recoveryCodesLeft", float64(ks.CodesLeft())), "")
+}
+
+func (l *login) handleLogout(c *gin.Context) {
+	if c.Request.Method != http.MethodPost {
+		send(c.Writer, http.StatusMethodNotAllowed, errBody("method not allowed"), "")
+		return
+	}
+	l.mu.Lock()
+	if key, ok := l.sessionKey(c.Request); ok {
+		delete(l.sessions, key)
+	}
+	l.mu.Unlock()
+	clearCookie(c.Writer, SessionCookie)
+	send(c.Writer, http.StatusOK, jsonv.NewObject("ok", true), "")
+}
+
+func (l *login) requirePerson(c *gin.Context) bool {
+	l.mu.Lock()
+	ok := l.personLocked(c.Request)
+	l.mu.Unlock()
+	if !ok {
+		send(c.Writer, http.StatusUnauthorized, errBody("sign in with the owner's password first"), "")
+	}
+	return ok
+}
+
+func (l *login) handleLock(c *gin.Context) {
+	if c.Request.Method != http.MethodPost {
+		send(c.Writer, http.StatusMethodNotAllowed, errBody("method not allowed"), "")
+		return
+	}
+	if !l.requirePerson(c) {
+		return
+	}
+	l.mu.Lock()
+	if l.ks != nil {
+		l.ks.Wipe()
+		l.ks = nil
+	}
+	clear(l.sessions)
+	l.mu.Unlock()
+	clearCookie(c.Writer, SessionCookie)
+	l.logf("login: travado a pedido do dono (de " + remoteHost(c.Request) + ")")
+	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateLocked), "")
+}
+
+func (l *login) verifyPassword(c *gin.Context, password string) bool {
+	host := remoteHost(c.Request)
+	if wait := l.retryAfter(host); wait > 0 {
+		tooMany(c, wait)
+		return false
+	}
+	l.mu.Lock()
+	var sealed *keystore.Sealed
+	if l.ks != nil {
+		sealed = l.ks.Sealed()
+	}
+	l.mu.Unlock()
+	if sealed == nil {
+		send(c.Writer, http.StatusLocked, errBody(lockedMessage), "")
+		return false
+	}
+	var err error
+	if kerr := l.slowKDF(c.Request.Context(), func() {
+		var opened *keystore.Keystore
+		if opened, err = sealed.UnlockPassword(password); err == nil {
+			opened.Wipe()
+		}
+	}); kerr != nil {
+		return false
+	}
+	if err != nil {
+		l.failed(host)
+		send(c.Writer, http.StatusUnauthorized, errBody("wrong password"), "")
+		return false
+	}
+	l.succeeded(host)
+	return true
+}
+
+func (l *login) handlePassword(c *gin.Context) {
+	var in struct {
+		Current string `json:"current"`
+		New     string `json:"new"`
+	}
+	if !readAuthBody(c, &in) || !l.requirePerson(c) {
+		return
+	}
+	if err := keystore.CheckPassword(in.New); err != nil {
+		send(c.Writer, http.StatusBadRequest, errBody(err.Error()), "")
+		return
+	}
+	if !l.verifyPassword(c, in.Current) {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ks == nil {
+		send(c.Writer, http.StatusLocked, errBody(lockedMessage), "")
+		return
+	}
+	if err := l.ks.SetPassword(in.New); err != nil {
+		send(c.Writer, http.StatusBadRequest, errBody(err.Error()), "")
+		return
+	}
+	if err := l.ks.Save(l.path); err != nil {
+		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
+		return
+	}
+	l.dropOtherSessions(c.Request)
+	l.logf("login: senha trocada (de " + remoteHost(c.Request) + "); as outras sessões foram encerradas")
+	send(c.Writer, http.StatusOK, jsonv.NewObject("ok", true), "")
+}
+
+func (l *login) handleRecoveryCodes(c *gin.Context) {
+	var in struct {
+		Password string `json:"password"`
+	}
+	if !readAuthBody(c, &in) || !l.requirePerson(c) || !l.verifyPassword(c, in.Password) {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ks == nil {
+		send(c.Writer, http.StatusLocked, errBody(lockedMessage), "")
+		return
+	}
+	codes, err := l.ks.RegenerateCodes()
+	if err == nil {
+		err = l.ks.Save(l.path)
+	}
+	if err != nil {
+		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
+		return
+	}
+	l.logf("login: códigos de recuperação refeitos (de " + remoteHost(c.Request) + "); os antigos não valem mais")
+	send(c.Writer, http.StatusOK, jsonv.NewObject("codes", codesBody(codes)), "")
+}

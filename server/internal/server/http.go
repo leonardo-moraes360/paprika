@@ -37,6 +37,7 @@ type HTTPOptions struct {
 	Shot        Screenshotter
 	Team        TeamRoutes
 	AccessToken string
+	Login       *LoginOptions
 	Updates     *UpdateChecker
 }
 
@@ -297,9 +298,15 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
 	gate := newAccessGate(opts.AccessToken)
+	var lg *login
+	canvasCookie := gate.cookie
+	if opts.Login != nil {
+		lg = newLogin(store, gate, *opts.Login, logf)
+		canvasCookie = lg.internal
+	}
 	if ep, ok := opts.Shot.(canvasEndpoint); ok {
 		if webRoot != "" {
-			ep.SetCanvas(canvasBase(opts.Host, port), gate.cookie)
+			ep.SetCanvas(canvasBase(opts.Host, port), canvasCookie)
 		} else {
 			ep.SetCanvas("", "")
 		}
@@ -362,12 +369,24 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			c.Abort()
 			return
 		}
-		if !gate.check(c.Writer, c.Request) {
+		var allowed bool
+		if lg != nil {
+			allowed = lg.check(c.Writer, c.Request)
+		} else {
+			allowed = gate.check(c.Writer, c.Request)
+		}
+		if !allowed {
 			c.Abort()
 			return
 		}
 		c.Next()
 	})
+
+	if lg != nil {
+		lg.routes(engine)
+	} else {
+		engine.GET("/api/auth/state", func(c *gin.Context) { send(c.Writer, 200, jsonv.NewObject("login", false), "") })
+	}
 
 	if opts.Team != nil {
 		opts.Team.Routes(engine)
@@ -390,7 +409,7 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			send(c.Writer, 405, errBody("method not allowed"), "")
 			return
 		}
-		if !gate.authorized(c.Request) {
+		if (lg != nil && !lg.authorized(c.Request)) || (lg == nil && !gate.authorized(c.Request)) {
 			send(c.Writer, 200, jsonv.NewObject("ok", true), "")
 			return
 		}

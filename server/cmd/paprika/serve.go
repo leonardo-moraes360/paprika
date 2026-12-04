@@ -34,6 +34,7 @@ type serveOptions struct {
 	ExitOnStdin bool
 	TokenStdin  bool
 	Insecure    bool
+	Login       bool
 }
 
 type mcpOptions struct {
@@ -71,6 +72,7 @@ func newServeCmd(h handlers) *cobra.Command {
 	cmd.Flags().BoolVar(&o.ExitOnStdin, "exit-on-stdin-close", false, "Encerra (com saída limpa) quando o stdin fecha: para quem sobe o servidor como processo filho (app desktop)")
 	cmd.Flags().BoolVar(&o.TokenStdin, "token-stdin", false, "Lê a credencial de acesso da primeira linha do stdin (no lugar de $PAPRIKA_TOKEN): para o app desktop")
 	addInsecureFlag(cmd, &o.Insecure)
+	cmd.Flags().BoolVar(&o.Login, "login", os.Getenv("PAPRIKA_LOGIN") == "1", "Experimental: exige o perfil do dono com senha (chaveiro <db>.keys); a API fica travada (423) até destravar ($PAPRIKA_LOGIN=1)")
 	return cmd
 }
 
@@ -105,16 +107,20 @@ type serverRun struct {
 	port     int
 	web      string
 	token    string
+	login    *server.LoginOptions
 }
 
 func (r *serverRun) startUI() error {
 	var err error
 	web := webRoot(r.web)
-	r.http, err = server.StartHTTP(r.store, server.HTTPOptions{Host: r.host, Port: r.port, WebRoot: web, Log: logf, Shot: r.shot, Team: r.teamHTTP, AccessToken: r.token})
+	r.http, err = server.StartHTTP(r.store, server.HTTPOptions{Host: r.host, Port: r.port, WebRoot: web, Log: logf, Shot: r.shot, Team: r.teamHTTP, AccessToken: r.token, Login: r.login})
 	if err != nil {
 		return err
 	}
 	logf(accessLine(r.token, r.host, r.teamHTTP != nil))
+	if r.login != nil {
+		logf(loginLine(r.login.KeysPath))
+	}
 	served := web
 	if served == "" {
 		served = "nenhum app construído"
@@ -178,6 +184,9 @@ func runServe(o serveOptions) error {
 		return err
 	}
 	r.token = token
+	if o.Login {
+		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys"}
+	}
 	if o.Team {
 		dir := o.TeamDir
 		if dir == "" {
@@ -289,6 +298,13 @@ func checkExposure(host, token string, insecure bool) error {
 		return nil
 	}
 	return fmt.Errorf("--host %s expõe o Paprika fora do loopback sem credencial: defina PAPRIKA_TOKEN (ou use --insecure-no-auth, que deixa qualquer um na rede abrir e alterar os dados)", host)
+}
+
+func loginLine(keys string) string {
+	if _, err := os.Stat(keys); err == nil {
+		return "login: ligado (experimental) · travado até o dono entrar com a senha · chaveiro " + keys
+	}
+	return "login: ligado (experimental) · sem perfil: abra o canvas neste computador para a primeira configuração · chaveiro " + keys
 }
 
 func accessLine(token, host string, team bool) string {
