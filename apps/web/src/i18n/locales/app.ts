@@ -10,6 +10,9 @@ export const appEn = {
     skipped: "v{{version}} of {{name}} skipped",
   },
   libraryPublished: "Version {{version}} of {{name}} published",
+  libraryMoved_one: "{{name}} created with 1 component; it is loaded here",
+  libraryMoved_other: "{{name}} created with {{count}} components; it is loaded here",
+  openLibrary: "Open library",
   libraryReadOnly: {
     title: "You cannot edit “{{name}}” here",
     description: "It comes from {{library}}.",
@@ -335,6 +338,9 @@ export const appPtBR: typeof appEn = {
     skipped: "v{{version}} de {{name}} pulada",
   },
   libraryPublished: "Versão {{version}} de {{name}} publicada",
+  libraryMoved_one: "{{name}} criada com 1 componente; ela está carregada aqui",
+  libraryMoved_other: "{{name}} criada com {{count}} componentes; ela está carregada aqui",
+  openLibrary: "Abrir biblioteca",
   libraryReadOnly: {
     title: "Não dá para editar “{{name}}” aqui",
     description: "Vem de {{library}}.",

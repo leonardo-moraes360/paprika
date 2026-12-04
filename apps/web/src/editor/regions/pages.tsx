@@ -1,10 +1,15 @@
 import { newId, type NameLocale } from "@paprika/core";
-import { useCallback, useMemo } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { LibraryMoveDialog } from "@/components/frontends/library-move";
 import { PagesPanel } from "@/components/frontends/pages-panel";
-import { addPageOp, pageBases, samePages, toPageEntries } from "@/adapters/pages";
+import { addPageOp, pageBases, samePages, toMovablePages, toPageEntries } from "@/adapters/pages";
 import { hasDesignSystem } from "@/adapters/design-system";
+import { errorText } from "@/data/api";
 import { useLive, useLiveClient } from "@/data/live";
+import { useLibraryActions } from "@/data/queries/libraries";
+import { showStatusToast } from "@/lib/notify";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 import { useActiveAgents } from "../use-active-agents";
 import { useActivePageId, useActivePageReady, useCorrectPage, useShowActivePage } from "../use-active-page";
@@ -57,5 +62,86 @@ export function Pages({ open, onOpenChange, fill, headingId }: PagesProps) {
   const onCopyLink = useCallback((id: string) => void link.page(id), [link]);
   const designSystem = useMemo(() => (showDesignSystem || designSystemOpen ? { active: designSystemOpen, onOpen: editor.openDesignSystem } : undefined), [showDesignSystem, designSystemOpen, editor]);
 
-  return <PagesPanel pages={pages} activePageId={activePageId} onOpen={onOpen} onCreate={onCreate} onRename={onRename} onDelete={onDelete} onCopyLink={onCopyLink} designSystem={designSystem} open={open} onOpenChange={onOpenChange} fill={fill} headingId={headingId} />;
+  const isLibrary = useEditor((s) => s.library);
+  const move = useLibraryMove();
+
+  return (
+    <>
+      <PagesPanel
+        pages={pages}
+        activePageId={activePageId}
+        onOpen={onOpen}
+        onCreate={onCreate}
+        onRename={onRename}
+        onDelete={onDelete}
+        onCopyLink={onCopyLink}
+        {...(isLibrary ? {} : { onMoveToLibrary: move.start })}
+        designSystem={designSystem}
+        open={open}
+        onOpenChange={onOpenChange}
+        fill={fill}
+        headingId={headingId}
+      />
+      {move.dialog}
+    </>
+  );
+}
+
+/** "Move to a new library" (ADR 0007): the dialog opened from a page's menu, the call, and the toast that opens the new library. */
+function useLibraryMove() {
+  const { t } = useTranslation();
+  const client = useLiveClient();
+  const actions = useLibraryActions();
+  const navigate = useNavigate();
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  const pages = useLive((s) => (selected === null ? null : s.doc));
+  const movable = useMemo(() => toMovablePages(pages), [pages]);
+
+  const start = useCallback((id: string) => {
+    setError(undefined);
+    setSelected([id]);
+  }, []);
+  const close = useCallback((open: boolean) => {
+    if (!open) setSelected(null);
+  }, []);
+  const run = useCallback(
+    (name: string, ids: string[]) => {
+      const workspaceId = client.store.state.doc?.id;
+      if (!workspaceId) return;
+      setPending(true);
+      setError(undefined);
+      actions
+        .move(name, workspaceId, ids)
+        .then(({ library, move }) => {
+          setSelected(null);
+          showStatusToast({
+            status: "success",
+            title: t("app.libraryMoved", { name: library.name, count: move.components.length }),
+            action: { label: t("app.openLibrary"), onAction: () => navigate({ to: "/w/$workspaceId", params: { workspaceId: library.id } }) },
+          });
+        })
+        .catch((e: unknown) => setError(errorText(e) || t("app.overview.loadFailed")))
+        .finally(() => setPending(false));
+    },
+    [client, actions, navigate, t],
+  );
+
+  const first = movable.find((page) => page.id === selected?.[0]);
+  const dialog =
+    selected === null ? null : (
+      <LibraryMoveDialog
+        open
+        onOpenChange={close}
+        pages={movable}
+        selected={selected}
+        onSelectedChange={setSelected}
+        defaultName={first?.name ?? ""}
+        {...(error ? { error } : {})}
+        pending={pending}
+        onMove={run}
+      />
+    );
+  return { start, dialog };
 }

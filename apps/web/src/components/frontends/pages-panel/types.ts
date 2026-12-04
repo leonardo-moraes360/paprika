@@ -15,6 +15,8 @@ export type PagesPanelProps = {
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
   onCopyLink?: (id: string) => void;
+  /** "Move to a new library" (ADR 0007), opened on the page the menu was for. Absent in a library. */
+  onMoveToLibrary?: (id: string) => void;
   /** The Design system entry (ADR 0019): pinned above the pages; it cannot be renamed, deleted or moved. Absent when the workspace has none. */
   designSystem?: { active: boolean; onOpen: () => void };
   open?: boolean;

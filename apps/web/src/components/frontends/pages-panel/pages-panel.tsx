@@ -35,6 +35,7 @@ function PagesPanelView({
   onRename,
   onDelete,
   onCopyLink,
+  onMoveToLibrary,
   designSystem,
   open,
   defaultOpen = true,
@@ -106,6 +107,7 @@ function PagesPanelView({
     if (!id) return;
     if (value === "rename") actions.startRename(id);
     else if (value === "copy-link") onCopyLink?.(id);
+    else if (value === "move-library") onMoveToLibrary?.(id);
   };
 
   const deleting = pages.find((page) => page.id === deletingId);
@@ -175,6 +177,14 @@ function PagesPanelView({
               <MenuSeparator />
               <MenuItem value="copy-link" data-testid="copy-page-link">
                 {t("frontends.pagesPanel.copyLink")}
+              </MenuItem>
+            </>
+          ) : null}
+          {onMoveToLibrary ? (
+            <>
+              <MenuSeparator />
+              <MenuItem value="move-library" data-testid="move-page-to-library">
+                {t("frontends.pagesPanel.moveToLibrary")}
               </MenuItem>
             </>
           ) : null}

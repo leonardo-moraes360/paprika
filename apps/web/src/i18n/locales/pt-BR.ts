@@ -6,6 +6,7 @@ import { suggestionPtBR } from "./frontends/suggestion";
 import { libraryPublishPtBR } from "./frontends/libraryPublish";
 import { returnBarPtBR } from "./frontends/returnBar";
 import { libraryUpdatePtBR } from "./frontends/libraryUpdate";
+import { libraryMovePtBR } from "./frontends/libraryMove";
 import { libraryLoadPtBR } from "./frontends/libraryLoad";
 import { librariesPanelPtBR } from "./frontends/librariesPanel";
 import { historyPanelPtBR } from "./frontends/historyPanel";
@@ -70,6 +71,7 @@ export const ptBR: Translation = {
     libraryPublish: libraryPublishPtBR,
     returnBar: returnBarPtBR,
     libraryUpdate: libraryUpdatePtBR,
+    libraryMove: libraryMovePtBR,
     libraryLoad: libraryLoadPtBR,
     librariesPanel: librariesPanelPtBR,
     activity: activityPtBR,
@@ -97,6 +99,7 @@ export const ptBR: Translation = {
       menuLabel: "Ações da página",
       rename: "Renomear",
       copyLink: "Copiar link da página",
+      moveToLibrary: "Mover para biblioteca nova…",
       deletePage: "Excluir página {{name}}",
       agentsOnPage_one: "{{count}} agente ativo nesta página",
       loadingPage: "Carregando a página {{name}}",

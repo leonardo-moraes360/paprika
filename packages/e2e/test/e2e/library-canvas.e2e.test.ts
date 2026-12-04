@@ -250,4 +250,39 @@ describe.skipIf(!existsSync(webRoot))("E2E: biblioteca aberta no canvas (ADR 000
     expect(listed.find((l) => l.id === extra)?.archived).toBe(false);
     await page.close();
   }, 60_000);
+
+  it("Mover para biblioteca nova, no menu da página, cria a biblioteca, carrega aqui e o toast abre a biblioteca", async () => {
+    const made = structured(await agent.callTool({ name: "create_workspace", arguments: { name: "Site", page: true } }));
+    const ws = made.workspace.id as string;
+    const pageId = made.pageId as string;
+    await agent.callTool({ name: "update_nodes", arguments: { workspaceId: ws, updates: [{ id: pageId, props: { name: "Guia" } }] } });
+    const drawn = await agent.callTool({
+      name: "create_nodes",
+      arguments: { workspaceId: ws, parentId: pageId, nodes: [{ type: "frame", id: "cartao", name: "Cartão", width: 160, height: 90, fill: "#f4efe6", radius: 12, component: true }] },
+    });
+    expect((drawn as { isError?: boolean }).isError).toBeFalsy();
+
+    const page = await newPage();
+    await page.goto(`${external.url}/w/${ws}`);
+    const row = page.getByRole("list", { name: "Páginas" }).getByRole("button", { name: "Guia" });
+    await expect.poll(() => row.count(), POLL).toBe(1);
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Mover para biblioteca nova…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Mover para biblioteca nova" });
+    await expect.poll(() => dialog.getByText("1 componente").count(), POLL).toBe(1);
+    await dialog.getByRole("textbox", { name: "Nome da biblioteca" }).fill("Cartões");
+    await shot(page, "biblioteca-mover");
+    await dialog.getByRole("button", { name: "Mover" }).click();
+    await expect.poll(() => dialog.count(), POLL).toBe(0);
+    const toast = page.getByText("Cartões criada com 1 componente; ela está carregada aqui");
+    await expect.poll(() => toast.count(), POLL).toBe(1);
+    await shot(page, "biblioteca-movida");
+
+    const libs = structured(await agent.callTool({ name: "list_libraries", arguments: { workspaceId: ws } })).libraries as { id: string; name: string; loaded: boolean; version: number }[];
+    const moved = libs.find((l) => l.name === "Cartões");
+    expect(moved).toMatchObject({ loaded: true, version: 1 });
+    await page.getByRole("button", { name: "Abrir biblioteca" }).click();
+    await expect.poll(() => new URL(page.url()).pathname, POLL).toBe(`/w/${moved!.id}`);
+    await page.close();
+  }, 60_000);
 });
