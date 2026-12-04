@@ -148,7 +148,7 @@ function RuleBadge({ rule, count }: { rule: DsRule; count?: number }) {
   const { t } = useTranslation();
   return (
     <>
-      <Tag tone={rule.check ? "neutral" : "neutral"} className="shrink-0">
+      <Tag tone="neutral" className="shrink-0">
         {rule.check ? t("frontends.designSystem.rules.checked", { kind: rule.check.kind }) : t("frontends.designSystem.rules.guidance")}
       </Tag>
       {rule.check && count !== undefined ? (
