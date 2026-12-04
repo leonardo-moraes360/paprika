@@ -45,7 +45,7 @@ export function Header() {
     const crumbs: EditorHeaderCrumb[] = [
       isLibrary
         ? {
-            label: t("app.libraries"),
+            label: t("app.libraries.title"),
             href: "/?view=libraries",
             onSelect: (event) => {
               event.preventDefault();

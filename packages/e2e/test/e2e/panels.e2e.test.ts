@@ -49,6 +49,14 @@ describe.skipIf(!existsSync(webDist))("E2E: panel resize and virtualized layers"
   const rowCount = () => page.locator("[data-layer-id]").count();
   const aside = () => page.getByRole("complementary", { name: "Painel de camadas" });
   const tree = () => aside().getByRole("tree");
+  /** The box of the list that scrolls the layers (the panel holds more sections below it, so its bottom is not the list's). */
+  const layersBox = () =>
+    tree().evaluate((el) => {
+      let v: HTMLElement | null = el.parentElement;
+      while (v && !["auto", "scroll"].includes(getComputedStyle(v).overflowY)) v = v.parentElement;
+      const r = (v ?? el).getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
   const scrollLayersTo = async (index: number) => {
     await tree().evaluate((el, [i, pitch]) => {
       let viewport: HTMLElement | null = el.parentElement;
@@ -225,10 +233,10 @@ describe.skipIf(!existsSync(webDist))("E2E: panel resize and virtualized layers"
       await expect.poll(() => page.locator('[data-layer-id="box"]').getAttribute("aria-expanded")).toBe("true");
     });
 
-    /** Holds the pointer on the bottom edge of the layers panel so the drag autoscrolls it; the pointer ends where the call leaves it. */
+    /** Holds the pointer on the bottom edge of the layers list so the drag autoscrolls it; the pointer ends where the call leaves it. */
     const dragToEdge = async (from: string) => {
       const src = (await page.locator(`[data-layer-id="${from}"]`).boundingBox())!;
-      const a = (await aside().boundingBox())!;
+      const a = await layersBox();
       await page.mouse.move(src.x + 70, src.y + src.height / 2);
       await page.mouse.down();
       await page.mouse.move(src.x + 70, src.y + src.height / 2 + 20, { steps: 4 });
@@ -249,7 +257,7 @@ describe.skipIf(!existsSync(webDist))("E2E: panel resize and virtualized layers"
       const target = page.locator('[data-layer-id="r38"]');
       await target.waitFor({ state: "attached" });
       expect(await page.locator('[data-layer-id="r20"]:not([data-drag-preview])').count()).toBe(1);
-      const a = (await aside().boundingBox())!;
+      const a = await layersBox();
       await expect.poll(async () => {
         const r = (await target.boundingBox())!;
         return r.y + r.height < a.y + a.height - 60;

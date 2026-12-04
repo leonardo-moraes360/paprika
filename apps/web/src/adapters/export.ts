@@ -31,8 +31,12 @@ export const exportCodeFormats: readonly ExportCodeFormat[] = [
 
 /** The page in view: the one of the editor state, or the first page of the document (`null` when the document has none). */
 export function activePageId(doc: Document, pageId: string | null): string | null {
-  if (pageId && doc.nodes[pageId]?.type === "page") return pageId;
-  return doc.rootIds.find((id) => doc.nodes[id]?.type === "page") ?? null;
+  const openable = (id: string) => {
+    const node = doc.nodes[id];
+    return node?.type === "page" && !node.system;
+  };
+  if (pageId && openable(pageId)) return pageId;
+  return doc.rootIds.find(openable) ?? null;
 }
 
 /** The node an export of the selection takes: the primary (last selected) one that is still in the document. */

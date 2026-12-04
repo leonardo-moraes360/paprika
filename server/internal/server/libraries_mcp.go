@@ -133,10 +133,11 @@ func (m *MCP) addLibraryLoadTools(add func(name string, schema *z.ObjectSchema, 
 	add("load_library", z.Object(
 		z.Field{Name: "libraryId", Schema: z.String().Min(1)},
 		z.Field{Name: "version", Schema: z.Optional(z.Int().Min(1))},
+		z.Field{Name: "onConflict", Schema: z.Optional(z.Enum(ConflictPrefix, ConflictKeepLocal))},
 		workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
 		id := a.Str("libraryId")
-		res, err := store.LoadLibrary(a.Str("workspaceId"), id, int64(a.Num("version")))
+		res, err := store.LoadLibrary(a.Str("workspaceId"), id, int64(a.Num("version")), a.Str("onConflict"), false)
 		if err != nil {
 			return nil, libraryMCPError(id, err)
 		}

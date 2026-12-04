@@ -1,3 +1,4 @@
+import type { ComponentDrag } from "../_shared";
 import type { ConnectorEnd, Document, Layout, Op } from "@paprika/core";
 import type { ComponentType } from "react";
 import type { CanvasCollabFeed } from "./collab";
@@ -73,11 +74,13 @@ export type CanvasFeed = {
 
 /** What an owner turns a paste or a dropped file into: the canvas only reads the event and says where it landed. */
 export type CanvasInputRequest = {
-  kind: "paste" | "drop";
+  /** `component`: a component dragged from the Libraries panel (`component` says which). */
+  kind: "paste" | "drop" | "component";
   /** Clipboard texts (paste only). */
   plain: string;
   html: string;
   files: readonly File[];
+  component?: ComponentDrag;
   /** The container the things go into (`null` is the page) and the point in ITS coordinates (world units for the page). */
   parentId: string | null;
   at: Pt;

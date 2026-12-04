@@ -9,6 +9,7 @@ import { showStatusToast } from "@/lib/notify";
 import { useEditorStore } from "./editor-store";
 import { asList, convert, listOf, noteText } from "./regions/import";
 import { useFailureText } from "./use-apply";
+import { useInsertComponent } from "./use-insert-component";
 
 /** Gap between things placed side by side from one drop or paste, in px (as the old canvas). */
 export const INPUT_GAP = 16;
@@ -66,9 +67,14 @@ export function useCanvasInputHandler(): (request: CanvasInputRequest) => void {
   const editor = useEditorStore();
   const { apply } = useLiveActions();
   const failure = useFailureText();
+  const insert = useInsertComponent();
 
   return useCallback(
     (request: CanvasInputRequest) => {
+      if (request.kind === "component") {
+        if (request.component) void insert({ ...request.component, parentId: request.parentId, at: request.at });
+        return;
+      }
       const paste = request.kind === "paste";
       void (async () => {
         const groups: Group[] = [];
@@ -150,6 +156,6 @@ export function useCanvasInputHandler(): (request: CanvasInputRequest) => void {
         }
       })();
     },
-    [apply, client, editor, failure, i18n.language, t],
+    [apply, client, editor, failure, i18n.language, t, insert],
   );
 }

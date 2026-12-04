@@ -40,6 +40,36 @@ export type ServerPublishPreview = {
   ready: boolean;
 };
 
+/** `TokenConflict`: a token the library has with another value than this workspace's. */
+export type ServerTokenConflict = { token: string; local: unknown; library: unknown };
+
+export type ServerConflictPolicy = "prefix" | "keep-local";
+
+/** `LibraryLoad` (`GET`/`POST /api/libraries/:id/load`). */
+export type ServerLibraryLoad = {
+  library: ServerLibrary;
+  version: number;
+  alreadyLoaded: boolean;
+  dryRun?: boolean;
+  onConflict?: ServerConflictPolicy;
+  conflicts: ServerTokenConflict[];
+};
+
+/** `ComponentHit` (`GET /api/components`): a local component (`source: "local"`) or one of a library's latest version. */
+export type ServerComponentHit = {
+  source: "local" | "library";
+  libraryId?: string;
+  libraryName?: string;
+  version?: number;
+  loaded: boolean;
+  key: string;
+  name: string;
+  description: string;
+  props: { name: string; type: string; options?: string[] }[] | null;
+  slots: string[] | null;
+  link: string;
+};
+
 export { librariesKey };
 
 export const librariesQuery = () =>
@@ -54,6 +84,37 @@ export const useLibraries = () => useQuery(librariesQuery());
 export const useLibrary = (id: string | null) =>
   useQuery({ ...librariesQuery(), enabled: id !== null, select: (list: ServerLibrary[]) => list.find((library) => library.id === id) ?? null });
 
+/** The libraries with `loaded`/`loadedVersion` filled for workspace `workspaceId`. */
+export const workspaceLibrariesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...librariesKey, "for", workspaceId] as const,
+    queryFn: async ({ signal }): Promise<ServerLibrary[]> =>
+      (await api<{ libraries?: ServerLibrary[] }>(`/api/libraries?workspaceId=${encodeURIComponent(workspaceId)}`, { signal })).libraries ?? [],
+  });
+
+export const useWorkspaceLibraries = (workspaceId: string | null) => useQuery({ ...workspaceLibrariesQuery(workspaceId ?? ""), enabled: workspaceId !== null });
+
+/** What loading library `id` into `workspaceId` would bring: the tokens in conflict and the policy already chosen. */
+export const libraryLoadPreviewQuery = (id: string, workspaceId: string) =>
+  queryOptions({
+    queryKey: [...librariesKey, "load", id, workspaceId] as const,
+    queryFn: async ({ signal }) =>
+      (await api<{ load: ServerLibraryLoad }>(`/api/libraries/${encodeURIComponent(id)}/load?workspaceId=${encodeURIComponent(workspaceId)}`, { signal })).load,
+  });
+
+/** Components to use in `workspaceId`: its own and those of the libraries (the latest version of each), matching `q`. */
+export const componentsQuery = (workspaceId: string, q: string) =>
+  queryOptions({
+    queryKey: [...librariesKey, "components", workspaceId, q] as const,
+    queryFn: async ({ signal }) =>
+      (await api<{ components?: ServerComponentHit[] }>(`/api/components?workspaceId=${encodeURIComponent(workspaceId)}&limit=100&q=${encodeURIComponent(q)}`, { signal })).components ?? [],
+  });
+
+export const useComponents = (workspaceId: string | null, q: string, enabled = true) =>
+  useQuery({ ...componentsQuery(workspaceId ?? "", q), enabled: enabled && workspaceId !== null, placeholderData: (previous) => previous });
+
+export type NewInstance = { componentId: string; libraryId?: string; parentId?: string | null; x?: number; y?: number };
+
 export const libraryPublishQuery = (id: string) =>
   queryOptions({
     queryKey: [...librariesKey, id, "publish"] as const,
@@ -67,6 +128,21 @@ export function createLibraryActions(client: QueryClient) {
     create: async (name: string) => {
       try {
         return (await api<{ library: ServerLibrary }>("/api/libraries", jsonRequest("POST", { name }))).library;
+      } finally {
+        void refreshWorkspaces(client);
+      }
+    },
+    load: async (id: string, workspaceId: string, onConflict?: ServerConflictPolicy) => {
+      try {
+        return (await api<{ load: ServerLibraryLoad }>(`/api/libraries/${encodeURIComponent(id)}/load`, jsonRequest("POST", { workspaceId, ...(onConflict ? { onConflict } : {}) }))).load;
+      } finally {
+        void refreshWorkspaces(client);
+      }
+    },
+    /** `POST /api/workspaces/:id/instances`: an instance of a local component, or of a library's (which brings its linked copy first, in the same undo step). */
+    createInstance: async (workspaceId: string, instance: NewInstance) => {
+      try {
+        return (await api<{ instance: { instance: string; component?: string } }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/instances`, jsonRequest("POST", instance))).instance;
       } finally {
         void refreshWorkspaces(client);
       }

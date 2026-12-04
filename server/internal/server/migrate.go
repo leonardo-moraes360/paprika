@@ -32,6 +32,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(3, &goose.GoFunc{RunTx: pinRecipientColumn}, nil),
 	goose.NewGoMigration(4, &goose.GoFunc{RunTx: designSystemMigration}, nil),
 	goose.NewGoMigration(5, &goose.GoFunc{RunTx: libraryTables}, nil),
+	goose.NewGoMigration(6, &goose.GoFunc{RunTx: libraryLoadConflict}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -102,6 +103,12 @@ CREATE TABLE IF NOT EXISTS library_loads (
 );
 CREATE INDEX IF NOT EXISTS library_loads_library ON library_loads(library_id);`)
 	return err
+}
+
+func libraryLoadConflict(ctx context.Context, tx *sql.Tx) error {
+	return addColumns(ctx, tx, []columnAdd{
+		{"library_loads", "on_conflict", `ALTER TABLE library_loads ADD COLUMN on_conflict TEXT NOT NULL DEFAULT ''`},
+	})
 }
 
 func addColumns(ctx context.Context, tx *sql.Tx, cols []columnAdd) error {

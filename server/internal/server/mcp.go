@@ -2821,6 +2821,18 @@ func (m *MCP) ToolNames() []string {
 	return out
 }
 
+func (m *MCP) runTool(ctx context.Context, name string, args *jsonv.Object) (ToolResult, error) {
+	t, ok := m.tools[name]
+	if !ok {
+		return nil, fmt.Errorf("tool %s not found", name)
+	}
+	parsed, err := z.Parse(t.schema, args)
+	if err != nil {
+		return nil, err
+	}
+	return t.handler(ctx, parsed.(*jsonv.Object))
+}
+
 func (m *MCP) CallTool(ctx context.Context, name string, rawArgs any, present bool) ToolResult {
 	t, ok := m.tools[name]
 	if !ok {

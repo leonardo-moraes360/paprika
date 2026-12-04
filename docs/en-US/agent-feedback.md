@@ -1448,6 +1448,6 @@ Task: seed a library with two components (one `libraryHidden`), use one in a wor
 | # | Needed | What happened | Proposal | Pri. |
 |---|--------|---------------|----------|------|
 | 336 | Round a component's corners | `create_nodes` with `cornerRadius` failed the whole batch with "unknown fields for frame: cornerRadius"; the field is `radius`. The error names the bad field but not the right one | On an unknown field, suggest the closest known one ("did you mean `radius`?"), as the op errors already do for node ids | P2 |
-| 337 | Make a workspace show the library's system page | `load_library` alone loads the library but brings no copy, so the **Libraries** page only appears after the first `create_instance` with `libraryId`; the result does not say so | Say in the `load_library` result that components arrive on first use (or with `update_library`), and how many are available | P3 |
+| 337 | Make a workspace show the library's system page | `load_library` alone loads the library but brings no copy, so the **Libraries** page only appears after the first `create_instance` with `libraryId`; the tool description says so, the result does not | Say in the `load_library` result that components arrive on first use (or with `update_library`), and how many are available | P3 |
 
 - Fine: `create_instance` with `libraryId` loaded and placed the component in one call on the workspace's first page, never on the system page.

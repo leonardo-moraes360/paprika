@@ -1,7 +1,12 @@
 /** Texts of the containers (routes, overview, editor): never inside `frontends.*`. */
 export const appEn = {
   workspaces: "Workspaces",
-  libraries: "Libraries",
+  libraries: {
+    title: "Libraries",
+    local: "In this workspace",
+    loaded_one: "Library loaded",
+    loaded_other: "{{count}} libraries loaded",
+  },
   libraryPublished: "Version {{version}} of {{name}} published",
   untitled: "Untitled",
   offline: "Offline. Reconnecting…",
@@ -312,7 +317,12 @@ export const appEn = {
 
 export const appPtBR: typeof appEn = {
   workspaces: "Workspaces",
-  libraries: "Bibliotecas",
+  libraries: {
+    title: "Bibliotecas",
+    local: "Deste workspace",
+    loaded_one: "Biblioteca carregada",
+    loaded_other: "{{count}} bibliotecas carregadas",
+  },
   libraryPublished: "Versão {{version}} de {{name}} publicada",
   untitled: "Sem título",
   offline: "Sem conexão. Reconectando…",
