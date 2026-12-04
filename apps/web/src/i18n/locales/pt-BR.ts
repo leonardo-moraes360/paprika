@@ -4,6 +4,7 @@ import { workspaceNoticePtBR } from "./frontends/workspaceNotice";
 import { updateNoticePtBR } from "./frontends/updateNotice";
 import { suggestionPtBR } from "./frontends/suggestion";
 import { historyPanelPtBR } from "./frontends/historyPanel";
+import { designSystemPtBR } from "./frontends/designSystem";
 import { teamPtBR } from "./frontends/team";
 import { agentsPtBR } from "./frontends/agents";
 import { pinsPtBR } from "./frontends/pins";
@@ -57,6 +58,7 @@ export const ptBR: Translation = {
     pins: pinsPtBR,
     team: teamPtBR,
     historyPanel: historyPanelPtBR,
+    designSystem: designSystemPtBR,
     workspaceNotice: workspaceNoticePtBR,
     updateNotice: updateNoticePtBR,
     suggestion: suggestionPtBR,
@@ -77,6 +79,7 @@ export const ptBR: Translation = {
     },
     pagesPanel: {
       title: "Páginas",
+      designSystem: "Design system",
       newPage: "Nova página",
       pageList: "Páginas",
       empty: "Nenhuma página ainda.",

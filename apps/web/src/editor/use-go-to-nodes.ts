@@ -18,6 +18,7 @@ export function useGoToNodes() {
       if (!doc || ids.length === 0) return false;
       const hit = pageOfNodes(doc.nodes, ids);
       if (hit.ids.length > 0) {
+        editor.actions.closeDesignSystem();
         if (hit.pageId && hit.pageId !== resolvePageId(doc, editor.state.pageId)) editor.actions.setPage(hit.pageId);
         editor.actions.select(hit.ids);
         editor.actions.focus({ nodes: hit.ids });

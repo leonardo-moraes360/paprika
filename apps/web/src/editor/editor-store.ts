@@ -30,6 +30,8 @@ export type EditorState = {
   selection: readonly string[];
   /** Page in view; `null` means the first page of the document. */
   pageId: string | null;
+  /** The Design system page (ADR 0019) is in view instead of the canvas; opening any page closes it. */
+  designSystemOpen: boolean;
   tool: EditorTool;
   /** 1 is 100%. The canvas reads it; until there is one, only the zoom bar writes it. */
   zoom: number;
@@ -76,6 +78,8 @@ export type EditorActions = {
   addToSelection: (ids: readonly string[]) => void;
   clearSelection: () => void;
   setPage: (pageId: string | null) => void;
+  openDesignSystem: () => void;
+  closeDesignSystem: () => void;
   setTool: (tool: EditorTool) => void;
   setZoom: (zoom: number) => void;
   zoomIn: () => void;
@@ -125,6 +129,7 @@ export function initialEditorState(overrides: Partial<EditorState> = {}): Editor
   return {
     selection: [],
     pageId: null,
+    designSystemOpen: false,
     tool: "select",
     zoom: 1,
     fitRequest: 0,
@@ -161,7 +166,12 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
       return fresh.length === 0 ? s : { ...s, selection: [...s.selection, ...fresh] };
     }),
   clearSelection: () => setState((s) => (s.selection.length === 0 ? s : { ...s, selection: [] })),
-  setPage: (pageId) => setState((s) => (s.pageId === pageId ? s : { ...s, pageId, selection: [], following: null, pixel: null, pixelUnlink: null, pixelPlaying: false })),
+  setPage: (pageId) =>
+    setState((s) =>
+      s.pageId === pageId ? (s.designSystemOpen ? { ...s, designSystemOpen: false } : s) : { ...s, pageId, designSystemOpen: false, selection: [], following: null, pixel: null, pixelUnlink: null, pixelPlaying: false },
+    ),
+  openDesignSystem: () => setState((s) => (s.designSystemOpen ? s : { ...s, designSystemOpen: true, selection: [], following: null, pixel: null, pixelUnlink: null, pixelPlaying: false, pinPoint: null })),
+  closeDesignSystem: () => setState((s) => (s.designSystemOpen ? { ...s, designSystemOpen: false } : s)),
   setTool: (tool) => setState((s) => (s.tool === tool ? s : { ...s, tool, pinPoint: tool === "pin" ? s.pinPoint : null })),
   setZoom: (zoom) => setState((s) => (s.zoom === clampZoom(zoom) ? s : { ...s, zoom: clampZoom(zoom) })),
   zoomIn: () => setState((s) => (s.zoom >= MAX_ZOOM ? s : { ...s, zoom: clampZoom(s.zoom * ZOOM_STEP), following: null })),
@@ -184,6 +194,7 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
     setState((s) => ({
       ...s,
       ...(s.pageId === pageId ? {} : { pageId, selection: [] }),
+      designSystemOpen: false,
       focusRequest: { nodes: [...nodes], seq: (s.focusRequest?.seq ?? 0) + 1 },
     })),
   beginPicking: (onNode) => setState((s) => ({ ...s, picker: onNode, sampler: null })),

@@ -35,7 +35,21 @@ describe("editor store", () => {
       pixelUnlink: null,
       pixelPlaying: false,
       pixelLoop: true,
+      designSystemOpen: false,
     });
+  });
+
+  it("opens the design system page and closes it when a page is chosen or an agent is followed", () => {
+    const { result } = setup();
+    const { store, actions } = result.current;
+    act(() => actions.setPage("p1"));
+    act(() => actions.openDesignSystem());
+    expect(store.state.designSystemOpen).toBe(true);
+    act(() => actions.setPage("p1"));
+    expect(store.state.designSystemOpen).toBe(false);
+    act(() => actions.openDesignSystem());
+    act(() => actions.closeDesignSystem());
+    expect(store.state.designSystemOpen).toBe(false);
   });
 
   it("arms the node picker or the eyedropper, never both, and disarms them", () => {

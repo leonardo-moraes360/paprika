@@ -11,6 +11,8 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { booleanCodec } from "@/lib/persist";
 import { usePersistedState } from "@/lib/use-persisted-state";
 import { cn } from "@/lib/utils";
+import { PageItem } from "@/components/ui/page-item";
+import { DesignSystemIcon } from "@/components/ui/design-system-icon";
 import { PageRow } from "./page-row";
 import { initialPagesPanelState, PagesPanelRegion } from "./store";
 import type { PageEntry, PagesPanelProps } from "./types";
@@ -33,6 +35,7 @@ function PagesPanelView({
   onRename,
   onDelete,
   onCopyLink,
+  designSystem,
   open,
   defaultOpen = true,
   onOpenChange,
@@ -130,6 +133,19 @@ function PagesPanelView({
         style={{ "--pages-list-max": `${listMaxHeight}px` } as CSSProperties}
         viewportClassName="max-h-[inherit]"
       >
+        {designSystem ? (
+          <div className="pe-3.5 pb-0.5 ps-2">
+            <PageItem
+              data-testid="design-system-entry"
+              name={t("frontends.pagesPanel.designSystem")}
+              active={designSystem.active}
+              icon={<DesignSystemIcon className={cn("size-3.5 shrink-0", designSystem.active ? "text-fg" : "text-select")} />}
+              renameLabel={t("frontends.pagesPanel.renamePage")}
+              deleteLabel={t("frontends.pagesPanel.deletePage", { name: t("frontends.pagesPanel.designSystem") })}
+              onSelect={designSystem.onOpen}
+            />
+          </div>
+        ) : null}
         {pages.length === 0 ? (
           <p className="px-3 pb-2 text-sm text-muted">{t("frontends.pagesPanel.empty")}</p>
         ) : (

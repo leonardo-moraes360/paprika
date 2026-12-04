@@ -3,8 +3,9 @@ import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { PagesPanel } from "@/components/frontends/pages-panel";
 import { addPageOp, pageBases, samePages, toPageEntries } from "@/adapters/pages";
+import { hasDesignSystem } from "@/adapters/design-system";
 import { useLive, useLiveClient } from "@/data/live";
-import { useEditorActions, useEditorStore } from "../editor-store";
+import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 import { useActiveAgents } from "../use-active-agents";
 import { useActivePageId, useActivePageReady, useCorrectPage, useShowActivePage } from "../use-active-page";
 import { useApplyOps } from "../use-apply";
@@ -22,7 +23,10 @@ export function Pages({ open, onOpenChange, fill, headingId }: PagesProps) {
   const link = useCopyLink();
   const bases = useLive((s) => pageBases(s.doc), samePages);
   const byPage = useActiveAgents((a) => a.pages);
-  const activePageId = useActivePageId();
+  const pageInView = useActivePageId();
+  const designSystemOpen = useEditor((s) => s.designSystemOpen);
+  const activePageId = designSystemOpen ? null : pageInView;
+  const showDesignSystem = useLive((s) => hasDesignSystem(s.doc));
   const ready = useActivePageReady();
   useCorrectPage();
   useShowActivePage();
@@ -51,6 +55,7 @@ export function Pages({ open, onOpenChange, fill, headingId }: PagesProps) {
   );
 
   const onCopyLink = useCallback((id: string) => void link.page(id), [link]);
+  const designSystem = useMemo(() => (showDesignSystem || designSystemOpen ? { active: designSystemOpen, onOpen: editor.openDesignSystem } : undefined), [showDesignSystem, designSystemOpen, editor]);
 
-  return <PagesPanel pages={pages} activePageId={activePageId} onOpen={onOpen} onCreate={onCreate} onRename={onRename} onDelete={onDelete} onCopyLink={onCopyLink} open={open} onOpenChange={onOpenChange} fill={fill} headingId={headingId} />;
+  return <PagesPanel pages={pages} activePageId={activePageId} onOpen={onOpen} onCreate={onCreate} onRename={onRename} onDelete={onDelete} onCopyLink={onCopyLink} designSystem={designSystem} open={open} onOpenChange={onOpenChange} fill={fill} headingId={headingId} />;
 }

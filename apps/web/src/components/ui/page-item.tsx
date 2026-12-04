@@ -9,6 +9,8 @@ export type PageItemProps = Omit<ComponentProps<"div">, "children" | "onSelect">
   name: string;
   active?: boolean;
   agents?: ReactNode;
+  /** Replaces the page icon (the Design system entry has its own). */
+  icon?: ReactNode;
   renaming?: boolean;
   renameLabel: string;
   deleteLabel: string;
@@ -24,6 +26,7 @@ export function PageItem({
   name,
   active = false,
   agents,
+  icon,
   renaming = false,
   renameLabel,
   deleteLabel,
@@ -70,7 +73,7 @@ export function PageItem({
             onClick={onSelect}
             className={`flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-start text-sm text-fg ${focusRing} data-disabled:cursor-not-allowed`}
           >
-            <File aria-hidden="true" className={cn("size-3.5 shrink-0 stroke-[1.75]", active ? "text-fg" : "text-muted")} />
+            {icon ?? <File aria-hidden="true" className={cn("size-3.5 shrink-0 stroke-[1.75]", active ? "text-fg" : "text-muted")} />}
             <span className={cn("truncate", active && "font-semibold")}>{name}</span>
           </ButtonPrimitive>
           {agents}

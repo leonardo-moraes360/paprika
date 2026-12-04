@@ -16,6 +16,7 @@ import { useHistoryActions } from "../use-history-actions";
 import { wasmAvailable } from "../wasm-module";
 import { useActivePageReady } from "../use-active-page";
 import { CanvasRegion } from "./canvas";
+import { DesignSystemRegion } from "./design-system";
 import { FollowOverlay } from "./follow";
 import { PixelBarRegion, PixelGuard, PixelTimelineRegion, PixelUnlinkRegion } from "./pixel";
 
@@ -182,6 +183,18 @@ const StageZoom = memo(function StageZoom() {
   );
 });
 
+/** Toolbar and zoom bar, hidden while the Design system page covers the canvas. */
+const StageChrome = memo(function StageChrome() {
+  const designSystem = useEditor((s) => s.designSystemOpen);
+  if (designSystem) return null;
+  return (
+    <>
+      <StageToolbar />
+      <StageZoom />
+    </>
+  );
+});
+
 /**
  * The stage: the canvas (its own region) in a focusable region, with the toolbar and the zoom bar over it, and the
  * editor's global keys. It selects only the workspace id: a delta that changes one node never re-renders it.
@@ -204,8 +217,8 @@ export function Stage() {
       <PixelBarRegion />
       <PixelTimelineRegion />
       <PixelUnlinkRegion />
-      <StageToolbar />
-      <StageZoom />
+      <StageChrome />
+      <DesignSystemRegion />
     </div>
   );
 }
