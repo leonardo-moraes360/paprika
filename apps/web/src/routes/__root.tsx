@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { AuthGate } from "./-auth-gate";
 import { RoutedNotifications } from "./-routed-notifications";
+import { SettingsHotkey } from "./-settings-hotkey";
 import { registerShellPropertiesScript } from "./-shell-properties";
 import { LiveProvider } from "@/data/live";
 import { PerfProvider } from "@/perf";
@@ -38,6 +39,7 @@ function RootComponent() {
             <LiveProvider>
               <Outlet />
             </LiveProvider>
+            <SettingsHotkey />
           </AuthGate>
           <RoutedNotifications />
         </PerfProvider>

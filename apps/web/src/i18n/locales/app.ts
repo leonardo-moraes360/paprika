@@ -48,8 +48,14 @@ export const appEn = {
     element: "Element",
     more: "{{name}} +{{count}}",
   },
+  settings: {
+    noLoginTitle: "Settings need login",
+    noLoginText: "This Paprika runs without --login, so there is no owner, password or agent token to manage. Start it with `paprika serve --login`.",
+    back: "Back to workspaces",
+  },
   overview: {
     loadFailed: "Could not load the workspaces.",
+    owner: "Owner · Settings",
     openFailed: "Could not open the workspace.",
     coverConvertFailed: "The image could not be converted.",
   },
@@ -387,8 +393,14 @@ export const appPtBR: typeof appEn = {
     element: "Elemento",
     more: "{{name}} +{{count}}",
   },
+  settings: {
+    noLoginTitle: "As configurações precisam de login",
+    noLoginText: "Este Paprika roda sem --login, então não há dono, senha nem token de agente para gerenciar. Inicie com `paprika serve --login`.",
+    back: "Voltar aos workspaces",
+  },
   overview: {
     loadFailed: "Não foi possível carregar os workspaces.",
+    owner: "Dono · Configurações",
     openFailed: "Não foi possível abrir o workspace.",
     coverConvertFailed: "Não foi possível converter a imagem.",
   },

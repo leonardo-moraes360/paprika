@@ -1,0 +1,99 @@
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { Settings, type AgentScope, type Outcome, type SettingsSection } from "@/components/frontends/settings";
+import { toTeamSummary } from "@/adapters/settings";
+import { errorText } from "@/data/api";
+import { agentsQuery, authRefusal, mcpEndpoint, sessionsQuery, settingsTeamQuery, useAuthState, useSettingsActions } from "@/data/queries/auth";
+import { RegionProfiler } from "@/perf";
+
+const recoveryCodesTotal = 6;
+
+async function outcome<T>(run: () => Promise<T>): Promise<Outcome<T>> {
+  try {
+    return { ok: true, value: await run() };
+  } catch (error) {
+    return { ok: false, failure: authRefusal(error) };
+  }
+}
+
+const done = async (run: () => Promise<unknown>): Promise<Outcome> => {
+  const result = await outcome(run);
+  return result.ok ? { ok: true, value: undefined } : result;
+};
+
+export type SettingsContainerProps = {
+  section: SettingsSection;
+  onSectionChange: (section: SettingsSection) => void;
+  onBack: () => void;
+  onOpenWorkspaces: () => void;
+};
+
+/** `/settings` (PAP-A-184). Without login there is nothing to set here, so the page only renders for the signed-in owner. */
+export function SettingsContainer({ section, onSectionChange, onBack, onOpenWorkspaces }: SettingsContainerProps) {
+  const { t } = useTranslation();
+  const auth = useAuthState();
+  const signedIn = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated;
+  const agents = useQuery({ ...agentsQuery(), enabled: signedIn });
+  const sessions = useQuery({ ...sessionsQuery(), enabled: signedIn && section === "security" });
+  const team = useQuery({ ...settingsTeamQuery(), enabled: signedIn });
+  const actions = useSettingsActions();
+  const teamSummary = useMemo(() => (team.isSuccess ? toTeamSummary(team.data) : undefined), [team.isSuccess, team.data]);
+  const fingerprint = team.data && typeof team.data.fingerprint === "string" && team.data.fingerprint ? team.data.fingerprint : undefined;
+  const mcpUrl = useMemo(() => mcpEndpoint(), []);
+
+  const onRenameProfile = useCallback((name: string) => done(() => actions.renameProfile(name)), [actions]);
+  const onChangePassword = useCallback((current: string, next: string) => done(() => actions.changePassword(current, next)), [actions]);
+  const onRegenerateCodes = useCallback((password: string) => outcome(() => actions.regenerateCodes(password)), [actions]);
+  const onEndSession = useCallback((id: string) => done(() => actions.endSession(id)), [actions]);
+  const onEndOtherSessions = useCallback(() => done(() => actions.endOtherSessions()), [actions]);
+  const onLockNow = useCallback(() => done(() => actions.lock()), [actions]);
+  const onCreateAgent = useCallback((name: string, scope: AgentScope, days: number) => outcome(() => actions.createAgent(name, scope, days)), [actions]);
+  const onRevokeAgent = useCallback((id: string) => done(() => actions.revokeAgent(id)), [actions]);
+
+  const data = auth.data;
+  if (!data || !data.login || !signedIn) {
+    if (data && !data.login)
+      return (
+        <main className="mx-auto flex min-h-screen max-w-xl flex-col items-start justify-center gap-3 px-4">
+          <h1 className="text-2xl font-semibold tracking-tight">{t("app.settings.noLoginTitle")}</h1>
+          <p className="text-sm text-muted">{t("app.settings.noLoginText")}</p>
+          <button type="button" onClick={onBack} className="text-sm font-semibold text-select-ink underline underline-offset-4">
+            {t("app.settings.back")}
+          </button>
+        </main>
+      );
+    return null;
+  }
+  return (
+    <div className="h-dvh">
+      <RegionProfiler id="settings">
+        <Settings
+          section={section}
+          onSectionChange={onSectionChange}
+          onBack={onBack}
+          profileName={data.profile?.name ?? ""}
+          onRenameProfile={onRenameProfile}
+          deviceFingerprint={fingerprint}
+          minPassword={12}
+          recoveryCodesLeft={data.recoveryCodesLeft ?? 0}
+          recoveryCodesTotal={recoveryCodesTotal}
+          onChangePassword={onChangePassword}
+          onRegenerateCodes={onRegenerateCodes}
+          sessions={sessions.data}
+          sessionsError={sessions.isError ? errorText(sessions.error) : null}
+          onEndSession={onEndSession}
+          onEndOtherSessions={onEndOtherSessions}
+          onLockNow={onLockNow}
+          agents={agents.data}
+          agentsError={agents.isError ? errorText(agents.error) : null}
+          onCreateAgent={onCreateAgent}
+          onRevokeAgent={onRevokeAgent}
+          mcpUrl={mcpUrl}
+          team={teamSummary}
+          onOpenWorkspaces={onOpenWorkspaces}
+        />
+      </RegionProfiler>
+    </div>
+  );
+}

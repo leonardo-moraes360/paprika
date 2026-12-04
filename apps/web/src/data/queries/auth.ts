@@ -1,6 +1,6 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { api, jsonRequest } from "../api";
+import { ApiError, api, fetchTeamStatus, jsonRequest } from "../api";
 
 /** `GET /api/auth/state` (`login.stateBody` in `server/internal/server/login.go`); `{login: false}` when the server runs without `--login`. */
 export type AuthState =
@@ -49,3 +49,112 @@ export function useAuthActions() {
     };
   }, [client]);
 }
+
+/** One row of `GET /api/auth/agents` (`AgentToken.json` in `server/internal/server/agents.go`); the secret never comes back. */
+export type AgentTokenRow = {
+  id: string;
+  name: string;
+  hint: string;
+  scope: "viewer" | "commenter" | "editor";
+  createdAt: string;
+  expiresAt?: string;
+  lastUsedAt?: string;
+  revokedAt?: string;
+  active: boolean;
+};
+
+/** One row of `GET /api/auth/sessions` (`server/internal/server/sessions.go`). */
+export type SessionRow = { id: string; agent: string; from: string; createdAt: string; lastSeenAt: string; current: boolean };
+
+export const agentsKey = ["auth", "agents"] as const;
+export const sessionsKey = ["auth", "sessions"] as const;
+export const teamStatusKey = ["auth", "team"] as const;
+
+export const agentsQuery = () =>
+  queryOptions({
+    queryKey: agentsKey,
+    queryFn: async ({ signal }) => (await api<{ agents: AgentTokenRow[] }>("/api/auth/agents", { signal })).agents,
+    staleTime: 15 * 1000,
+  });
+
+export const sessionsQuery = () =>
+  queryOptions({
+    queryKey: sessionsKey,
+    queryFn: async ({ signal }) => (await api<{ sessions: SessionRow[] }>("/api/auth/sessions", { signal })).sessions,
+    staleTime: 15 * 1000,
+    refetchInterval: 60 * 1000,
+  });
+
+/** The team status for the settings page, which has no socket of its own; `null` without team mode. */
+export const settingsTeamQuery = () =>
+  queryOptions({
+    queryKey: teamStatusKey,
+    queryFn: async ({ signal }) => (await fetchTeamStatus(signal)) ?? null,
+    staleTime: 30 * 1000,
+  });
+
+export type AuthRefusal = { kind: "wrong-password" | "weak-password" | "rate-limited" | "conflict" | "other"; message?: string; retryAfter?: number };
+
+/** What a refused settings request means for the page; a 401 on a step that asked for the password is a wrong password. */
+export function authRefusal(error: unknown): AuthRefusal {
+  if (!(error instanceof ApiError) || error.code !== "http") return { kind: "other", message: error instanceof Error ? error.message : undefined };
+  switch (error.status) {
+    case 401:
+      return { kind: "wrong-password", message: error.message };
+    case 400:
+      return { kind: "weak-password", message: error.message };
+    case 409:
+      return { kind: "conflict", message: error.message };
+    case 429:
+      return { kind: "rate-limited", retryAfter: error.retryAfter ?? 1 };
+    default:
+      return { kind: "other", message: error.message };
+  }
+}
+
+/** The settings page (PAP-A-184): profile, password, recovery codes, sessions, lock and agent tokens. */
+export function useSettingsActions() {
+  const client = useQueryClient();
+  return useMemo(() => {
+    const refresh = (key: readonly string[]) => client.invalidateQueries({ queryKey: key });
+    return {
+      renameProfile: async (name: string) => {
+        await api("/api/auth/profile", jsonRequest("POST", { name }));
+        await refresh(authKey);
+      },
+      changePassword: async (current: string, next: string) => {
+        await api("/api/auth/password", jsonRequest("POST", { current, new: next }));
+        await refresh(sessionsKey);
+      },
+      regenerateCodes: async (password: string) => {
+        const result = await api<{ codes: string[] }>("/api/auth/recovery-codes", jsonRequest("POST", { password }));
+        await refresh(authKey);
+        return result.codes;
+      },
+      endSession: async (id: string) => {
+        const result = await api<{ current: boolean }>(`/api/auth/sessions/${encodeURIComponent(id)}/end`, jsonRequest("POST", {}));
+        await refresh(result.current ? authKey : sessionsKey);
+      },
+      endOtherSessions: async () => {
+        await api("/api/auth/sessions/end-others", jsonRequest("POST", {}));
+        await refresh(sessionsKey);
+      },
+      lock: async () => {
+        await api("/api/auth/lock", jsonRequest("POST", {}));
+        await refresh(authKey);
+      },
+      createAgent: async (name: string, scope: AgentTokenRow["scope"], expiresInDays: number) => {
+        const result = await api<{ token: string; agent: AgentTokenRow }>("/api/auth/agents", jsonRequest("POST", { name, scope, expiresInDays }));
+        await refresh(agentsKey);
+        return result;
+      },
+      revokeAgent: async (id: string) => {
+        await api(`/api/auth/agents/${encodeURIComponent(id)}/revoke`, jsonRequest("POST", {}));
+        await refresh(agentsKey);
+      },
+    };
+  }, [client]);
+}
+
+/** The address an agent reaches this server's MCP at over HTTP, for the configuration shown with a new token. */
+export const mcpEndpoint = () => (typeof location === "undefined" ? "http://127.0.0.1:4777/mcp" : `${location.origin}/mcp`);

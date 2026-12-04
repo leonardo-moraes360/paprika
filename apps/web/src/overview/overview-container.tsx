@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Overview } from "@/components/frontends/overview";
+import { initialsOf } from "@/components/frontends/settings";
 import { BrandPattern } from "@/components/ui/brand-pattern";
 import { SuggestionDialog, type SuggestionEnvironment } from "@/components/frontends/suggestion";
 import { AboutDialog, shownUpdate, UpdateDialog } from "@/components/frontends/update-notice";
@@ -13,6 +14,7 @@ import { useLiveClient, type LiveClient } from "@/data/live";
 import { useLibraries, useLibraryActions } from "@/data/queries/libraries";
 import { openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
 import { useVersion, useVersionActions } from "@/data/queries/version";
+import { useAuthState } from "@/data/queries/auth";
 import { paprikaRepository } from "@/lib/issue-url";
 import { usePersistedState } from "@/lib/use-persisted-state";
 import { agentParts } from "@/lib/user-agent";
@@ -176,6 +178,13 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
     if (!open) setVersionDialog((current) => (current === "suggest" ? null : current));
   }, []);
   const language = i18n.resolvedLanguage ?? "en";
+  const auth = useAuthState();
+  const owner = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated ? auth.data : null;
+  const onOpenSettings = useCallback(() => void navigate({ to: "/settings" }), [navigate]);
+  const profile = useMemo(
+    () => (owner?.profile ? { name: owner.profile.name, detail: t("app.overview.owner"), initials: initialsOf(owner.profile.name) } : undefined),
+    [owner?.profile, t],
+  );
   const suggestionEnvironment = useMemo<SuggestionEnvironment>(() => {
     const agent = typeof navigator === "undefined" ? { browser: "", system: "" } : agentParts(navigator.userAgent);
     return {
@@ -220,6 +229,9 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           newVersion={newVersion}
           onOpenNewVersion={onOpenNewVersion}
           onOpenSuggestion={onOpenSuggestion}
+          profile={profile}
+          onOpenProfile={owner ? onOpenSettings : undefined}
+          onOpenSettings={owner ? onOpenSettings : undefined}
         />
       </RegionProfiler>
       <RegionProfiler id="overview-notice">

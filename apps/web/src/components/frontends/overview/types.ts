@@ -96,5 +96,7 @@ export type OverviewProps = {
   newVersion?: string | null;
   onOpenNewVersion?: () => void;
   onOpenSuggestion?: () => void;
+  /** Opens the settings page; only given with login on, to the signed-in owner. */
+  onOpenSettings?: () => void;
   className?: string;
 };

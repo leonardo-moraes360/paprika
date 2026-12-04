@@ -1,5 +1,5 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
-import { Archive, Briefcase, Download, Globe, Languages, Layers, Library, Lightbulb, Network, Plus, Upload } from "lucide-react";
+import { Archive, Briefcase, Download, Globe, Languages, Layers, Library, Lightbulb, Network, Plus, Settings, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar } from "@/components/ui/avatar";
@@ -44,6 +44,7 @@ export type SidebarProps = {
   newVersion?: string | null;
   onOpenNewVersion?: () => void;
   onOpenSuggestion?: () => void;
+  onOpenSettings?: () => void;
 };
 
 export function Sidebar({
@@ -72,6 +73,7 @@ export function Sidebar({
   newVersion,
   onOpenNewVersion,
   onOpenSuggestion,
+  onOpenSettings,
 }: SidebarProps) {
   const { t } = useTranslation();
   const formatForDisplay = useFormatForDisplay();
@@ -104,6 +106,7 @@ export function Sidebar({
   const showLanguage = language !== undefined && onLanguageChange !== undefined;
   const showTheme = theme !== undefined && onThemeChange !== undefined;
   const showVersion = version !== undefined && onOpenAbout !== undefined;
+  const showSettings = onOpenSettings !== undefined;
   const live = workspaces.filter((workspace) => workspace.archived !== true);
   const archivedCount = workspaces.length - live.length + archivedLibraryCount;
   const toggle = (id: string) =>
@@ -224,7 +227,7 @@ export function Sidebar({
         {onOpenSuggestion ? <NavItem icon={<Lightbulb />} label={t("frontends.overview.sidebar.suggest")} onClick={onOpenSuggestion} /> : null}
       </div>
       <div className="flex-1" />
-      {onOpenImport || profile || showLanguage || showTheme || showVersion ? (
+      {onOpenImport || profile || showLanguage || showTheme || showVersion || showSettings ? (
         <div className="flex flex-col gap-1.5 border-t border-line px-2.5 py-2">
           {onOpenImport ? <NavItem icon={<Upload />} label={t("frontends.overview.sidebar.importFiles")} onClick={onOpenImport} /> : null}
           {newVersion && onOpenNewVersion ? (
@@ -245,7 +248,7 @@ export function Sidebar({
               onClick={onOpenProfile}
             />
           ) : null}
-          {showLanguage || showTheme || showVersion ? (
+          {showLanguage || showTheme || showVersion || showSettings ? (
             <div className="flex items-center justify-between gap-2 px-1">
               {showLanguage ? (
                 <Menu pendingAnnouncement={t("common.working")}>
@@ -286,6 +289,13 @@ export function Sidebar({
                   onValueChange={onThemeChange}
                   labels={{ label: t("theme.label"), system: t("theme.system"), light: t("theme.light"), dark: t("theme.dark") }}
                 />
+              ) : null}
+              {showSettings ? (
+                <Tooltip content={t("frontends.overview.sidebar.settingsShortcut")} side="top">
+                  <IconButton size="xs" aria-label={t("frontends.overview.sidebar.settings")} aria-keyshortcuts="Control+Comma" onClick={onOpenSettings}>
+                    <Settings aria-hidden="true" />
+                  </IconButton>
+                </Tooltip>
               ) : null}
             </div>
           ) : null}
