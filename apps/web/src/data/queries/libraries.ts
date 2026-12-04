@@ -113,6 +113,32 @@ export const componentsQuery = (workspaceId: string, q: string) =>
 export const useComponents = (workspaceId: string | null, q: string, enabled = true) =>
   useQuery({ ...componentsQuery(workspaceId ?? "", q), enabled: enabled && workspaceId !== null, placeholderData: (previous) => previous });
 
+/** `GET /api/workspaces/:id/library-updates` rows (`libraryUpdateView` in `server/internal/server/libraries_http.go`). */
+export type ServerLibraryUpdate = {
+  libraryId: string;
+  libraryName: string;
+  current: number;
+  latest: number;
+  skipped: number;
+  available: boolean;
+  notes: { version: number; notes: string }[];
+  summary: ServerLibrarySummary;
+  affected: { key: string; name: string; instances: number }[];
+  instances: number;
+  removedHere: { key: string; name: string }[];
+  lostOverrides: { instance: string; path: string; reason: string }[];
+};
+
+/** The loaded libraries of `workspaceId` with the newer version each offers. Under the libraries key, so a publish by anyone refreshes it. */
+export const libraryUpdatesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...librariesKey, "updates", workspaceId] as const,
+    queryFn: async ({ signal }) =>
+      (await api<{ libraries?: ServerLibraryUpdate[] }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/library-updates`, { signal })).libraries ?? [],
+  });
+
+export const useLibraryUpdates = (workspaceId: string | null, enabled = true) => useQuery({ ...libraryUpdatesQuery(workspaceId ?? ""), enabled: enabled && workspaceId !== null });
+
 export type NewInstance = { componentId: string; libraryId?: string; parentId?: string | null; x?: number; y?: number };
 
 export const libraryPublishQuery = (id: string) =>
@@ -143,6 +169,14 @@ export function createLibraryActions(client: QueryClient) {
     createInstance: async (workspaceId: string, instance: NewInstance) => {
       try {
         return (await api<{ instance: { instance: string; component?: string } }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/instances`, jsonRequest("POST", instance))).instance;
+      } finally {
+        void refreshWorkspaces(client);
+      }
+    },
+    /** Accepts a newer version of library `id` in `workspaceId` (one undo step there), or skips it (`skip: true`). */
+    update: async (workspaceId: string, id: string, change: { version?: number; skip?: boolean }) => {
+      try {
+        return (await api<{ update: { from: number; to: number; skipped: boolean } }>(`/api/workspaces/${encodeURIComponent(workspaceId)}/library-updates/${encodeURIComponent(id)}`, jsonRequest("POST", change))).update;
       } finally {
         void refreshWorkspaces(client);
       }

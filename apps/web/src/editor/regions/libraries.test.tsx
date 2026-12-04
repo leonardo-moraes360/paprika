@@ -61,4 +61,37 @@ describe("Libraries region", () => {
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({ workspaceId: "doc-1", onConflict: "prefix" });
     expect(await screen.findByText("Library loaded")).toBeInTheDocument();
   });
+
+  it("offers a newer version of a loaded library and updates it from the dialog", async () => {
+    const update = {
+      libraryId: "brand",
+      libraryName: "Marca",
+      current: 2,
+      latest: 3,
+      skipped: 0,
+      available: true,
+      notes: [{ version: 3, notes: "Botão mais redondo." }],
+      summary: { added: [], changed: [{ key: "btn", name: "Botão" }], removed: [], tokensChanged: [], rulesChanged: false },
+      affected: [{ key: "btn", name: "Botão", instances: 2 }],
+      instances: 2,
+      removedHere: [],
+      lostOverrides: [],
+    };
+    const calls = fakeHttp({
+      "GET /api/libraries": () => jsonResponse({ libraries: [lib("brand", "Marca", { loaded: true, loadedVersion: 2 })] }),
+      "GET /api/components": () => jsonResponse({ components: [hit("btn", "Botão")] }),
+      "GET /api/workspaces/doc-1/library-updates": () => jsonResponse({ libraries: [update] }),
+      "POST /api/workspaces/doc-1/library-updates/brand": () => jsonResponse({ update: { from: 2, to: 3, skipped: false } }),
+    });
+    const view = await renderRegions({ regions: [["libraries", <Libraries key="l" open onOpenChange={() => {}} />]] });
+    serve(view.rig, view.doc);
+    const brand = await screen.findByRole("region", { name: "Marca · v2" });
+    await userEvent.click(await within(brand).findByRole("button", { name: "v3 available" }));
+    const dialog = await screen.findByRole("dialog", { name: "Update: Marca v3" });
+    expect(dialog).toHaveTextContent("You use v2. 1 component changed; 2 instances in this workspace.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ version: 3 });
+    expect(await screen.findByText("Marca updated to v3")).toBeInTheDocument();
+  });
 });

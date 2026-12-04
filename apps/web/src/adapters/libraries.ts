@@ -1,8 +1,9 @@
 import type { ComponentEntry, ComponentGroup } from "@/components/frontends/libraries-panel";
 import type { LibraryChange } from "@/components/frontends/library-publish";
 import type { LoadableLibrary } from "@/components/frontends/library-load";
+import type { LibraryUpdateDialogProps } from "@/components/frontends/library-update";
 import type { LibraryEntry } from "@/components/frontends/overview";
-import type { ServerComponentHit, ServerLibrary, ServerLibrarySummary } from "@/data/queries/libraries";
+import type { ServerComponentHit, ServerLibrary, ServerLibrarySummary, ServerLibraryUpdate } from "@/data/queries/libraries";
 
 const entries = new WeakMap<ServerLibrary, LibraryEntry>();
 
@@ -64,14 +65,16 @@ const propsDetail = (hit: ServerComponentHit) => (hit.props ?? []).map((prop) =>
  * The panel's groups: one per library loaded here (titled with the version this workspace uses), in the order the
  * libraries come, then this workspace's own components under `localTitle`. Hits of libraries not loaded here are left out.
  */
-export function toComponentGroups(hits: readonly ServerComponentHit[], libraries: readonly ServerLibrary[], localTitle: string): ComponentGroup[] {
+/** `updates`: the newer version each library offers here (from `GET /api/workspaces/<id>/library-updates`, skipped ones left out). */
+export function toComponentGroups(hits: readonly ServerComponentHit[], libraries: readonly ServerLibrary[], localTitle: string, updates?: ReadonlyMap<string, number>): ComponentGroup[] {
   const groups: ComponentGroup[] = [];
   const byLibrary = new Map<string, ComponentEntry[]>();
   for (const library of libraries) {
     if (!library.loaded) continue;
     const items: ComponentEntry[] = [];
     byLibrary.set(library.id, items);
-    groups.push({ id: library.id, title: `${library.name} · v${library.loadedVersion || library.version}`, items });
+    const update = updates?.get(library.id);
+    groups.push({ id: library.id, title: `${library.name} · v${library.loadedVersion || library.version}`, items, ...(update !== undefined ? { update } : {}) });
   }
   const local: ComponentEntry[] = [];
   for (const hit of hits) {
@@ -81,4 +84,27 @@ export function toComponentGroups(hits: readonly ServerComponentHit[], libraries
   }
   groups.push({ id: "local", title: localTitle, items: local });
   return groups;
+}
+
+/** The newer version each loaded library offers here, skipped ones left out. */
+export function toUpdateVersions(updates: readonly ServerLibraryUpdate[]): Map<string, number> {
+  return new Map(updates.filter((update) => update.available).map((update) => [update.libraryId, update.latest]));
+}
+
+export type LibraryUpdateView = Pick<LibraryUpdateDialogProps, "libraryName" | "current" | "latest" | "components" | "instances" | "added" | "tokens" | "notes" | "lostOverrides">;
+
+/** Server update row to the dialog's content: the components used here (removed ones marked), what else comes, the notes and the overrides lost. */
+export function toLibraryUpdate(update: ServerLibraryUpdate): LibraryUpdateView {
+  const removed = new Set(update.removedHere.map((c) => c.key));
+  return {
+    libraryName: update.libraryName,
+    current: update.current,
+    latest: update.latest,
+    components: update.affected.map((c) => ({ name: c.name || c.key, instances: c.instances, ...(removed.has(c.key) ? { removed: true } : {}) })),
+    instances: update.instances,
+    added: update.summary.added.length,
+    tokens: update.summary.tokensChanged,
+    notes: update.notes,
+    lostOverrides: update.lostOverrides.map((lost) => ({ path: lost.path, reason: lost.reason })),
+  };
 }

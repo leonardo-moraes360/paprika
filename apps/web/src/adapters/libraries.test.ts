@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ServerLibrary, ServerLibrarySummary } from "@/data/queries/libraries";
-import { libraryChangeCount, toLibraryChanges, toLibraryEntry } from "./libraries";
+import type { ServerLibrary, ServerLibrarySummary, ServerLibraryUpdate } from "@/data/queries/libraries";
+import { libraryChangeCount, toComponentGroups, toLibraryChanges, toLibraryEntry, toLibraryUpdate, toUpdateVersions } from "./libraries";
 
 const summary: ServerLibrarySummary = {
   added: [{ key: "a", name: "Date field" }],
@@ -28,5 +28,37 @@ describe("libraries adapter", () => {
     const row = { id: "l", name: "Brand", description: "", components: 2, version: 1, publishedAt: 1, unpublishedChanges: false, loadedBy: 0, loaded: false, loadedVersion: 0, updatedAt: 1, active: false, archived: false, cover: null, preview: [] } satisfies ServerLibrary;
     expect(toLibraryEntry(row)).toBe(toLibraryEntry(row));
     expect(toLibraryEntry(row)).toMatchObject({ id: "l", name: "Brand", version: 1 });
+  });
+
+  it("turns the updates into the versions on offer and the dialog's content", () => {
+    const update: ServerLibraryUpdate = {
+      libraryId: "l",
+      libraryName: "Brand",
+      current: 1,
+      latest: 3,
+      skipped: 0,
+      available: true,
+      notes: [{ version: 2, notes: "" }, { version: 3, notes: "Rounder." }],
+      summary,
+      affected: [{ key: "b", name: "", instances: 4 }, { key: "c", name: "Old label", instances: 1 }],
+      instances: 5,
+      removedHere: [{ key: "c", name: "Old label" }],
+      lostOverrides: [{ instance: "i1", path: "Button › Icon", reason: "gone" }],
+    };
+    expect(toUpdateVersions([update, { ...update, libraryId: "skipped", available: false }])).toEqual(new Map([["l", 3]]));
+    expect(toLibraryUpdate(update)).toEqual({
+      libraryName: "Brand",
+      current: 1,
+      latest: 3,
+      components: [{ name: "b", instances: 4 }, { name: "Old label", instances: 1, removed: true }],
+      instances: 5,
+      added: 1,
+      tokens: ["red.strong"],
+      notes: update.notes,
+      lostOverrides: [{ path: "Button › Icon", reason: "gone" }],
+    });
+    const row = { id: "l", name: "Brand", description: "", components: 2, version: 3, publishedAt: 1, unpublishedChanges: false, loadedBy: 1, loaded: true, loadedVersion: 1, updatedAt: 1, active: false, archived: false, cover: null, preview: [] } satisfies ServerLibrary;
+    expect(toComponentGroups([], [row], "Here", toUpdateVersions([update]))[0]).toMatchObject({ id: "l", title: "Brand · v1", update: 3 });
+    expect(toComponentGroups([], [row], "Here")[0]).not.toHaveProperty("update");
   });
 });

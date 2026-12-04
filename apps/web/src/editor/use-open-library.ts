@@ -1,6 +1,6 @@
 import { isInstance, type Document } from "@paprika/core";
 import { useRouter } from "@tanstack/react-router";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { linkedCopyRoot } from "@/components/frontends/properties-panel";
 import { resolvePageId } from "@/adapters/pages";
 import { useLiveClient } from "@/data/live";
@@ -34,10 +34,12 @@ export function useOpenInLibrary() {
     return { workspaceId: doc.id, ...(page ? { page } : {}), ...(ids.length ? { node: ids.join(",") } : {}) };
   }, [client, editor]);
   const go = useCallback(
-    (libraryId: string, key: string) => {
+    (libraryId: string, key: string | null) => {
       const back = here();
       if (!router || !back) return;
-      void router.navigate({ to: "/w/$workspaceId", params: { workspaceId: libraryId }, search: searchWithReturn(key, back) });
+      const search = searchWithReturn(key ?? "", back);
+      if (!key) delete search.node;
+      void router.navigate({ to: "/w/$workspaceId", params: { workspaceId: libraryId }, search });
     },
     [router, here],
   );
@@ -62,5 +64,7 @@ export function useOpenInLibrary() {
     },
     [go],
   );
-  return { openNode, openPath };
+  /** Opens a library itself (its first page), with "Back to" here. */
+  const openLibrary = useCallback((libraryId: string) => go(libraryId, null), [go]);
+  return useMemo(() => ({ openNode, openPath, openLibrary }), [openNode, openPath, openLibrary]);
 }

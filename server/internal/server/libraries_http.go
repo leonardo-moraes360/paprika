@@ -28,6 +28,17 @@ var newInstanceBody = z.Object(
 	z.Field{Name: "y", Schema: z.Optional(z.Number())},
 )
 
+var updateLibraryBody = z.Object(
+	z.Field{Name: "version", Schema: z.Optional(z.Int().Min(1))},
+	z.Field{Name: "skip", Schema: z.Optional(z.Bool())},
+)
+
+// libraryUpdateView is a LibraryUpdate with the overrides that accepting its latest version would drop (the dialog's warning).
+type libraryUpdateView struct {
+	LibraryUpdate
+	LostOverrides []LostOverride `json:"lostOverrides"`
+}
+
 var publishLibraryBody = z.Object(
 	z.Field{Name: "notes", Schema: z.Optional(z.String().Max(500))},
 )
@@ -163,6 +174,57 @@ func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 			return
 		}
 		send(c.Writer, 201, jsonv.NewObject("instance", res.Obj("structuredContent")), "")
+	})
+	engine.GET("/api/workspaces/:id/library-updates", func(c *gin.Context) {
+		ws := c.Param("id")
+		if _, err := store.docKind(ws); err != nil {
+			libraryHTTPError(c, ws, err)
+			return
+		}
+		ups, err := store.LibraryUpdates(ws)
+		if err != nil {
+			libraryHTTPError(c, ws, err)
+			return
+		}
+		out := make([]libraryUpdateView, 0, len(ups))
+		for _, u := range ups {
+			view := libraryUpdateView{LibraryUpdate: u, LostOverrides: []LostOverride{}}
+			if u.Latest > u.Current {
+				if plan, err := store.planLibraryUpdate(ws, u.LibraryID, u.Latest, store.loadConflictPolicy(ws, u.LibraryID)); err == nil {
+					view.LostOverrides = plan.Lost
+				}
+			}
+			out = append(out, view)
+		}
+		send(c.Writer, 200, jsonv.NewObject("libraries", jsonv.FromGo(out)), "")
+	})
+	engine.POST("/api/workspaces/:id/library-updates/:libraryId", func(c *gin.Context) {
+		ws, lib := c.Param("id"), c.Param("libraryId")
+		parsed, ok := parseJSON(c, updateLibraryBody)
+		if !ok {
+			return
+		}
+		if _, err := store.docKind(ws); err != nil {
+			libraryHTTPError(c, ws, err)
+			return
+		}
+		parsed.Set("workspaceId", ws)
+		parsed.Set("libraryId", lib)
+		res, err := NewMCP(store, "user", nil).runTool(c.Request.Context(), "update_library", parsed)
+		if err != nil {
+			status := 422
+			switch {
+			case errors.Is(err, ErrReadOnly):
+				status = 403
+			case errors.Is(err, ErrNoWorkspace):
+				status = 404
+			case errors.Is(err, ErrNotLoaded), errors.Is(err, ErrNoLibraryUpdate), errors.Is(err, ErrNeverPublished):
+				status = 409
+			}
+			send(c.Writer, status, errBody(libraryMCPError(lib, err).Error()), "")
+			return
+		}
+		send(c.Writer, 200, jsonv.NewObject("update", res.Obj("structuredContent")), "")
 	})
 	engine.POST("/api/libraries/:id/publish", func(c *gin.Context) {
 		id := c.Param("id")

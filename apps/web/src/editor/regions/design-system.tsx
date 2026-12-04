@@ -6,6 +6,8 @@ import { deleteRuleOp, designSystemData, nextRuleId, ruleFindingCounts, saveRule
 import { useLive, useLiveClient } from "@/data/live";
 import { useEditor, useEditorActions } from "../editor-store";
 import { useApplyOps } from "../use-apply";
+import { useOpenInLibrary } from "../use-open-library";
+import { useWorkspaceLibraries } from "@/data/queries/libraries";
 
 function pageOf(doc: Document, id: string): string | null {
   let pid = doc.nodes[id]?.parentId ?? null;
@@ -33,7 +35,10 @@ function DesignSystemView() {
   const client = useLiveClient();
   const editor = useEditorActions();
   const apply = useApplyOps();
-  const data = useMemo(() => (doc ? designSystemData(doc, [], true, t("frontends.designSystem.rules.groupFallback"), t("frontends.designSystem.tokens.groupFallback")) : null), [doc, t]);
+  const { data: loaded } = useWorkspaceLibraries(doc?.id ?? null);
+  const libraries = useMemo(() => (loaded ?? []).filter((l) => l.loaded).map((l) => ({ id: l.id, name: l.name, version: l.loadedVersion || l.version })), [loaded]);
+  const { openLibrary } = useOpenInLibrary();
+  const data = useMemo(() => (doc ? designSystemData(doc, libraries, true, t("frontends.designSystem.rules.groupFallback"), t("frontends.designSystem.tokens.groupFallback")) : null), [doc, libraries, t]);
   const newRuleId = useMemo(() => (doc ? nextRuleId(doc) : "r1"), [doc]);
   const lintDoc = useDeferredValue(doc);
   const lintCounts = useMemo(() => (lintDoc ? ruleFindingCounts(lintDoc) : undefined), [lintDoc]);
@@ -70,7 +75,7 @@ function DesignSystemView() {
   if (!data) return null;
   return (
     <div className="absolute inset-0 z-20 bg-canvas" data-testid="design-system-view">
-      <DesignSystemPage sections={data.sections} modes={data.modes} counts={data.counts} lintCounts={lintCounts} ruleOptions={data.ruleOptions} newRuleId={newRuleId} onSaveRule={onSaveRule} onDeleteRule={onDeleteRule} onOpenComponent={onOpenComponent} />
+      <DesignSystemPage sections={data.sections} modes={data.modes} counts={data.counts} lintCounts={lintCounts} ruleOptions={data.ruleOptions} newRuleId={newRuleId} onSaveRule={onSaveRule} onDeleteRule={onDeleteRule} onOpenComponent={onOpenComponent} onOpenLibrary={openLibrary} />
     </div>
   );
 }

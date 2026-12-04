@@ -30,6 +30,18 @@ describe("LibrariesPanel", () => {
     expect(within(screen.getByRole("region", { name: "In this workspace" })).getByRole("button", { name: "Insert Botão do checkout" })).toBeInTheDocument();
   });
 
+  it("offers a newer version of a library only with a handler, and opens it", async () => {
+    const onReviewUpdate = vi.fn();
+    const withUpdate = groups.map((group) => (group.id === "brand" ? { ...group, update: 4 } : group));
+    const { unmount } = setup({ groups: withUpdate });
+    expect(screen.queryByRole("button", { name: "v4 available" })).toBeNull();
+    unmount();
+    setup({ groups: withUpdate, onReviewUpdate });
+    await userEvent.click(within(screen.getByRole("region", { name: "Marca Paprika · v3" })).getByRole("button", { name: "v4 available" }));
+    expect(onReviewUpdate).toHaveBeenCalledWith("brand");
+    expect(within(screen.getByRole("region", { name: "In this workspace" })).queryByRole("button", { name: /available/ })).toBeNull();
+  });
+
   it("a click inserts; a drag carries the component for the canvas", async () => {
     const { onInsert } = setup();
     await userEvent.click(screen.getByRole("button", { name: "Insert Botão" }));

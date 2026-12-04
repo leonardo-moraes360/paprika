@@ -441,3 +441,61 @@ func TestLoadSearchAndInstanceHTTP(t *testing.T) {
 		t.Fatalf("unknown component: %d %s", status, body)
 	}
 }
+
+func TestLibraryUpdatesHTTP(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	lib, page := newLibrary(t, m, "Marca")
+	drawLibrary(t, m, lib, page)
+	if _, err := s.PublishLibrary(lib, "", "t", false); err != nil {
+		t.Fatal(err)
+	}
+	ws := structured(t, m, "create_workspace", obj("name", "App", "page", true)).Obj("workspace").Str("id")
+	structured(t, m, "create_instance", obj("workspaceId", ws, "libraryId", lib, "componentId", "btn", "id", "pay"))
+	structured(t, m, "update_nodes", obj("workspaceId", lib, "updates", []any{obj("id", "btn", "props", obj("radius", 10.0))}))
+	if _, err := s.PublishLibrary(lib, "Botão mais redondo.", "t", false); err != nil {
+		t.Fatal(err)
+	}
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	path := "/api/workspaces/" + ws + "/library-updates"
+
+	status, body, _ := httpDo(t, srv, "GET", path, nil, "")
+	for _, want := range []string{`"available":true`, `"current":1`, `"latest":2`, `"instances":1`, `"key":"btn"`, `"notes":"Botão mais redondo."`, `"lostOverrides":[]`} {
+		if status != 200 || !strings.Contains(body, want) {
+			t.Fatalf("updates should hold %s: %d %s", want, status, body)
+		}
+	}
+	if status, body, _ = httpDo(t, srv, "POST", path+"/"+lib, nil, `{"skip":true}`); status != 200 || !strings.Contains(body, `"skipped":true`) {
+		t.Fatalf("skip: %d %s", status, body)
+	}
+	if status, body, _ = httpDo(t, srv, "GET", path, nil, ""); !strings.Contains(body, `"available":false`) || !strings.Contains(body, `"skipped":2`) {
+		t.Fatalf("a skipped version is not available: %d %s", status, body)
+	}
+	if status, body, _ = httpDo(t, srv, "POST", path+"/"+lib, nil, `{"version":2}`); status != 200 || !strings.Contains(body, `"to":2`) {
+		t.Fatalf("update: %d %s", status, body)
+	}
+	head, err := s.ReadWorkspace(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := core.GetNode(head.Doc, libCopyID(lib, "btn")).Num("radius"); r != 10 {
+		t.Fatalf("the linked copy should take the new radius: %v", r)
+	}
+	if status, body, _ = httpDo(t, srv, "POST", path+"/"+lib, nil, `{"version":2}`); status != 409 || !strings.Contains(body, "get_library_updates") {
+		t.Fatalf("the same version again: %d %s", status, body)
+	}
+	if status, _, _ = httpDo(t, srv, "POST", path+"/"+lib, nil, `{"skip":"yes"}`); status != 400 {
+		t.Fatalf("bad body: %d", status)
+	}
+	if status, _, _ = httpDo(t, srv, "GET", "/api/workspaces/missing/library-updates", nil, ""); status != 404 {
+		t.Fatalf("missing workspace: %d", status)
+	}
+	other := structured(t, m, "create_workspace", obj("name", "Other", "page", true)).Obj("workspace").Str("id")
+	if status, body, _ = httpDo(t, srv, "POST", "/api/workspaces/"+other+"/library-updates/"+lib, nil, `{}`); status != 409 || !strings.Contains(body, "not loaded") {
+		t.Fatalf("a library that is not loaded: %d %s", status, body)
+	}
+}

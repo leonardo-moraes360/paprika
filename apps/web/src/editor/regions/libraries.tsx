@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LibrariesPanel, type ComponentEntry } from "@/components/frontends/libraries-panel";
 import { LibraryLoadDialog, type ConflictPolicy, type LoadConflict } from "@/components/frontends/library-load";
-import { toComponentGroups, toLoadableLibraries } from "@/adapters/libraries";
+import { LibraryUpdateDialog } from "@/components/frontends/library-update";
+import { toComponentGroups, toLibraryUpdate, toLoadableLibraries, toUpdateVersions } from "@/adapters/libraries";
 import { errorText } from "@/data/api";
 import { useLive } from "@/data/live";
-import { libraryLoadPreviewQuery, useComponents, useLibraryActions, useWorkspaceLibraries } from "@/data/queries/libraries";
+import { libraryLoadPreviewQuery, useComponents, useLibraryActions, useLibraryUpdates, useWorkspaceLibraries, type ServerLibraryUpdate } from "@/data/queries/libraries";
 import { showStatusToast } from "@/lib/notify";
 import { useInsertComponent } from "../use-insert-component";
 
@@ -37,9 +38,13 @@ export function Libraries({ open, onOpenChange, headingId }: LibrariesProps) {
   const search = useDebounced(query, componentSearchDelayMs);
   const libraries = useWorkspaceLibraries(open || loadOpen ? workspaceId : null);
   const components = useComponents(workspaceId, search.trim(), open);
+  const updates = useLibraryUpdates(workspaceId, open);
+  const [reviewing, setReviewing] = useState<string | null>(null);
   const insert = useInsertComponent();
 
-  const groups = useMemo(() => toComponentGroups(components.data ?? [], libraries.data ?? [], t("app.libraries.local")), [components.data, libraries.data, t]);
+  const versions = useMemo(() => toUpdateVersions(updates.data ?? []), [updates.data]);
+  const groups = useMemo(() => toComponentGroups(components.data ?? [], libraries.data ?? [], t("app.libraries.local"), versions), [components.data, libraries.data, t, versions]);
+  const review = updates.data?.find((update) => update.libraryId === reviewing) ?? null;
   const noLibraries = libraries.isSuccess && !libraries.data.some((library) => library.loaded);
   const onInsert = useCallback((entry: ComponentEntry) => void insert({ componentId: entry.key, ...(entry.libraryId ? { libraryId: entry.libraryId } : {}) }), [insert]);
   const onLoadLibrary = useCallback(() => setLoadOpen(true), []);
@@ -59,8 +64,10 @@ export function Libraries({ open, onOpenChange, headingId }: LibrariesProps) {
         noLibraries={noLibraries}
         onLoadLibrary={onLoadLibrary}
         onInsert={onInsert}
+        onReviewUpdate={setReviewing}
       />
       {workspaceId !== null ? <LoadLibrary open={loadOpen} onOpenChange={setLoadOpen} workspaceId={workspaceId} /> : null}
+      {workspaceId !== null && review ? <UpdateLibrary update={review} workspaceId={workspaceId} onClose={() => setReviewing(null)} /> : null}
     </>
   );
 }
@@ -125,4 +132,33 @@ function LoadLibrary({ open, onOpenChange, workspaceId }: { open: boolean; onOpe
       onLoad={load}
     />
   );
+}
+
+/** "Update available" for one loaded library: what the newer version changes here, Skip this version or Update (one undo step). */
+function UpdateLibrary({ update, workspaceId, onClose }: { update: ServerLibraryUpdate; workspaceId: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const actions = useLibraryActions();
+  const [pending, setPending] = useState<"skip" | "update" | null>(null);
+  const [error, setError] = useState<string | undefined>();
+  const view = useMemo(() => toLibraryUpdate(update), [update]);
+  const run = useCallback(
+    (kind: "skip" | "update") => {
+      setPending(kind);
+      setError(undefined);
+      actions
+        .update(workspaceId, update.libraryId, kind === "skip" ? { skip: true, version: update.latest } : { version: update.latest })
+        .then(() => {
+          onClose();
+          showStatusToast({
+            status: "success",
+            title: kind === "skip" ? t("app.libraries.skipped", { name: update.libraryName, version: update.latest }) : t("app.libraries.updated", { name: update.libraryName, version: update.latest }),
+          });
+        })
+        .catch((e: unknown) => setError(errorText(e)))
+        .finally(() => setPending(null));
+    },
+    [actions, workspaceId, update, onClose, t],
+  );
+  const onOpenChange = useCallback((next: boolean) => void (next || onClose()), [onClose]);
+  return <LibraryUpdateDialog open onOpenChange={onOpenChange} {...view} error={error} pending={pending} onSkip={() => run("skip")} onUpdate={() => run("update")} />;
 }

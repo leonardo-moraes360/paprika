@@ -46,6 +46,12 @@ const FrameLabel = memo(function FrameLabel({ id }: { id: string }) {
       }}
     >
       {editing ? <FrameRename id={id} name={node.name} /> : node.name || node.id}
+      {node.component && !editing ? (
+        // Shown only in a library (the viewport's `data-library`), so a workspace never re-renders labels for it.
+        <span data-library-badge={node.libraryHidden ? "hidden" : "shared"} className="ms-2 hidden font-semibold text-fg in-data-library:inline">
+          {rt.text(node.libraryHidden ? "labels.libraryHidden" : "labels.libraryShared")}
+        </span>
+      ) : null}
     </div>
   );
 });

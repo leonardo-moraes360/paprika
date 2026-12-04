@@ -12,6 +12,7 @@ import { updateNoticeEn } from "./frontends/updateNotice";
 import { suggestionEn } from "./frontends/suggestion";
 import { libraryPublishEn } from "./frontends/libraryPublish";
 import { returnBarEn } from "./frontends/returnBar";
+import { libraryUpdateEn } from "./frontends/libraryUpdate";
 import { libraryLoadEn } from "./frontends/libraryLoad";
 import { librariesPanelEn } from "./frontends/librariesPanel";
 import { historyPanelEn } from "./frontends/historyPanel";
@@ -68,6 +69,7 @@ export const en = {
     suggestion: suggestionEn,
     libraryPublish: libraryPublishEn,
     returnBar: returnBarEn,
+    libraryUpdate: libraryUpdateEn,
     libraryLoad: libraryLoadEn,
     librariesPanel: librariesPanelEn,
     activity: activityEn,

@@ -54,6 +54,8 @@ export type CanvasInput = {
   pixel?: CanvasPixelEdit | null;
   /** Every new object asks the canvas to take the camera to something (an agent, a pin, nodes); see `CanvasFocusRequest`. */
   focusRequest?: CanvasFocusRequest | null;
+  /** The document is a library (ADR 0007): component labels say Shared, or Hidden for `libraryHidden`. */
+  library?: boolean;
 };
 
 /**
@@ -125,6 +127,8 @@ export type CanvasProps = {
   /** The layers menu asked to centre the content of these layers. */
   onCenterContent?: (ids: readonly string[]) => void;
   onCopyLink?: (ids: readonly string[]) => void;
+  /** "Open in library" for an instance of a library component (ADR 0007). Absent, no item. */
+  onOpenLibrary?: (id: string) => void;
   /** What the nodes the canvas creates carry (see `CanvasDefaults`). */
   defaults: CanvasDefaults;
   /** Loads the WASM renderer (`crates/render`). Absent when the build has none: the canvas paints with the DOM and reports `unavailable`. */

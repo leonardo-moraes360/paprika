@@ -4,10 +4,12 @@
  * - `names`: the name a new node gets;
  * - `select`: the selection handles, the size badge and the layers menu;
  * - `text`, `editors`: the editors drawn over the canvas (rich text, a shape's text, an arrow's label, a frame's name);
- * - `vector`: the handles of paths, arrows, gradients and spacing.
+ * - `vector`: the handles of paths, arrows, gradients and spacing;
+ * - `labels`: what a frame's label adds to its name (a library component: Shared or Hidden).
  * What the owner container says on its own (paste and drop, agents, pins, the order of layers) is `app.canvas.*`.
  */
 export const canvasEn = {
+  labels: { libraryShared: "Shared", libraryHidden: "Hidden (draft)" },
   history: {
     move: "move",
     moveMany: "move {{count}} nodes",
@@ -81,6 +83,7 @@ export const canvasEn = {
       center: "Center content",
       convert: "Convert to path",
       copyLink: "Copy link",
+      openLibrary: "Open in library",
     },
   },
   text: {
@@ -148,6 +151,7 @@ export const canvasEn = {
 };
 
 export const canvasPtBR: typeof canvasEn = {
+  labels: { libraryShared: "Compartilhado", libraryHidden: "Oculto (rascunho)" },
   history: {
     move: "mover",
     moveMany: "mover {{count}} nós",
@@ -221,6 +225,7 @@ export const canvasPtBR: typeof canvasEn = {
       center: "Centralizar conteúdo",
       convert: "Converter em caminho",
       copyLink: "Copiar link",
+      openLibrary: "Abrir na biblioteca",
     },
   },
   text: {
