@@ -820,6 +820,9 @@ func (s *Store) PublishLibrary(id, notes, actor string, dryRun bool) (LibraryPub
 	if prev != nil && summary.empty() {
 		return out, ErrNothingToPublish
 	}
+	if err := s.checkWrite(id, actor, false); err != nil {
+		return out, err
+	}
 	snap, err := librarySnapshot(head.Doc, shared)
 	if err != nil {
 		return out, fmt.Errorf("library snapshot is not a valid document (bug?): %w", err)

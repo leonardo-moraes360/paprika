@@ -215,6 +215,9 @@ permissão, não uma dica de interface:
   dela, mesmo com relógios desencontrados.
 - O documento do canvas de um workspace aceita envelopes de editores e admins; `<doc>/pins` também de
   comentaristas. Um envelope recusado conta em `rejected` com o motivo `may not write <doc>`.
+- Publicar uma versão de uma biblioteca compartilhada (`publish_library`, `POST /api/libraries/<id>/publish`) passa
+  pela mesma checagem de escrita que uma edição: leitor ou comentarista é recusado (HTTP 403), um agente pelo seu teto;
+  a simulação (`dryRun`) só lê (PAP-A-149).
 - **Os pinos têm documento próprio.** O sidecar divide cada conjunto de mudanças: mudanças `pin` e `reply` vão para
   o documento Loro `<doc>/pins` (arquivo de log `<doc>.pins.log`), o resto para o documento do canvas. Um pino ou
   resposta removido fica guardado como `{"$deleted": true}` para poder vencer um valor mais antigo. `state` e

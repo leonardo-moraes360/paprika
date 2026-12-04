@@ -53,6 +53,8 @@ func libraryHTTPError(c *gin.Context, id string, err error) {
 		send(c.Writer, 400, errBody(`"`+id+`" is a workspace, not a library`), "")
 	case errors.Is(err, ErrNoSharedComponent), errors.Is(err, ErrNothingToPublish), errors.Is(err, ErrNeverPublished), errors.Is(err, ErrLoadItself):
 		send(c.Writer, 409, errBody(err.Error()), "")
+	case errors.Is(err, ErrReadOnly):
+		send(c.Writer, 403, errBody(err.Error()), "")
 	default:
 		send(c.Writer, 500, errBody(err.Error()), "")
 	}
