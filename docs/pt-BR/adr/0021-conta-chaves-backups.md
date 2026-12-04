@@ -112,5 +112,5 @@ código: PAP-A-184, 185, 187, 188 e 189. O PAP-A-178 não tem tela nova.
 
 ## Em aberto
 
-- Os parâmetros do Argon2id, medidos em hardware modesto no PAP-A-182.
+- Os parâmetros do Argon2id, medidos em hardware modesto no PAP-A-182. A parte 1 parte da segunda recomendação da RFC 9106 (t=3, 64 MiB, 4 faixas): cerca de 50 ms em 4 vCPUs da nuvem, 150 ms com uma faixa. O keystore guarda os parâmetros, então eles podem subir sem quebrar arquivos existentes; `go test ./internal/keystore -bench Argon2id` mede em outra máquina.
 - Padrões de retenção (proposta: 7 diários e 4 semanais).

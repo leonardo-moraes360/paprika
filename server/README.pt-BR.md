@@ -121,8 +121,18 @@ Depois de mudar `packages/core`: `pnpm build && pnpm go:golden`, e faça o `pnpm
 - `GET /mcp` responde 405 (servidor sem estado, sem stream SSE avulso; os clientes MCP lidam com isso).
 - Um undo que falha mantém a entrada no histórico em vez de descartá-la.
 
+## Login (experimental)
+
+`paprika serve --login` (ou `PAPRIKA_LOGIN=1`) liga o perfil do dono do [ADR 0015](../docs/pt-BR/adr/0015-acesso-criptografia-backups.md) (PAP-A-182). As telas vêm com o PAP-A-185; até lá o fluxo é só por HTTP:
+
+- Sem `<db>.keys` a instância está em **configuração**: `/api/*`, `/ws` e `/mcp` respondem `423`. O primeiro navegador que abre uma página pelo loopback recebe o cookie `paprika_setup`, válido por 30 minutos; um segundo navegador é recusado, e depois da janela só um reinício abre outra. `Authorization: Bearer <PAPRIKA_TOKEN>` também reserva a configuração.
+- `POST /api/auth/setup` `{name, password}` (12 caracteres ou mais) devolve 6 códigos de recuperação e não grava nada; `POST /api/auth/setup/confirm` `{code}` com um deles grava `<db>.keys` (modo 0600) e a linha de `profile`, e entra com o navegador.
+- Depois de reiniciar, a instância fica **travada** (`423`, e um erro JSON-RPC no `/mcp`, também para o token). `POST /api/auth/unlock` `{password}` destrava e entra; `{code, newPassword}` gasta um código de recuperação e define uma senha nova. Cinco erros vindos de um endereço iniciam uma espera que dobra até 15 minutos (`429` com `Retry-After`).
+- Destravada, um navegador precisa do cookie `paprika_session` (`HttpOnly`, `Secure`, `SameSite=Strict`; 24 horas parado, 7 dias no máximo) e os agentes seguem com o `PAPRIKA_TOKEN`. `GET /api/auth/state` diz em que estado a instância está; `POST /api/auth/logout`, `/lock`, `/password` `{current, new}` e `/recovery-codes` `{password}` fazem o que dizem. Trocar a senha encerra as outras sessões.
+- O banco ainda não é criptografado (PAP-A-186): apagar `<db>.keys` volta a instância para a configuração sem perder dados.
+
 ## Limitações conhecidas
 
 - Contas de ponto flutuante (`Math.pow`, `sin`, `cos`) podem diferir do V8 no último bit; as fixtures passam hoje, mas um path cujos bounds caiam exatamente num limite de arredondamento poderia arredondar diferente.
 - O erro do WebSocket para JSON malformado tem texto diferente da mensagem do `JSON.parse`.
-- Ainda sem login: sem `PAPRIKA_TOKEN` o servidor responde a quem alcança a porta, então `--host` fora do loopback exige o token (ou `--insecure-no-auth`).
+- O login é experimental e vem desligado (veja acima): sem ele e sem `PAPRIKA_TOKEN` o servidor responde a quem alcança a porta, então `--host` fora do loopback exige o token (ou `--insecure-no-auth`).

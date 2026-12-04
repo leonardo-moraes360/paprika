@@ -33,6 +33,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(4, &goose.GoFunc{RunTx: designSystemMigration}, nil),
 	goose.NewGoMigration(5, &goose.GoFunc{RunTx: libraryTables}, nil),
 	goose.NewGoMigration(6, &goose.GoFunc{RunTx: libraryLoadConflict}, nil),
+	goose.NewGoMigration(7, &goose.GoFunc{RunTx: profileTable}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -55,6 +56,16 @@ func designSystemMigration(ctx context.Context, tx *sql.Tx) error {
 	return addColumns(ctx, tx, []columnAdd{
 		{"documents", "design_system", `ALTER TABLE documents ADD COLUMN design_system TEXT NOT NULL DEFAULT ''`},
 	})
+}
+
+func profileTable(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS profile (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  name       TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+)`)
+	return err
 }
 
 func libraryTables(ctx context.Context, tx *sql.Tx) error {
