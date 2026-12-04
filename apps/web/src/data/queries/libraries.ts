@@ -1,7 +1,7 @@
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { api, jsonRequest } from "../api";
-import { workspacesKey, type PreviewShape } from "./workspaces";
+import { librariesKey, refreshWorkspaces, type PreviewShape } from "./workspaces";
 
 /** `GET /api/libraries` rows (`LibraryInfo` in `server/internal/server/libraries.go`). */
 export type ServerLibrary = {
@@ -22,8 +22,7 @@ export type ServerLibrary = {
   preview: PreviewShape[];
 };
 
-/** Under the workspaces key: whatever refreshes the workspace list (a `workspaceOp`, a reconnection) refreshes the libraries too. */
-export const librariesKey = [...workspacesKey, "libraries"] as const;
+export { librariesKey };
 
 export const librariesQuery = () =>
   queryOptions({
@@ -39,7 +38,7 @@ export function createLibraryActions(client: QueryClient) {
       try {
         return (await api<{ library: ServerLibrary }>("/api/libraries", jsonRequest("POST", { name }))).library;
       } finally {
-        void client.invalidateQueries({ queryKey: workspacesKey });
+        void refreshWorkspaces(client);
       }
     },
   };

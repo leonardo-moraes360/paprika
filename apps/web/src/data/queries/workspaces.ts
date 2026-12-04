@@ -25,6 +25,9 @@ export type WorkspaceList = { active: string; workspaces: ServerWorkspace[]; fol
 
 export const workspacesKey = ["workspaces"] as const;
 
+/** Libraries are documents too: whatever refreshes the workspace list refreshes them (`refreshWorkspaces`). A key of its own, so the list's optimistic edits never touch it. */
+export const librariesKey = ["libraries"] as const;
+
 /** Both the active and the archived workspaces in one list: the overview filters by view locally (`includeArchived=1`). */
 export const workspacesQuery = () =>
   queryOptions({
@@ -40,7 +43,8 @@ export const useWorkspaces = () => useQuery(workspacesQuery());
 /** `POST /api/workspaces/:id/open`: makes it the active workspace of the server (the editor navigates first, then calls this). */
 export const openWorkspace = (id: string) => api<{ workspace: ServerWorkspace; version: number }>(`${workspacePath(id)}/open`, jsonRequest("POST"));
 
-export const refreshWorkspaces = (client: QueryClient) => client.invalidateQueries({ queryKey: workspacesKey });
+export const refreshWorkspaces = (client: QueryClient) =>
+  client.invalidateQueries({ predicate: (query) => query.queryKey[0] === workspacesKey[0] || query.queryKey[0] === librariesKey[0] });
 
 /**
  * Mutations of the overview. Every one invalidates the list when it settles (success or not, so the list is the
