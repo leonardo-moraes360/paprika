@@ -114,4 +114,38 @@ describe.skipIf(!existsSync(webRoot))("E2E: biblioteca aberta no canvas (ADR 000
     expect(await page.getByRole("button", { name: "Publicar versão" }).count()).toBe(0);
     await page.close();
   }, 60_000);
+
+  it("carrega a biblioteca pelo painel Bibliotecas e cria instâncias com um clique e arrastando para o canvas", async () => {
+    const made = structured(await agent.callTool({ name: "create_workspace", arguments: { name: "Pagamento", page: true } }));
+    const ws = made.workspace.id as string;
+    const pageId = made.pageId as string;
+    const page = await newPage();
+    await page.goto(`${external.url}/w/${ws}`);
+    const panel = page.getByRole("heading", { name: "Bibliotecas", level: 2 });
+    await expect.poll(() => panel.count(), POLL).toBe(1);
+    await panel.getByRole("button").click();
+    await page.getByRole("button", { name: "Carregar biblioteca…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Carregar biblioteca" });
+    await dialog.getByText("Marca Paprika · v1").click();
+    await dialog.getByRole("button", { name: "Carregar" }).click();
+    await expect.poll(() => dialog.count(), POLL).toBe(0);
+    const group = page.getByRole("region", { name: "Marca Paprika · v1" });
+    await expect.poll(() => group.getByRole("button", { name: "Inserir Botão" }).count(), POLL).toBe(1);
+    await shot(page, "biblioteca-painel");
+
+    const instancesOnPage = async () => {
+      const ids = structured(await agent.callTool({ name: "get_nodes", arguments: { workspaceId: ws, ids: [pageId] } })).nodes[0].children as string[];
+      if (ids.length === 0) return 0;
+      const nodes = structured(await agent.callTool({ name: "get_nodes", arguments: { workspaceId: ws, ids } })).nodes as { instanceOf?: string }[];
+      return nodes.filter((n) => n.instanceOf).length;
+    };
+    await group.getByRole("button", { name: "Inserir Botão" }).click();
+    await expect.poll(instancesOnPage, POLL).toBe(1);
+    const outline = (await agent.callTool({ name: "get_document_outline", arguments: { workspaceId: ws, depth: 0 } })) as { content: { text: string }[] };
+    expect(outline.content.map((c) => c.text).join("\n")).toContain("Libraries");
+
+    await group.getByRole("button", { name: "Inserir Botão" }).dragTo(page.getByTestId("viewport"), { targetPosition: { x: 300, y: 260 } });
+    await expect.poll(instancesOnPage, POLL).toBe(2);
+    await page.close();
+  }, 60_000);
 });

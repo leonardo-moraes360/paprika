@@ -1450,6 +1450,6 @@ Tarefa: semear uma biblioteca com dois componentes (um `libraryHidden`), usar um
 | # | Precisava | O que aconteceu | Proposta | Pri. |
 |---|-----------|-----------------|----------|------|
 | 336 | Arredondar os cantos de um componente | `create_nodes` com `cornerRadius` falhou o lote inteiro com "unknown fields for frame: cornerRadius"; o campo é `radius`. O erro nomeia o campo errado, mas não o certo | Num campo desconhecido, sugerir o conhecido mais próximo ("did you mean `radius`?"), como os erros de op já fazem com ids de nó | P2 |
-| 337 | Fazer um workspace mostrar a página de sistema da biblioteca | `load_library` sozinho carrega a biblioteca mas não traz cópia, então a página **Libraries** só aparece depois do primeiro `create_instance` com `libraryId`; o resultado não diz isso | Dizer no resultado de `load_library` que os componentes chegam no primeiro uso (ou com `update_library`) e quantos estão disponíveis | P3 |
+| 337 | Fazer um workspace mostrar a página de sistema da biblioteca | `load_library` sozinho carrega a biblioteca mas não traz cópia, então a página **Libraries** só aparece depois do primeiro `create_instance` com `libraryId`; a descrição da ferramenta diz isso, o resultado não | Dizer no resultado de `load_library` que os componentes chegam no primeiro uso (ou com `update_library`) e quantos estão disponíveis | P3 |
 
 - Funcionou: `create_instance` com `libraryId` carregou e pôs o componente numa chamada só, na primeira página do workspace, nunca na página de sistema.

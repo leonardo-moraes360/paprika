@@ -237,6 +237,12 @@ func (s *Store) loadRow(wsID, libID string) (version, skipped int64, err error) 
 	return version, skipped, err
 }
 
+func (s *Store) loadConflictPolicy(wsID, libID string) string {
+	var policy string
+	_ = s.db.QueryRow(`SELECT on_conflict FROM library_loads WHERE doc_id = ? AND library_id = ?`, wsID, libID).Scan(&policy)
+	return policy
+}
+
 func (s *Store) LoadedLibraries(docID string) ([]LoadedLibrary, error) {
 	rows, err := s.db.Query(`SELECT l.library_id, d.name, l.version FROM library_loads l JOIN documents d ON d.id = l.library_id WHERE l.doc_id = ? ORDER BY d.name, l.library_id`, docID)
 	if err != nil {
@@ -275,10 +281,12 @@ func (s *Store) LoadedLibraries(docID string) ([]LoadedLibrary, error) {
 }
 
 type LibraryLoad struct {
-	Library   LibraryInfo     `json:"library"`
-	Version   int64           `json:"version"`
-	Already   bool            `json:"alreadyLoaded"`
-	Conflicts []TokenConflict `json:"conflicts"`
+	Library    LibraryInfo     `json:"library"`
+	Version    int64           `json:"version"`
+	Already    bool            `json:"alreadyLoaded"`
+	DryRun     bool            `json:"dryRun,omitempty"`
+	OnConflict string          `json:"onConflict,omitempty"`
+	Conflicts  []TokenConflict `json:"conflicts"`
 }
 
 func (s *Store) checkLoadTarget(wsID, libID string) (string, error) {
@@ -297,7 +305,7 @@ func (s *Store) checkLoadTarget(wsID, libID string) (string, error) {
 	return wsID, nil
 }
 
-func (s *Store) LoadLibrary(wsID, libID string, version int64) (LibraryLoad, error) {
+func (s *Store) LoadLibrary(wsID, libID string, version int64, onConflict string, dryRun bool) (LibraryLoad, error) {
 	wsID, err := s.checkLoadTarget(wsID, libID)
 	if err != nil {
 		return LibraryLoad{}, err
@@ -316,25 +324,33 @@ func (s *Store) LoadLibrary(wsID, libID string, version int64) (LibraryLoad, err
 	if err != nil {
 		return LibraryLoad{}, err
 	}
-	out := LibraryLoad{Version: v, Conflicts: tokenConflicts(head.Doc, snap, libID, allTokenNames(snap))}
+	out := LibraryLoad{Version: v, DryRun: dryRun, Conflicts: tokenConflicts(head.Doc, snap, libID, allTokenNames(snap))}
 	cur, _, err := s.loadRow(wsID, libID)
 	switch {
 	case err == nil:
 		out.Already = true
 		if version == 0 {
 			out.Version = cur
-		} else if cur != v {
+		} else if cur != v && !dryRun {
 			if _, err := s.db.Exec(`UPDATE library_loads SET version = ?, skipped_version = 0 WHERE doc_id = ? AND library_id = ?`, v, wsID, libID); err != nil {
 				return out, err
 			}
 		}
+		if onConflict != "" && !dryRun {
+			if _, err := s.db.Exec(`UPDATE library_loads SET on_conflict = ? WHERE doc_id = ? AND library_id = ?`, onConflict, wsID, libID); err != nil {
+				return out, err
+			}
+		}
 	case errors.Is(err, ErrNotLoaded):
-		if _, err := s.db.Exec(`INSERT INTO library_loads(doc_id, library_id, version, loaded_at) VALUES(?,?,?,?)`, wsID, libID, v, time.Now().UnixMilli()); err != nil {
-			return out, err
+		if !dryRun {
+			if _, err := s.db.Exec(`INSERT INTO library_loads(doc_id, library_id, version, loaded_at, on_conflict) VALUES(?,?,?,?,?)`, wsID, libID, v, time.Now().UnixMilli(), onConflict); err != nil {
+				return out, err
+			}
 		}
 	default:
 		return out, err
 	}
+	out.OnConflict = s.loadConflictPolicy(wsID, libID)
 	out.Library, err = s.LibraryInfo(libID, wsID)
 	return out, err
 }
@@ -692,6 +708,9 @@ func (s *Store) bringComponents(wsID, libID string, keys []string, onConflict st
 		return BringResult{}, err
 	}
 	res := BringResult{}
+	if onConflict == "" {
+		onConflict = s.loadConflictPolicy(wsID, libID)
+	}
 	version, _, err := s.loadRow(wsID, libID)
 	if errors.Is(err, ErrNotLoaded) {
 		version, err = 0, nil
@@ -1046,6 +1065,9 @@ func (s *Store) UpdateLibrary(wsID, libID string, version int64, skip bool, onCo
 	}
 	if version == cur {
 		return LibraryUpdateResult{}, WorkspaceHead{}, ErrNoLibraryUpdate
+	}
+	if onConflict == "" {
+		onConflict = s.loadConflictPolicy(wsID, libID)
 	}
 	res, err := s.planLibraryUpdate(wsID, libID, version, onConflict)
 	if err != nil {

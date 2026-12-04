@@ -17788,6 +17788,14 @@
             "minimum": 1,
             "description": "Published version to pin. Omit for the latest (or, when already loaded, to keep the current one)"
           },
+          "onConflict": {
+            "type": "string",
+            "enum": [
+              "prefix",
+              "keep-local"
+            ],
+            "description": "How this workspace resolves tokens the library has with another value here, remembered for every later create_instance and update_library that do not pass their own: \"prefix\" (the library's come in as <library>.<name>) or \"keep-local\" (the copies use this workspace's values). Omit to keep what was chosen before (none: such a copy is refused with the conflicts)"
+          },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
@@ -17929,6 +17937,10 @@
           },
           "alreadyLoaded": {
             "type": "boolean"
+          },
+          "onConflict": {
+            "type": "string",
+            "description": "Token conflict policy this workspace keeps for the library (\"prefix\" or \"keep-local\"); absent when none was chosen"
           },
           "conflicts": {
             "type": "array",

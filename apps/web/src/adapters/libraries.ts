@@ -1,6 +1,8 @@
+import type { ComponentEntry, ComponentGroup } from "@/components/frontends/libraries-panel";
 import type { LibraryChange } from "@/components/frontends/library-publish";
+import type { LoadableLibrary } from "@/components/frontends/library-load";
 import type { LibraryEntry } from "@/components/frontends/overview";
-import type { ServerLibrary, ServerLibrarySummary } from "@/data/queries/libraries";
+import type { ServerComponentHit, ServerLibrary, ServerLibrarySummary } from "@/data/queries/libraries";
 
 const entries = new WeakMap<ServerLibrary, LibraryEntry>();
 
@@ -47,3 +49,36 @@ export function toLibraryChanges(summary: ServerLibrarySummary): LibraryChange[]
 
 /** How many changes the header counts. */
 export const libraryChangeCount = (summary: ServerLibrarySummary) => toLibraryChanges(summary).length;
+
+/** Libraries a workspace can load, published first then by name; a library never loads itself. */
+export function toLoadableLibraries(libraries: readonly ServerLibrary[], workspaceId: string): LoadableLibrary[] {
+  return libraries
+    .filter((library) => library.id !== workspaceId && !library.archived)
+    .map((library) => ({ id: library.id, name: library.name, version: library.version, components: library.components, loaded: library.loaded }))
+    .sort((a, b) => Number(b.version > 0) - Number(a.version > 0) || a.name.localeCompare(b.name));
+}
+
+const propsDetail = (hit: ServerComponentHit) => (hit.props ?? []).map((prop) => prop.name).join(", ");
+
+/**
+ * The panel's groups: one per library loaded here (titled with the version this workspace uses), in the order the
+ * libraries come, then this workspace's own components under `localTitle`. Hits of libraries not loaded here are left out.
+ */
+export function toComponentGroups(hits: readonly ServerComponentHit[], libraries: readonly ServerLibrary[], localTitle: string): ComponentGroup[] {
+  const groups: ComponentGroup[] = [];
+  const byLibrary = new Map<string, ComponentEntry[]>();
+  for (const library of libraries) {
+    if (!library.loaded) continue;
+    const items: ComponentEntry[] = [];
+    byLibrary.set(library.id, items);
+    groups.push({ id: library.id, title: `${library.name} · v${library.loadedVersion || library.version}`, items });
+  }
+  const local: ComponentEntry[] = [];
+  for (const hit of hits) {
+    const entry: ComponentEntry = { key: hit.key, name: hit.name || hit.key, ...(propsDetail(hit) ? { detail: propsDetail(hit) } : {}) };
+    if (hit.source === "local") local.push(entry);
+    else if (hit.libraryId) byLibrary.get(hit.libraryId)?.push({ ...entry, libraryId: hit.libraryId });
+  }
+  groups.push({ id: "local", title: localTitle, items: local });
+  return groups;
+}

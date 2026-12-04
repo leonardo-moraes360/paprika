@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leonardo-moraes360/paprika/server/internal/core"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
 )
 
@@ -371,5 +372,72 @@ func TestPublishLibraryHTTP(t *testing.T) {
 	ws := structured(t, m, "create_workspace", obj("name", "App")).Obj("workspace").Str("id")
 	if status, _, _ = httpDo(t, srv, "POST", "/api/libraries/"+ws+"/publish", nil, `{}`); status != 400 {
 		t.Fatalf("publish a workspace: %d", status)
+	}
+}
+
+func TestLoadSearchAndInstanceHTTP(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	lib, page := newLibrary(t, m, "Marca")
+	drawLibrary(t, m, lib, page)
+	if _, err := s.PublishLibrary(lib, "", "t", false); err != nil {
+		t.Fatal(err)
+	}
+	ws := structured(t, m, "create_workspace", obj("name", "App", "page", true)).Obj("workspace").Str("id")
+	structured(t, m, "set_tokens", obj("workspaceId", ws, "tokens", obj("accent", "#000000"), "type", "color"))
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	status, body, _ := httpDo(t, srv, "GET", "/api/libraries/"+lib+"/load?workspaceId="+ws, nil, "")
+	if status != 200 || !strings.Contains(body, `"dryRun":true`) || !strings.Contains(body, `"token":"accent"`) || !strings.Contains(body, `"loaded":false`) {
+		t.Fatalf("load preview: %d %s", status, body)
+	}
+	if status, body, _ = httpDo(t, srv, "POST", "/api/libraries/"+lib+"/load", nil, `{"workspaceId":"`+ws+`","onConflict":"sideways"}`); status != 400 {
+		t.Fatalf("bad onConflict: %d %s", status, body)
+	}
+	status, body, _ = httpDo(t, srv, "POST", "/api/libraries/"+lib+"/load", nil, `{"workspaceId":"`+ws+`","onConflict":"prefix"}`)
+	if status != 200 || !strings.Contains(body, `"onConflict":"prefix"`) || !strings.Contains(body, `"loaded":true`) {
+		t.Fatalf("load: %d %s", status, body)
+	}
+	if status, _, _ = httpDo(t, srv, "POST", "/api/libraries/"+lib+"/load", nil, `{"workspaceId":"`+lib+`"}`); status != 409 {
+		t.Fatalf("a library loading itself: %d", status)
+	}
+
+	status, body, _ = httpDo(t, srv, "GET", "/api/components?workspaceId="+ws+"&q=botao", nil, "")
+	if status != 200 || !strings.Contains(body, `"key":"btn"`) || !strings.Contains(body, `"libraryId":"`+lib+`"`) || strings.Contains(body, `"key":"draft"`) {
+		t.Fatalf("search: %d %s", status, body)
+	}
+	if status, _, _ = httpDo(t, srv, "GET", "/api/components?workspaceId=missing", nil, ""); status != 404 {
+		t.Fatalf("search in a missing workspace: %d", status)
+	}
+
+	status, body, _ = httpDo(t, srv, "POST", "/api/workspaces/"+ws+"/instances", nil, `{"libraryId":"`+lib+`","componentId":"btn","x":40,"y":60}`)
+	if status != 201 {
+		t.Fatalf("instance: %d %s", status, body)
+	}
+	head, err := s.ReadWorkspace(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := core.Tokens(head.Doc).Get("marca.accent"); !ok || v != "#e5484d" {
+		t.Fatalf("the remembered prefix policy should bring the library token as marca.accent: %v %v", v, ok)
+	}
+	if v, _ := core.Tokens(head.Doc).Get("accent"); v != "#000000" {
+		t.Fatalf("the local token must stay: %v", v)
+	}
+	var inst *core.Node
+	for _, id := range core.FirstPage(head.Doc).Strings("children") {
+		if n := core.GetNode(head.Doc, id); n != nil && n.Str("instanceOf") == libCopyID(lib, "btn") {
+			inst = n
+		}
+	}
+	if inst == nil || inst.Num("x") != 40 || inst.Num("y") != 60 {
+		t.Fatalf("instance on the first page at 40,60: %v", inst)
+	}
+	if status, body, _ = httpDo(t, srv, "POST", "/api/workspaces/"+ws+"/instances", nil, `{"libraryId":"`+lib+`","componentId":"nope"}`); status != 422 || !strings.Contains(body, "search_components") {
+		t.Fatalf("unknown component: %d %s", status, body)
 	}
 }

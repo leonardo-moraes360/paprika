@@ -2,6 +2,7 @@ import { copyOwner, isContainer, isInstance, isSVGText, type Document, type Node
 import { useEffect, type RefObject } from "react";
 import { elementOf } from "./geometry";
 import type { CanvasRuntime } from "./runtime";
+import { hasComponentDrag, readComponentDrag } from "../_shared";
 import type { CanvasInputRequest, Pt } from "./types";
 
 const rasterType = /^image\/(png|jpe?g|webp|avif|gif)$/i;
@@ -116,7 +117,7 @@ export function useCanvasInput(rt: CanvasRuntime, viewportRef: RefObject<HTMLEle
       else delete viewport.dataset.fileOver;
     };
     const onDrag = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
+      if (!hasFiles(event) && !hasComponentDrag(event.dataTransfer)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
       over(true);
@@ -125,6 +126,13 @@ export function useCanvasInput(rt: CanvasRuntime, viewportRef: RefObject<HTMLEle
       if (event.target === viewport || !viewport.contains(event.relatedTarget as Node | null)) over(false);
     };
     const onDrop = (event: DragEvent) => {
+      const component = readComponentDrag(event.dataTransfer);
+      if (component) {
+        event.preventDefault();
+        over(false);
+        onInput({ kind: "component", plain: "", html: "", files: [], component, ...dropDestination(rt, event.clientX, event.clientY) });
+        return;
+      }
       if (!hasFiles(event)) return;
       event.preventDefault();
       over(false);

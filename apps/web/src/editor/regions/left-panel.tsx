@@ -12,6 +12,7 @@ import { usePlacedOpen, useReorderMotion } from "@/lib/use-reorder-motion";
 import { cn } from "@/lib/utils";
 import { RegionProfiler } from "@/perf";
 import { Layers } from "./layers";
+import { Libraries } from "./libraries";
 import { Pages } from "./pages";
 
 const sizeCodec: PersistedCodec<number | null> = {
@@ -30,6 +31,11 @@ export function LeftPanel() {
   const [layersOpen, setLayersOpen] = usePersistedState(
     "layers.open",
     true,
+    booleanCodec,
+  );
+  const [librariesOpen, setLibrariesOpen] = usePersistedState(
+    "libraries.open",
+    false,
     booleanCodec,
   );
   const [pagesSize, setPagesSize] = usePersistedState(
@@ -121,9 +127,22 @@ export function LeftPanel() {
     />
   ) : null;
 
+  const libraries = (
+    <div key="libraries" className="flex max-h-[45%] min-h-0 shrink-0 flex-col border-t border-line">
+      <RegionProfiler id="libraries">
+        <Libraries
+          open={librariesOpen}
+          onOpenChange={setLibrariesOpen}
+          headingId={`${prefix}libraries-title`}
+        />
+      </RegionProfiler>
+    </div>
+  );
+
   return (
     <div ref={root} className="flex h-full min-h-0 flex-col">
       {pagesFirst ? [pages, divider, layers] : [layers, pages]}
+      {libraries}
     </div>
   );
 }

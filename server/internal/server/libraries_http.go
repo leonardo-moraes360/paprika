@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
@@ -12,6 +13,19 @@ import (
 var newLibraryBody = z.Object(
 	z.Field{Name: "name", Schema: z.Optional(z.String().Max(120))},
 	z.Field{Name: "description", Schema: z.Optional(z.String().Max(2000))},
+)
+
+var loadLibraryBody = z.Object(
+	z.Field{Name: "workspaceId", Schema: z.String().Min(1)},
+	z.Field{Name: "onConflict", Schema: z.Optional(z.Enum(ConflictPrefix, ConflictKeepLocal))},
+)
+
+var newInstanceBody = z.Object(
+	z.Field{Name: "componentId", Schema: z.String().Min(1)},
+	z.Field{Name: "libraryId", Schema: z.Optional(z.String().Min(1))},
+	z.Field{Name: "parentId", Schema: z.Optional(z.Nullable(z.String()))},
+	z.Field{Name: "x", Schema: z.Optional(z.Number())},
+	z.Field{Name: "y", Schema: z.Optional(z.Number())},
 )
 
 var publishLibraryBody = z.Object(
@@ -24,7 +38,7 @@ func libraryHTTPError(c *gin.Context, id string, err error) {
 		send(c.Writer, 404, errBody(`library "`+id+`" does not exist`), "")
 	case errors.Is(err, ErrNotLibrary):
 		send(c.Writer, 400, errBody(`"`+id+`" is a workspace, not a library`), "")
-	case errors.Is(err, ErrNoSharedComponent), errors.Is(err, ErrNothingToPublish):
+	case errors.Is(err, ErrNoSharedComponent), errors.Is(err, ErrNothingToPublish), errors.Is(err, ErrNeverPublished), errors.Is(err, ErrLoadItself):
 		send(c.Writer, 409, errBody(err.Error()), "")
 	default:
 		send(c.Writer, 500, errBody(err.Error()), "")
@@ -86,6 +100,70 @@ func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 		}
 		send(c.Writer, 200, jsonv.NewObject("publish", jsonv.FromGo(out), "ready", true), "")
 	})
+	engine.GET("/api/libraries/:id/load", func(c *gin.Context) {
+		id := c.Param("id")
+		out, err := store.LoadLibrary(c.Query("workspaceId"), id, 0, "", true)
+		if err != nil {
+			libraryHTTPError(c, id, err)
+			return
+		}
+		send(c.Writer, 200, loadBody(out), "")
+	})
+	engine.POST("/api/libraries/:id/load", func(c *gin.Context) {
+		id := c.Param("id")
+		parsed, ok := parseJSON(c, loadLibraryBody)
+		if !ok {
+			return
+		}
+		out, err := store.LoadLibrary(parsed.Str("workspaceId"), id, 0, parsed.Str("onConflict"), false)
+		if err != nil {
+			libraryHTTPError(c, id, err)
+			return
+		}
+		send(c.Writer, 200, loadBody(out), "")
+	})
+	engine.GET("/api/components", func(c *gin.Context) {
+		ws := c.Query("workspaceId")
+		if ws == "" {
+			ws = store.DocID()
+		}
+		if _, err := store.docKind(ws); err != nil {
+			libraryHTTPError(c, ws, err)
+			return
+		}
+		limit, _ := strconv.Atoi(c.Query("limit"))
+		hits, err := store.SearchComponents(ComponentSearch{Query: c.Query("q"), IncludeLocal: true, WorkspaceID: ws, Limit: limit})
+		if err != nil {
+			send(c.Writer, 500, errBody(err.Error()), "")
+			return
+		}
+		send(c.Writer, 200, jsonv.NewObject("components", jsonv.FromGo(hits)), "")
+	})
+	engine.POST("/api/workspaces/:id/instances", func(c *gin.Context) {
+		ws := c.Param("id")
+		parsed, ok := parseJSON(c, newInstanceBody)
+		if !ok {
+			return
+		}
+		if _, err := store.docKind(ws); err != nil {
+			libraryHTTPError(c, ws, err)
+			return
+		}
+		parsed.Set("workspaceId", ws)
+		res, err := NewMCP(store, "user", nil).runTool(c.Request.Context(), "create_instance", parsed)
+		if err != nil {
+			if lib := parsed.Str("libraryId"); lib != "" {
+				err = libraryMCPError(lib, err)
+			}
+			if errors.Is(err, ErrReadOnly) {
+				send(c.Writer, 403, errBody(err.Error()), "")
+				return
+			}
+			send(c.Writer, 422, errBody(err.Error()), "")
+			return
+		}
+		send(c.Writer, 201, jsonv.NewObject("instance", res.Obj("structuredContent")), "")
+	})
 	engine.POST("/api/libraries/:id/publish", func(c *gin.Context) {
 		id := c.Param("id")
 		parsed, ok := parseJSON(c, publishLibraryBody)
@@ -103,4 +181,11 @@ func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 
 func emptySummary() LibrarySummary {
 	return LibrarySummary{Added: []ComponentChange{}, Changed: []ComponentChange{}, Removed: []ComponentChange{}, TokensChanged: []string{}}
+}
+
+func loadBody(out LibraryLoad) *jsonv.Object {
+	if out.Conflicts == nil {
+		out.Conflicts = []TokenConflict{}
+	}
+	return jsonv.NewObject("load", jsonv.FromGo(out))
 }
