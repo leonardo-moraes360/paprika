@@ -249,6 +249,9 @@ func (l *login) check(w http.ResponseWriter, r *http.Request) bool {
 	st := l.state()
 	ok := st == StateUnlocked && l.authorizedLocked(r)
 	l.mu.Unlock()
+	if !ok && st == StateUnlocked && p == "/mcp" {
+		_, ok = l.agentFor(r)
+	}
 	if ok {
 		return true
 	}
@@ -509,6 +512,7 @@ func (l *login) routes(r gin.IRoutes) {
 	r.Any("/api/auth/lock", l.handleLock)
 	r.Any("/api/auth/password", l.handlePassword)
 	r.Any("/api/auth/recovery-codes", l.handleRecoveryCodes)
+	l.agentRoutes(r)
 }
 
 func validName(name string) (string, bool) {

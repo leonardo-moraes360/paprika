@@ -190,12 +190,14 @@ type tool struct {
 }
 
 type MCP struct {
-	store   *Store
-	actor   string
-	client  string
-	session string
-	tools   map[string]tool
-	shot    Screenshotter
+	store      *Store
+	actor      string
+	scope      string
+	tokenActor bool
+	client     string
+	session    string
+	tools      map[string]tool
+	shot       Screenshotter
 }
 
 type Screenshotter interface {
@@ -248,9 +250,16 @@ func ActorFromClient(name string) string {
 
 func (m *MCP) SetClient(name string) { m.client = name }
 
+func (m *MCP) SetAgentToken(actor, scope string) {
+	m.actor, m.scope, m.tokenActor = actor, scope, true
+}
+
 func (m *MCP) SetSession(id string) { m.session = id }
 
 func (m *MCP) actorName() string {
+	if m.tokenActor {
+		return m.actor
+	}
 	if a := ActorFromClient(m.client); a != "" {
 		return a
 	}
@@ -2864,6 +2873,9 @@ func (m *MCP) CallTool(ctx context.Context, name string, rawArgs any, present bo
 	t, ok := m.tools[name]
 	if !ok {
 		return errorResult((&mcpError{codeInvalidParams, fmt.Sprintf("Tool %s not found", name)}).Error())
+	}
+	if msg := scopeRefusal(m.scope, name); msg != "" {
+		return errorResult(msg)
 	}
 	args := jsonv.NewObject()
 	if t.schema != nil {

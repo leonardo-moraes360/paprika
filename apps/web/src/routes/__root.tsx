@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { AuthGate } from "./-auth-gate";
 import { RoutedNotifications } from "./-routed-notifications";
 import { registerShellPropertiesScript } from "./-shell-properties";
 import { LiveProvider } from "@/data/live";
@@ -33,10 +34,12 @@ function RootComponent() {
     <RootDocument>
       <ClientOnly fallback={null}>
         <PerfProvider>
-          <LiveProvider>
-            <Outlet />
-            <RoutedNotifications />
-          </LiveProvider>
+          <AuthGate>
+            <LiveProvider>
+              <Outlet />
+            </LiveProvider>
+          </AuthGate>
+          <RoutedNotifications />
         </PerfProvider>
       </ClientOnly>
     </RootDocument>

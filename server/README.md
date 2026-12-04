@@ -123,12 +123,13 @@ After changing `packages/core`: `pnpm build && pnpm go:golden`, then make `pnpm 
 
 ## Login (experimental)
 
-`paprika serve --login` (or `PAPRIKA_LOGIN=1`) turns on the owner profile of [ADR 0015](../docs/en-US/adr/0015-access-encryption-backups.md) (PAP-A-182). The screens come with PAP-A-185; until then the flow is HTTP only:
+`paprika serve --login` (or `PAPRIKA_LOGIN=1`) turns on the owner profile of [ADR 0015](../docs/en-US/adr/0015-access-encryption-backups.md) (PAP-A-182). The app shows the first setup and unlock screens (PAP-A-185); the HTTP flow underneath is:
 
 - Without `<db>.keys` the instance is in **setup**: `/api/*`, `/ws` and `/mcp` answer `423`. The first browser that opens a page over loopback gets a `paprika_setup` cookie, valid for 30 minutes; a second browser is refused, and after the window only a restart opens another. `Authorization: Bearer <PAPRIKA_TOKEN>` can claim the setup too.
 - `POST /api/auth/setup` `{name, password}` (12 characters or more) returns 6 recovery codes and writes nothing; `POST /api/auth/setup/confirm` `{code}` with one of them writes `<db>.keys` (mode 0600) and the `profile` row, and signs the browser in.
 - After a restart the instance is **locked** (`423`, and a JSON-RPC error on `/mcp`, also for the token). `POST /api/auth/unlock` `{password}` unlocks it and signs in; `{code, newPassword}` spends a recovery code and sets a new password. Five wrong attempts from one address start a wait that doubles up to 15 minutes (`429` with `Retry-After`).
 - Once unlocked, a browser needs its `paprika_session` cookie (`HttpOnly`, `Secure`, `SameSite=Strict`; 24 hours idle, 7 days at most) and agents keep using `PAPRIKA_TOKEN`. `GET /api/auth/state` tells which state the instance is in; `POST /api/auth/logout`, `/lock`, `/password` `{current, new}` and `/recovery-codes` `{password}` do what they say. A password change ends the other sessions.
+- **Agent tokens** (PAP-A-183): with the owner signed in, `POST /api/auth/agents` `{name, scope, expiresInDays}` creates a token for one agent and returns it once (`ppk_…`); only its SHA-256 is stored. `scope` is `viewer` (read-only tools), `commenter` (also answers pins) or `editor` (the default); `expiresInDays` is 1 to 365, or 0 for no expiry. The agent sends `Authorization: Bearer ppk_…` to `/mcp` only, and its edits are signed with the token's name instead of the client's. `GET /api/auth/agents` lists them without the secret, and `POST /api/auth/agents/<id>/revoke` revokes one. The database gains the `agent_tokens` table (migration 8).
 - With `--team`, the sidecar starts only after the first unlock, with the member key from the keystore ([team sync](../docs/en-US/team-sync.md)).
 - The database is not encrypted yet (PAP-A-186): deleting `<db>.keys` turns the instance back to setup without losing data. In team mode, the member key created in the keystore goes with it, so the instance would need a new invite.
 
