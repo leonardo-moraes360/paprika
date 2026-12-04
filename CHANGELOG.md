@@ -7,6 +7,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 ## Unreleased
 
 - Component libraries, part 1 ([ADR 0007](docs/en-US/adr/0007-component-libraries.md)): a library is a document of its own kind, created with `create_library` and listed with `list_libraries` (not among workspaces). It works like a workspace on the canvas and in the MCP; every component in it is shared unless marked `libraryHidden`. `publish_library` makes an immutable version with a summary of what was added, changed or removed, and `search_components` / `get_component` let agents find a component to reuse before drawing one. Loading a library into a workspace comes in the next change. The database gains the library tables (migration 5).
+- Fix: the editor no longer jumps to the first page (or stays on "Opening workspace…") after the connection drops and comes back while agents work. A reconnection whose `view` reached the server after its short wait received the active workspace first, and the app took it over the one in the URL; a tab that asked for a workspace now ignores snapshots of any other.
 
 ## 0.4.0 - 2026-12-03
 

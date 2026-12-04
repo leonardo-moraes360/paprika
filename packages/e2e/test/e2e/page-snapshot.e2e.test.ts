@@ -5,6 +5,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { pinLocale } from "./locale.js";
+import { seedTwoPages, type WorkspaceCall } from "./two-pages.js";
 import { startServer, type ExternalServer } from "../harness.js";
 
 const root = resolve(import.meta.dirname, "../../../..");
@@ -19,23 +20,14 @@ describe.skipIf(!existsSync(webRoot))("E2E: abrir o workspace por página (ADR 0
   let agent: Client;
   let ws: string;
 
-  const call = async (name: string, args: Record<string, unknown>) => {
-    const r = await agent.callTool({ name, arguments: { workspaceId: ws, ...args } });
-    expect(r.isError, JSON.stringify(r.content)).toBeFalsy();
-    return r;
-  };
+  let call: WorkspaceCall;
 
   beforeAll(async () => {
     external = await startServer({ webRoot });
     browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
     agent = new Client({ name: "pages-agent", version: "0" });
     await agent.connect(new StreamableHTTPClientTransport(new URL(`${external.url}/mcp`)));
-    const made = await agent.callTool({ name: "create_workspace", arguments: { name: "Páginas" } });
-    ws = (made as unknown as { structuredContent: { workspace: { id: string } } }).structuredContent.workspace.id;
-    await call("create_page", { id: "pg-um", name: "Um" });
-    await call("create_page", { id: "pg-dois", name: "Dois" });
-    await call("create_nodes", { parentId: "pg-um", nodes: [{ type: "frame", id: "f-um", name: "Frame um", width: 200, height: 120, fill: "#ffffff" }] });
-    await call("create_nodes", { parentId: "pg-dois", nodes: [{ type: "frame", id: "f-dois", name: "Frame dois", width: 200, height: 120, fill: "#ffcc00" }] });
+    ({ id: ws, call } = await seedTwoPages(agent, "Páginas"));
   }, 60_000);
 
   afterAll(async () => {
