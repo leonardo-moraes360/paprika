@@ -13,6 +13,8 @@ import (
 var newLibraryBody = z.Object(
 	z.Field{Name: "name", Schema: z.Optional(z.String().Max(120))},
 	z.Field{Name: "description", Schema: z.Optional(z.String().Max(2000))},
+	z.Field{Name: "fromWorkspace", Schema: z.Optional(z.String().Min(1))},
+	z.Field{Name: "pages", Schema: z.Optional(z.Array(z.String().Min(1)).Min(1).Max(50))},
 )
 
 var loadLibraryBody = z.Object(
@@ -86,6 +88,21 @@ func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 		case http.MethodPost:
 			parsed, ok := parseJSON(c, newLibraryBody)
 			if !ok {
+				return
+			}
+			if from := parsed.Str("fromWorkspace"); from != "" {
+				mv, err := store.MoveToNewLibrary(from, parsed.Strings("pages"), parsed.Str("name"), parsed.Str("description"), "user")
+				var refused *MoveError
+				switch {
+				case errors.Is(err, ErrNoWorkspace):
+					send(c.Writer, 404, errBody(`workspace "`+from+`" does not exist`), "")
+				case errors.As(err, &refused), errors.Is(err, ErrMoveNoPages), errors.Is(err, ErrMoveNoComponents), errors.Is(err, ErrMoveFromLibrary):
+					send(c.Writer, 422, errBody(err.Error()), "")
+				case err != nil:
+					send(c.Writer, 500, errBody(err.Error()), "")
+				default:
+					send(c.Writer, 201, jsonv.NewObject("library", jsonv.FromGo(mv.Library), "move", jsonv.FromGo(mv)), "")
+				}
 				return
 			}
 			info, err := store.CreateLibrary(parsed.Str("name"), parsed.Str("description"), "user")

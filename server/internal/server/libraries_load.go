@@ -489,7 +489,12 @@ func remapRefs(v any, rename map[string]string) any {
 }
 
 func buildCopy(snap *core.Document, libID string, src *core.Node, rename map[string]string) *jsonv.Object {
-	cid := func(id string) string { return libCopyID(libID, id) }
+	return buildTree(snap, src, func(id string) string { return libCopyID(libID, id) }, rename)
+}
+
+// buildTree is the nested `create` node for src's subtree with every id passed through cid (and the references to them:
+// instanceOf, override paths, slots, connector ends), token references renamed; an instance's own copies are left out.
+func buildTree(snap *core.Document, src *core.Node, cid func(string) string, rename map[string]string) *jsonv.Object {
 	out := jsonv.NewObject("type", src.Str("type"), "id", cid(src.Str("id")))
 	instance := src.Str("instanceOf") != ""
 	for _, k := range src.Keys() {
@@ -540,7 +545,7 @@ func buildCopy(snap *core.Document, libID string, src *core.Node, rename map[str
 		kids := []any{}
 		for _, c := range core.TreeChildren(src) {
 			if ch := core.GetNode(snap, c); ch != nil {
-				kids = append(kids, buildCopy(snap, libID, ch, rename))
+				kids = append(kids, buildTree(snap, ch, cid, rename))
 			}
 		}
 		if len(kids) > 0 {
@@ -551,7 +556,7 @@ func buildCopy(snap *core.Document, libID string, src *core.Node, rename map[str
 		for _, c := range core.TreeChildren(src) {
 			ch := core.GetNode(snap, c)
 			if ch != nil && !ch.Has("sourceId") {
-				kids = append(kids, buildCopy(snap, libID, ch, rename))
+				kids = append(kids, buildTree(snap, ch, cid, rename))
 			}
 		}
 		if len(kids) > 0 {
@@ -570,41 +575,7 @@ func planCopies(ws, snap *core.Document, libID, libName string, version int64, k
 			todo = append(todo, id)
 		}
 	}
-	refs := map[string]bool{}
-	for _, id := range todo {
-		for _, nid := range subtree(snap, id) {
-			scanTokenRefs(core.GetNode(snap, nid), refs)
-		}
-	}
-	for {
-		added := false
-		for name := range refs {
-			if v, ok := core.Tokens(snap).Get(name); ok {
-				before := len(refs)
-				scanTokenRefs(v, refs)
-				if modes := core.Modes(snap); modes != nil {
-					for _, m := range modes.Keys() {
-						if mv, ok := modes.Obj(m).Get(name); ok {
-							scanTokenRefs(mv, refs)
-						}
-					}
-				}
-				if len(refs) > before {
-					added = true
-				}
-			}
-		}
-		if !added {
-			break
-		}
-	}
-	names := []string{}
-	for name := range refs {
-		if core.Tokens(snap).Has(name) {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
+	names := tokenClosure(snap, todo)
 	conflicts := tokenConflicts(ws, snap, libID, names)
 	keep := map[string]bool{}
 	if len(conflicts) > 0 {
@@ -666,6 +637,46 @@ func planCopies(ws, snap *core.Document, libID, libName string, version int64, k
 		plan.copies = append(plan.copies, node.Str("id"))
 	}
 	return plan, nil
+}
+
+// tokenClosure is the tokens the subtrees of roots use, with the tokens those tokens reference (in any mode), sorted.
+func tokenClosure(doc *core.Document, roots []string) []string {
+	refs := map[string]bool{}
+	for _, id := range roots {
+		for _, nid := range subtree(doc, id) {
+			scanTokenRefs(core.GetNode(doc, nid), refs)
+		}
+	}
+	for {
+		added := false
+		for name := range refs {
+			if v, ok := core.Tokens(doc).Get(name); ok {
+				before := len(refs)
+				scanTokenRefs(v, refs)
+				if modes := core.Modes(doc); modes != nil {
+					for _, m := range modes.Keys() {
+						if mv, ok := modes.Obj(m).Get(name); ok {
+							scanTokenRefs(mv, refs)
+						}
+					}
+				}
+				if len(refs) > before {
+					added = true
+				}
+			}
+		}
+		if !added {
+			break
+		}
+	}
+	names := []string{}
+	for name := range refs {
+		if core.Tokens(doc).Has(name) {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 func systemPageOps(doc *core.Document) ([]any, string, *core.Document, error) {
