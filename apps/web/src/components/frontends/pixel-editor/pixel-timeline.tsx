@@ -1,4 +1,5 @@
 import {
+  Copy,
   Eye,
   EyeOff,
   Layers,
@@ -6,19 +7,25 @@ import {
   LockOpen,
   Pause,
   Play,
+  Plus,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
 import { useRef, type CSSProperties, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
 import { IconToggle } from "@/components/ui/icon-toggle";
 import { NumberField } from "@/components/ui/number-field";
+import { Popover } from "@/components/ui/popover";
+import { Select } from "@/components/ui/select";
 import { Toolbar, ToolbarSeparator } from "@/components/ui/toolbar-group";
 import { ToolbarButton } from "@/components/ui/toolbar-button";
 import { cn } from "@/lib/utils";
 import {
   PIXEL_MAX_DURATION,
+  PIXEL_PLAYBACK_SPEEDS,
   type PixelTimelineLayer,
   type PixelTimelineProps,
   type PixelTimelineTag,
@@ -41,11 +48,18 @@ export function PixelTimeline({
   playing,
   loop,
   onion,
+  onionSettings,
+  speed = 1,
   onSelect,
   onFrameChange,
   onPlayingChange,
   onLoopChange,
   onOnionChange,
+  onOnionSettingsChange,
+  onSpeedChange,
+  onAddFrame,
+  onDuplicateFrame,
+  onDeleteFrame,
   onDurationCommit,
   onVisibleChange,
   onLockedChange,
@@ -54,6 +68,11 @@ export function PixelTimeline({
   const { t } = useTranslation();
   const grid = useRef<HTMLDivElement>(null);
   const count = durations.length;
+  const totalMs = durations.reduce((acc, d) => acc + d, 0);
+  const fps =
+    totalMs > 0
+      ? Math.round(((count * 1000 * speed) / totalMs) * 10) / 10
+      : 0;
   const columns: CSSProperties = {
     gridTemplateColumns: `minmax(9rem, 11rem) repeat(${count}, 1.75rem)`,
   };
@@ -158,6 +177,74 @@ export function PixelTimeline({
         >
           <Layers aria-hidden="true" />
         </IconToggle>
+        {onionSettings && onOnionSettingsChange ? (
+          <Popover
+            side="top"
+            align="start"
+            title={t("frontends.pixelEditor.timeline.onionSettingsTitle")}
+            trigger={
+              <ToolbarButton
+                aria-label={t("frontends.pixelEditor.timeline.onionSettings")}
+              >
+                <SlidersHorizontal aria-hidden="true" />
+              </ToolbarButton>
+            }
+          >
+            <div className="grid grid-cols-2 gap-2">
+              <NumberField
+                label={t("frontends.pixelEditor.timeline.onionBefore")}
+                incrementLabel={t("frontends.pixelEditor.timeline.onionBeforeIncrement")}
+                decrementLabel={t("frontends.pixelEditor.timeline.onionBeforeDecrement")}
+                min={0}
+                max={8}
+                step={1}
+                value={onionSettings.before}
+                onValueCommit={(v) => {
+                  if (v === null || !Number.isFinite(v)) return;
+                  onOnionSettingsChange({ before: Math.min(8, Math.max(0, Math.round(v))) });
+                }}
+              />
+              <NumberField
+                label={t("frontends.pixelEditor.timeline.onionAfter")}
+                incrementLabel={t("frontends.pixelEditor.timeline.onionAfterIncrement")}
+                decrementLabel={t("frontends.pixelEditor.timeline.onionAfterDecrement")}
+                min={0}
+                max={8}
+                step={1}
+                value={onionSettings.after}
+                onValueCommit={(v) => {
+                  if (v === null || !Number.isFinite(v)) return;
+                  onOnionSettingsChange({ after: Math.min(8, Math.max(0, Math.round(v))) });
+                }}
+              />
+            </div>
+            <NumberField
+              label={t("frontends.pixelEditor.timeline.onionOpacity")}
+              incrementLabel={t("frontends.pixelEditor.timeline.onionOpacityIncrement")}
+              decrementLabel={t("frontends.pixelEditor.timeline.onionOpacityDecrement")}
+              suffix="%"
+              min={5}
+              max={95}
+              step={5}
+              value={Math.round(onionSettings.opacity * 100)}
+              onValueCommit={(v) => {
+                if (v === null || !Number.isFinite(v)) return;
+                const pct = Math.min(95, Math.max(5, Math.round(v)));
+                onOnionSettingsChange({ opacity: pct / 100 });
+              }}
+            />
+            <Checkbox
+              label={t("frontends.pixelEditor.timeline.onionTint")}
+              checked={onionSettings.tint}
+              onCheckedChange={(on) => onOnionSettingsChange({ tint: on === true })}
+            />
+            <Checkbox
+              label={t("frontends.pixelEditor.timeline.onionLoop")}
+              checked={onionSettings.loop}
+              onCheckedChange={(on) => onOnionSettingsChange({ loop: on === true })}
+            />
+          </Popover>
+        ) : null}
         <ToolbarSeparator />
         <output
           aria-live="polite"
@@ -168,6 +255,11 @@ export function PixelTimeline({
             count,
           })}
         </output>
+        {fps > 0 ? (
+          <span className="text-xs whitespace-nowrap text-muted tabular-nums">
+            {t("frontends.pixelEditor.timeline.fps", { fps })}
+          </span>
+        ) : null}
         <NumberField
           key={`${frame}:${durations[frame] ?? 100}`}
           aria-label={t("frontends.pixelEditor.timeline.duration", {
@@ -192,12 +284,57 @@ export function PixelTimeline({
           fieldClassName="w-32 shrink-0"
           className="h-8"
         />
+        {onSpeedChange ? (
+          <Select
+            aria-label={t("frontends.pixelEditor.timeline.speed")}
+            options={PIXEL_PLAYBACK_SPEEDS.map((s) => ({
+              value: String(s),
+              label: `${s}×`,
+            }))}
+            value={String(speed)}
+            onValueChange={(next) => {
+              const n = Number(next);
+              if (Number.isFinite(n) && n > 0) onSpeedChange(n);
+            }}
+            fieldClassName="w-20 shrink-0"
+          />
+        ) : null}
         <Checkbox
           label={t("frontends.pixelEditor.timeline.loop")}
           checked={loop}
           onCheckedChange={(on) => onLoopChange(on === true)}
           labelClassName="whitespace-nowrap text-sm"
         />
+        {onAddFrame || onDuplicateFrame || onDeleteFrame ? (
+          <>
+            <ToolbarSeparator />
+            {onAddFrame ? (
+              <ToolbarButton
+                aria-label={t("frontends.pixelEditor.timeline.addFrame")}
+                onClick={onAddFrame}
+              >
+                <Plus aria-hidden="true" />
+              </ToolbarButton>
+            ) : null}
+            {onDuplicateFrame ? (
+              <ToolbarButton
+                aria-label={t("frontends.pixelEditor.timeline.duplicateFrame")}
+                onClick={onDuplicateFrame}
+              >
+                <Copy aria-hidden="true" />
+              </ToolbarButton>
+            ) : null}
+            {onDeleteFrame ? (
+              <ToolbarButton
+                aria-label={t("frontends.pixelEditor.timeline.deleteFrame")}
+                disabled={count <= 1}
+                onClick={onDeleteFrame}
+              >
+                <Trash2 aria-hidden="true" />
+              </ToolbarButton>
+            ) : null}
+          </>
+        ) : null}
       </Toolbar>
       <div className="min-h-0 overflow-auto border-t border-line pt-2">
         <div

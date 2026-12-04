@@ -395,4 +395,43 @@ describe("pixel edit mode in the editor", () => {
     ]);
     m.unmount();
   });
+
+  it("adds, duplicates and deletes frames via sprite_frames ops and scales playback timer by speed", async () => {
+    const m = await mount();
+    act(() => m.actions().select(["s"]));
+    m.key("Enter");
+    const timeline = screen.getByTestId("pixel-timeline");
+    const socket = m.rig.sockets.last;
+
+    fireEvent.click(within(timeline).getByRole("button", { name: "Add frame" }));
+    fireEvent.click(within(timeline).getByRole("button", { name: "Duplicate frame" }));
+    fireEvent.click(within(timeline).getByRole("button", { name: "Delete frame" }));
+
+    const sent = socket.sentOf("ops").map((o) => [o.ops, o.label]);
+    expect(sent).toContainEqual([
+      [{ op: "sprite_frames", id: "s", action: "insert", at: 1, count: 1 }],
+      "add frame",
+    ]);
+    expect(sent).toContainEqual([
+      [{ op: "sprite_frames", id: "s", action: "duplicate", at: 0, count: 1 }],
+      "duplicate frame",
+    ]);
+    expect(sent).toContainEqual([
+      [{ op: "sprite_frames", id: "s", action: "delete", at: 0, count: 1 }],
+      "delete frame",
+    ]);
+
+    act(() => m.actions().setPixelOnion({ before: 2, after: 0, loop: true }));
+    expect(m.state().pixel?.onionSettings).toMatchObject({ before: 2, after: 0, loop: true });
+
+    vi.useFakeTimers();
+    act(() => m.actions().setPixel({ frame: 0 }));
+    act(() => m.actions().setPixelSpeed(2));
+    act(() => m.actions().setPixelPlaying(true));
+    act(() => void vi.advanceTimersByTime(50));
+    expect(m.state().pixel?.frame).toBe(1);
+    act(() => m.actions().setPixelPlaying(false));
+    vi.useRealTimers();
+    m.unmount();
+  });
 });

@@ -59,9 +59,9 @@ function SpriteFields({ sprite, format, state, fileName, formatField, onChange, 
     })),
   ];
   const summary = spriteSummary(sprite, format, state, fileName);
-  const files = spriteFileNames(fileName, format);
+  const files = spriteFileNames(fileName, format, state.json);
   const footer =
-    summary.kind === "sheet"
+    summary.kind === "sheet" || summary.kind === "filmstrip"
       ? t("frontends.exportDialog.image.sprite.sheetSummary", summary)
       : summary.kind === "frames"
         ? t("frontends.exportDialog.image.sprite.framesSummary", summary)
@@ -74,7 +74,7 @@ function SpriteFields({ sprite, format, state, fileName, formatField, onChange, 
         value={state.tag ?? allTags}
         onValueChange={(next) => next && onChange({ tag: next === allTags ? null : next })}
       />
-      {format === "sheet" ? (
+      {format === "sheet" || format === "filmstrip" ? (
         <div className="flex items-end gap-2">
           <Select
             label={t("frontends.exportDialog.image.sprite.layout")}
@@ -109,6 +109,14 @@ function SpriteFields({ sprite, format, state, fileName, formatField, onChange, 
       />
     ) : format === "gif" || format === "webp" ? (
       <Checkbox label={t("frontends.exportDialog.image.sprite.loop")} checked={state.loop} onCheckedChange={(next) => onChange({ loop: next === true })} />
+    ) : format === "filmstrip" ? (
+      <div className="flex flex-col gap-2">
+        <Checkbox label={t("frontends.exportDialog.image.sprite.playOrder")} checked={state.playOrder} onCheckedChange={(next) => onChange({ playOrder: next === true })} />
+        <Checkbox label={t("frontends.exportDialog.image.sprite.onion")} checked={state.onion} onCheckedChange={(next) => onChange({ onion: next === true })} />
+        {sprite.hasRig ? (
+          <Checkbox label={t("frontends.exportDialog.image.sprite.showRig")} checked={state.showRig} onCheckedChange={(next) => onChange({ showRig: next === true })} />
+        ) : null}
+      </div>
     ) : null;
   return (
     <div className="flex flex-col gap-3">

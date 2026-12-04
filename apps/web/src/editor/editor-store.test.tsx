@@ -33,12 +33,30 @@ describe("editor store", () => {
       picker: null,
       pixel: null,
       pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false, rig: true },
+      pixelRightTab: "palette",
+      pixelOnion: { before: 1, after: 1, opacity: 0.35, tint: true, loop: false },
       pixelUnlink: null,
       pixelPlaying: false,
       pixelLoop: true,
+      pixelSpeed: 1,
       designSystemOpen: false,
       library: false,
     });
+  });
+
+  it("updates pixel onion settings and clamps playback speed", () => {
+    const { result } = setup();
+    const { store, actions } = result.current;
+    act(() => actions.setPixelOnion({ before: 3, after: 2, opacity: 0.5, tint: false, loop: true }));
+    expect(store.state.pixelOnion).toEqual({ before: 3, after: 2, opacity: 0.5, tint: false, loop: true });
+    act(() => actions.setPixelOnion({ before: 99, after: -1, opacity: 2 }));
+    expect(store.state.pixelOnion).toEqual({ before: 8, after: 0, opacity: 0.95, tint: false, loop: true });
+    act(() => actions.setPixelSpeed(2));
+    expect(store.state.pixelSpeed).toBe(2);
+    act(() => actions.setPixelSpeed(0.01));
+    expect(store.state.pixelSpeed).toBe(0.25);
+    act(() => actions.setPixelSpeed(10));
+    expect(store.state.pixelSpeed).toBe(4);
   });
 
   it("opens the design system page and closes it when a page is chosen or an agent is followed", () => {
