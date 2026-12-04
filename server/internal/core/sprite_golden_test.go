@@ -125,4 +125,95 @@ func TestGoldenSpriteFrameDoc(t *testing.T) {
 		}
 		eq(t, "frame "+jsonv.FormatNumber(c.Num("frame")), html, c.Str("html"))
 	}
+	for _, v := range g.Arr("riggedFrames") {
+		c := v.(*jsonv.Object)
+		html, _, err := RenderHTML(SpriteFrameDoc(docs["rigged"], int(c.Num("frame"))), RenderOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		eq(t, "rigged frame "+jsonv.FormatNumber(c.Num("frame")), html, c.Str("html"))
+	}
+}
+
+func TestGoldenSpriteRig(t *testing.T) {
+	g := loadGolden(t)
+	docs := baseDocs(t, g)
+	rc := g.Obj("spriteRigCases")
+	rig := GetNode(docs["rigged"], "puppet").Obj("rig")
+	for _, v := range rc.Arr("worldBones") {
+		c := v.(*jsonv.Object)
+		var f *int
+		if fv, _ := c.Get("frame"); fv != nil {
+			n := int(fv.(float64))
+			f = &n
+		}
+		gotBones := RigWorldBones(rig, f)
+		gotArr := make([]any, len(gotBones))
+		for i, b := range gotBones {
+			gotArr[i] = b.ToObject()
+		}
+		eq(t, "worldBones", jsonv.Stringify(gotArr, ""), jsonv.Stringify(c.Arr("bones"), ""))
+	}
+
+	bakeAll, err := BakeRigOps(docs["rigged"], "puppet", BakeRigOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAll := rc.Obj("bakeAll")
+	eq(t, "bakeAll ops", jsonv.Stringify(bakeAll.Ops, ""), jsonv.Stringify(wantAll.Arr("ops"), ""))
+	bakedRes, err := ApplyOps(docs["rigged"], bakeAll.Ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for frame := range 3 {
+		liveR, err := SpriteRaster(docs["rigged"], "puppet", float64(frame))
+		if err != nil {
+			t.Fatal(err)
+		}
+		bakedR, err := SpriteRaster(bakedRes.Doc, "puppet", float64(frame))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(liveR.Data, bakedR.Data) {
+			t.Fatalf("baked frame %d differs from live raster", frame)
+		}
+	}
+	undone, err := ApplyOps(bakedRes.Doc, bakedRes.Inverse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "bakeAll undo", jsonv.Stringify(Nodes(undone.Doc), ""), jsonv.Stringify(Nodes(docs["rigged"]), ""))
+
+	keep := true
+	bakeSub, err := BakeRigOps(docs["rigged"], "puppet", BakeRigOptions{Frames: []int{1}, KeepRig: &keep})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSub := rc.Obj("bakeSubset")
+	eq(t, "bakeSubset ops", jsonv.Stringify(bakeSub.Ops, ""), jsonv.Stringify(wantSub.Arr("ops"), ""))
+
+	for _, v := range rc.Arr("rigOps") {
+		c := v.(*jsonv.Object)
+		base := docs[c.Str("doc")]
+		label := jsonv.Stringify(c.Arr("ops"), "")
+		r, err := ApplyOps(base, c.Arr("ops"))
+		if !c.Bool("ok") {
+			if err == nil {
+				t.Errorf("%s: expected error %q", label, c.Str("error"))
+				continue
+			}
+			eq(t, "err "+label, err.Error(), c.Str("error"))
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+		eq(t, "nodes "+label, jsonv.Stringify(Nodes(r.Doc), ""), c.Str("nodes"))
+		eq(t, "inverse "+label, jsonv.Stringify(r.Inverse, ""), c.Str("inverse"))
+		back, err := ApplyOps(r.Doc, r.Inverse)
+		if err != nil {
+			t.Fatalf("%s undo: %v", label, err)
+		}
+		eq(t, "undo "+label, jsonv.Stringify(Nodes(back.Doc), ""), jsonv.Stringify(Nodes(base), ""))
+	}
 }

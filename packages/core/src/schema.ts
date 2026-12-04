@@ -565,8 +565,32 @@ export const SPRITE_MAX_FRAMES = 512;
 export const SPRITE_MAX_LAYERS = 64;
 export const SPRITE_MAX_PALETTE = 256;
 export const SPRITE_MAX_LAYER_DATA = 4_000_000;
+export const SPRITE_MAX_BONES = 64;
 
 const spriteInt = (min: number, max: number) => z.number().int().min(min).max(max);
+
+export const BoneId = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,64}$/, "bone id must be [A-Za-z0-9_-]{1,64}")
+  .refine((v) => v !== "__proto__", "bone id cannot be __proto__");
+
+export const SpriteBone = z.object({
+  id: BoneId,
+  name: z.string().min(1).max(100),
+  parentId: BoneId.nullable().default(null),
+  x: z.number().min(-10_000).max(10_000).default(0),
+  y: z.number().min(-10_000).max(10_000).default(0),
+  rotation: z.number().min(-3600).max(3600).default(0),
+  length: z.number().min(0).max(SPRITE_MAX_GRID).default(0),
+});
+
+export const SpriteBonePose = z.object({
+  dx: z.number().min(-10_000).max(10_000).optional(),
+  dy: z.number().min(-10_000).max(10_000).optional(),
+  rotation: z.number().min(-3600).max(3600).optional(),
+});
+
+export const SpriteFramePose = z.record(BoneId, SpriteBonePose);
 
 export const SpritePaletteEntry = z.object({
   color: z
@@ -605,6 +629,11 @@ export const SpriteCel = z
 
 export const SpriteFrameKey = z.string().regex(/^(0|[1-9][0-9]{0,2})$/, "a cel key is a frame index (0, 1, 2...)");
 
+export const SpriteRig = z.object({
+  bones: z.array(SpriteBone).max(SPRITE_MAX_BONES).default([]),
+  poses: z.record(SpriteFrameKey, SpriteFramePose).default({}),
+});
+
 export const SpriteNode = z
   .object({
     ...Base,
@@ -618,6 +647,7 @@ export const SpriteNode = z
     transparentIndex: spriteInt(0, SPRITE_MAX_PALETTE - 1).nullable().default(0),
     frames: z.array(SpriteFrame).min(1).max(SPRITE_MAX_FRAMES).default([{ duration: 100 }]),
     tags: z.array(SpriteTag).max(256).default([]),
+    rig: SpriteRig.optional(),
   })
   .superRefine((node, ctx) => {
     node.tags.forEach((t, k) => {
@@ -625,6 +655,44 @@ export const SpriteNode = z
       else if (t.to >= node.frames.length)
         ctx.addIssue({ code: "custom", message: `tag "${t.name}" ends at frame ${t.to}; the sprite has ${node.frames.length} frame(s)`, path: ["tags", k] });
     });
+    if (node.rig) {
+      const byId = new Map<string, (typeof node.rig.bones)[number]>();
+      node.rig.bones.forEach((b, k) => {
+        if (byId.has(b.id)) ctx.addIssue({ code: "custom", message: `duplicate bone id "${b.id}"`, path: ["rig", "bones", k, "id"] });
+        else byId.set(b.id, b);
+      });
+      node.rig.bones.forEach((b, k) => {
+        if (b.parentId !== null && !byId.has(b.parentId)) {
+          ctx.addIssue({ code: "custom", message: `bone "${b.id}" references missing parent bone "${b.parentId}"`, path: ["rig", "bones", k, "parentId"] });
+        } else if (b.parentId !== null) {
+          const seen = new Set<string>([b.id]);
+          let cur: string | null = b.parentId;
+          while (cur !== null) {
+            if (cur === b.id) {
+              ctx.addIssue({ code: "custom", message: `bone "${b.id}" is part of a cycle`, path: ["rig", "bones", k, "parentId"] });
+              break;
+            }
+            if (seen.has(cur)) break;
+            seen.add(cur);
+            cur = byId.get(cur)?.parentId ?? null;
+          }
+        }
+      });
+      for (const [key, framePose] of Object.entries(node.rig.poses)) {
+        if (Number(key) >= node.frames.length) {
+          ctx.addIssue({
+            code: "custom",
+            message: `pose for frame ${key} is past the last frame (the sprite has ${node.frames.length} frame(s))`,
+            path: ["rig", "poses", key],
+          });
+        }
+        for (const bid of Object.keys(framePose)) {
+          if (!byId.has(bid)) {
+            ctx.addIssue({ code: "custom", message: `pose for frame ${key} references unknown bone "${bid}"`, path: ["rig", "poses", key, bid] });
+          }
+        }
+      }
+    }
   });
 
 export const SpriteLayerNode = z.object({
@@ -636,6 +704,7 @@ export const SpriteLayerNode = z.object({
   visible: Base.visible,
   locked: Base.locked,
   reference: z.boolean().optional(),
+  boneId: BoneId.optional(),
   cels: z.record(SpriteFrameKey, SpriteCel).default({}),
 });
 
@@ -751,6 +820,10 @@ export type ConnectorNode = z.infer<typeof ConnectorNode>;
 export type SpriteNode = z.infer<typeof SpriteNode>;
 export type SpriteLayerNode = z.infer<typeof SpriteLayerNode>;
 export type SpriteCel = z.infer<typeof SpriteCel>;
+export type SpriteBone = z.infer<typeof SpriteBone>;
+export type SpriteBonePose = z.infer<typeof SpriteBonePose>;
+export type SpriteFramePose = z.infer<typeof SpriteFramePose>;
+export type SpriteRig = z.infer<typeof SpriteRig>;
 export type ConnectorEnd = z.infer<typeof ConnectorEnd>;
 export type ShapeKind = z.infer<typeof ShapeKind>;
 export type ContainerNode = FrameNode | GroupNode | PageNode;

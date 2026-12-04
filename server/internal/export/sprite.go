@@ -12,6 +12,7 @@ import (
 	"image/gif"
 	"image/png"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/gen2brain/webp"
@@ -204,7 +205,7 @@ func ExportSprite(doc *core.Document, id, base string, o SpriteOptions) (SpriteR
 	}
 	switch o.Format {
 	case SpriteSheet:
-		return spriteSheet(run, durations, w, h, base, o, img)
+		return spriteSheet(doc, sprite, run, durations, w, h, base, o, img)
 	case SpriteGIF, SpriteWebP:
 		dir := "forward"
 		if o.Tag != "" {
@@ -278,7 +279,91 @@ type sheetTag struct {
 	Direction string `json:"direction"`
 }
 
-func spriteSheet(run spriteRun, durations []int, w, h int, base string, o SpriteOptions, img func(int) (*image.NRGBA, error)) (SpriteResult, error) {
+type sheetRigBone struct {
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	ParentID      *string `json:"parentId"`
+	X             float64 `json:"x"`
+	Y             float64 `json:"y"`
+	Rotation      float64 `json:"rotation"`
+	Length        float64 `json:"length"`
+	WorldX        float64 `json:"worldX"`
+	WorldY        float64 `json:"worldY"`
+	WorldRotation float64 `json:"worldRotation"`
+	TipX          float64 `json:"tipX"`
+	TipY          float64 `json:"tipY"`
+}
+
+type sheetRig struct {
+	Bones    []sheetRigBone            `json:"bones"`
+	Bindings map[string]string         `json:"bindings"`
+	Poses    map[string]map[string]any `json:"poses"`
+}
+
+func spriteSheetRig(doc *core.Document, sprite *core.Node, frames []int) *sheetRig {
+	rig := sprite.Obj("rig")
+	if rig == nil || len(rig.Arr("bones")) == 0 {
+		return nil
+	}
+	rawBones := rig.Arr("bones")
+	world := core.RigWorldBones(rig, nil)
+	bones := make([]sheetRigBone, 0, len(world))
+	for i, wb := range world {
+		rb, _ := rawBones[i].(*core.Node)
+		if rb == nil {
+			continue
+		}
+		var par *string
+		if s, ok := wb.ParentID.(string); ok && s != "" {
+			par = &s
+		}
+		bones = append(bones, sheetRigBone{
+			ID: wb.ID, Name: wb.Name, ParentID: par,
+			X: rb.Num("x"), Y: rb.Num("y"), Rotation: rb.Num("rotation"), Length: rb.Num("length"),
+			WorldX: wb.X, WorldY: wb.Y, WorldRotation: wb.Rotation, TipX: wb.TipX, TipY: wb.TipY,
+		})
+	}
+	bindings := map[string]string{}
+	for _, lid := range sprite.Strings("children") {
+		if l := core.GetNode(doc, lid); l != nil && l.Str("type") == "sprite_layer" && l.Has("boneId") {
+			bindings[lid] = l.Str("boneId")
+		}
+	}
+	poses := map[string]map[string]any{}
+	if allPoses := rig.Obj("poses"); allPoses != nil {
+		for _, f := range frames {
+			key := strconv.Itoa(f)
+			fp := allPoses.Obj(key)
+			if fp == nil || fp.Len() == 0 {
+				continue
+			}
+			m := map[string]any{}
+			for _, bid := range fp.Keys() {
+				bp := fp.Obj(bid)
+				if bp == nil {
+					continue
+				}
+				entry := map[string]any{}
+				if bp.Has("dx") {
+					entry["dx"] = bp.Num("dx")
+				}
+				if bp.Has("dy") {
+					entry["dy"] = bp.Num("dy")
+				}
+				if bp.Has("rotation") {
+					entry["rotation"] = bp.Num("rotation")
+				}
+				m[bid] = entry
+			}
+			if len(m) > 0 {
+				poses[key] = m
+			}
+		}
+	}
+	return &sheetRig{Bones: bones, Bindings: bindings, Poses: poses}
+}
+
+func spriteSheet(doc *core.Document, sprite *core.Node, run spriteRun, durations []int, w, h int, base string, o SpriteOptions, img func(int) (*image.NRGBA, error)) (SpriteResult, error) {
 	n := len(run.frames)
 	cols, _ := sheetGrid(n, o.Layout)
 	sw, sh := SpriteSheetSize(w, h, n, 1, o.Padding, o.Layout)
@@ -340,7 +425,11 @@ func spriteSheet(run spriteRun, durations []int, w, h int, base string, o Sprite
 		for i, f := range run.frames {
 			frames[i] = ownFrame{f, rects[i].X, rects[i].Y, w, h, durations[f]}
 		}
-		meta = map[string]any{"image": imageName, "size": sheetSize{sw, sh}, "frameSize": sheetSize{w, h}, "scale": o.Scale, "frames": frames, "tags": tags}
+		m := map[string]any{"image": imageName, "size": sheetSize{sw, sh}, "frameSize": sheetSize{w, h}, "scale": o.Scale, "frames": frames, "tags": tags}
+		if rigMeta := spriteSheetRig(doc, sprite, run.frames); rigMeta != nil {
+			m["rig"] = rigMeta
+		}
+		meta = m
 	}
 	js, err := json.MarshalIndent(meta, "", "  ")
 	if err != nil {

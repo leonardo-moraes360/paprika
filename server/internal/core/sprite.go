@@ -304,6 +304,15 @@ func SpriteError(doc *Document, touched []string) string {
 		if host := componentHost(doc, sprite); host != "" {
 			return fmt.Sprintf("sprite %q cannot be inside a component or an instance yet (%q)", id, host)
 		}
+		var boneIDs map[string]bool
+		if rig := sprite.Obj("rig"); rig != nil {
+			boneIDs = map[string]bool{}
+			for _, item := range rig.Arr("bones") {
+				if b, ok := item.(*jsonv.Object); ok {
+					boneIDs[b.Str("id")] = true
+				}
+			}
+		}
 		for _, lid := range kids {
 			layer := GetNode(doc, lid)
 			if layer == nil || layer.Str("type") != "sprite_layer" {
@@ -312,6 +321,12 @@ func SpriteError(doc *Document, touched []string) string {
 					typ = layer.Str("type")
 				}
 				return fmt.Sprintf("sprite %q only takes sprite_layer children (got %s %q)", id, typ, lid)
+			}
+			if layer.Has("boneId") {
+				bid := layer.Str("boneId")
+				if !boneIDs[bid] {
+					return fmt.Sprintf("sprite layer %q references unknown bone %q", lid, bid)
+				}
 			}
 			if msg := layerShapeError(sprite, layer); msg != "" {
 				return msg
@@ -400,7 +415,33 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 	if f, ok := tv.(float64); ok {
 		transparent = int(f)
 	}
+	var transforms map[string]BoneDeltaTransform
+	if rig := sprite.Obj("rig"); rig != nil && len(rig.Arr("bones")) > 0 {
+		transforms = RigLayerTransforms(rig, int(frame))
+	}
 	var src [4]int
+	blendAt := func(x, y int, px []byte, p, op int) {
+		if bpp == 1 {
+			v := int(px[p])
+			if v == transparent || v >= len(palette) || palette[v] == nil {
+				return
+			}
+			copy(src[:], palette[v])
+		} else {
+			src = [4]int{int(px[p]), int(px[p+1]), int(px[p+2]), int(px[p+3])}
+		}
+		a := div255(src[3] * op)
+		if a == 0 {
+			return
+		}
+		d := (y*W + x) * 4
+		t := div255(int(out[d+3]) * (255 - a))
+		oa := a + t
+		for k := range 3 {
+			out[d+k] = byte((src[k]*a + int(out[d+k])*t + oa>>1) / oa)
+		}
+		out[d+3] = byte(oa)
+	}
 	for _, lid := range sprite.Strings("children") {
 		layer := GetNode(doc, lid)
 		if layer == nil || layer.Str("type") != "sprite_layer" || !layer.Bool("visible") || layer.Bool("reference") {
@@ -416,6 +457,29 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 		}
 		op := spriteByte(layer.Num("opacity") * 255)
 		cx0, cy0, cw, ch := int(cel.Num("x")), int(cel.Num("y")), int(cel.Num("w")), int(cel.Num("h"))
+		if transforms != nil && layer.Has("boneId") {
+			if tr, ok := transforms[layer.Str("boneId")]; ok && !tr.Identity {
+				bounds, visible := TransformedCelBounds(cx0, cy0, cw, ch, tr, W, H)
+				if !visible {
+					continue
+				}
+				for y := bounds.MinY; y <= bounds.MaxY; y++ {
+					dy := float64(y) + 0.5 - tr.PY
+					dySin := float64(dy * tr.Sin)
+					dyCos := float64(dy * tr.Cos)
+					for x := bounds.MinX; x <= bounds.MaxX; x++ {
+						dx := float64(x) + 0.5 - tr.PX
+						sx := int(math.Floor(tr.RX + float64(dx*tr.Cos) + dySin + 1e-9))
+						sy := int(math.Floor(tr.RY - float64(dx*tr.Sin) + dyCos + 1e-9))
+						if sx < cx0 || sy < cy0 || sx >= cx0+cw || sy >= cy0+ch {
+							continue
+						}
+						blendAt(x, y, px, ((sy-cy0)*cw+(sx-cx0))*bpp, op)
+					}
+				}
+				continue
+			}
+		}
 		for cy := range ch {
 			y := cy0 + cy
 			if y >= H {
@@ -426,27 +490,7 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 				if x >= W {
 					break
 				}
-				p := (cy*cw + cx) * bpp
-				if bpp == 1 {
-					v := int(px[p])
-					if v == transparent || v >= len(palette) || palette[v] == nil {
-						continue
-					}
-					copy(src[:], palette[v])
-				} else {
-					src = [4]int{int(px[p]), int(px[p+1]), int(px[p+2]), int(px[p+3])}
-				}
-				a := div255(src[3] * op)
-				if a == 0 {
-					continue
-				}
-				d := (y*W + x) * 4
-				t := div255(int(out[d+3]) * (255 - a))
-				oa := a + t
-				for k := range 3 {
-					out[d+k] = byte((src[k]*a + int(out[d+k])*t + oa>>1) / oa)
-				}
-				out[d+3] = byte(oa)
+				blendAt(x, y, px, (cy*cw+cx)*bpp, op)
 			}
 		}
 	}
@@ -556,6 +600,19 @@ func SpriteFrameDoc(doc *Document, frame int) *Document {
 		}
 		if nodes == nil {
 			nodes = src.Spread()
+		}
+		if rig := n.Obj("rig"); rig != nil {
+			poses := jsonv.NewObject()
+			if oldPoses := rig.Obj("poses"); oldPoses != nil {
+				if p := oldPoses.Obj(strconv.Itoa(f)); p != nil {
+					poses.Set("0", p)
+				}
+			}
+			nr := rig.Spread()
+			nr.Set("poses", poses)
+			ns := n.Spread()
+			ns.Set("rig", nr)
+			nodes.Set(id, ns)
 		}
 		for _, lid := range n.Strings("children") {
 			layer := src.Obj(lid)

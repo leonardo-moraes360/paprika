@@ -244,4 +244,15 @@ export const BUDGETS: Record<string, Budget> = {
     enforce: true,
     ticket: "PAP-A-123",
   },
+  spriteRigScrubFrameMs: {
+    id: "spriteRigScrubFrameMs",
+    scenario: "sprite",
+    label: "spriteRaster of one rigged frame, 256×256, 8 rotated 64×64 cutout layers on an 8-bone FK chain (p95 of 24 frames)",
+    unit: "ms",
+    kind: "exact",
+    limit: 16,
+    today: "about 2–4 ms p95 in Node (tight transformed bounds + zero-allocation inverse sampling)",
+    enforce: true,
+    ticket: "PAP-A-116",
+  },
 };

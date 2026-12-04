@@ -13,7 +13,7 @@ const {
   parseColor, contrastRatio, Op, Document, groupOps, ungroupOps, addPageOps, duplicateOps, combinePathsOps, alignOps, distributeOps, wrapOps, revealOps, importSVG, importHTML, exportSVG,
   diagramOps, shapeOutline, tailwindClassesFor, layout, displayList, measureText, FONT_AVG, normalizePath, pathOrigin,
   pathToSubpaths, subpathsToPath, moveAnchor, moveHandle, pathEditProps, anchorByFlatIndex, roundPathCorners, shapePath, repeatOps, outlineStrokeOps,
-  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc,
+  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc, rigWorldBones, bakeRigOps,
 } = core;
 
 const json = (v) => JSON.stringify(v, null, 2);
@@ -466,6 +466,32 @@ const sprites = () =>
     },
   ]).doc;
 
+const riggedSprites = () =>
+  applyOps(base(), [
+    {
+      op: "create",
+      node: {
+        type: "sprite", id: "puppet", name: "Puppet", x: 0, y: 0, width: 96, height: 96, gridWidth: 12, gridHeight: 12,
+        palette: [{ color: "#00000000" }, { color: "#e53935" }, { color: "#1e88e5" }, { color: "#43a047" }],
+        frames: [{ duration: 100 }, { duration: 100 }, { duration: 100 }],
+        rig: {
+          bones: [
+            { id: "hip", name: "Hip", parentId: null, x: 6, y: 6, rotation: 0, length: 3 },
+            { id: "arm", name: "Arm", parentId: "hip", x: 2, y: -1, rotation: 0, length: 3 },
+          ],
+          poses: {
+            "1": { hip: { dx: 1, dy: 0, rotation: 90 } },
+            "2": { hip: { dx: 0, dy: -1, rotation: 15 }, arm: { rotation: -37.5 } },
+          },
+        },
+        children: [
+          { type: "sprite_layer", id: "puppet-body", name: "Body", boneId: "hip", cels: { "0": spriteCel(4, 4, 4, 4, [1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1]), "1": { link: 0 }, "2": { link: 0 } } },
+          { type: "sprite_layer", id: "puppet-arm", name: "Arm", boneId: "arm", cels: { "0": spriteCel(8, 5, 3, 2, [2, 2, 3, 2, 3, 3]), "1": { link: 0 }, "2": { link: 0 } } },
+        ],
+      },
+    },
+  ]).doc;
+
 const rich = () =>
   applyOps(base(), [
     { op: "set_tokens", tokens: { brand: "#c43d27", "text.lg": 28 } },
@@ -514,6 +540,7 @@ const docs = {
   contourPath: contourPath(),
   gridded: parseDocument(gridded()),
   sprites: parseDocument(sprites()),
+  rigged: parseDocument(riggedSprites()),
 };
 
 const chain = (n, p) => {
@@ -1838,8 +1865,32 @@ spriteRasters.push({ doc: "sprites", id: "hero-base", frame: 0, error: err(() =>
 spriteRasters.push({ doc: "sprites", id: "hero", frame: 1.5, error: err(() => spriteRaster(docs.sprites, "hero", 1.5)).error });
 
 const spriteFrames = [0, 1, 2, 3, 9].map((frame) => ({ frame, html: renderHTML(spriteFrameDoc(docs.sprites, frame)).html }));
+const riggedFrames = [0, 1, 2].map((frame) => ({ frame, html: renderHTML(spriteFrameDoc(docs.rigged, frame)).html }));
+const spriteRigCases = {
+  worldBones: [undefined, 0, 1, 2].map((frame) => ({ frame: frame ?? null, bones: rigWorldBones(docs.rigged.nodes.puppet.rig, frame) })),
+  bakeAll: bakeRigOps(docs.rigged, "puppet"),
+  bakeSubset: bakeRigOps(docs.rigged, "puppet", { frames: [1], keepRig: true }),
+  rigOps: [
+    ["rigged", [{ op: "sprite_frames", id: "puppet", action: "insert", at: 1, count: 1 }]],
+    ["rigged", [{ op: "sprite_frames", id: "puppet", action: "duplicate", at: 1, count: 1 }]],
+    ["rigged", [{ op: "sprite_frames", id: "puppet", action: "move", at: 2, count: 1, to: 0 }]],
+    ["rigged", [{ op: "sprite_frames", id: "puppet", action: "delete", at: 1, count: 1 }]],
+    ["rigged", [{ op: "update", id: "puppet", props: { rig: null } }]],
+    ["empty", [{ op: "create", node: { type: "sprite", id: "bad-dup", rig: { bones: [{ id: "a", name: "A" }, { id: "a", name: "B" }] } } }]],
+    ["empty", [{ op: "create", node: { type: "sprite", id: "bad-par", rig: { bones: [{ id: "a", name: "A", parentId: "nope" }] } } }]],
+    ["empty", [{ op: "create", node: { type: "sprite", id: "bad-cyc", rig: { bones: [{ id: "a", name: "A", parentId: "b" }, { id: "b", name: "B", parentId: "a" }] } } }]],
+    ["empty", [{ op: "create", node: { type: "sprite", id: "bad-frm", rig: { bones: [{ id: "a", name: "A" }], poses: { "2": { a: { rotation: 10 } } } } } }]],
+    ["empty", [{ op: "create", node: { type: "sprite", id: "bad-bn", rig: { bones: [{ id: "a", name: "A" }], poses: { "0": { ghost: { dx: 1 } } } } } }]],
+    ["empty", [{ op: "create", node: { type: "sprite", id: "bad-lay", rig: { bones: [{ id: "a", name: "A" }] }, children: [{ type: "sprite_layer", id: "l", boneId: "z" }] } }]],
+  ].map(([doc, ops]) => {
+    const r = err(() => applyOps(docs[doc], ops));
+    return r.ok
+      ? { doc, ops, ok: true, nodes: JSON.stringify(r.value.doc.nodes), inverse: JSON.stringify(r.value.inverse) }
+      : { doc, ops, ok: false, error: r.error };
+  }),
+};
 
-const out = { spriteCodec, spriteRasters, spriteFrames, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
+const out = { spriteCodec, spriteRasters, spriteFrames, riggedFrames, spriteRigCases, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
 const dest = join(here, "../internal/core/testdata/golden.json");
 mkdirSync(dirname(dest), { recursive: true });
 writeFileSync(dest, JSON.stringify(out, null, 1) + "\n");

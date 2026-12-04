@@ -250,3 +250,49 @@ func TestSpriteExportRejects(t *testing.T) {
 		}
 	}
 }
+
+func TestSpriteSheetRigMetadataAndPosedPixels(t *testing.T) {
+	cel := jsonv.NewObject("x", 1.0, "y", 1.0, "w", 1.0, "h", 1.0, "data", core.EncodeCel([]byte{1}, 1))
+	r, err := core.ApplyOps(core.CreateDocument("t", "d"), []any{jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+		"type", "sprite", "id", "s", "name", "Rigged", "gridWidth", 4.0, "gridHeight", 4.0,
+		"palette", []any{jsonv.NewObject("color", "#00000000"), jsonv.NewObject("color", "#ff0000")},
+		"frames", []any{jsonv.NewObject("duration", 100.0), jsonv.NewObject("duration", 100.0)},
+		"rig", jsonv.NewObject(
+			"bones", []any{jsonv.NewObject("id", "root", "name", "Root", "parentId", nil, "x", 1.0, "y", 1.0, "rotation", 0.0, "length", 2.0)},
+			"poses", jsonv.NewObject("1", jsonv.NewObject("root", jsonv.NewObject("dx", 2.0, "dy", 1.0))),
+		),
+		"children", []any{jsonv.NewObject("type", "sprite_layer", "id", "l", "boneId", "root", "cels", jsonv.NewObject("0", cel, "1", jsonv.NewObject("link", 0.0)))},
+	))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := ExportSprite(r.Doc, "s", "rigged", SpriteOptions{Format: SpriteSheet, Scale: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(res.Files[0].Data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if red, _, _, a := img.At(1, 1).RGBA(); red != 0xffff || a != 0xffff {
+		t.Fatalf("frame 0 pixel (1,1) not red")
+	}
+	if red, _, _, a := img.At(7, 2).RGBA(); red != 0xffff || a != 0xffff {
+		t.Fatalf("frame 1 posed pixel (7,2) not red")
+	}
+	if _, _, _, a := img.At(5, 1).RGBA(); a != 0 {
+		t.Fatalf("frame 1 old pixel (5,1) should be transparent")
+	}
+	var meta struct {
+		Rig *sheetRig `json:"rig"`
+	}
+	if err := json.Unmarshal(res.Files[1].Data, &meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta.Rig == nil || len(meta.Rig.Bones) != 1 || meta.Rig.Bones[0].TipX != 3 || meta.Rig.Bindings["l"] != "root" {
+		t.Fatalf("rig meta %+v", meta.Rig)
+	}
+	if _, ok := meta.Rig.Poses["1"]["root"]; !ok {
+		t.Fatalf("rig poses %+v", meta.Rig.Poses)
+	}
+}
