@@ -25,8 +25,8 @@ Batch 1 (the six items below) shipped on 2026-11-21 (PRs #16–#32), batch 2 on 
 Revised after v0.4.0, when the seven parked wave 4 themes came back ([section AI](#ai-wave-4-themes-picked-up-again-2026-12-03)). The short version for people coming from outside is the [roadmap](../../ROADMAP.md). The old v0.1.0 order stays right below as history.
 
 1. **Now (P1):** the "connect your agent" panel; the design system on the canvas (PAP-A-142, PAP-A-143); component libraries across workspaces (PAP-A-145..147). Design system before libraries, because a library publishes what the design system organizes.
-2. **Next (P2)**, in this order: adversarial verification (PAP-A-150..152); fonts in exports (PAP-A-154..156, with PAP-A-133); chat on the canvas (PAP-A-157..159); the design system lint and the libraries UI (PAP-A-144, PAP-A-148); the P2 pool that was already there: PAP-A-105 and what is left of PAP-A-060 (down from P1: the maintainer deferred the lazy copies).
-3. **Later (P3):** OTA and the desktop app (section AH; PAP-A-135, accepting ADR 0017 or not, is the maintainer's call and unblocks the rest), animations (PAP-A-162..164), the team mode slices and the on-canvas report (PAP-A-149, PAP-A-153, PAP-A-160) and the other P3 rows, by group: overview leftovers (PAP-A-076..084), MCP ergonomics (sections U and V), performance (PAP-A-074, PAP-A-075, PAP-A-085), style and typography (C, D, Z), pixel art (PAP-A-116, PAP-A-124) and Inter through shaping (PAP-A-134).
+2. **Next (P2)**, in this order: adversarial verification (PAP-A-150..152); fonts in exports (PAP-A-154..156, with PAP-A-133); chat on the canvas (PAP-A-157..159); the design system lint and the libraries UI (PAP-A-144, PAP-A-148); the P2 pool that was already there: PAP-A-105 and what is left of PAP-A-060 (down from P1: the maintainer deferred the lazy copies); then community and federation's groundwork: ADR 0020, its spike, the signed package and trust (PAP-A-165..168).
+3. **Later (P3):** OTA and the desktop app (section AH; PAP-A-135, accepting ADR 0017 or not, is the maintainer's call and unblocks the rest), animations (PAP-A-162..164), the team mode slices and the on-canvas report (PAP-A-149, PAP-A-153, PAP-A-160) and the other P3 rows, by group: overview leftovers (PAP-A-076..084), MCP ergonomics (sections U and V), performance (PAP-A-074, PAP-A-075, PAP-A-085), style and typography (C, D, Z), pixel art (PAP-A-116, PAP-A-124) and Inter through shaping (PAP-A-134); community and federation (PAP-A-169..176).
 4. **Out:** unchanged (clipboard from other tools, remote MCP).
 
 Every interface slice stays design-first: a board in the local Paprika, through the MCP, approved before any code.
@@ -659,3 +659,22 @@ The seven themes on hold since wave 4 (PAP-B-053..060), picked up again by the m
 | PAP-A-162 | Motion tokens and an animation guide | Board first: inventory of the app's transitions, duration and easing tokens in the theme (`--motion-*`), a motion page in the brand guide; `prefers-reduced-motion` turns off everything that is not essential | ⬜ | P3 |
 | PAP-A-163 | Motion in the app primitives (UI) | Popover, menu, dialog, toast, panel sections and tab switches use the tokens; no extra render cost (measured by the panel perf tests) | ⬜ | P3 |
 | PAP-A-164 | Canvas micro-interactions (UI) | Agent-created nodes appearing, pins, selection and handles, drawn first; never delay content (lesson of PAP-A-064) | ⬜ | P3 |
+
+## AJ. Community and federation (2026-12-04)
+
+Planned with the maintainer on 2026-12-04 ([ADR 0020](adr/0020-community-federation.md), proposed). Gossip says what exists, ActivityPub delivers the versions, and both carry one signed library package. Everything here comes after component libraries (PAP-A-146..148). The overview's **Explore** and **Federations** items and the federation source in Import stay "soon" until PAP-A-173 and PAP-A-174. Every slice marked (UI) is drawn first in the local Paprika, through the MCP.
+
+| Id | Item | Scope | Status | Pri. |
+|---|---|---|---|---|
+| PAP-A-165 | ADR 0020: community and federation | [ADR 0020](adr/0020-community-federation.md) proposed (2026-12-04) with the maintainer's choices: ActivityPub, discovery by gossip, libraries only, public address or Iroh. Open: what "F2P" means (D4), who runs the bootstrap nodes | 🟡 | P2 |
+| PAP-A-166 | Spike: signatures and gossip | HTTP Signatures (the format Mastodon accepts and RFC 9421) in Go against local Mastodon and GoToSocial; Iroh gossip with Iroh 1.5; the largest practical attachment; fetching a package over an Iroh ticket | ⬜ | P2 |
+| PAP-A-167 | Signed library package | `paprika-lib/1`: export a published version, sign it, import it after checking the signature and every hash, sanitize and cap it; `paprika lib export` and `paprika lib import` in the CLI. After PAP-A-146 and PAP-A-147 | ⬜ | P2 |
+| PAP-A-168 | Where a library came from, and trust | `library_loads.source` and the key fingerprint; a library from outside is read-only; a new version only with the same key or a signed rotation | ⬜ | P2 |
+| PAP-A-169 | Federation listener (opt-in) | `--federation-listen` and `PAPRIKA_FEDERATION_URL`; WebFinger, NodeInfo, actors, outbox with `LibraryVersion` and a preview `Note`, packages; optional Caddy in Compose; exposure docs. After step 1 of ADR 0015 | ⬜ | P3 |
+| PAP-A-170 | Follow and receive | Inbox with `Follow`, `Accept`, `Undo`, `Create`, `Update` and `Delete`; delivery queue with retries; remote key cache; blocks by domain and actor; reading an outbox without a public address | ⬜ | P3 |
+| PAP-A-171 | Explore in `paprika-sync` | `--explore` mode without team mode, gossip topic, signed entries of at most 4 KB, announcing again, caps per key, Iroh ticket for publishers without a public address | ⬜ | P3 |
+| PAP-A-172 | Local index and block lists | Entries in SQLite with FTS5, signed block lists to subscribe to (one from the project on by default), bootstrap nodes | ⬜ | P3 |
+| PAP-A-173 | Federations in the interface (UI) | Follow by handle, followed libraries, publish outside, listener status, the source in Import. Board first | ⬜ | P3 |
+| PAP-A-174 | Explore in the interface (UI) | Gallery, search, detail, install, the privacy notice before turning it on. Board first | ⬜ | P3 |
+| PAP-A-175 | Federation in the MCP | `source` on the library tools, `search_explore`, `follow_library`, `install_library`, `untrusted: true` and the guide rule | ⬜ | P3 |
+| PAP-A-176 | Content policy and moderation | Accepted licenses, fonts, third-party marks, the project's block list, withdrawal; in CONTRIBUTING and CODE_OF_CONDUCT | ⬜ | P3 |

@@ -22,6 +22,7 @@ Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: c
 - **App desktop e atualizações:** decidir o ADR 0017, depois o app Tauri com atualização assinada e volta à versão anterior ([seção AH](backlog.md#ah-app-desktop-com-tauri-2026-12-03), PAP-A-161).
 - **Movimento:** tokens de movimento e animações na interface do app, respeitando o movimento reduzido (PAP-A-162..164).
 - **Modo time para as novidades:** bibliotecas e chat pelo sync do time (PAP-A-149, PAP-A-160).
+- **Comunidade e federação:** compartilhar bibliotecas além da sua instância: segui-las pelo ActivityPub e achá-las no Explorar por gossip P2P, cada versão um pacote assinado ([ADR 0020](adr/0020-comunidade-e-federacao.md), proposto; [seção AJ](backlog.md#aj-comunidade-e-federação-2026-12-04), PAP-A-165..176).
 - **Todo o resto marcado P3** no [backlog](backlog.md): pendências do overview, ergonomia do MCP, desempenho, estilo, tipografia e continuações da pixel art.
 
 ## Como esta página muda
