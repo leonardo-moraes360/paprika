@@ -298,12 +298,29 @@ export const CollectionName = z
   .regex(/^[A-Za-z0-9_-]{1,40}$/, "collection name must be [A-Za-z0-9_-]{1,40}")
   .refine((v) => v !== "__proto__", "collection name cannot be __proto__");
 
+export const LibraryTokenSource = z.object({
+  libraryId: z.string().min(1).max(64),
+  version: z.number().int().min(1),
+});
+
 export const TokenMeta = z
   .object({
     type: TokenTypeName.optional(),
     collection: CollectionName.optional(),
+    library: LibraryTokenSource.optional(),
   })
-  .refine((m) => m.type !== undefined || m.collection !== undefined, "token meta needs a type or a collection");
+  .refine(
+    (m) => m.type !== undefined || m.collection !== undefined || m.library !== undefined,
+    "token meta needs a type, a collection or a library",
+  );
+
+export const LibraryRef = z.object({
+  libraryId: z.string().min(1).max(64),
+  key: z.string().min(1).max(64),
+  version: z.number().int().min(1),
+  removed: z.boolean().optional(),
+});
+export type LibraryRef = z.infer<typeof LibraryRef>;
 
 const OverrideSource = z.string().regex(
   /^[A-Za-z0-9_-]{1,64}(\/[A-Za-z0-9_-]{1,64}){0,6}$/,
@@ -354,6 +371,8 @@ export const FrameNode = z.object({
   componentProps: z.array(ComponentProp).max(24).optional(),
   propValues: PropValues.optional(),
   slots: SlotFills.optional(),
+  libraryHidden: z.boolean().optional(),
+  libraryRef: LibraryRef.optional(),
 });
 
 export const RectNode = z.object({ ...Base, radius: cornerRadius, type: z.literal("rect") });

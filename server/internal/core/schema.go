@@ -608,6 +608,8 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "componentProps", Schema: z.Optional(z.Array(componentPropSchema()).Max(24))},
 		z.Field{Name: "propValues", Schema: z.Optional(propValuesSchema())},
 		z.Field{Name: "slots", Schema: z.Optional(slotFillsSchema())},
+		z.Field{Name: "libraryHidden", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "libraryRef", Schema: z.Optional(LibraryRefSchema)},
 	).Extend(z.Field{Name: "radius", Schema: cornerRadiusSchema()}),
 	"rect":    nodeSchema("rect").Extend(z.Field{Name: "radius", Schema: cornerRadiusSchema()}),
 	"ellipse": nodeSchema("ellipse"),
@@ -802,6 +804,17 @@ var CollectionNameSchema = z.String().Regex(`^[A-Za-z0-9_-]{1,40}$`, `/^[A-Za-z0
 var TokenMetaSchema = z.Object(
 	z.Field{Name: "type", Schema: z.Optional(TokenTypeSchema)},
 	z.Field{Name: "collection", Schema: z.Optional(CollectionNameSchema)},
+	z.Field{Name: "library", Schema: z.Optional(z.Object(
+		z.Field{Name: "libraryId", Schema: z.String().Min(1).Max(64)},
+		z.Field{Name: "version", Schema: z.Int().Min(1)},
+	))},
+)
+
+var LibraryRefSchema = z.Object(
+	z.Field{Name: "libraryId", Schema: z.String().Min(1).Max(64)},
+	z.Field{Name: "key", Schema: z.String().Min(1).Max(64)},
+	z.Field{Name: "version", Schema: z.Int().Min(1)},
+	z.Field{Name: "removed", Schema: z.Optional(z.Bool())},
 )
 
 func overridesSchema() z.Schema {

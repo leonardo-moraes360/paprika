@@ -7784,6 +7784,11 @@
                   "type": "boolean",
                   "description": "True when the workspace is archived and hidden from the default list"
                 },
+                "kind": {
+                  "type": "string",
+                  "enum": ["library"],
+                  "description": "\"library\" when the document is a component library (ADR 0007); absent for a regular workspace"
+                },
                 "folderId": {
                   "type": "string",
                   "description": "Folder id, or empty when the workspace sits at the root of the overview"
@@ -8013,6 +8018,11 @@
                 "type": "boolean",
                 "description": "True when the workspace is archived and hidden from the default list"
               },
+              "kind": {
+                "type": "string",
+                "enum": ["library"],
+                "description": "\"library\" when the document is a component library (ADR 0007); absent for a regular workspace"
+              },
               "folderId": {
                 "type": "string",
                 "description": "Folder id, or empty when the workspace sits at the root of the overview"
@@ -8135,6 +8145,11 @@
               "archived": {
                 "type": "boolean",
                 "description": "True when the workspace is archived and hidden from the default list"
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["library"],
+                "description": "\"library\" when the document is a component library (ADR 0007); absent for a regular workspace"
               },
               "folderId": {
                 "type": "string",
@@ -8342,6 +8357,11 @@
                 "type": "boolean",
                 "description": "True when the workspace is archived and hidden from the default list"
               },
+              "kind": {
+                "type": "string",
+                "enum": ["library"],
+                "description": "\"library\" when the document is a component library (ADR 0007); absent for a regular workspace"
+              },
               "folderId": {
                 "type": "string",
                 "description": "Folder id, or empty when the workspace sits at the root of the overview"
@@ -8467,6 +8487,11 @@
                 "type": "boolean",
                 "description": "True when the workspace is archived and hidden from the default list"
               },
+              "kind": {
+                "type": "string",
+                "enum": ["library"],
+                "description": "\"library\" when the document is a component library (ADR 0007); absent for a regular workspace"
+              },
               "folderId": {
                 "type": "string",
                 "description": "Folder id, or empty when the workspace sits at the root of the overview"
@@ -8589,6 +8614,11 @@
               "archived": {
                 "type": "boolean",
                 "description": "True when the workspace is archived and hidden from the default list"
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["library"],
+                "description": "\"library\" when the document is a component library (ADR 0007); absent for a regular workspace"
               },
               "folderId": {
                 "type": "string",
@@ -8993,6 +9023,11 @@
               "archived": {
                 "type": "boolean",
                 "description": "True when the workspace is archived and hidden from the default list"
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["library"],
+                "description": "\"library\" when the document is a component library (ADR 0007); absent for a regular workspace"
               },
               "folderId": {
                 "type": "string",
@@ -16812,6 +16847,866 @@
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "create_library",
+      "title": "Create library",
+      "description": "Creates a component library (ADR 0007): a document of kind library, listed apart from workspaces (list_libraries) and shown under Libraries in the overview. It behaves like a workspace: pass its id as workspaceId to draw in it, then mark frames with create_component. It starts with one page, \"Components\", returned as pageId. Nothing reaches other workspaces until publish_library makes a version.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Library name, shown in the overview (blank: \"Untitled library\")"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "What the library holds, shown on its card and matched by list_libraries query"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Library id: also a workspaceId, so every read and write tool works on it"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "components": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Shared components in the library now (component: true, not libraryHidden)"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Latest published version, 0 when never published"
+              },
+              "publishedAt": {
+                "type": "number",
+                "description": "Unix ms of the latest version, 0 when never published"
+              },
+              "unpublishedChanges": {
+                "type": "boolean",
+                "description": "True when the library changed since its latest version: publish_library makes a new one"
+              },
+              "loadedBy": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "How many workspaces loaded this library"
+              },
+              "loaded": {
+                "type": "boolean",
+                "description": "True when the workspace of this call loaded it"
+              },
+              "loadedVersion": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Version that workspace uses, 0 when not loaded"
+              },
+              "updatedAt": {
+                "type": "number",
+                "description": "Unix ms of the last write"
+              },
+              "active": {
+                "type": "boolean",
+                "description": "True when the library is the document open on the canvas"
+              },
+              "archived": {
+                "type": "boolean"
+              },
+              "cover": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "URL of the cover image, or null"
+              },
+              "preview": {
+                "type": "array",
+                "description": "Live thumbnail: up to 8 shapes on the first page (or the root), in document coordinates",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "w": {
+                      "type": "number"
+                    },
+                    "h": {
+                      "type": "number"
+                    },
+                    "fill": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "w",
+                    "h",
+                    "fill"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "description",
+              "components",
+              "version",
+              "publishedAt",
+              "unpublishedChanges",
+              "loadedBy",
+              "loaded",
+              "loadedVersion",
+              "updatedAt",
+              "active",
+              "archived",
+              "cover",
+              "preview"
+            ],
+            "additionalProperties": false
+          },
+          "pageId": {
+            "type": "string",
+            "description": "Id of the \"Components\" page, to use as parentId"
+          }
+        },
+        "required": [
+          "library"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "list_libraries",
+      "title": "List libraries",
+      "description": "Component libraries on this server, most recently updated first: how many shared components each one has, its latest published version, whether it has unpublished changes, how many workspaces loaded it and whether the workspace of this call did. Libraries are not in list_workspaces.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Keep only libraries whose name or description contains every word (case and accents ignored)"
+          },
+          "includeArchived": {
+            "type": "boolean",
+            "description": "When true, include archived libraries"
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Workspace whose loaded libraries are reported in loaded and loadedVersion. Omit it to use the active workspace."
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "description": "Workspace used for loaded and loadedVersion"
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Library id: also a workspaceId, so every read and write tool works on it"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "components": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Shared components in the library now (component: true, not libraryHidden)"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Latest published version, 0 when never published"
+                },
+                "publishedAt": {
+                  "type": "number",
+                  "description": "Unix ms of the latest version, 0 when never published"
+                },
+                "unpublishedChanges": {
+                  "type": "boolean",
+                  "description": "True when the library changed since its latest version: publish_library makes a new one"
+                },
+                "loadedBy": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "How many workspaces loaded this library"
+                },
+                "loaded": {
+                  "type": "boolean",
+                  "description": "True when the workspace of this call loaded it"
+                },
+                "loadedVersion": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Version that workspace uses, 0 when not loaded"
+                },
+                "updatedAt": {
+                  "type": "number",
+                  "description": "Unix ms of the last write"
+                },
+                "active": {
+                  "type": "boolean",
+                  "description": "True when the library is the document open on the canvas"
+                },
+                "archived": {
+                  "type": "boolean"
+                },
+                "cover": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "URL of the cover image, or null"
+                },
+                "preview": {
+                  "type": "array",
+                  "description": "Live thumbnail: up to 8 shapes on the first page (or the root), in document coordinates",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      },
+                      "w": {
+                        "type": "number"
+                      },
+                      "h": {
+                        "type": "number"
+                      },
+                      "fill": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "w",
+                      "h",
+                      "fill"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "description",
+                "components",
+                "version",
+                "publishedAt",
+                "unpublishedChanges",
+                "loadedBy",
+                "loaded",
+                "loadedVersion",
+                "updatedAt",
+                "active",
+                "archived",
+                "cover",
+                "preview"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "workspaceId",
+          "libraries"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "publish_library",
+      "title": "Publish library version",
+      "description": "Publishes the library's shared components (component: true and not libraryHidden), with every component they depend on, the tokens and modes they use, and the library's design system rules, as a new immutable version. Returns the version number and a summary against the previous one (added, changed, removed, tokens changed). Workspaces that loaded the library keep their version until they accept this one. Refused when nothing changed. dryRun: true writes nothing and also lists frames that look like components but are not marked (notComponents).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "libraryId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Library to publish (see list_libraries)"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000,
+            "description": "Release notes shown to the workspaces that get this version"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "When true, return the summary of what would be published without publishing"
+          }
+        },
+        "required": [
+          "libraryId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "libraryId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The version published (with dryRun, the one that would be)"
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "object",
+            "description": "What this version changes against the previous one",
+            "properties": {
+              "added": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "description": "Component key (its node id in the library)"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "changed": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "description": "Component key (its node id in the library)"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "description": "Component key (its node id in the library)"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "tokensChanged": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Tokens used by shared components whose value or mode values changed"
+              },
+              "rulesChanged": {
+                "type": "boolean",
+                "description": "True when the library's design system rules changed"
+              }
+            },
+            "required": [
+              "added",
+              "changed",
+              "removed",
+              "tokensChanged",
+              "rulesChanged"
+            ],
+            "additionalProperties": false
+          },
+          "components": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Shared components in this version"
+          },
+          "notComponents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "Component key (its node id in the library)"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Only with dryRun: frames on a page or at the top level named like a component (a name with \"/\" or the name of a shared component) that are not components"
+          }
+        },
+        "required": [
+          "libraryId",
+          "version",
+          "dryRun",
+          "summary",
+          "components"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "search_components",
+      "title": "Search components",
+      "description": "Finds components to reuse before drawing a control: the latest published version of every library (full-text over name, notes, props, variant options and slots; case and accents ignored, each word matches as a prefix) plus, with includeLocal, this workspace's own components. Each hit has its key, props, slots, size, whether its library is loaded here and a link to it. Call get_component for the full spec. Without query it lists everything, by name.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Words to look for, such as \"primary button\". Omit to list every component"
+          },
+          "libraryIds": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Search only these libraries (local components are then left out)"
+          },
+          "includeLocal": {
+            "type": "boolean",
+            "default": true,
+            "description": "Also search this workspace's own components (default true)"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20,
+            "description": "Most hits to return (default 20, local components first)"
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Workspace whose local components and loaded libraries are considered. Omit it to use the active workspace."
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "library",
+                    "local"
+                  ],
+                  "description": "\"library\": published in a library; \"local\": a component of this workspace"
+                },
+                "libraryId": {
+                  "type": "string"
+                },
+                "libraryName": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Library version this entry comes from"
+                },
+                "loaded": {
+                  "type": "boolean",
+                  "description": "True when this workspace already loaded the library (always true for local components)"
+                },
+                "key": {
+                  "type": "string",
+                  "description": "Component key: its node id in the library (or in this workspace for local ones)"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string",
+                  "description": "The component's notes"
+                },
+                "props": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "text",
+                          "boolean",
+                          "variant"
+                        ]
+                      },
+                      "default": {},
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "slots": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "width": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "description": "Size of the component frame (a number, or \"hug\"/\"fill\")"
+                },
+                "height": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "description": "Size of the component frame (a number, or \"hug\"/\"fill\")"
+                },
+                "link": {
+                  "type": "string",
+                  "description": "Path on this server that opens the component on the canvas (/w/<id>?page=&node=)"
+                }
+              },
+              "required": [
+                "source",
+                "loaded",
+                "key",
+                "name",
+                "description",
+                "props",
+                "slots",
+                "width",
+                "height",
+                "link"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "components"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_component",
+      "title": "Get library component",
+      "description": "Full spec of one library component from its latest published version (or the given version): name, notes, page, size, props with defaults and options, slots, tokens used with their values, components it depends on, a tree summary (4 levels) and the link to open it in the library. A component that was never published is read from the library as it is now, with published: false.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "libraryId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Library that holds the component (see list_libraries or search_components)"
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Component key: its node id in the library, as search_components returns it"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Published version to read. Omit for the latest"
+          }
+        },
+        "required": [
+          "libraryId",
+          "key"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "pageId": {
+            "type": "string",
+            "description": "Page of the library that holds the component (empty when it sits at the top level)"
+          },
+          "width": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Size of the component frame (a number, or \"hug\"/\"fill\")"
+          },
+          "height": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Size of the component frame (a number, or \"hug\"/\"fill\")"
+          },
+          "props": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "boolean",
+                    "variant"
+                  ]
+                },
+                "default": {},
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "type"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tokens the component uses"
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys of the components it nests (instances inside it), transitively"
+          },
+          "nodes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Nodes in the component"
+          },
+          "hash": {
+            "type": "string",
+            "description": "Content hash of the component: changes when it changes"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "libraryName": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Version read, 0 when unpublished"
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "link": {
+            "type": "string",
+            "description": "Path on this server that opens the component in its library"
+          },
+          "tree": {
+            "type": "object",
+            "description": "Tree summary: {id, type, name, text?, instanceOf?, slot?, children? | childCount?}"
+          },
+          "tokenValues": {
+            "type": "object",
+            "description": "Value of each token used, in the version read"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description",
+          "pageId",
+          "width",
+          "height",
+          "props",
+          "slots",
+          "tokens",
+          "dependencies",
+          "nodes",
+          "hash",
+          "libraryId",
+          "libraryName",
+          "version",
+          "published",
+          "link",
+          "tree",
+          "tokenValues"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
       },
       "execution": {
         "taskSupport": "forbidden"

@@ -73,11 +73,12 @@ type DocInfo struct {
 	CoverAt   int64  `json:"-"`
 	Archived  bool   `json:"archived"`
 	FolderID  string `json:"-"`
+	Kind      string `json:"kind"`
 }
 
 func ListDocuments(db *sql.DB) ([]DocInfo, error) {
 	rows, err := db.Query(`SELECT d.id, d.name, d.version, d.updated_at, (SELECT COUNT(*) FROM nodes n WHERE n.doc_id = d.id),
-		COALESCE((SELECT c.updated_at FROM covers c WHERE c.doc_id = d.id), 0), d.archived, d.folder_id
+		COALESCE((SELECT c.updated_at FROM covers c WHERE c.doc_id = d.id), 0), d.archived, d.folder_id, d.kind
 		FROM documents d ORDER BY d.updated_at DESC, d.id`)
 	if err != nil {
 		return nil, err
@@ -87,7 +88,7 @@ func ListDocuments(db *sql.DB) ([]DocInfo, error) {
 	for rows.Next() {
 		var d DocInfo
 		var archived int
-		if err := rows.Scan(&d.ID, &d.Name, &d.Version, &d.UpdatedAt, &d.Nodes, &d.CoverAt, &archived, &d.FolderID); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.Version, &d.UpdatedAt, &d.Nodes, &d.CoverAt, &archived, &d.FolderID, &d.Kind); err != nil {
 			return nil, err
 		}
 		d.Archived = archived != 0
@@ -1011,6 +1012,7 @@ type Store struct {
 	compare      compareMemory
 	invalidMu    sync.Mutex
 	invalid      map[string]string
+	libCache     libraryCache
 }
 
 type OpenOptions struct {
@@ -2030,6 +2032,7 @@ type WorkspaceInfo struct {
 	FolderID  string         `json:"folderId"`
 	Preview   []PreviewShape `json:"preview"`
 	Error     string         `json:"error,omitempty"`
+	Kind      string         `json:"kind,omitempty"`
 }
 
 func coverURL(id string, at int64) any {
@@ -2050,6 +2053,10 @@ func (s *Store) ListWorkspacesFiltered(includeArchived, archivedOnly bool) ([]Wo
 }
 
 func (s *Store) listWorkspaces(includeArchived, archivedOnly bool) ([]WorkspaceInfo, error) {
+	return s.listDocs(includeArchived, archivedOnly, KindWorkspace)
+}
+
+func (s *Store) listDocs(includeArchived, archivedOnly bool, kind string) ([]WorkspaceInfo, error) {
 	docs, err := ListDocuments(s.db)
 	if err != nil {
 		return nil, err
@@ -2063,6 +2070,9 @@ func (s *Store) listWorkspaces(includeArchived, archivedOnly bool) ([]WorkspaceI
 		if !includeArchived && !archivedOnly && d.Archived {
 			continue
 		}
+		if kind != "" && d.Kind != kind {
+			continue
+		}
 		preview, err := previewShapes(s.db, d.ID)
 		if err != nil {
 			return nil, err
@@ -2071,13 +2081,14 @@ func (s *Store) listWorkspaces(includeArchived, archivedOnly bool) ([]WorkspaceI
 			ID: d.ID, Name: d.Name, Nodes: d.Nodes, UpdatedAt: d.UpdatedAt,
 			Active: d.ID == active, Cover: coverURL(d.ID, d.CoverAt), Archived: d.Archived,
 			FolderID: d.FolderID, Preview: preview, Error: s.invalidReason(d.ID),
+			Kind: kindLabel(d.Kind),
 		})
 	}
 	return out, nil
 }
 
 func (s *Store) workspaceInfo(id string) (WorkspaceInfo, error) {
-	ws, err := s.listWorkspaces(true, false)
+	ws, err := s.listDocs(true, false, "")
 	if err != nil {
 		return WorkspaceInfo{}, err
 	}
@@ -2459,7 +2470,7 @@ func (s *Store) ConsumeDeleteConfirm(id, token string) error {
 }
 
 func (s *Store) DeleteWorkspace(id, actor string) (string, error) {
-	ws, err := s.listWorkspaces(true, false)
+	ws, err := s.listDocs(true, false, "")
 	if err != nil {
 		return "", err
 	}
@@ -2468,14 +2479,21 @@ func (s *Store) DeleteWorkspace(id, actor string) (string, error) {
 	for i := range ws {
 		if ws[i].ID == id {
 			target = &ws[i]
-		} else if next == "" && !ws[i].Archived {
+		} else if next == "" && !ws[i].Archived && ws[i].Kind == "" {
 			next = ws[i].ID
+		}
+	}
+	if target != nil && target.Kind == KindLibrary {
+		if users, err := s.libraryUsers(id); err != nil {
+			return "", err
+		} else if len(users) > 0 {
+			return "", &LibraryInUseError{Library: target.Name, Users: users}
 		}
 	}
 	if target == nil {
 		return "", ErrNoWorkspace
 	}
-	if next == "" {
+	if next == "" && target.Kind != KindLibrary {
 		return "", ErrLastWorkspace
 	}
 	summary, err := s.DescribeWorkspaceDeletion(id)
@@ -2483,6 +2501,9 @@ func (s *Store) DeleteWorkspace(id, actor string) (string, error) {
 		return "", err
 	}
 	summary.Successor = next
+	if target.Active && next == "" {
+		return "", ErrLastWorkspace
+	}
 	if target.Active {
 		if _, err := s.OpenWorkspace(next, actor); err != nil {
 			return "", err
@@ -2536,7 +2557,7 @@ func (s *Store) ArchiveWorkspace(id, actor string) (WorkspaceInfo, error) {
 			break
 		}
 	}
-	if next == "" {
+	if next == "" && (info.Kind != KindLibrary || info.Active) {
 		return WorkspaceInfo{}, ErrArchiveOnly
 	}
 	if info.Active {
