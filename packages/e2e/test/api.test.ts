@@ -2814,6 +2814,39 @@ describe("API: MCP", () => {
     }
   });
 
+  it("bibliotecas: mover páginas para uma biblioteca nova (ADR 0007)", async () => {
+    type Out<T> = ToolResult & { structuredContent: T };
+    const ws = (await call(client, "create_workspace", { name: "Guia e2e", page: "Guia" })) as Out<{ workspace: { id: string }; pageId: string }>;
+    const wsId = ws.structuredContent.workspace.id;
+    const guide = ws.structuredContent.pageId;
+    const drawn = await call(client, "create_nodes", {
+      workspaceId: wsId, parentId: guide,
+      nodes: [{ type: "frame", id: "mvBtn", name: "Botão", width: 120, height: 40, fill: "#c8372d", component: true, children: [{ type: "text", id: "mvLbl", text: "OK" }] }],
+    });
+    expect(drawn.isError, textOf(drawn)).toBeFalsy();
+    const use = await call(client, "create_instance", { workspaceId: wsId, componentId: "mvBtn", id: "mvUse", overrides: { mvLbl: { text: "Pagar" } } });
+    expect(use.isError, textOf(use)).toBeFalsy();
+
+    const moved = (await call(client, "create_library", { name: "Marca movida", fromWorkspace: wsId, pages: [guide] })) as Out<{
+      library: { id: string }; move: { version: number; components: string[]; retargeted: string[] };
+    }>;
+    expect(moved.isError, textOf(moved)).toBeFalsy();
+    assertOutput("create_library", moved.structuredContent);
+    expect(moved.structuredContent.move).toMatchObject({ version: 1, components: ["mvBtn"], retargeted: ["mvUse"] });
+    const lib = moved.structuredContent.library.id;
+    const nodes = JSON.parse(textOf(await call(client, "get_nodes", { workspaceId: wsId, ids: ["mvBtn", "mvUse"] }))) as { instanceOf?: string; component?: boolean }[];
+    expect(nodes[0]!.component).toBeFalsy();
+    expect(nodes[0]!.instanceOf).toBe(nodes[1]!.instanceOf);
+    const refused = await call(client, "update_nodes", { workspaceId: wsId, updates: [{ id: nodes[0]!.instanceOf, props: { width: 10 } }] });
+    expect(textOf(refused)).toContain("read-only copy");
+    const spec = (await call(client, "get_component", { libraryId: lib, key: "mvBtn" })) as Out<{ version: number }>;
+    expect(spec.isError, textOf(spec)).toBeFalsy();
+
+    const bad = await call(client, "create_library", { name: "Nada", fromWorkspace: wsId, pages: ["mvUse"] });
+    expect(bad.isError).toBe(true);
+    expect(textOf(bad)).toContain("is not a page");
+  });
+
   it("posicionamento segue a intenção do agente (PAP-A-008)", async () => {
     const made = (await call(client, "create_workspace", { name: "Placement intent" })) as ToolResult & { structuredContent: { workspace: { id: string } } };
     const workspaceId = made.structuredContent.workspace.id;

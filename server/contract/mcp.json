@@ -16913,7 +16913,7 @@
     {
       "name": "create_library",
       "title": "Create library",
-      "description": "Creates a component library (ADR 0007): a document of kind library, listed apart from workspaces (list_libraries) and shown under Libraries in the overview. It behaves like a workspace: pass its id as workspaceId to draw in it, then mark frames with create_component. It starts with one page, \"Components\", returned as pageId. Nothing reaches other workspaces until publish_library makes a version.",
+      "description": "Creates a component library (ADR 0007): a document of kind library, listed apart from workspaces (list_libraries) and shown under Libraries in the overview. It behaves like a workspace: pass its id as workspaceId to draw in it, then mark frames with create_component. It starts with one page, \"Components\", returned as pageId. Nothing reaches other workspaces until publish_library makes a version. With fromWorkspace and pages it moves those pages into the new library instead (Move to a new library): same node ids, published as v1, loaded by that workspace, whose components become instances of the linked copies (returned under move).",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -16927,6 +16927,21 @@
             "type": "string",
             "maxLength": 2000,
             "description": "What the library holds, shown on its card and matched by list_libraries query"
+          },
+          "fromWorkspace": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Move to a new library: the workspace whose pages become the library (with pages). Its components become instances of the library's linked copies there, keeping their ids, in one undo step"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "description": "With fromWorkspace: the page ids (or page links) to move; components they use from other pages come along"
           }
         },
         "required": [
@@ -17059,6 +17074,66 @@
           "pageId": {
             "type": "string",
             "description": "Id of the \"Components\" page, to use as parentId"
+          },
+          "move": {
+            "type": "object",
+            "description": "With fromWorkspace: what moved. The library is published as v1 and that workspace loads it",
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Published version (1)"
+              },
+              "workspaceId": {
+                "type": "string",
+                "description": "The workspace the pages came from"
+              },
+              "workspaceVersion": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "That workspace's version after the move (one undo step there)"
+              },
+              "pages": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Pages copied into the library, with the same ids"
+              },
+              "components": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Component keys now shared by the library (the same node ids); in the workspace each became an instance of its linked copy with the same id"
+              },
+              "retargeted": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Instances of the workspace that now point to the linked copies (ids unchanged)"
+              },
+              "tokens": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Tokens that now come from the library (read-only in the workspace)"
+              }
+            },
+            "required": [
+              "version",
+              "workspaceId",
+              "workspaceVersion",
+              "pages",
+              "components",
+              "retargeted",
+              "tokens"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

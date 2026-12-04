@@ -429,7 +429,7 @@ export function syncInstances(doc: Document): void {
       propMap(n);
       definitionSlots(doc, n.id);
     }
-    if (isInstance(n)) {
+    if (isInstance(n) && nodeSource(n) === undefined) {
       const c = doc.nodes[n.instanceOf];
       if (!c) throw new InstanceError(`instance "${n.id}": component "${n.instanceOf}" does not exist`);
       if (c.type !== "frame" || !c.component)

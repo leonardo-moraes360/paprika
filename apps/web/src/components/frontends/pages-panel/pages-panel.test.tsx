@@ -55,7 +55,18 @@ describe("PagesPanel", () => {
     await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "Cover" }) });
     const menu = await screen.findByRole("menu");
     expect(within(menu).queryByRole("menuitem", { name: /Copy page link/ })).toBeNull();
+    expect(within(menu).queryByRole("menuitem", { name: /Move to a new library/ })).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: /Rename/ })).toBeInTheDocument();
+  });
+
+  it("the menu moves the page to a new library when the workspace offers it", async () => {
+    const onMoveToLibrary = vi.fn();
+    setup({ onMoveToLibrary });
+    const user = userEvent.setup();
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "Editor" }) });
+    const menu = await screen.findByRole("menu", { name: "Page actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Move to a new library…" }));
+    expect(onMoveToLibrary).toHaveBeenCalledWith("p2");
   });
 
   it("a page on its way from the server shows a spinner with a status in place of its agents, and is marked busy", () => {

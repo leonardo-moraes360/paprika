@@ -48,12 +48,64 @@ func libraryMCPError(id string, err error) error {
 	return &libraryError{text: text, cause: err}
 }
 
+// movePages takes page links as well as ids; a link also names the workspace when fromWorkspace is empty.
+func movePages(from string, pages []string) (string, []string) {
+	out := make([]string, 0, len(pages))
+	for _, p := range pages {
+		if l, ok := ParseNodeLink(p); ok {
+			if from == "" {
+				from = l.WorkspaceID
+			}
+			if l.Page != "" {
+				out = append(out, l.Page)
+			}
+			continue
+		}
+		out = append(out, p)
+	}
+	return from, out
+}
+
+func moveMCPError(from string, err error) error {
+	var mv *MoveError
+	switch {
+	case errors.As(err, &mv):
+		return err
+	case errors.Is(err, ErrNoWorkspace):
+		return &libraryError{text: fmt.Sprintf(`workspace "%s" does not exist (see list_workspaces)`, from), cause: err}
+	case errors.Is(err, ErrMoveFromLibrary), errors.Is(err, ErrMoveNoPages):
+		return err
+	case errors.Is(err, ErrMoveNoComponents):
+		return &libraryError{text: "the chosen pages have no component to share: mark frames with create_component first", cause: err}
+	}
+	return err
+}
+
 func (m *MCP) addLibraryTools(add func(name string, schema *z.ObjectSchema, h func(ctx context.Context, args *jsonv.Object) (ToolResult, error))) {
 	store := m.store
 	add("create_library", z.Object(
 		z.Field{Name: "name", Schema: z.String().Max(120)},
 		z.Field{Name: "description", Schema: z.Optional(z.String().Max(2000))},
+		z.Field{Name: "fromWorkspace", Schema: z.Optional(z.String().Min(1))},
+		z.Field{Name: "pages", Schema: z.Optional(z.Array(z.String().Min(1)).Min(1).Max(50))},
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		if a.Has("fromWorkspace") || a.Has("pages") {
+			from, pages := movePages(a.Str("fromWorkspace"), a.Strings("pages"))
+			if from == "" || len(pages) == 0 {
+				return nil, errors.New("move to a new library needs both fromWorkspace and pages (page ids or page links)")
+			}
+			mv, err := store.MoveToNewLibrary(from, pages, a.Str("name"), a.Str("description"), m.actorName())
+			if err != nil {
+				return nil, moveMCPError(from, err)
+			}
+			out := jsonv.NewObject("library", jsonv.FromGo(mv.Library), "move", jsonv.NewObject(
+				"version", float64(mv.Version), "workspaceId", mv.WorkspaceID, "workspaceVersion", float64(mv.WorkspaceVersion),
+				"pages", jsonv.FromGo(mv.Pages), "components", jsonv.FromGo(mv.Components), "retargeted", jsonv.FromGo(mv.Retargeted), "tokens", jsonv.FromGo(mv.Tokens)))
+			if len(mv.Pages) > 0 {
+				out.Set("pageId", mv.Pages[0])
+			}
+			return jsonResult(out), nil
+		}
 		info, err := store.CreateLibrary(a.Str("name"), a.Str("description"), m.actorName())
 		if err != nil {
 			return nil, err

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Document } from "@paprika/core";
 import { makeDocument } from "@/test/live-harness";
-import { addPageOp, pageBases, resolvePageId, samePages, toPageEntries } from "./pages";
+import { addPageOp, pageBases, resolvePageId, samePages, toMovablePages, toPageEntries } from "./pages";
 
 const doc = makeDocument(120, { pageCount: 3 });
 
@@ -48,5 +48,25 @@ describe("pages adapter", () => {
     expect(addPageOp(doc, "x", "pt-BR")).toEqual({ op: "add_page", id: "x", name: "Página 4" });
     const flat = { ...doc, rootIds: ["n3"] } as Document;
     expect(addPageOp(flat, "x", "en")).toEqual({ op: "add_page", id: "x", name: "Page 2", firstName: "Page 1" });
+  });
+
+  it("counts the components each page would share in a new library: no derived copy, linked copy or hidden one", () => {
+    const small = makeDocument(20, { pageCount: 2, perFrame: 2 });
+    const mark = (id: string, extra: Record<string, unknown>) => ({ ...small.nodes[id], component: true, ...extra });
+    const marked = {
+      ...small,
+      nodes: {
+        ...small.nodes,
+        "frame-0-0": mark("frame-0-0", {}),
+        "frame-0-1": mark("frame-0-1", { libraryHidden: true }),
+        "frame-1-0": mark("frame-1-0", { sourceId: "frame-0-0" }),
+        "frame-1-1": mark("frame-1-1", { libraryRef: { libraryId: "l", version: 1, key: "k" } }),
+      },
+    } as unknown as Document;
+    expect(toMovablePages(marked)).toEqual([
+      { id: "page-0", name: "Page 1", components: 1 },
+      { id: "page-1", name: "Page 2", components: 0 },
+    ]);
+    expect(toMovablePages(null)).toEqual([]);
   });
 });

@@ -1082,7 +1082,7 @@ func validateInstances(doc *Document) error {
 				return err
 			}
 		}
-		if IsInstance(n) {
+		if IsInstance(n) && !n.Has("sourceId") {
 			cid := n.Str("instanceOf")
 			c := GetNode(doc, cid)
 			if c == nil {

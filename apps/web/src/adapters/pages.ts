@@ -61,3 +61,18 @@ export function addPageOp(doc: Document, id: string, locale: NameLocale): Op {
   if (adopting) (op as { firstName?: string }).firstName = defaultPageName(1, locale);
   return op;
 }
+
+/** A page and how many components it would share in a new library (ADR 0007): frames marked as components, neither derived copies nor linked copies of a library, nor hidden from libraries. */
+export type MovablePageBase = { id: string; name: string; components: number };
+
+export function toMovablePages(doc: Document | null): MovablePageBase[] {
+  if (!doc) return [];
+  const count = (id: string): number => {
+    const node = doc.nodes[id];
+    if (!node) return 0;
+    const own = node.type === "frame" && node.component === true && !("sourceId" in node) && !("libraryRef" in node) && node.libraryHidden !== true ? 1 : 0;
+    const children = "children" in node && Array.isArray(node.children) ? (node.children as string[]) : [];
+    return children.reduce((sum, child) => sum + count(child), own);
+  };
+  return pageBases(doc).map((page) => ({ id: page.id, name: page.name, components: count(page.id) }));
+}

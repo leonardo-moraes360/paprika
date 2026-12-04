@@ -139,6 +139,17 @@ export const libraryUpdatesQuery = (workspaceId: string) =>
 
 export const useLibraryUpdates = (workspaceId: string | null, enabled = true) => useQuery({ ...libraryUpdatesQuery(workspaceId ?? ""), enabled: enabled && workspaceId !== null });
 
+/** `LibraryMove` (`POST /api/libraries` with `fromWorkspace` and `pages`). */
+export type ServerLibraryMove = {
+  version: number;
+  workspaceId: string;
+  workspaceVersion: number;
+  pages: string[];
+  components: string[];
+  retargeted: string[];
+  tokens: string[];
+};
+
 export type NewInstance = { componentId: string; libraryId?: string; parentId?: string | null; x?: number; y?: number };
 
 export const libraryPublishQuery = (id: string) =>
@@ -154,6 +165,14 @@ export function createLibraryActions(client: QueryClient) {
     create: async (name: string) => {
       try {
         return (await api<{ library: ServerLibrary }>("/api/libraries", jsonRequest("POST", { name }))).library;
+      } finally {
+        void refreshWorkspaces(client);
+      }
+    },
+    /** Moves pages of `workspaceId` into a new library, published as v1 and loaded there (one undo step in the workspace). */
+    move: async (name: string, workspaceId: string, pages: string[]) => {
+      try {
+        return await api<{ library: ServerLibrary; move: ServerLibraryMove }>("/api/libraries", jsonRequest("POST", { name, fromWorkspace: workspaceId, pages }));
       } finally {
         void refreshWorkspaces(client);
       }

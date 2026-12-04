@@ -13,6 +13,7 @@ import { suggestionEn } from "./frontends/suggestion";
 import { libraryPublishEn } from "./frontends/libraryPublish";
 import { returnBarEn } from "./frontends/returnBar";
 import { libraryUpdateEn } from "./frontends/libraryUpdate";
+import { libraryMoveEn } from "./frontends/libraryMove";
 import { libraryLoadEn } from "./frontends/libraryLoad";
 import { librariesPanelEn } from "./frontends/librariesPanel";
 import { historyPanelEn } from "./frontends/historyPanel";
@@ -70,6 +71,7 @@ export const en = {
     libraryPublish: libraryPublishEn,
     returnBar: returnBarEn,
     libraryUpdate: libraryUpdateEn,
+    libraryMove: libraryMoveEn,
     libraryLoad: libraryLoadEn,
     librariesPanel: librariesPanelEn,
     activity: activityEn,
@@ -97,6 +99,7 @@ export const en = {
       menuLabel: "Page actions",
       rename: "Rename",
       copyLink: "Copy page link",
+      moveToLibrary: "Move to a new library…",
       deletePage: "Delete page {{name}}",
       agentsOnPage_one: "{{count}} active agent on this page",
       loadingPage: "Loading page {{name}}",
