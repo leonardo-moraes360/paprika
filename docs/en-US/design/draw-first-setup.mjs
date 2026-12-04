@@ -1,12 +1,21 @@
 #!/usr/bin/env node
 import { boardArgs, col, connectBoard, redrawBoardPage, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
-import { card, note, STATUS, THEMES, toast } from "./board-kit.mjs";
+import { card, note, STATUS, THEMES } from "./board-kit.mjs";
 
 const args = boardArgs("draw-first-setup.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
 const { call, close } = await connectBoard("first-setup", args.url, args.workspace);
 
 const ACTION = { dark: "#CC3A27", light: "#C4321F" };
 const CODES = ["7KQ2M-X9D4F-R8T1V-H3NCP", "B5W8Z-0QJ6K-M2R7X-T4YVA", "N3F9C-K1P5H-W7D2Q-G8ZXM", "Q6T4V-R2M8B-Y5K1J-C9WHD", "H8X1Z-D4N7Q-P3V6F-K2BTR", "M2C5Y-W9G3T-J7R4K-X1QNE"];
+
+const toast = (c, name, status, title, text) =>
+  row(name, { w: "fill", gap: 10, pad: 12, radius: 10, fill: c.panel, stroke: { color: c.line, width: 1 }, align: "start", shadow: { x: 0, y: 6, blur: 18, color: c.shadow } }, [
+    { type: "rect", name: `${name} · barra`, width: 4, height: 40, radius: 2, fill: STATUS[status] },
+    col(`${name} · textos`, { w: "fill", gap: 4 }, [
+      T(`${name} · título`, title, { width: "fill", fontSize: 13, fontWeight: 700, color: c.ink }),
+      T(`${name} · descrição`, text, { width: "fill", height: Math.ceil(text.length / 40) * 17, fontSize: 12, lineHeight: 1.4, color: c.muted }),
+    ]),
+  ]);
 
 const h2 = (c, name, text) => T(name, text, { fontSize: 16, fontWeight: 700, color: c.ink });
 const spacer = (name) => ({ type: "rect", name, width: "fill", height: 1, fill: "rgba(0,0,0,0)" });
@@ -18,7 +27,7 @@ const button = (c, name, label, kind = "primary", w = "fill") => {
       : kind === "off"
         ? { fill: c.surface, color: c.muted, stroke: c.line }
         : kind === "link"
-          ? { fill: "rgba(0,0,0,0)", color: c.select }
+          ? { fill: "rgba(0,0,0,0)", color: c.link }
           : { fill: c.surface, color: c.ink, stroke: c.line };
   return row(name, { w, h: 36, pad: [0, 14, 0, 14], radius: 8, fill: style.fill, align: "center", ...(style.stroke ? { stroke: { color: style.stroke, width: 1 } } : {}) }, [
     T(`${name} · rótulo`, label, { fontSize: 13, fontWeight: 700, color: style.color, ...(w === "fill" ? { width: "fill", textAlign: "center" } : {}) }),
@@ -30,9 +39,9 @@ const field = (c, name, label, value, opts = {}) =>
     T(`${name} · rótulo`, label, { fontSize: 12, fontWeight: 600, color: c.ink }),
     row(`${name} · caixa`, { w: "fill", h: 38, gap: 8, pad: [0, 12, 0, 12], radius: 8, fill: c.surface, stroke: { color: opts.error ? STATUS.perigo : opts.focus ? c.select : c.line, width: opts.focus || opts.error ? 1.5 : 1 } }, [
       T(`${name} · valor`, value, { width: "fill", fontSize: 13, color: opts.placeholder ? c.muted : c.ink, ...(opts.mono ? { fontFamily: "JetBrains Mono" } : {}) }),
-      ...(opts.eye ? [T(`${name} · mostrar`, "Mostrar", { fontSize: 12, fontWeight: 600, color: c.select })] : []),
+      ...(opts.eye ? [T(`${name} · mostrar`, "Mostrar", { fontSize: 12, fontWeight: 600, color: c.link })] : []),
     ]),
-    ...(opts.hint ? [T(`${name} · dica`, opts.hint, { width: "fill", fontSize: 11, lineHeight: 1.4, color: opts.error ? STATUS.perigo : c.muted })] : []),
+    ...(opts.hint ? [T(`${name} · dica`, opts.hint, { width: "fill", fontSize: 11, lineHeight: 1.4, color: opts.error ? c.danger : c.muted })] : []),
   ]);
 
 const meter = (c, name, filled, label, tone) =>
@@ -116,7 +125,7 @@ function codesStep(c) {
       button(c, "Códigos · baixar", "Baixar .txt", "secondary"),
       button(c, "Códigos · imprimir", "Imprimir", "secondary"),
     ]),
-    toast(c, "Códigos · aviso", "aviso", "Sem a senha e sem os códigos, os dados se perdem", "Guarde os códigos longe deste computador: num gerenciador de senhas ou no papel. Backups criptografados também abrem com eles."),
+    toast(c, "Códigos · aviso", "aviso", "Sem senha e sem códigos, nada abre", "Os dados ficam perdidos. Guarde os códigos longe deste computador: num gerenciador de senhas ou no papel. Backups criptografados também abrem com eles."),
     field(c, "Códigos · confirmar", "Digite um dos códigos para continuar", "Q6T4V-R2M8B-Y5K1J-C9WHD", { mono: true, focus: true, hint: "Maiúsculas, espaços e hífens não importam." }),
     button(c, "Códigos · continuar", "Continuar"),
   ]);
@@ -244,13 +253,17 @@ function board(c) {
 
 THEMES.dark.accent = ACTION.dark;
 THEMES.light.accent = ACTION.light;
+THEMES.dark.link = "#4CC7D8";
+THEMES.light.link = "#0B6F7C";
+THEMES.dark.danger = "#F27D72";
+THEMES.light.danger = "#B3342A";
 
 const { pageId, roots } = await redrawBoardPage(
   call,
   "Login · primeira configuração",
   ["dark", "light"].map((key) => ({ tree: board(THEMES[key]), label: `Login ${THEMES[key].suffix}`, suffix: THEMES[key].suffix })),
 );
-console.log(textOf(await call("lint_design", { rootId: roots[0].id })).slice(0, 1500));
+for (const r of roots) console.log(r.suffix, textOf(await call("lint_design", { rootId: r.id, issues: false })).slice(0, 4000));
 if (args.png === "sim") await saveBoardShots(call, "first-setup", roots, (r) => `login-${r.suffix}.png`);
 console.log(JSON.stringify({ pageId, roots }));
 await close();
