@@ -94,6 +94,18 @@ Decidido pelo mantenedor depois que o [ADR 0007](0007-bibliotecas-de-componentes
 - Um workspace que não carrega biblioteca continua com um design system próprio, como descrito acima.
 - A prancha (PAP-A-143) ganha uma seção "Herdado de <biblioteca> vN"; o resto continua.
 
+## Notas de implementação (PAP-A-142, 2026-12-03)
+
+Onde o código difere do esboço acima, e por quê:
+
+- **`version` é um hash do conteúdo, não um contador.** O `get_design_system` devolve um hash de tudo o que devolve (e das bibliotecas carregadas), então ele muda exatamente quando a resposta muda, sem escrita para mantê-lo. O documento não guarda versão.
+- **O armazenamento precisa de uma migração.** O servidor guarda os campos de nível de documento em colunas de `documents`, então o `designSystem` mora numa coluna nova `documents.design_system` (migração Go 4), e não numa tabela de mapa como o `tokenMeta`. Bancos antigos ganham a coluna vazia; documento sem o campo funciona como antes.
+- **Componentes são nomeados pelo id do nó** em `groups` e nas checagens `prefer-component`; não há uma chave de componente separada.
+- **A op é `set_design_system`** (o campo inteiro, `null` remove), então desfazer, histórico, delta do WebSocket (`designSystem` na mensagem de delta) e desfazer por autor funcionam como em qualquer outra op. O `set_design_rules` lê o campo atual, mescla as regras por id e grava com essa op.
+- **O token de mudança `tokens` também cobre o `designSystem`** (só quando o campo existe, para o hash de um workspace sem ele não mudar).
+- **Regras herdadas** vêm de `(*Store).LoadedLibraries(docID)`, o método que o trabalho das bibliotecas (PAP-A-146..147) adiciona; o `get_design_system` usa quando ele existe. Componentes com `libraryRef` e tokens com `tokenMeta.library` levam essa biblioteca como `source`.
+- **Ainda não:** o sync do time não leva o `designSystem` (como hoje não leva o `tokenMeta`); ele entra no modo time junto com as bibliotecas (PAP-A-149).
+
 ## Consequências
 
 - O agente ganha uma chamada no lugar de ler o outline, procurar nós e adivinhar as regras.

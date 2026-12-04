@@ -84,6 +84,8 @@ export type DeltaMessage = {
   canUndo: boolean;
   canRedo: boolean;
   name?: string;
+  /** The whole design system when it changed; `null` when it was removed. */
+  designSystem?: Document["designSystem"] | null;
   rootIds?: string[];
   nodes?: NodesPatch;
   tokens?: MapPatch<unknown>;

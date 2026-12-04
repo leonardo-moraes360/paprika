@@ -8,7 +8,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
 const core = await import(join(root, "packages/core/dist/index.js"));
 const {
-  applyOps, createDocument, parseDocument, copyId, History, outline, describeNode, lintDocument, renderHTML,
+  applyOps, createDocument, parseDocument, copyId, History, outline, describeNode, lintDocument, renderHTML, describeDesignSystem,
   exportReact, exportTailwind, exportCssModules, exportAngular, exportSvelte, renderTailwindHTML, renderFrameworkHTML, nodeStyle, cssToString, queryNodes, parsePath, pathBounds, serializePath, pathError,
   parseColor, contrastRatio, Op, Document, groupOps, ungroupOps, addPageOps, duplicateOps, combinePathsOps, alignOps, distributeOps, wrapOps, revealOps, importSVG, importHTML, exportSVG,
   diagramOps, shapeOutline, tailwindClassesFor, layout, displayList, measureText, FONT_AVG, normalizePath, pathOrigin,
@@ -521,6 +521,18 @@ const R = (extra) => ({ op: "create", node: { type: "rect", id: "r", ...extra } 
 const PA = (o) => ({ op: "paint", ...o });
 const SF = (o) => ({ op: "sprite_frames", id: "hero", ...o });
 const SL = (cels, extra = {}) => ({ op: "create", parentId: "hero", node: { type: "sprite_layer", id: "x", cels, ...extra } });
+const DS = (designSystem) => ({ op: "set_design_system", designSystem });
+const dsFull = {
+  groups: [{ name: "Botões", components: ["btn", "badge", "lbl", "nope"] }],
+  rules: [
+    { id: "r1", text: "Ações primárias usam o Botão.", check: { kind: "prefer-component", component: "btn", match: "button" } },
+    { id: "r2", text: "Cores vêm de tokens.", check: { kind: "token-only", props: ["fill", "stroke", "color"] } },
+    { id: "r3", text: "Espaços na escala.", check: { kind: "scale", props: ["gap", "padding"], collection: "space" } },
+    { id: "r4", text: "Fonte do sistema.", check: { kind: "font", tokens: ["font.body", "brand"] } },
+    { id: "r5", text: "Só texto." },
+    { id: "r6", text: "Componente sumido.", check: { kind: "prefer-component", component: "ghost", match: "x" } },
+  ],
+};
 const opCases = [
   ["sprites", [SL({ "0": spriteCel(0, 0, 1, 1, [1]) }, { name: "new" })]],
   ["sprites", [SL({ "5": spriteCel(0, 0, 1, 1, [1]) })]],
@@ -1305,6 +1317,20 @@ const structure = structureCases.map(([docName, kind, args]) => {
   };
 });
 
+opCases.push(
+  ["comp", [DS(dsFull)]],
+  ["comp", [DS(dsFull), DS(null)]],
+  ["comp", [DS({})]],
+  ["comp", [DS({ pages: ["board", "pg-missing"], groups: [{ name: "Só o selo", components: ["badge"] }] })]],
+  ["comp", [DS({ rules: [{ id: "a", text: "x" }, { id: "a", text: "y" }] })]],
+  ["comp", [DS({ rules: [{ id: "s", text: "x", check: { kind: "scale", props: ["gap"] } }] })]],
+  ["comp", [DS({ rules: [{ id: "bad id", text: "x" }] })]],
+  ["comp", [DS({ rules: [{ id: "k", text: "x", check: { kind: "token-only", props: ["width"] } }] })]],
+  ["comp", [DS({ rules: [{ id: "k", text: "", check: { kind: "nope" } }] })]],
+  ["themed", [{ op: "set_tokens", tokens: { "font.body": "Inter", "space.2": 8 }, collection: "space" }, DS({ rules: dsFull.rules.slice(2, 4) })]],
+  ["paged", [DS({ pages: ["pg2"] })]],
+);
+
 const opResults = opCases.map(([docName, ops]) => {
   const r = err(() => applyOps(docs[docName], ops));
   return r.ok
@@ -1316,7 +1342,9 @@ const zodCases = [{ op: "x" }, { op: "update", id: 1, props: {} }, 5, { op: "cre
   { op: "set_tokens", tokens: { "a b": 1, ok: true } }, { op: "restore", nodes: [{ type: "zz" }], rootId: "a", parentId: null, index: 0 },
   { op: "rename_document", name: "x".repeat(201) }, { op: "move", id: "a", parentId: 3 }, { op: "group", ids: [] }, { op: "ungroup" },
   { op: "add_page", name: 3 }, { op: "move", id: "a", parentId: null, index: "sideways" }, { op: "move", id: "a", parentId: null, index: 1.5 },
-  { op: "move", id: "a", parentId: null, index: 0 }, { op: "move", id: "a", parentId: null, index: "front" }];
+  { op: "move", id: "a", parentId: null, index: 0 }, { op: "move", id: "a", parentId: null, index: "front" },
+  { op: "set_design_system" }, { op: "set_design_system", designSystem: { rules: [{ id: "r", text: "t", check: { kind: "scale", props: [] } }] } },
+  { op: "set_design_system", designSystem: { groups: [{ name: "", components: [1] }], pages: "x" } }];
 const diagramCases = [
   ["empty", { nodes: [{ id: "a", text: "A" }, { id: "b", shape: "note" }, { id: "c", shape: "diamond", width: 100, height: 100 }], edges: [{ from: "a", to: "b" }, { from: "a", to: "c" }, { from: "a", to: "c" }, { from: "c", to: "a", id: "back" }] }],
   ["empty", { nodes: [{ id: "p", shape: "parallelogram", x: 0, y: 0, width: 160, height: 80 }, { id: "e", shape: "ellipse", x: 300, y: 0, width: 160, height: 80 }, { id: "cy", shape: "cylinder", x: 0, y: 200 }, { id: "cl", shape: "cloud", x: 300, y: 200 }], edges: [{ from: "p", to: "e", route: "straight" }] }],
@@ -1390,6 +1418,7 @@ const views = Object.entries(viewDocs).map(([name, doc]) => {
     outlineDepth0: outline(doc, { depth: 0 }),
     outlineDepth1: outline(doc, { depth: 1 }),
     lint: JSON.stringify(lintDocument(doc)),
+    designSystem: JSON.stringify(describeDesignSystem(doc)),
     lintRoots: Object.fromEntries(doc.rootIds.map((id) => [id, JSON.stringify(lintDocument(doc, { rootId: id }))])),
     html: renderHTML(doc).html,
     htmlRoots: Object.fromEntries(doc.rootIds.map((id) => [id, renderHTML(doc, { rootId: id, background: "transparent" }).html])),

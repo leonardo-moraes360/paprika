@@ -30,6 +30,7 @@ var ErrNewerDatabase = errors.New("banco gravado por uma versão mais nova do Pa
 var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(2, &goose.GoFunc{RunTx: legacyColumns}, nil),
 	goose.NewGoMigration(3, &goose.GoFunc{RunTx: pinRecipientColumn}, nil),
+	goose.NewGoMigration(4, &goose.GoFunc{RunTx: designSystemMigration}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -45,6 +46,12 @@ func legacyColumns(ctx context.Context, tx *sql.Tx) error {
 func pinRecipientColumn(ctx context.Context, tx *sql.Tx) error {
 	return addColumns(ctx, tx, []columnAdd{
 		{"pins", "recipient", `ALTER TABLE pins ADD COLUMN recipient TEXT NOT NULL DEFAULT ''`},
+	})
+}
+
+func designSystemMigration(ctx context.Context, tx *sql.Tx) error {
+	return addColumns(ctx, tx, []columnAdd{
+		{"documents", "design_system", `ALTER TABLE documents ADD COLUMN design_system TEXT NOT NULL DEFAULT ''`},
 	})
 }
 

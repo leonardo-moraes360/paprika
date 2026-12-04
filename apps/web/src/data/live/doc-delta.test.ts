@@ -48,6 +48,16 @@ describe("applyDelta (copy on write)", () => {
     expect(result.assets).toEqual({ logo: "data:" });
   });
 
+  it("replaces the design system and removes it on null", () => {
+    const designSystem = { rules: [{ id: "r1", text: "Colors come from tokens." }] };
+    const set = applyDelta(doc, deltaMessage(doc, 2, { designSystem })).doc;
+    expect(set.designSystem).toEqual(designSystem);
+    expect(doc.designSystem).toBeUndefined();
+    const cleared = applyDelta(set, deltaMessage(set, 3, { designSystem: null })).doc;
+    expect("designSystem" in cleared).toBe(false);
+    expect(set.designSystem).toEqual(designSystem);
+  });
+
   it("copies each map once for a whole batch when it is given the same owned set", () => {
     const owned = new Set<object>();
     const first = applyDelta(doc, deltaMessage(doc, 2, { nodes: { set: { [target]: { ...doc.nodes[target], x: 1 } as never } } }), owned).doc;

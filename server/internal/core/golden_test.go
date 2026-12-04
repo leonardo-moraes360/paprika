@@ -254,6 +254,7 @@ func TestGoldenViews(t *testing.T) {
 		eq(t, name+" outline depth 0", Outline(doc, "", 0), c.Str("outlineDepth0"))
 		eq(t, name+" outline depth 1", Outline(doc, "", 1), c.Str("outlineDepth1"))
 		eq(t, name+" lint", jsonv.Stringify(jsonv.FromGo(LintDocument(doc, "")), ""), c.Str("lint"))
+		eq(t, name+" designSystem", jsonv.Stringify(DescribeDesignSystem(doc, nil), ""), c.Str("designSystem"))
 		html, _, _ := RenderHTML(doc, RenderOptions{})
 		eq(t, name+" html", html, c.Str("html"))
 		for _, id := range c.Obj("lintRoots").Keys() {

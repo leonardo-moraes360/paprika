@@ -1,0 +1,148 @@
+package server
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+)
+
+func callJSONObj(t *testing.T, m *MCP, name string, args *jsonv.Object) *jsonv.Object {
+	t.Helper()
+	out, isErr := callText(t, m, name, args)
+	if isErr {
+		t.Fatalf("%s: %s", name, out)
+	}
+	v, err := jsonv.Parse([]byte(out))
+	if err != nil {
+		t.Fatalf("%s: %v in %s", name, err, out)
+	}
+	return v.(*jsonv.Object)
+}
+
+func TestDesignSystemRulesRoundTrip(t *testing.T) {
+	s, path := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	if _, err := s.Apply([]any{
+		obj("op", "set_tokens", "tokens", obj("accent", "#c43d27", "space.2", 8.0), "collection", "space"),
+		obj("op", "create", "node", obj("type", "frame", "id", "btn", "name", "Primary button", "component", true, "width", 120.0, "height", 40.0,
+			"componentProps", []any{obj("name", "size", "type", "variant", "options", []any{"sm", "md"}, "default", "md")})),
+	}, "test", "setup"); err != nil {
+		t.Fatal(err)
+	}
+
+	before := callJSONObj(t, m, "get_design_system", nil)
+	if before.Arr("rules") == nil || len(before.Arr("rules")) != 0 || len(before.Arr("components")) != 1 || len(before.Arr("tokens")) != 2 {
+		t.Fatalf("before: %s", jsonv.Stringify(before, ""))
+	}
+	comp := before.Arr("components")[0].(*jsonv.Object)
+	if comp.Str("id") != "btn" || comp.Str("source") != "local" || len(comp.Arr("props")) != 1 {
+		t.Fatalf("component: %s", jsonv.Stringify(comp, ""))
+	}
+
+	out := callJSONObj(t, m, "set_design_rules", obj(
+		"rules", []any{
+			obj("id", "r1", "text", "Primary actions use the Primary button.", "check", obj("kind", "prefer-component", "component", "btn", "match", "button")),
+			obj("id", "r2", "text", "Colors come from tokens."),
+		},
+		"groups", []any{obj("name", "Buttons", "components", []any{"btn"})},
+	))
+	if out.Str("workspaceId") != s.DocID() {
+		t.Fatalf("write: %s", jsonv.Stringify(out, ""))
+	}
+	after := callJSONObj(t, m, "get_design_system", nil)
+	if after.Str("version") == before.Str("version") || len(after.Arr("rules")) != 2 {
+		t.Fatalf("after: %s", jsonv.Stringify(after, ""))
+	}
+	if g := after.Arr("components")[0].(*jsonv.Object).Str("group"); g != "Buttons" {
+		t.Fatalf("group = %q", g)
+	}
+	again := callJSONObj(t, m, "get_design_system", nil)
+	if again.Str("version") != after.Str("version") {
+		t.Fatal("version moved without a change")
+	}
+
+	callJSONObj(t, m, "set_design_rules", obj("rules", []any{
+		obj("id", "r1", "check", nil),
+		obj("id", "r2", "remove", true),
+	}))
+	ds := core.DesignSystemOf(s.Doc())
+	if got := jsonv.Stringify(ds.Arr("rules"), ""); got != `[{"id":"r1","text":"Primary actions use the Primary button."}]` {
+		t.Fatalf("merged rules: %s", got)
+	}
+
+	only := callJSONObj(t, m, "get_design_system", obj("include", []any{"rules"}))
+	if only.Has("tokens") || only.Has("components") || !only.Has("rules") || only.Str("version") != callJSONObj(t, m, "get_design_system", nil).Str("version") {
+		t.Fatalf("include: %s", jsonv.Stringify(only, ""))
+	}
+
+	for _, c := range []struct {
+		args *jsonv.Object
+		want string
+	}{
+		{obj(), "nothing to change"},
+		{obj("rules", []any{obj("id", "new")}), `rule "new" is new: it needs a text`},
+		{obj("rules", []any{obj("id", "zz", "remove", true)}), `rule "zz" does not exist`},
+		{obj("rules", []any{obj("id", "x", "text", "t", "check", obj("kind", "scale", "props", []any{"gap"}))}), "scale check needs a collection or tokens"},
+	} {
+		msg, isErr := callText(t, m, "set_design_rules", c.args)
+		if !isErr || !strings.Contains(msg, c.want) {
+			t.Fatalf("%s: %v %q", jsonv.Stringify(c.args, ""), isErr, msg)
+		}
+	}
+
+	if ok, err := s.Undo("agent:test"); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	if n := len(core.DesignSystemOf(s.Doc()).Arr("rules")); n != 2 {
+		t.Fatalf("undo restored %d rules", n)
+	}
+	want := jsonv.Stringify(core.DesignSystemOf(s.Doc()), "")
+	s.Close()
+	s2, err := OpenStore(path, OpenOptions{Poll: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	if got := jsonv.Stringify(core.DesignSystemOf(s2.Doc()), ""); got != want {
+		t.Fatalf("after reopen:\n%s\nwant\n%s", got, want)
+	}
+
+	callJSONObj(t, NewMCP(s2, "agent:test", nil), "set_design_rules", obj("rules", []any{obj("id", "r1", "remove", true), obj("id", "r2", "remove", true)}, "groups", nil))
+	if s2.Doc().Has("designSystem") {
+		t.Fatalf("empty design system kept: %s", jsonv.Stringify(core.DesignSystemOf(s2.Doc()), ""))
+	}
+}
+
+func TestDesignSystemMarksLibrarySources(t *testing.T) {
+	doc, err := core.ParseDocument(obj("format", "paprika/1", "id", "d", "tokens", obj("a", "#fff")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Set("designSystem", obj("rules", []any{obj("id", "local1", "text", "local")}))
+	libs := []LoadedLibrary{{ID: "lib1", Name: "Brand", Version: 3, DesignSystem: obj("rules", []any{obj("id", "inh", "text", "from the library")})}}
+	out := designSystemResult(WorkspaceHead{ID: "d", Name: "D", Doc: doc}, libs, nil)
+	rules := out.Arr("rules")
+	if len(rules) != 2 || jsonv.Stringify(rules[0].(*jsonv.Object).Obj("source"), "") != `{"libraryId":"lib1","version":3}` || rules[1].(*jsonv.Object).Str("source") != "local" {
+		t.Fatalf("rules: %s", jsonv.Stringify(rules, ""))
+	}
+	if _, err := mergeDesignRules(doc, libs, obj("rules", []any{obj("id", "inh", "text", "x")})); err == nil || !strings.Contains(err.Error(), `comes from the library "Brand"`) {
+		t.Fatalf("inherited edit: %v", err)
+	}
+}
+
+func BenchmarkGetDesignSystemWorstCase(b *testing.B) {
+	wc := buildWorstCase(15000, 3500, 7, 1000)
+	s := openWorst(b, wc)
+	defer s.Close()
+	head, err := s.ReadWorkspace("")
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		designSystemResult(head, nil, nil)
+	}
+}

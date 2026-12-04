@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **Design system for agents** ([ADR 0019](docs/en-US/adr/0019-design-system.md), PAP-A-142): a workspace can write down its design rules ("Primary actions use the Primary button; one per view"), group its components and name the pages that hold its system. New MCP tools: `get_design_system` returns, in one call, the tokens (with every mode), the components (props, variants, slots, size), the rules and a version hash, each item marked with where it comes from; `set_design_rules` adds, edits or removes rules in one undo step. A rule can carry a check (`token-only`, `scale`, `font`, `prefer-component`) for the lint to enforce next. New op `set_design_system` in `apply_ops`. The database gains a `documents.design_system` column (migration 4).
 - Fix: the editor no longer jumps to the first page (or stays on "Opening workspace…") after the connection drops and comes back while agents work. A reconnection whose `view` reached the server after its short wait received the active workspace first, and the app took it over the one in the URL; a tab that asked for a workspace now ignores snapshots of any other.
 
 ## 0.4.0 - 2026-12-03
