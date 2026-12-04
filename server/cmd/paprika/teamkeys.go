@@ -135,6 +135,7 @@ func (k *teamKeys) begin(svc *team.Service, v server.Vault) {
 		k.log("time: não foi possível preparar a chave do membro: " + err.Error())
 		return
 	}
+	svc.SetAgentScope(v.AgentScope)
 	if err := svc.Begin(context.Background()); err != nil {
 		k.log("time: o sidecar não subiu depois de destravar: " + err.Error())
 		return

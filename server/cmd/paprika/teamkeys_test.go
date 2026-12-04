@@ -15,6 +15,8 @@ type fakeVault struct {
 	saves int
 }
 
+func (f *fakeVault) AgentScope(string) string { return "" }
+
 func (f *fakeVault) Key(name string) []byte { return bytes.Clone(f.keys[name]) }
 
 func (f *fakeVault) SetKeys(set map[string][]byte, drop ...string) error {

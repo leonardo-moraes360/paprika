@@ -959,11 +959,16 @@ impl Node {
         self.event(json!({"t": "remote", "doc": doc, "state": state, "by": by}));
     }
 
-    fn signer(&self, actor: &str) -> (SecretKey, Option<Cert>) {
+    fn signer(&self, actor: &str, scope: Option<&str>) -> (SecretKey, Option<Cert>) {
         match actor.strip_prefix("agent:") {
             Some(name) if !name.is_empty() => {
                 let k = keys::agent_key(&self.0.key, name);
-                let cap = self.0.state.lock().unwrap().agent_cap;
+                let cap = match scope.map(Role::parse) {
+                    Some(Ok(Role::Admin)) | Some(Err(_)) | None => {
+                        self.0.state.lock().unwrap().agent_cap
+                    }
+                    Some(Ok(role)) => Some(role),
+                };
                 let cert = Cert::issue(&self.0.key, &k.public(), name, cap);
                 (k, Some(cert))
             }
@@ -1359,7 +1364,10 @@ impl Node {
             "join" => self.join(cmd["link"].as_str().context("link")?).await,
             "share" => {
                 let doc = cmd["doc"].as_str().context("doc")?;
-                let (key, cert) = self.signer(cmd["author"].as_str().unwrap_or_default());
+                let (key, cert) = self.signer(
+                    cmd["author"].as_str().unwrap_or_default(),
+                    cmd["scope"].as_str(),
+                );
                 let envs =
                     self.0
                         .state
@@ -1374,7 +1382,10 @@ impl Node {
                 let doc = cmd["doc"].as_str().context("doc")?;
                 let changes: Vec<Change> =
                     serde_json::from_value(cmd["changes"].clone()).context("changes")?;
-                let (key, cert) = self.signer(cmd["author"].as_str().unwrap_or_default());
+                let (key, cert) = self.signer(
+                    cmd["author"].as_str().unwrap_or_default(),
+                    cmd["scope"].as_str(),
+                );
                 let envs = {
                     let mut st = self.0.state.lock().unwrap();
                     if !st.docs().is_shared(doc) {
