@@ -1,17 +1,18 @@
-import { Languages, MapPin } from "lucide-react";
+import { Languages, Library, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentStack } from "@/components/ui/agent-stack";
 import { AgentsTrigger } from "@/components/ui/agents-trigger";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
+import { Button } from "@/components/ui/button";
 import { ConnectionStatus } from "@/components/ui/connection-status";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { Pill, PillDot } from "@/components/ui/pill";
 import { Tag } from "@/components/ui/tag";
 import { ThemeSwitch } from "@/components/ui/theme-switch";
 import { cn, focusRing } from "@/lib/utils";
-import type { EditorHeaderLanguage, EditorHeaderProps } from "./types";
+import type { EditorHeaderLanguage, EditorHeaderLibrary, EditorHeaderProps } from "./types";
 
 const chip = `inline-flex shrink-0 cursor-pointer rounded-full ${focusRing}`;
 
@@ -28,6 +29,30 @@ function Chip({ label, onClick, children }: { label: string; onClick?: () => voi
   );
 }
 
+function LibraryStatus({ library }: { library: EditorHeaderLibrary }) {
+  const { t } = useTranslation();
+  let status: string | null = null;
+  if (library.changes !== null) {
+    if (library.version === 0) status = t("frontends.editorHeader.library.never");
+    else if (library.changes === 0) status = t("frontends.editorHeader.library.upToDate", { version: library.version });
+    else status = t("frontends.editorHeader.library.changes", { count: library.changes, version: library.version });
+  }
+  return (
+    <>
+      {status ? (
+        <span className="hidden truncate text-xs text-muted md:inline" data-testid="library-status">
+          {status}
+        </span>
+      ) : null}
+      {library.onPublish ? (
+        <Button size="sm" pendingAnnouncement={t("common.working")} onClick={library.onPublish}>
+          {t("frontends.editorHeader.library.publish")}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
 export function EditorHeader({
   path,
   pins = 0,
@@ -37,6 +62,7 @@ export function EditorHeader({
   agentsOpen,
   onAgentsClick,
   renderAgents,
+  library,
   team,
   onTeamClick,
   connected,
@@ -69,9 +95,14 @@ export function EditorHeader({
   return (
     <header aria-label={t("frontends.editorHeader.region")} className={cn("flex h-12 shrink-0 items-center gap-3 bg-panel pe-3 ps-3.5", className)}>
       <div className="flex min-w-0 items-center gap-3">
-        <BrandMark label={t("frontends.editorHeader.brand")} height={24} />
+        {library ? (
+          <Library aria-hidden="true" className="size-5 shrink-0 text-select" />
+        ) : (
+          <BrandMark label={t("frontends.editorHeader.brand")} height={24} />
+        )}
         <Divider />
         <Breadcrumb label={t("frontends.editorHeader.path")} items={[...path]} className="min-w-0" />
+        {library ? <Tag data-testid="library-badge">{t("frontends.editorHeader.library.badge")}</Tag> : null}
       </div>
       <div className="flex-1" />
       {pinsForYou > 0 ? (
@@ -87,6 +118,7 @@ export function EditorHeader({
           </Pill>
         </Chip>
       ) : null}
+      {library ? <LibraryStatus library={library} /> : null}
       {agents > 0 ? (renderAgents ? renderAgents(agentsTrigger) : agentsTrigger) : null}
       {team?.access ? (
         <Tag tone={team.access === "commenter" ? "yellow" : "neutral"} data-testid="team-access">

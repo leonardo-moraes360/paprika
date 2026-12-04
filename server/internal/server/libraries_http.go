@@ -14,6 +14,23 @@ var newLibraryBody = z.Object(
 	z.Field{Name: "description", Schema: z.Optional(z.String().Max(2000))},
 )
 
+var publishLibraryBody = z.Object(
+	z.Field{Name: "notes", Schema: z.Optional(z.String().Max(500))},
+)
+
+func libraryHTTPError(c *gin.Context, id string, err error) {
+	switch {
+	case errors.Is(err, ErrNoWorkspace):
+		send(c.Writer, 404, errBody(`library "`+id+`" does not exist`), "")
+	case errors.Is(err, ErrNotLibrary):
+		send(c.Writer, 400, errBody(`"`+id+`" is a workspace, not a library`), "")
+	case errors.Is(err, ErrNoSharedComponent), errors.Is(err, ErrNothingToPublish):
+		send(c.Writer, 409, errBody(err.Error()), "")
+	default:
+		send(c.Writer, 500, errBody(err.Error()), "")
+	}
+}
+
 func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 	engine.Any("/api/libraries", func(c *gin.Context) {
 		switch c.Request.Method {
@@ -56,4 +73,34 @@ func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 			send(c.Writer, 405, errBody("method not allowed"), "")
 		}
 	})
+	engine.GET("/api/libraries/:id/publish", func(c *gin.Context) {
+		id := c.Param("id")
+		out, err := store.PublishLibrary(id, "", "user", true)
+		if errors.Is(err, ErrNoSharedComponent) {
+			send(c.Writer, 200, jsonv.NewObject("publish", jsonv.FromGo(LibraryPublish{LibraryID: id, DryRun: true, Summary: emptySummary()}), "ready", false), "")
+			return
+		}
+		if err != nil {
+			libraryHTTPError(c, id, err)
+			return
+		}
+		send(c.Writer, 200, jsonv.NewObject("publish", jsonv.FromGo(out), "ready", true), "")
+	})
+	engine.POST("/api/libraries/:id/publish", func(c *gin.Context) {
+		id := c.Param("id")
+		parsed, ok := parseJSON(c, publishLibraryBody)
+		if !ok {
+			return
+		}
+		out, err := store.PublishLibrary(id, parsed.Str("notes"), "user", false)
+		if err != nil {
+			libraryHTTPError(c, id, err)
+			return
+		}
+		send(c.Writer, 200, jsonv.NewObject("publish", jsonv.FromGo(out)), "")
+	})
+}
+
+func emptySummary() LibrarySummary {
+	return LibrarySummary{Added: []ComponentChange{}, Changed: []ComponentChange{}, Removed: []ComponentChange{}, TokensChanged: []string{}}
 }

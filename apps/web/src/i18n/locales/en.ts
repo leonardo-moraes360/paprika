@@ -10,6 +10,7 @@ import { activityEn } from "./frontends/activity";
 import { workspaceNoticeEn } from "./frontends/workspaceNotice";
 import { updateNoticeEn } from "./frontends/updateNotice";
 import { suggestionEn } from "./frontends/suggestion";
+import { libraryPublishEn } from "./frontends/libraryPublish";
 import { historyPanelEn } from "./frontends/historyPanel";
 import { designSystemEn } from "./frontends/designSystem";
 import { teamEn } from "./frontends/team";
@@ -62,6 +63,7 @@ export const en = {
     workspaceNotice: workspaceNoticeEn,
     updateNotice: updateNoticeEn,
     suggestion: suggestionEn,
+    libraryPublish: libraryPublishEn,
     activity: activityEn,
     editorLayout: {
       left: {

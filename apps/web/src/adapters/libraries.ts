@@ -1,5 +1,6 @@
+import type { LibraryChange } from "@/components/frontends/library-publish";
 import type { LibraryEntry } from "@/components/frontends/overview";
-import type { ServerLibrary } from "@/data/queries/libraries";
+import type { ServerLibrary, ServerLibrarySummary } from "@/data/queries/libraries";
 
 const entries = new WeakMap<ServerLibrary, LibraryEntry>();
 
@@ -25,3 +26,24 @@ export function toLibraryEntry(library: ServerLibrary): LibraryEntry {
 }
 
 export const toLibraryEntries = (libraries: readonly ServerLibrary[]): LibraryEntry[] => libraries.map(toLibraryEntry);
+
+const changeLists = new WeakMap<ServerLibrarySummary, LibraryChange[]>();
+
+/** What changed since the last version, as the publish dialog lists it: components added, changed, removed, then tokens, then the rules. */
+export function toLibraryChanges(summary: ServerLibrarySummary): LibraryChange[] {
+  let list = changeLists.get(summary);
+  if (!list) {
+    list = [
+      ...summary.added.map((c) => ({ kind: "added" as const, name: c.name || c.key })),
+      ...summary.changed.map((c) => ({ kind: "changed" as const, name: c.name || c.key })),
+      ...summary.removed.map((c) => ({ kind: "removed" as const, name: c.name || c.key })),
+      ...summary.tokensChanged.map((name) => ({ kind: "token" as const, name })),
+      ...(summary.rulesChanged ? [{ kind: "rules" as const }] : []),
+    ];
+    changeLists.set(summary, list);
+  }
+  return list;
+}
+
+/** How many changes the header counts. */
+export const libraryChangeCount = (summary: ServerLibrarySummary) => toLibraryChanges(summary).length;

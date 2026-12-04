@@ -3,20 +3,28 @@ import type { PageEntry } from "@/components/frontends/pages-panel";
 
 export type PageBase = { id: string; name: string; hasContent: boolean };
 
-/** The page in view: the one chosen when it still exists, else the first page; `null` for a document without pages. */
-export function resolvePageId(doc: Document | null, chosen: string | null): string | null {
-  if (!doc) return null;
-  if (chosen && doc.nodes[chosen]?.type === "page") return chosen;
-  return firstPage(doc)?.id ?? null;
+/** A page people open: every page but a system one (the "Libraries" page that holds a workspace's linked copies, ADR 0007). */
+function isOpenable(doc: Document, id: string | null | undefined): id is string {
+  const node = id ? doc.nodes[id] : undefined;
+  return node?.type === "page" && !node.system;
 }
 
-/** Pages of the document in order, with what the panel needs. A selector for `useLive`: compare with `samePages`. */
+/** The page in view: the one chosen when it still exists, else the first page; `null` for a document without pages. A system page is never in view. */
+export function resolvePageId(doc: Document | null, chosen: string | null): string | null {
+  if (!doc) return null;
+  if (isOpenable(doc, chosen)) return chosen;
+  const first = firstPage(doc)?.id;
+  if (first === undefined || isOpenable(doc, first)) return first ?? null;
+  return doc.rootIds.find((id) => isOpenable(doc, id)) ?? null;
+}
+
+/** Pages of the document in order (system pages left out), with what the panel needs. A selector for `useLive`: compare with `samePages`. */
 export function pageBases(doc: Document | null): PageBase[] {
   if (!doc) return [];
   const out: PageBase[] = [];
   for (const id of doc.rootIds) {
     const node = doc.nodes[id];
-    if (node?.type === "page") out.push({ id, name: node.name || node.id, hasContent: node.children.length > 0 });
+    if (node?.type === "page" && !node.system) out.push({ id, name: node.name || node.id, hasContent: node.children.length > 0 });
   }
   return out;
 }
