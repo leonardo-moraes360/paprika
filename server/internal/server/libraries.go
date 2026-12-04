@@ -1126,3 +1126,46 @@ func jsonMarshal(v any) (string, error) {
 }
 
 func jsonUnmarshal(s string, v any) error { return json.Unmarshal([]byte(s), v) }
+
+// DocMeta is what team sync carries about a document besides its content (ADR 0007, PAP-A-149): its kind and, for a
+// library, its description.
+type DocMeta struct {
+	Kind        string `json:"kind"`
+	Description string `json:"description,omitempty"`
+}
+
+// SyncMeta reads the kind and description of document id for team sync.
+func (s *Store) SyncMeta(id string) (DocMeta, error) {
+	var m DocMeta
+	err := s.db.QueryRow(`SELECT kind, description FROM documents WHERE id = ?`, id).Scan(&m.Kind, &m.Description)
+	if errors.Is(err, sql.ErrNoRows) {
+		return m, ErrNoWorkspace
+	}
+	return m, err
+}
+
+// AdoptSyncMeta applies what a peer says about document id: a workspace the team shares as a library becomes one here
+// (never the other way), and a library takes the description. It reports whether anything changed.
+func (s *Store) AdoptSyncMeta(id string, m DocMeta) (bool, error) {
+	cur, err := s.SyncMeta(id)
+	if err != nil {
+		return false, err
+	}
+	next := cur
+	if m.Kind == KindLibrary {
+		next.Kind = KindLibrary
+	}
+	if next.Kind == KindLibrary {
+		next.Description = strings.TrimSpace(m.Description)
+	}
+	if next == cur {
+		return false, nil
+	}
+	if _, err := s.db.Exec(`UPDATE documents SET kind = ?, description = ? WHERE id = ?`, next.Kind, next.Description, id); err != nil {
+		return false, err
+	}
+	var name string
+	_ = s.db.QueryRow(`SELECT name FROM documents WHERE id = ?`, id).Scan(&name)
+	s.logWorkspaceOp("peer:time", "update", id, name, map[string]any{"kind": next.Kind})
+	return true, nil
+}

@@ -177,6 +177,16 @@ pub fn state_changes(state: &Value) -> Vec<Change> {
             value: name.to_string(),
         });
     }
+    if let Some(meta) = state["meta"].as_object() {
+        for (key, v) in meta {
+            if !v.is_null() && crate::crdt::META_KEYS.contains(&key.as_str()) {
+                out.push(Change::Meta {
+                    key: key.clone(),
+                    value: v.clone(),
+                });
+            }
+        }
+    }
     if let Some(pins) = state["pins"].as_object() {
         for (id, v) in pins {
             if !v.is_null() {

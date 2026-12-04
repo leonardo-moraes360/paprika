@@ -102,9 +102,11 @@ connector's `x`/`y`/`width`/`height`/`d` and a group's `width`/`height`.
 
 Pins travel in the same change set, not as nodes: `{"k":"pin","id","value"}` (the pin header; `null` removes it) and `{"k":"reply","id","value"}` (one message). Each reply is its own key, so two peers can add one at the same time. The pin header is last-writer-wins. The Go server writes them into the pins table; it does not call `applyOps`.
 
+What a document is travels as `{"k":"meta","key","value"}` in the canvas document, so only editors and admins write it. The keys are `kind` (`workspace` or `library`, sent with `share`; the sidecar refuses a local change that sets another kind once one is set) and `description` (a library's). A document shared before the kind travelled gets it on the sharer's next reconcile. Go adopts it with `Store.AdoptSyncMeta`: a document the team shares as a library becomes one on every peer and is listed under Libraries, and a library never turns back into a workspace (ADR 0007, PAP-A-149). Older sidecars import the `meta` map and ignore it.
+
 ### Materialized state (`remote`)
 
-`{name, rootIds, nodes: {id: {…fields, parentId, children?}}, tokens, modes}`: what the Loro document holds,
+`{name, meta, rootIds, nodes: {id: {…fields, parentId, children?}}, tokens, modes}`: what the Loro document holds,
 in tree order. Go turns the difference with its document into ops and applies them in one transaction outside
 the local undo stack: nodes whose parent changed move first, then gone nodes are deleted, a walk in tree order
 creates the missing ones and puts the rest in place, then field updates, `set_tokens` and `rename_document`

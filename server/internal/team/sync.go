@@ -136,6 +136,7 @@ func (s *syncer) reconcile(doc string) {
 	if err != nil {
 		return
 	}
+	s.syncMeta(doc, raw)
 	if s.syncedVersion(doc) == s.docVersion(doc) {
 		s.applyRemote(doc, state, "peer:time", "sincronizar com o time")
 		return
@@ -204,6 +205,7 @@ func (s *syncer) onRemote(doc string, rawState json.RawMessage, by []string, pus
 		who = "time"
 	}
 	s.applyRemote(doc, state, "peer:"+who, "time: "+who)
+	s.adoptMeta(doc, rawState)
 	s.pullPins(doc, rawState)
 	s.pushPins(doc)
 }
@@ -256,7 +258,11 @@ func (s *syncer) share(doc string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.call(map[string]any{"t": "share", "doc": doc, "author": "user", "state": withPinState(s.t.store, doc, stateOf(d))}); err != nil {
+	state := withPinState(s.t.store, doc, stateOf(d))
+	if m, err := s.t.store.SyncMeta(doc); err == nil {
+		state.(map[string]any)["meta"] = metaState(m)
+	}
+	if _, err := s.call(map[string]any{"t": "share", "doc": doc, "author": "user", "state": state}); err != nil {
 		return err
 	}
 	s.shared[doc] = true
@@ -272,4 +278,53 @@ func (s *syncer) share(doc string) error {
 	}
 	s.setSynced(doc, s.docVersion(doc))
 	return nil
+}
+
+func metaState(m server.DocMeta) map[string]any {
+	out := map[string]any{"kind": m.Kind}
+	if m.Kind == server.KindLibrary {
+		out["description"] = m.Description
+	}
+	return out
+}
+
+func remoteMeta(rawState json.RawMessage) (server.DocMeta, bool) {
+	var st struct {
+		Meta *server.DocMeta `json:"meta"`
+	}
+	if json.Unmarshal(rawState, &st) != nil || st.Meta == nil {
+		return server.DocMeta{}, false
+	}
+	return *st.Meta, true
+}
+
+// adoptMeta makes document doc what the team shares it as (a library stays one on every peer, ADR 0007).
+func (s *syncer) adoptMeta(doc string, rawState json.RawMessage) {
+	m, ok := remoteMeta(rawState)
+	if !ok {
+		return
+	}
+	if _, err := s.t.store.AdoptSyncMeta(doc, m); err != nil {
+		s.t.log("sync: meta: " + err.Error())
+	}
+}
+
+// syncMeta, on reconcile, sends the kind (and a library's description) of a document shared before they travelled, and
+// otherwise adopts what the team has.
+func (s *syncer) syncMeta(doc string, rawState json.RawMessage) {
+	if remote, ok := remoteMeta(rawState); ok && remote.Kind != "" {
+		s.adoptMeta(doc, rawState)
+		return
+	}
+	local, err := s.t.store.SyncMeta(doc)
+	if err != nil {
+		return
+	}
+	var changes []Change
+	for k, v := range metaState(local) {
+		changes = append(changes, Change{"k": "meta", "key": k, "value": v})
+	}
+	if _, err := s.call(map[string]any{"t": "local", "doc": doc, "author": "user", "changes": changes}); err != nil {
+		s.t.log("sync: meta: " + err.Error())
+	}
 }

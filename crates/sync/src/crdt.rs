@@ -36,6 +36,10 @@ pub enum Change {
     Name {
         value: String,
     },
+    Meta {
+        key: String,
+        value: Value,
+    },
     Pin {
         id: String,
         value: Value,
@@ -51,6 +55,8 @@ pub struct Crdt {
 }
 
 const MODE_SEP: char = '\u{0}';
+
+pub const META_KEYS: [&str; 2] = ["kind", "description"];
 
 impl Default for Crdt {
     fn default() -> Self {
@@ -185,6 +191,16 @@ impl Crdt {
                         .insert("name", value.as_str())
                         .map_err(|e| anyhow!("{e}"))?;
                 }
+                Change::Meta { key, value } => {
+                    if !META_KEYS.contains(&key.as_str()) {
+                        bail!("unknown document field {key:?}");
+                    }
+                    let meta = self.doc.get_map("meta");
+                    if key == "kind" && json_map(&meta).get("kind").is_some_and(|k| k != value) {
+                        bail!("the kind of a shared document cannot change");
+                    }
+                    write_json_map(&meta, key, value)?
+                }
                 Change::Pin { id, value } => write_json_map(&self.doc.get_map("pins"), id, value)?,
                 Change::Reply { id, value } => {
                     write_json_map(&self.doc.get_map("replies"), id, value)?
@@ -235,7 +251,8 @@ impl Crdt {
         let name = map_raw_str(&self.doc.get_map("doc"), "name").unwrap_or_default();
         let pins = json_map(&self.doc.get_map("pins"));
         let replies = json_map(&self.doc.get_map("replies"));
-        json!({"name": name, "rootIds": roots, "nodes": nodes, "tokens": tokens, "modes": modes, "pins": pins, "replies": replies})
+        let meta = json_map(&self.doc.get_map("meta"));
+        json!({"name": name, "meta": meta, "rootIds": roots, "nodes": nodes, "tokens": tokens, "modes": modes, "pins": pins, "replies": replies})
     }
 
     fn walk(
@@ -352,6 +369,32 @@ mod tests {
             .unwrap();
         a.import(&b.doc.export(ExportMode::all_updates()).unwrap())
             .unwrap();
+    }
+
+    #[test]
+    fn meta_keeps_the_kind_and_the_description() {
+        let a = Crdt::new();
+        let b = Crdt::new();
+        a.apply_local(1, &ch(json!([{"k": "meta", "key": "kind", "value": "library"}, {"k": "meta", "key": "description", "value": "Brand"}]))).unwrap();
+        sync(&a, &b);
+        assert_eq!(
+            b.materialize()["meta"],
+            json!({"kind": "library", "description": "Brand"})
+        );
+        assert!(
+            a.apply_local(
+                1,
+                &ch(json!([{"k": "meta", "key": "kind", "value": "workspace"}]))
+            )
+            .is_err()
+        );
+        assert!(
+            a.apply_local(1, &ch(json!([{"k": "meta", "key": "owner", "value": "x"}])))
+                .is_err()
+        );
+        a.apply_local(1, &ch(json!([{"k": "meta", "key": "kind", "value": "library"}, {"k": "meta", "key": "description", "value": "Brand v2"}]))).unwrap();
+        sync(&a, &b);
+        assert_eq!(b.materialize()["meta"]["description"], json!("Brand v2"));
     }
 
     #[test]
