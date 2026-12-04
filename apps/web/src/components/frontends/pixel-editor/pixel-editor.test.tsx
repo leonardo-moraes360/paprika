@@ -5,10 +5,13 @@ import i18n from "@/i18n";
 import {
   PixelBar,
   PixelPalette,
+  PixelRig,
   PixelTimeline,
   PixelUnlinkDialog,
   type PixelBarProps,
   type PixelPaletteProps,
+  type PixelRigBone,
+  type PixelRigProps,
   type PixelTimelineProps,
 } from "./index";
 
@@ -333,5 +336,114 @@ describe("PixelTimeline", () => {
       screen.getByRole("region", { name: "Linha do tempo" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pausar" })).toBeInTheDocument();
+  });
+
+  it("marks frames that have active rig poses", () => {
+    timeline({ posedFrames: [false, true, false] });
+    expect(document.querySelector('[data-pixel-posed="1"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-pixel-posed="0"]')).toBeNull();
+  });
+});
+
+describe("PixelRig", () => {
+  const sampleBones: PixelRigBone[] = [
+    {
+      id: "hip",
+      name: "Hip",
+      parentId: null,
+      depth: 0,
+      x: 8,
+      y: 10,
+      rotation: -90,
+      length: 4,
+      boundCount: 1,
+      poseDx: 0,
+      poseDy: 0,
+      poseRotation: 0,
+      hasPose: false,
+      parentChoices: [],
+    },
+    {
+      id: "arm",
+      name: "Arm",
+      parentId: "hip",
+      depth: 1,
+      x: 4,
+      y: 0,
+      rotation: 0,
+      length: 3,
+      boundCount: 1,
+      poseDx: 1,
+      poseDy: 0,
+      poseRotation: -25,
+      hasPose: true,
+      parentChoices: [{ id: "hip", name: "Hip" }],
+    },
+  ];
+
+  function rigPanel(overrides: Partial<PixelRigProps> = {}) {
+    const callbacks = {
+      onSelectBone: vi.fn(),
+      onAddBone: vi.fn(),
+      onDeleteBone: vi.fn(),
+      onUpdateBone: vi.fn(),
+      onPoseBone: vi.fn(),
+      onResetFramePose: vi.fn(),
+      onBindLayer: vi.fn(),
+      onBakeFrame: vi.fn(),
+      onBakeAll: vi.fn(),
+    };
+    const view = render(
+      <PixelRig
+        bones={sampleBones}
+        layers={[
+          { id: "torso", name: "Torso", boneId: "hip" },
+          { id: "arm-l", name: "Arm", boneId: "arm" },
+        ]}
+        selectedBoneId="arm"
+        frame={1}
+        hasFramePose={true}
+        canAddBone={true}
+        {...callbacks}
+        {...overrides}
+      />,
+    );
+    return { ...view, ...callbacks };
+  }
+
+  it("renders empty state and adds a root bone", async () => {
+    const user = userEvent.setup();
+    const h = rigPanel({ bones: [], selectedBoneId: null, hasFramePose: false });
+    await user.click(screen.getByRole("button", { name: "Add root bone" }));
+    expect(h.onAddBone).toHaveBeenCalledWith(null);
+  });
+
+  it("selects bones, edits rest name and pose rotation, resets pose, deletes with focus move, and bakes", async () => {
+    const user = userEvent.setup();
+    const h = rigPanel();
+
+    await user.click(screen.getByRole("option", { name: /Hip/ }));
+    expect(h.onSelectBone).toHaveBeenCalledWith("hip");
+
+    const nameInput = screen.getByRole("textbox", { name: "Bone name" });
+    await user.clear(nameInput);
+    await user.type(nameInput, "Right Arm{Enter}");
+    expect(h.onUpdateBone).toHaveBeenCalledWith("arm", { name: "Right Arm" });
+
+    await user.click(screen.getByRole("button", { name: "Reset bone" }));
+    expect(h.onPoseBone).toHaveBeenCalledWith("arm", null);
+
+    await user.click(screen.getByRole("button", { name: "Reset frame" }));
+    expect(h.onResetFramePose).toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Bake frame" }));
+    expect(h.onBakeFrame).toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Bake all" }));
+    expect(h.onBakeAll).toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Delete Arm" }));
+    expect(h.onDeleteBone).toHaveBeenCalledWith("arm");
+    expect(h.onSelectBone).toHaveBeenCalledWith("hip");
   });
 });

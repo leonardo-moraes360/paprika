@@ -16,9 +16,11 @@ export function PixelBar({
   brush,
   grid,
   onion,
+  rig = true,
   onBrushChange,
   onGridChange,
   onOnionChange,
+  onRigChange,
   onDone,
   className,
 }: PixelBarProps) {
@@ -70,6 +72,14 @@ export function PixelBar({
         onCheckedChange={(on) => onOnionChange(on === true)}
         labelClassName="whitespace-nowrap text-sm"
       />
+      {onRigChange ? (
+        <Checkbox
+          label={t("frontends.pixelEditor.bar.rig")}
+          checked={rig}
+          onCheckedChange={(on) => onRigChange(on === true)}
+          labelClassName="whitespace-nowrap text-sm"
+        />
+      ) : null}
       <ToolbarSeparator />
       <Button variant="secondary" size="sm" onClick={onDone}>
         {t("frontends.pixelEditor.bar.done")}

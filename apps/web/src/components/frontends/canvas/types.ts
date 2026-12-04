@@ -25,6 +25,8 @@ export type CanvasPixelEdit = {
   brush: number;
   grid: boolean;
   onion: boolean;
+  rig?: boolean;
+  boneId?: string | null;
 };
 
 export type Pt = { x: number; y: number };

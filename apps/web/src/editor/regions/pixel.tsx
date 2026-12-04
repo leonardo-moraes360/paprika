@@ -4,18 +4,33 @@ import { defaultLayer } from "@/components/frontends/canvas";
 import {
   PixelBar,
   PixelPalette,
+  PixelRig,
   PixelTimeline,
   PixelUnlinkDialog,
+  type PixelRigBonePatch,
+  type PixelRigPosePatch,
 } from "@/components/frontends/pixel-editor";
 import {
+  pixelRig,
   pixelSprite,
   pixelTimeline,
+  samePixelRig,
   samePixelSprite,
   samePixelTimeline,
 } from "@/adapters/pixel";
 import { useLive, useLiveClient } from "@/data/live";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 import { paletteAddOps, paletteColorOps } from "../pixel-palette";
+import {
+  addBoneOps,
+  bakeRigAllOps,
+  bakeRigFrameOps,
+  bindLayerOps,
+  deleteBoneOps,
+  poseBoneOps,
+  resetFramePoseOps,
+  updateBoneOps,
+} from "../pixel-rig";
 import {
   nextPlaybackStep,
   playbackSequence,
@@ -45,9 +60,11 @@ export const PixelBarRegion = memo(function PixelBarRegion() {
         brush={pixel.brush}
         grid={pixel.grid}
         onion={pixel.onion}
+        rig={pixel.rig ?? true}
         onBrushChange={(brush) => actions.setPixel({ brush })}
         onGridChange={(grid) => actions.setPixel({ grid })}
         onOnionChange={(onion) => actions.setPixel({ onion })}
+        onRigChange={(rig) => actions.setPixel({ rig })}
         onDone={actions.exitPixels}
       />
     </div>
@@ -93,6 +110,134 @@ export const PixelPaletteRegion = memo(function PixelPaletteRegion() {
         onSwap={actions.swapPixelColors}
         onColorCommit={onColorCommit}
         onAdd={sprite.full ? undefined : onAdd}
+      />
+    </div>
+  );
+});
+
+export const PixelRigRegion = memo(function PixelRigRegion() {
+  const { t } = useTranslation();
+  const spriteId = useEditor((s) => s.pixel?.spriteId ?? null);
+  const frame = useEditor((s) => s.pixel?.frame ?? 0);
+  const selectedBoneId = useEditor((s) => s.pixel?.boneId ?? null);
+  const data = useLive(
+    (s) => pixelRig(s.doc, spriteId, frame),
+    samePixelRig,
+  );
+  const actions = useEditorActions();
+  const editor = useEditorStore();
+  const live = useLiveClient().store;
+  const apply = useApplyOps();
+  const rigQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueueRig = useCallback((run: () => Promise<unknown>) => {
+    const next = rigQueue.current.then(run, run);
+    rigQueue.current = next;
+    return next;
+  }, []);
+
+  const onSelectBone = useCallback(
+    (boneId: string | null) => actions.setPixel({ boneId }),
+    [actions],
+  );
+  const onAddBone = useCallback(
+    (parentId: string | null) => {
+      void enqueueRig(async () => {
+        const sid = editor.state.pixel?.spriteId;
+        const added = sid ? addBoneOps(live.state.doc, sid, parentId) : null;
+        if (!added) return;
+        const ok = await apply(added.ops, t("app.shell.labels.rigAddBone"));
+        if (ok) actions.setPixel({ boneId: added.boneId, rig: true });
+      });
+    },
+    [actions, apply, editor, enqueueRig, live, t],
+  );
+  const onDeleteBone = useCallback(
+    (boneId: string) => {
+      void enqueueRig(async () => {
+        const sid = editor.state.pixel?.spriteId;
+        const ops = sid ? deleteBoneOps(live.state.doc, sid, boneId) : null;
+        if (ops) await apply(ops, t("app.shell.labels.rigDeleteBone"));
+      });
+    },
+    [apply, editor, enqueueRig, live, t],
+  );
+  const onUpdateBone = useCallback(
+    (boneId: string, patch: PixelRigBonePatch) => {
+      void enqueueRig(async () => {
+        const sid = editor.state.pixel?.spriteId;
+        const ops = sid ? updateBoneOps(live.state.doc, sid, boneId, patch) : null;
+        if (ops) await apply(ops, t("app.shell.labels.rigUpdateBone"));
+      });
+    },
+    [apply, editor, enqueueRig, live, t],
+  );
+  const onPoseBone = useCallback(
+    (boneId: string, patch: PixelRigPosePatch | null) => {
+      const frameSnap = editor.state.pixel?.frame;
+      void enqueueRig(async () => {
+        const sid = editor.state.pixel?.spriteId;
+        if (!sid || frameSnap === undefined) return;
+        const ops = poseBoneOps(live.state.doc, sid, frameSnap, boneId, patch);
+        if (ops) await apply(ops, t("app.shell.labels.rigPose"));
+      });
+    },
+    [apply, editor, enqueueRig, live, t],
+  );
+  const onResetFramePose = useCallback(() => {
+    const frameSnap = editor.state.pixel?.frame;
+    void enqueueRig(async () => {
+      const sid = editor.state.pixel?.spriteId;
+      if (!sid || frameSnap === undefined) return;
+      const ops = resetFramePoseOps(live.state.doc, sid, frameSnap);
+      if (ops) await apply(ops, t("app.shell.labels.rigPose"));
+    });
+  }, [apply, editor, enqueueRig, live, t]);
+  const onBindLayer = useCallback(
+    (layerId: string, boneId: string | null) => {
+      void enqueueRig(() =>
+        apply(bindLayerOps(layerId, boneId), t("app.shell.labels.rigBindLayer")),
+      );
+    },
+    [apply, enqueueRig, t],
+  );
+  const onBakeFrame = useCallback(() => {
+    const frameSnap = editor.state.pixel?.frame;
+    void enqueueRig(async () => {
+      const sid = editor.state.pixel?.spriteId;
+      if (!sid || frameSnap === undefined) return;
+      const ops = bakeRigFrameOps(live.state.doc, sid, frameSnap);
+      if (ops) await apply(ops, t("app.shell.labels.rigBake"));
+    });
+  }, [apply, editor, enqueueRig, live, t]);
+  const onBakeAll = useCallback(() => {
+    void enqueueRig(async () => {
+      const sid = editor.state.pixel?.spriteId;
+      const ops = sid ? bakeRigAllOps(live.state.doc, sid) : null;
+      if (!ops) return;
+      const ok = await apply(ops, t("app.shell.labels.rigBake"));
+      if (ok) actions.setPixel({ boneId: null });
+    });
+  }, [actions, apply, editor, enqueueRig, live, t]);
+
+  if (!data) return null;
+  return (
+    <div className="h-full min-h-0 overflow-y-auto bg-panel">
+      <PixelRig
+        bones={data.bones}
+        layers={data.layers}
+        selectedBoneId={selectedBoneId}
+        frame={frame}
+        hasFramePose={data.hasFramePose}
+        canAddBone={data.canAddBone}
+        onSelectBone={onSelectBone}
+        onAddBone={onAddBone}
+        onDeleteBone={onDeleteBone}
+        onUpdateBone={onUpdateBone}
+        onPoseBone={onPoseBone}
+        onResetFramePose={onResetFramePose}
+        onBindLayer={onBindLayer}
+        onBakeFrame={onBakeFrame}
+        onBakeAll={onBakeAll}
       />
     </div>
   );
@@ -191,6 +336,7 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
         layers={data.layers}
         durations={data.durations}
         tags={data.tags}
+        posedFrames={data.posedFrames}
         frame={pixel.frame}
         layerId={pixel.layerId}
         playing={playing}

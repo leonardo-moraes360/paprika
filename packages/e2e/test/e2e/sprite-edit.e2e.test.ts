@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "playwright";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { spriteRaster, type Document } from "@paprika/core";
+import { encodeCel, spriteRaster, type Document } from "@paprika/core";
 import {
   callTool,
   closeSeededCanvas,
@@ -257,6 +257,104 @@ describe.skipIf(!existsSync(webDist))(
         )
         .toBe(1);
       await page.keyboard.press("Escape");
+      expect(session.pageErrors).toEqual([]);
+    });
+
+    it("rigs a sprite in the Rig tab, shows the skeleton overlay and pose marker, and bakes to cels (ADR 0022)", async () => {
+      // Seed frame 2 with a single red pixel at (0, 0) so FK translation is unambiguous.
+      await callTool(agent, "apply_ops", {
+        ops: [
+          {
+            op: "paint",
+            id: "hero-l",
+            frame: 1,
+            cel: {
+              x: 0,
+              y: 0,
+              w: 1,
+              h: 1,
+              data: encodeCel(new Uint8Array([1]), 1),
+            },
+          },
+        ],
+      });
+      await expect.poll(() => row(0, 1), POLL).toBe("r...");
+      await expect.poll(() => row(1, 1), POLL).toBe("....");
+
+      const hero = page.locator('[data-canvas-world] [data-paprika-id="hero"]');
+      await hero.click();
+      await hero.dblclick();
+      await expect
+        .poll(() => page.getByTestId("pixel-edit").isVisible(), POLL)
+        .toBe(true);
+
+      // Switch right panel from Palette to Rig and add a root bone.
+      await page.getByRole("radio", { name: "Rig", exact: true }).click();
+      await page.getByRole("button", { name: "Adicionar bone raiz" }).click();
+
+      const rigOverlay = page.locator("[data-pixel-rig]");
+      await expect.poll(() => rigOverlay.count(), POLL).toBe(1);
+      await expect.poll(() => page.locator("[data-pixel-bone]").count(), POLL).toBe(1);
+
+      // Toggle skeleton overlay visibility from the floating bar.
+      const skeletonToggle = page.getByRole("checkbox", { name: "Esqueleto" });
+      await skeletonToggle.click();
+      await expect.poll(() => rigOverlay.count(), POLL).toBe(0);
+      await skeletonToggle.click();
+      await expect.poll(() => rigOverlay.count(), POLL).toBe(1);
+
+      // Bind layer "Base" to the newly created Root bone.
+      await page.getByRole("combobox", { name: "Bone de Base" }).click();
+      await page
+        .getByRole("listbox")
+        .last()
+        .getByRole("option", { name: "Root" })
+        .click();
+      const layerBone = async () =>
+        ((await session.external.doc()) as Document).nodes["hero-l"] as {
+          boneId?: string;
+        };
+      await expect
+        .poll(async () => (await layerBone()).boneId, POLL)
+        .toBeTruthy();
+
+      // Move to frame 2 and pose ΔX = 1, ΔY = 1.
+      const timeline = page.getByTestId("pixel-timeline");
+      await timeline.getByRole("button", { name: "Base, frame 2" }).click();
+      const poseDx = page.getByRole("textbox", { name: "Pose ΔX" });
+      await poseDx.fill("1");
+      await poseDx.press("Enter");
+      const poseDy = page.getByRole("textbox", { name: "Pose ΔY" });
+      await poseDy.fill("1");
+      await poseDy.press("Enter");
+
+      // Timeline shows the pose diamond on frame 2 and live FK raster shifts (0,0) -> (1,1).
+      await expect
+        .poll(() => timeline.locator('[data-pixel-posed="1"]').count(), POLL)
+        .toBe(1);
+      await expect.poll(() => row(0, 1), POLL).toBe("....");
+      await expect.poll(() => row(1, 1), POLL).toBe(".r..");
+
+      // Bake all: clears the rig and layer bindings while preserving the posed pixels.
+      await page.getByRole("button", { name: "Bake geral" }).click();
+      const spriteRig = async () =>
+        ((await session.external.doc()) as Document).nodes["hero"] as {
+          rig?: unknown;
+        };
+      await expect
+        .poll(async () => (await spriteRig()).rig, POLL)
+        .toBeUndefined();
+      await expect
+        .poll(async () => (await layerBone()).boneId, POLL)
+        .toBeUndefined();
+      await expect.poll(() => rigOverlay.count(), POLL).toBe(0);
+      expect(await row(0, 1)).toBe("....");
+      expect(await row(1, 1)).toBe(".r..");
+
+      await page.keyboard.press("Escape");
+      await expect
+        .poll(() => page.getByTestId("pixel-edit").count(), POLL)
+        .toBe(0);
       expect(session.pageErrors).toEqual([]);
     });
   },

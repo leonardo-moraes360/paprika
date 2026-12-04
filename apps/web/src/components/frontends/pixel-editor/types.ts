@@ -14,9 +14,11 @@ export type PixelBarProps = {
   brush: number;
   grid: boolean;
   onion: boolean;
+  rig?: boolean;
   onBrushChange: (brush: number) => void;
   onGridChange: (on: boolean) => void;
   onOnionChange: (on: boolean) => void;
+  onRigChange?: (on: boolean) => void;
   onDone: () => void;
   className?: string;
 };
@@ -54,6 +56,7 @@ export type PixelTimelineProps = {
   layers: readonly PixelTimelineLayer[];
   durations: readonly number[];
   tags: readonly PixelTimelineTag[];
+  posedFrames?: readonly boolean[];
   frame: number;
   layerId: string;
   playing: boolean;
@@ -68,6 +71,62 @@ export type PixelTimelineProps = {
   onVisibleChange: (layerId: string, visible: boolean) => void;
   onLockedChange: (layerId: string, locked: boolean) => void;
   className?: string;
+};
+
+export type PixelRigBone = {
+  id: string;
+  name: string;
+  parentId: string | null;
+  depth: number;
+  x: number;
+  y: number;
+  rotation: number;
+  length: number;
+  boundCount: number;
+  poseDx: number;
+  poseDy: number;
+  poseRotation: number;
+  hasPose: boolean;
+  parentChoices: readonly { id: string; name: string }[];
+};
+
+export type PixelRigLayer = {
+  id: string;
+  name: string;
+  boneId: string | null;
+};
+
+export type PixelRigBonePatch = {
+  name?: string;
+  parentId?: string | null;
+  x?: number;
+  y?: number;
+  rotation?: number;
+  length?: number;
+};
+
+export type PixelRigPosePatch = {
+  dx?: number;
+  dy?: number;
+  rotation?: number;
+};
+
+export type PixelRigProps = {
+  bones: readonly PixelRigBone[];
+  layers: readonly PixelRigLayer[];
+  selectedBoneId: string | null;
+  frame: number;
+  hasFramePose: boolean;
+  canAddBone: boolean;
+  onSelectBone: (boneId: string | null) => void;
+  onAddBone: (parentId: string | null) => void;
+  onDeleteBone: (boneId: string) => void;
+  onUpdateBone: (boneId: string, patch: PixelRigBonePatch) => void;
+  onPoseBone: (boneId: string, patch: PixelRigPosePatch | null) => void;
+  onResetFramePose: () => void;
+  onBindLayer: (layerId: string, boneId: string | null) => void;
+  onBakeFrame: () => void;
+  onBakeAll: () => void;
 };
 
 export const PIXEL_MAX_DURATION = 65_535;

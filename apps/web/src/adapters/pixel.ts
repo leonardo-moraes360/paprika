@@ -1,6 +1,14 @@
-import { paletteRGBA, SPRITE_MAX_PALETTE, type Document } from "@paprika/core";
+import {
+  paletteRGBA,
+  SPRITE_MAX_BONES,
+  SPRITE_MAX_PALETTE,
+  type Document,
+  type SpriteBone,
+} from "@paprika/core";
 import type {
   PixelCel,
+  PixelRigBone,
+  PixelRigLayer,
   PixelSwatch,
   PixelTimelineLayer,
   PixelTimelineTag,
@@ -82,6 +90,7 @@ export type PixelTimelineData = {
   layers: readonly PixelTimelineLayer[];
   durations: readonly number[];
   tags: readonly PixelTimelineTag[];
+  posedFrames: readonly boolean[];
 };
 
 export function pixelTimeline(
@@ -111,6 +120,11 @@ export function pixelTimeline(
       links,
     });
   }
+  const poses = sprite.rig?.poses;
+  const posedFrames = Array.from({ length: count }, (_, f) => {
+    const fp = poses?.[String(f)];
+    return fp !== undefined && Object.keys(fp).length > 0;
+  });
   return {
     layers,
     durations: sprite.frames.map((f) => f.duration ?? 100),
@@ -120,6 +134,7 @@ export function pixelTimeline(
       to: t.to,
       direction: t.direction ?? "forward",
     })),
+    posedFrames,
   };
 }
 
@@ -134,6 +149,7 @@ export function samePixelTimeline(
   if (!a || !b) return false;
   return (
     sameList(a.durations, b.durations) &&
+    sameList(a.posedFrames, b.posedFrames) &&
     a.tags.length === b.tags.length &&
     a.tags.every(
       (t, i) =>
@@ -152,6 +168,151 @@ export function samePixelTimeline(
         l.locked === o.locked &&
         sameList(l.cels, o.cels) &&
         sameList(l.links, o.links)
+      );
+    })
+  );
+}
+
+export type PixelRigData = {
+  bones: readonly PixelRigBone[];
+  layers: readonly PixelRigLayer[];
+  hasFramePose: boolean;
+  canAddBone: boolean;
+};
+
+function orderBones(raw: readonly SpriteBone[]): { bone: SpriteBone; depth: number }[] {
+  const idSet: Record<string, true> = {};
+  for (const b of raw) idSet[b.id] = true;
+  const roots: SpriteBone[] = [];
+  const childrenOf: Record<string, SpriteBone[]> = {};
+  for (const b of raw) {
+    if (b.parentId && idSet[b.parentId]) {
+      (childrenOf[b.parentId] ??= []).push(b);
+    } else {
+      roots.push(b);
+    }
+  }
+  const out: { bone: SpriteBone; depth: number }[] = [];
+  const visited: Record<string, true> = {};
+  const walk = (list: readonly SpriteBone[], depth: number) => {
+    for (const b of list) {
+      if (visited[b.id]) continue;
+      visited[b.id] = true;
+      out.push({ bone: b, depth });
+      const kids = childrenOf[b.id];
+      if (kids) walk(kids, depth + 1);
+    }
+  };
+  walk(roots, 0);
+  for (const b of raw) {
+    if (!visited[b.id]) out.push({ bone: b, depth: 0 });
+  }
+  return out;
+}
+
+function descendantsOf(raw: readonly SpriteBone[], id: string): Record<string, true> {
+  const kids: Record<string, string[]> = {};
+  for (const b of raw) {
+    if (b.parentId) (kids[b.parentId] ??= []).push(b.id);
+  }
+  const desc: Record<string, true> = { [id]: true };
+  const queue = [id];
+  while (queue.length > 0) {
+    const cur = queue.pop()!;
+    for (const child of kids[cur] ?? []) {
+      if (!desc[child]) {
+        desc[child] = true;
+        queue.push(child);
+      }
+    }
+  }
+  return desc;
+}
+
+export function pixelRig(
+  doc: Document | null,
+  spriteId: string | null,
+  frame: number,
+): PixelRigData | null {
+  const sprite = doc && spriteId ? doc.nodes[spriteId] : undefined;
+  if (!doc || sprite?.type !== "sprite") return null;
+  const rawBones = sprite.rig?.bones ?? [];
+  const framePose = sprite.rig?.poses[String(frame)];
+  const layers: PixelRigLayer[] = [];
+  const boundCounts: Record<string, number> = {};
+  for (let i = sprite.children.length - 1; i >= 0; i--) {
+    const layer = doc.nodes[sprite.children[i]!];
+    if (layer?.type !== "sprite_layer") continue;
+    const boneId = layer.boneId ?? null;
+    if (boneId) boundCounts[boneId] = (boundCounts[boneId] ?? 0) + 1;
+    layers.push({ id: layer.id, name: layer.name || layer.id, boneId });
+  }
+  const ordered = orderBones(rawBones);
+  const bones: PixelRigBone[] = ordered.map(({ bone, depth }) => {
+    const p = framePose?.[bone.id];
+    const blocked = descendantsOf(rawBones, bone.id);
+    const parentChoices = ordered
+      .filter((entry) => !blocked[entry.bone.id])
+      .map((entry) => ({ id: entry.bone.id, name: entry.bone.name }));
+    return {
+      id: bone.id,
+      name: bone.name,
+      parentId: bone.parentId,
+      depth,
+      x: bone.x,
+      y: bone.y,
+      rotation: bone.rotation,
+      length: bone.length,
+      boundCount: boundCounts[bone.id] ?? 0,
+      poseDx: p?.dx ?? 0,
+      poseDy: p?.dy ?? 0,
+      poseRotation: p?.rotation ?? 0,
+      hasPose: p !== undefined && ((p.dx ?? 0) !== 0 || (p.dy ?? 0) !== 0 || (p.rotation ?? 0) !== 0),
+      parentChoices,
+    };
+  });
+  return {
+    bones,
+    layers,
+    hasFramePose: framePose !== undefined && Object.keys(framePose).length > 0,
+    canAddBone: rawBones.length < SPRITE_MAX_BONES,
+  };
+}
+
+export function samePixelRig(
+  a: PixelRigData | null,
+  b: PixelRigData | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.hasFramePose === b.hasFramePose &&
+    a.canAddBone === b.canAddBone &&
+    a.layers.length === b.layers.length &&
+    a.layers.every(
+      (l, i) =>
+        l.id === b.layers[i]!.id &&
+        l.name === b.layers[i]!.name &&
+        l.boneId === b.layers[i]!.boneId,
+    ) &&
+    a.bones.length === b.bones.length &&
+    a.bones.every((x, i) => {
+      const y = b.bones[i]!;
+      return (
+        x.id === y.id &&
+        x.name === y.name &&
+        x.parentId === y.parentId &&
+        x.depth === y.depth &&
+        x.x === y.x &&
+        x.y === y.y &&
+        x.rotation === y.rotation &&
+        x.length === y.length &&
+        x.boundCount === y.boundCount &&
+        x.poseDx === y.poseDx &&
+        x.poseDy === y.poseDy &&
+        x.poseRotation === y.poseRotation &&
+        x.hasPose === y.hasPose &&
+        x.parentChoices.length === y.parentChoices.length
       );
     })
   );

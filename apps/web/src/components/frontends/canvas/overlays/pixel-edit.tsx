@@ -1,5 +1,6 @@
 import {
   frameComposer,
+  rigWorldBones,
   spriteRaster,
   type Document,
   type FrameComposer,
@@ -197,6 +198,12 @@ export function PixelEditOverlay() {
   if (!pixel || !grid) return null;
   const line = "color-mix(in srgb, var(--color-fg) 22%, transparent)";
   const width = "calc(1px / var(--view-zoom, 1))";
+  const bones =
+    (pixel.rig ?? true) && sprite?.type === "sprite" && sprite.rig && sprite.rig.bones.length > 0
+      ? rigWorldBones(sprite.rig, pixel.frame)
+      : null;
+  const rJoint = Math.max(0.28, Math.min(grid.w, grid.h) * 0.024);
+  const rTip = rJoint * 0.85;
   return (
     <div
       ref={box}
@@ -230,6 +237,63 @@ export function PixelEditOverlay() {
             backgroundSize: `calc(100% / ${grid.w}) calc(100% / ${grid.h})`,
           }}
         />
+      )}
+      {bones && (
+        <svg
+          data-pixel-rig=""
+          viewBox={`0 0 ${grid.w} ${grid.h}`}
+          preserveAspectRatio="none"
+          style={{ ...LAYER_CSS, overflow: "visible" }}
+        >
+          {bones.map((b) => {
+            const selected = pixel.boneId === b.id;
+            const stroke = selected ? "var(--color-select-brand)" : "var(--color-fg)";
+            return (
+              <g key={b.id} data-pixel-bone={b.id} data-selected={selected ? "true" : undefined}>
+                <line
+                  x1={b.x}
+                  y1={b.y}
+                  x2={b.tipX}
+                  y2={b.tipY}
+                  stroke="var(--color-panel)"
+                  strokeWidth={selected ? 4.5 : 3.5}
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <line
+                  x1={b.x}
+                  y1={b.y}
+                  x2={b.tipX}
+                  y2={b.tipY}
+                  stroke={stroke}
+                  strokeWidth={selected ? 2.5 : 1.75}
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <circle
+                  cx={b.x}
+                  cy={b.y}
+                  r={rJoint}
+                  fill="var(--color-panel)"
+                  stroke={stroke}
+                  strokeWidth={selected ? 2.25 : 1.5}
+                  vectorEffect="non-scaling-stroke"
+                />
+                {b.length > 0 && (
+                  <circle
+                    cx={b.tipX}
+                    cy={b.tipY}
+                    r={rTip}
+                    fill={stroke}
+                    stroke="var(--color-panel)"
+                    strokeWidth={1.25}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
+              </g>
+            );
+          })}
+        </svg>
       )}
       <div
         style={{ ...LAYER_CSS, ...ring(1.5, "var(--color-select-brand)") }}

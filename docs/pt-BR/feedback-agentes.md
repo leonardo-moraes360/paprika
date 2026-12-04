@@ -1464,3 +1464,14 @@ Tarefa: desenhar as telas de login em página inteira (perfil, códigos de recup
 | 339 | Ler o lint da prancha | 25 avisos `small-text` para textos de apoio de 11 px que a prancha usa de propósito | Deixar o script de prancha marcar uma subárvore como documentação (`lintIgnore` na raiz herdado pelos filhos) | P3 |
 
 - Funcionou: o `redrawBoardPage` redesenhou os dois temas numa execução, e o `render_screenshot` de cada raiz gerou os PNGs sem navegador na nuvem.
+
+## 2026-12-04 · Prancha de UI do rigging de pixels (ADR 0022, Paprika local via MCP)
+
+Tarefa: desenhar a UI de rigging de pixels (frames 1440×860 escuro e claro mostrando o toggle de esqueleto na barra flutuante, overlay FK no canvas, abas Paleta/Rig no painel direito, árvore de bones, pose de repouso, pose por frame, vínculos de camadas, botões de bake e marcador de pose na linha do tempo) numa página nova `ADR-0022 · Pixel Rigging` do workspace `Paprika` (`ybtt2h84fl`), e capturar os dois frames em `docs/en-US/assets/boards/ADR-0022/`.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 340 | Criar uma página nova e desenhar dois frames num workspace de 53 mil nós | `create_page` e `create_nodes` em `ybtt2h84fl` levaram mais de dois minutos cada porque a validação e serialização do workspace inteiro rodam em todas as páginas a cada escrita | Validar e serializar apenas as páginas sujas em mutações confinadas a uma página (`create_page`, `create_nodes` com `parentId` numa única página) | P2 |
+| 341 | Desenhar conectores da árvore de bones e ícones em rótulos de texto | O `render_screenshot` avisou sobre glifos ausentes para caracteres Unicode de desenho de caixa/símbolos (`└`, `🦴`) na Inter, que saíram como caixas vazias até serem trocados por ASCII/vetores | Fazer o `lint_design` apontar codepoints ausentes nas fontes embutidas (mesma raiz do #327) | P3 |
+
+- Funcionou: passar `workspaceId: "ybtt2h84fl"` manteve o workspace ativo do mantenedor intacto, e o `render_screenshot` gerou PNGs nítidos de 1440×860 no escuro e no claro diretamente.
