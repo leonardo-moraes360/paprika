@@ -9,6 +9,12 @@ import { Tag } from "./tag";
 export type WorkspaceCardProps = Omit<ComponentProps<"div">, "children" | "title" | "onSelect"> & {
   name: string;
   meta: ReactNode;
+  /** Before the name (a library shows its icon). */
+  icon?: ReactNode;
+  /** After the name, in place of the archived pill (a library shows its version). */
+  badge?: ReactNode;
+  /** A second line under `meta`. */
+  detail?: ReactNode;
   preview: ReactNode;
   active?: boolean;
   activeLabel?: string;
@@ -31,6 +37,9 @@ export function WorkspaceCard({
   className,
   name,
   meta,
+  icon,
+  badge,
+  detail,
   preview,
   active = false,
   activeLabel,
@@ -97,6 +106,7 @@ export function WorkspaceCard({
       </div>
       <div className="flex min-w-0 flex-col gap-1 px-3.5 pt-3 pb-3">
         <div className="flex min-w-0 items-center gap-2">
+          {icon ? <span className="flex shrink-0 text-select [&_svg]:size-4">{icon}</span> : null}
           {renaming ? (
             <Input
               autoFocus
@@ -123,8 +133,10 @@ export function WorkspaceCard({
               {archivedLabel}
             </Pill>
           ) : null}
+          {badge}
         </div>
         <span className="truncate text-sm text-muted">{meta}</span>
+        {detail ? <span className="truncate text-sm text-muted">{detail}</span> : null}
       </div>
     </div>
   );

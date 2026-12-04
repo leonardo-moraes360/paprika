@@ -6,9 +6,11 @@ import { BrandPattern } from "@/components/ui/brand-pattern";
 import { SuggestionDialog, type SuggestionEnvironment } from "@/components/frontends/suggestion";
 import { AboutDialog, shownUpdate, UpdateDialog } from "@/components/frontends/update-notice";
 import { toVersionInfo } from "@/adapters/version";
+import { toLibraryEntries } from "@/adapters/libraries";
 import { toProjectEntries, toWorkspaceEntries } from "@/adapters/workspaces";
 import { errorText } from "@/data/api";
 import { useLiveClient, type LiveClient } from "@/data/live";
+import { useLibraries, useLibraryActions } from "@/data/queries/libraries";
 import { openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
 import { useVersion, useVersionActions } from "@/data/queries/version";
 import { paprikaRepository } from "@/lib/issue-url";
@@ -80,13 +82,17 @@ export function OverviewContainer() {
     live.view(null).catch(() => {});
   }, [live]);
   const workspaces = useMemo(() => toWorkspaceEntries(query.data?.workspaces ?? []), [query.data]);
+  const librariesQuery = useLibraries();
+  const libraryActions = useLibraryActions();
+  const libraries = useMemo(() => toLibraryEntries(librariesQuery.data ?? []), [librariesQuery.data]);
   const folders = query.data?.folders;
   const projects = useMemo(() => toProjectEntries(folders ?? []), [folders]);
   const previews = useMemo(() => {
     const map = new Map<string, readonly PreviewShape[]>();
     for (const workspace of query.data?.workspaces ?? []) if (workspace.preview?.length) map.set(workspace.id, workspace.preview);
+    for (const library of librariesQuery.data ?? []) if (library.preview?.length) map.set(library.id, library.preview);
     return map;
-  }, [query.data]);
+  }, [query.data, librariesQuery.data]);
   const renderPreview = useCallback(
     (workspace: { id: string }): ReactNode => {
       const shapes = previews.get(workspace.id);
@@ -95,7 +101,11 @@ export function OverviewContainer() {
     [previews],
   );
   const { refetch } = query;
-  const onRetry = useCallback(() => void refetch(), [refetch]);
+  const refetchLibraries = librariesQuery.refetch;
+  const onRetry = useCallback(() => {
+    void refetch();
+    void refetchLibraries();
+  }, [refetch, refetchLibraries]);
 
   const [opening, setOpening] = useState(false);
   const transitionMode = useRef<OpenTransitionMode | null>(null);
@@ -128,6 +138,7 @@ export function OverviewContainer() {
     [live, navigate, t],
   );
   const onCreate = useCallback(async (name: string) => onOpen((await actions.create(name)).id), [actions, onOpen]);
+  const onCreateLibrary = useCallback(async (name: string) => onOpen((await libraryActions.create(name)).id), [libraryActions, onOpen]);
   const onRename = useCallback((id: string, name: string) => actions.rename(id, name), [actions]);
   const onDelete = useCallback((id: string) => actions.remove(id), [actions]);
   const onArchive = useCallback((id: string) => actions.archive(id), [actions]);
@@ -180,6 +191,11 @@ export function OverviewContainer() {
           loading={query.isPending}
           error={query.isError ? errorText(query.error) || t("app.overview.loadFailed") : null}
           renderPreview={renderPreview}
+          libraries={libraries}
+          librariesLoading={librariesQuery.isPending}
+          librariesError={librariesQuery.isError ? errorText(librariesQuery.error) || t("app.overview.loadFailed") : null}
+          onCreateLibrary={onCreateLibrary}
+          renderLibraryPreview={renderPreview}
           onRetry={onRetry}
           onOpen={onOpen}
           onCreate={onCreate}

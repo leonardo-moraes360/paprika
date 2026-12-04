@@ -13,6 +13,22 @@ export type WorkspaceEntry = {
   canDelete?: boolean;
 };
 
+export type LibraryEntry = {
+  id: string;
+  name: string;
+  description?: string;
+  components: number;
+  /** Latest published version, 0 when never published. */
+  version: number;
+  /** Shared components changed since that version. */
+  unpublishedChanges?: boolean;
+  /** How many workspaces loaded it. */
+  loadedBy: number;
+  updatedAt: number;
+  archived?: boolean;
+  cover?: string | null;
+};
+
 export type ProjectEntry = {
   id: string;
   name: string;
@@ -32,13 +48,20 @@ export type OverviewLanguage = {
   short?: string;
 };
 
-export type OverviewView = { kind: "workspaces" } | { kind: "archived" } | { kind: "project"; id: string };
+export type OverviewView = { kind: "workspaces" } | { kind: "archived" } | { kind: "libraries" } | { kind: "project"; id: string };
 
 export type ActionResult = void | Promise<unknown>;
 
 export type OverviewProps = {
   workspaces: readonly WorkspaceEntry[];
   projects?: readonly ProjectEntry[];
+  /** Component libraries: with it the sidebar offers "Libraries" and the view lists them (ADR 0007). */
+  libraries?: readonly LibraryEntry[];
+  librariesLoading?: boolean;
+  librariesError?: string | null;
+  /** Creates a library; the owner usually opens it. */
+  onCreateLibrary?: (name: string) => ActionResult;
+  renderLibraryPreview?: (library: LibraryEntry) => ReactNode;
   profile?: OverviewProfile;
   loading?: boolean;
   error?: string | null;

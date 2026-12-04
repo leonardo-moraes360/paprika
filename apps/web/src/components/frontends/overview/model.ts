@@ -1,5 +1,5 @@
 import { relativeParts } from "@/lib/relative-time";
-import type { OverviewView, WorkspaceEntry } from "./types";
+import type { LibraryEntry, OverviewView, WorkspaceEntry } from "./types";
 
 export const workspacesView: OverviewView = { kind: "workspaces" };
 
@@ -16,6 +16,15 @@ export function filterWorkspaces(workspaces: readonly WorkspaceEntry[], view: Ov
     if (view.kind === "project" && workspace.projectId !== view.id) return false;
     return needle === "" || workspace.name.toLocaleLowerCase().includes(needle);
   });
+}
+
+export function filterLibraries(libraries: readonly LibraryEntry[], query: string): LibraryEntry[] {
+  const needle = query.trim().toLocaleLowerCase();
+  return libraries.filter(
+    (library) =>
+      library.archived !== true &&
+      (needle === "" || library.name.toLocaleLowerCase().includes(needle) || (library.description ?? "").toLocaleLowerCase().includes(needle)),
+  );
 }
 
 const units = { seconds: "second", minutes: "minute", hours: "hour", days: "day" } as const;

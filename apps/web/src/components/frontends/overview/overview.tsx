@@ -13,10 +13,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { CreateForm } from "./create-form";
 import { DeleteDialog } from "./delete-dialog";
-import { filterWorkspaces, sameView, workspacesView } from "./model";
+import { filterLibraries, filterWorkspaces, sameView, workspacesView } from "./model";
+import { LibraryItem } from "./library-item";
 import { Sidebar } from "./sidebar";
 import { initialOverviewState, OverviewRegion } from "./store";
-import type { ActionResult, OverviewProps, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
+import type { ActionResult, LibraryEntry, OverviewProps, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
 import { WorkspaceItem } from "./workspace-item";
 
 export function Overview(props: OverviewProps) {
@@ -27,19 +28,25 @@ export function Overview(props: OverviewProps) {
   );
 }
 
-type FailureKind = "create" | "rename" | "delete" | "archive" | "restore" | "cover" | "move" | "project";
+type FailureKind = "create" | "createLibrary" | "rename" | "delete" | "archive" | "restore" | "cover" | "move" | "project";
 type PendingFocus = { removedId: string; targetId: string | null };
 
 const staleFocusMs = 1000;
 const noProjects: readonly ProjectEntry[] = [];
+const noLibraries: readonly LibraryEntry[] = [];
 const gridClasses = "grid list-none grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-6";
 
 function OverviewView({
   workspaces,
   projects = noProjects,
+  libraries,
+  librariesLoading = false,
+  librariesError = null,
+  onCreateLibrary,
+  renderLibraryPreview,
   profile,
-  loading = false,
-  error: listError = null,
+  loading: workspacesLoading = false,
+  error: workspacesError = null,
   view: controlledView,
   defaultView = workspacesView,
   confirmDeleteByName = true,
@@ -72,14 +79,18 @@ function OverviewView({
   className,
 }: OverviewProps) {
   const { t } = useTranslation();
-  const error = listError === null ? null : listError.trim() || t("frontends.overview.unknownError");
   const actions = OverviewRegion.useRegionActions();
   const creating = OverviewRegion.useRegion((s) => s.creating);
   const deletingId = OverviewRegion.useRegion((s) => s.deletingId);
   const [innerView, setInnerView] = useState<OverviewView>(defaultView);
   const [query, setQuery] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
-  const view = controlledView ?? innerView;
+  const requestedView = controlledView ?? innerView;
+  const view = requestedView.kind === "libraries" && libraries === undefined ? workspacesView : requestedView;
+  const libraryView = view.kind === "libraries";
+  const loading = libraryView ? librariesLoading : workspacesLoading;
+  const listError = libraryView ? librariesError : workspacesError;
+  const error = listError === null ? null : listError.trim() || t("frontends.overview.unknownError");
   const root = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const createButton = useRef<HTMLButtonElement>(null);
@@ -113,7 +124,9 @@ function OverviewView({
     [t],
   );
 
-  const visible = useMemo(() => filterWorkspaces(workspaces, view, query), [workspaces, view, query]);
+  const visible = useMemo(() => (libraryView ? [] : filterWorkspaces(workspaces, view, query)), [workspaces, view, query, libraryView]);
+  const visibleLibraries = useMemo(() => (libraryView ? filterLibraries(libraries ?? noLibraries, query) : noLibraries), [libraries, query, libraryView]);
+  const libraryCount = useMemo(() => (libraries === undefined ? undefined : libraries.filter((library) => library.archived !== true).length), [libraries]);
   // The cards are memoized: what they receive must keep its identity while their own data does not change, so the owner's
   // callbacks are read through a ref and the handlers below depend only on `run`.
   const owner = useRef({ onRename, onArchive, onRestore, onChangeCover, onMoveToProject });
@@ -185,17 +198,29 @@ function OverviewView({
     coverInput.current?.click();
   }, []);
 
-  const count = visible.length;
+  const count = libraryView ? visibleLibraries.length : visible.length;
   const archivedView = view.kind === "archived";
   const project = view.kind === "project" ? projects.find((entry) => entry.id === view.id) : undefined;
-  const heading = archivedView ? t("frontends.overview.archivedTitle") : (project?.name ?? t("frontends.overview.title"));
-  const lead = archivedView ? t("frontends.overview.leadArchived", { count }) : t("frontends.overview.leadWorkspaces", { count });
+  const heading = libraryView
+    ? t("frontends.overview.libraries.title")
+    : archivedView
+      ? t("frontends.overview.archivedTitle")
+      : (project?.name ?? t("frontends.overview.title"));
+  const lead = libraryView
+    ? t("frontends.overview.libraries.lead")
+    : archivedView
+      ? t("frontends.overview.leadArchived", { count })
+      : t("frontends.overview.leadWorkspaces", { count });
   const searching = query.trim() !== "";
   const showList = !loading && count > 0;
   // With nothing to list the line is only noise ("0 workspaces. Click to open; F2 renames."): the empty state says it.
-  const supportText = loading ? t("frontends.overview.states.loading") : count === 0 ? null : lead;
+  const supportText = loading ? t("frontends.overview.states.loading") : count === 0 && !libraryView ? null : lead;
 
-  const emptyTitle = searching
+  const emptyTitle = libraryView
+    ? searching
+      ? t("frontends.overview.libraries.noResults")
+      : t("frontends.overview.libraries.empty")
+    : searching
     ? t("frontends.overview.states.noResults")
     : archivedView
       ? t("frontends.overview.states.emptyArchived")
@@ -203,11 +228,15 @@ function OverviewView({
         ? t("frontends.overview.states.emptyProject")
         : t("frontends.overview.states.empty");
 
-  const newButton = (
+  const canCreate = !libraryView || onCreateLibrary !== undefined;
+  const newLabel = libraryView ? t("frontends.overview.libraries.new") : t("frontends.overview.newWorkspace");
+  const newButton = canCreate ? (
     <Button ref={createButton} onClick={actions.openCreate} className="h-9">
-      {t("frontends.overview.newWorkspace")}
+      {newLabel}
     </Button>
-  );
+  ) : null;
+  const submitCreate = (name: string) =>
+    libraryView && onCreateLibrary ? run("createLibrary", () => onCreateLibrary(name)) : run("create", () => onCreate(name));
 
   return (
     <div ref={root} className={cn("flex h-full min-h-0 bg-bg text-fg", className)}>
@@ -215,6 +244,7 @@ function OverviewView({
         view={view}
         workspaces={workspaces}
         projects={projects}
+        libraryCount={libraryCount}
         profile={profile}
         query={query}
         searchRef={searchRef}
@@ -253,8 +283,9 @@ function OverviewView({
             </div>
             {creating ? (
               <CreateForm
+                kind={libraryView ? "library" : "workspace"}
                 onSubmit={async (name) => {
-                  const ok = await run("create", () => onCreate(name));
+                  const ok = await submitCreate(name);
                   if (ok) closeCreate();
                   return ok;
                 }}
@@ -295,7 +326,14 @@ function OverviewView({
             <Spinner className="sr-only" />
           </div>
         ) : null}
-        {showList ? (
+        {showList && libraryView ? (
+          <ul aria-label={t("frontends.overview.libraries.list")} className={gridClasses}>
+            {visibleLibraries.map((library) => (
+              <LibraryItem key={library.id} library={library} preview={renderLibraryPreview?.(library)} buttons={buttons} onOpen={onOpen} />
+            ))}
+          </ul>
+        ) : null}
+        {showList && !libraryView ? (
           <ul aria-label={t("frontends.overview.list")} className={gridClasses}>
             {visible.map((workspace) => (
               <WorkspaceItem
@@ -328,7 +366,7 @@ function OverviewView({
           <EmptyState
             illustration={<EmptyIllustration kind={searching ? "no-results" : "first-use"} />}
             title={emptyTitle}
-            action={!searching && !archivedView && !creating ? <Button onClick={actions.openCreate}>{t("frontends.overview.newWorkspace")}</Button> : undefined}
+            action={!searching && !archivedView && !creating && canCreate ? <Button onClick={actions.openCreate}>{newLabel}</Button> : undefined}
           />
         ) : null}
         <input

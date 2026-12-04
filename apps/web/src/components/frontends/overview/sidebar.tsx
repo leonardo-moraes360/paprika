@@ -1,5 +1,5 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
-import { Archive, Briefcase, Download, Globe, Languages, Layers, Lightbulb, Network, Plus, Upload } from "lucide-react";
+import { Archive, Briefcase, Download, Globe, Languages, Layers, Library, Lightbulb, Network, Plus, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar } from "@/components/ui/avatar";
@@ -21,6 +21,7 @@ export type SidebarProps = {
   view: OverviewView;
   workspaces: readonly WorkspaceEntry[];
   projects: readonly ProjectEntry[];
+  libraryCount?: number;
   profile?: OverviewProfile;
   query: string;
   searchRef: RefObject<HTMLInputElement | null>;
@@ -47,6 +48,7 @@ export function Sidebar({
   view,
   workspaces,
   projects,
+  libraryCount,
   profile,
   query,
   searchRef,
@@ -129,6 +131,15 @@ export function Sidebar({
           active={view.kind === "workspaces"}
           onClick={() => onViewChange({ kind: "workspaces" })}
         />
+        {libraryCount !== undefined ? (
+          <NavItem
+            icon={<Library />}
+            label={t("frontends.overview.sidebar.libraries")}
+            trailing={libraryCount}
+            active={view.kind === "libraries"}
+            onClick={() => onViewChange({ kind: "libraries" })}
+          />
+        ) : null}
         <NavItem
           icon={<Archive />}
           label={t("frontends.overview.sidebar.archived")}
