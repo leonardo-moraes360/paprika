@@ -43,13 +43,14 @@ Depois da correção, o problema é divulgado por um GitHub Security Advisory. V
 O Paprika é uma ferramenta **local**. As premissas do design são:
 
 - O servidor faz bind em `127.0.0.1` por padrão e valida os cabeçalhos `Host` e `Origin` para bloquear DNS rebinding e CSRF de páginas abertas no navegador.
-- **Não há autenticação**. Quem alcança a porta lê e edita o documento.
+- **Ainda não há login** (ele vem com o PAP-A-182, [ADR 0015](adr/0015-acesso-criptografia-backups.md)). Com `PAPRIKA_TOKEN` definido, toda superfície (`/api/*`, `/ws`, `/mcp` e o app) o exige, como `Authorization: Bearer` ou como um cookie do navegador derivado dele; o `serve` recusa `--host` fora do loopback sem ele, a menos que se passe `--insecure-no-auth`. Sem o token, quem alcança a porta lê e edita o documento.
 - Clientes MCP (agentes) são confiáveis para editar o documento, mas a entrada deles é validada (schemas zod no TypeScript, checagens equivalentes no Go) e toda escrita é uma transação atômica.
 - O screenshot roda um Chromium headless que baixa as imagens `https://` referenciadas no documento.
 
 **Dentro do escopo**, por exemplo:
 
 - contornar as checagens de Host/Origin, ou alcançar o servidor a partir de uma página web ou de outra origem;
+- com `PAPRIKA_TOKEN` definido, ler ou alterar dados por qualquer superfície sem o token ou o cookie de acesso;
 - um `.paprika.json`, chamada MCP ou mensagem WebSocket forjada que leve a execução de código, acesso a arquivos fora do documento/banco, injeção de script no canvas ou no HTML/TSX exportado, ou a um crash que corrompa dados;
 - path traversal ou escrita arbitrária de arquivos na CLI, no `import`/`export` ou no store;
 - SSRF ou leitura de arquivos locais pelo pipeline de screenshot além do download documentado de imagens `https://`;
@@ -57,7 +58,8 @@ O Paprika é uma ferramenta **local**. As premissas do design são:
 
 **Fora do escopo**:
 
-- qualquer coisa que exija rodar com `--host 0.0.0.0` (ou outro endereço fora do loopback) em rede não confiável: isso está documentado como inseguro;
+- qualquer coisa que exija rodar com `--insecure-no-auth`, ou publicar a porta do Docker fora do loopback sem `PAPRIKA_TOKEN`, em rede não confiável: isso está documentado como inseguro;
+- num computador com `PAPRIKA_TOKEN` definido, o primeiro navegador local (loopback) que abre o app depois da subida recebe o cookie de acesso: outro usuário local da mesma máquina que abra antes fica com esse acesso;
 - um atacante que já controla sua conta de usuário, a configuração do cliente MCP ou os arquivos em disco;
 - negação de serviço por documentos enormes enviados por um cliente local confiável;
 - vulnerabilidades em dependências de terceiros sem impacto demonstrado no Paprika: reporte essas no projeto de origem.

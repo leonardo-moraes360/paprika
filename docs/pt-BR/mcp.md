@@ -14,11 +14,11 @@ Claude Code:
 claude mcp add --transport http paprika http://127.0.0.1:4777/mcp
 ```
 
-**Token (opcional).** Por padrão o `/mcp` responde a quem alcança a porta, o que basta em `127.0.0.1`. Quando o servidor escuta em outros endereços (`--host 0.0.0.0` com a porta publicada para fora da máquina) ou roda com `--team`, defina `PAPRIKA_MCP_TOKEN` antes do `paprika serve` (ou do `docker compose up -d`): o `/mcp` passa a exigir `Authorization: Bearer <token>` e responde 401 com `WWW-Authenticate: Bearer` sem ele, nas duas eras do protocolo. O canvas, o `/api` e o `/ws` não entram; eles seguem com a checagem de Host/Origin. O log da subida diz qual modo está ligado.
+**Token de acesso (opcional no loopback).** Por padrão o servidor responde a quem alcança a porta, o que basta em `127.0.0.1`. Defina `PAPRIKA_TOKEN` antes do `paprika serve` (ou do `docker compose up -d`) e toda superfície passa a exigi-lo: `/mcp` (nas duas eras do protocolo), `/api/*` (rotas do time inclusive), `/ws` e o app. Agentes mandam `Authorization: Bearer <token>`; sem ele o `/mcp` responde 401 com `WWW-Authenticate: Bearer`. Um navegador abre `http://127.0.0.1:4777/?token=<token>` uma vez: o servidor grava um cookie `HttpOnly` (derivado do token, não o token) e tira o `token` do endereço; o primeiro navegador que abre o app pelo loopback depois da subida ganha o mesmo cookie sem o link. O `GET /api/health` continua aberto, mas responde só `{"ok": true}`. O `serve` recusa `--host` fora do loopback sem token (para forçar: `--insecure-no-auth`). O nome antigo, `PAPRIKA_MCP_TOKEN`, continua valendo. O log da subida diz qual modo está ligado e nunca mostra o token.
 
 ```bash
-export PAPRIKA_MCP_TOKEN="$(openssl rand -hex 32)"
-claude mcp add --transport http paprika http://127.0.0.1:4777/mcp --header "Authorization: Bearer $PAPRIKA_MCP_TOKEN"
+export PAPRIKA_TOKEN="$(openssl rand -hex 32)"
+claude mcp add --transport http paprika http://127.0.0.1:4777/mcp --header "Authorization: Bearer $PAPRIKA_TOKEN"
 ```
 
 **stdio** (agentes que só falam stdio). O processo também sobe o canvas na porta 4777, se estiver livre:

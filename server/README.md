@@ -125,4 +125,4 @@ After changing `packages/core`: `pnpm build && pnpm go:golden`, then make `pnpm 
 
 - Floating-point math (`Math.pow`, `sin`, `cos`) can differ from V8 in the last bit; the fixtures pass today, but a path whose bounds land exactly on a rounding boundary could round differently.
 - The WebSocket error for malformed JSON is worded differently from `JSON.parse`'s message.
-- No authentication: `--host 0.0.0.0` exposes the document to the network.
+- No login yet: without `PAPRIKA_TOKEN` the server answers anyone who reaches the port, so `--host` beyond loopback requires the token (or `--insecure-no-auth`).

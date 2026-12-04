@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -31,15 +32,18 @@ type serveOptions struct {
 	TeamNoRelay bool
 	TeamBind    string
 	ExitOnStdin bool
+	TokenStdin  bool
+	Insecure    bool
 }
 
 type mcpOptions struct {
-	DB   string
-	Doc  string
-	Port int
-	Host string
-	Web  string
-	NoUI bool
+	DB       string
+	Doc      string
+	Port     int
+	Host     string
+	Web      string
+	NoUI     bool
+	Insecure bool
 }
 
 func newServeCmd(h handlers) *cobra.Command {
@@ -65,6 +69,8 @@ func newServeCmd(h handlers) *cobra.Command {
 	cmd.Flags().BoolVar(&o.TeamNoRelay, "team-no-relay", false, "Sem relays públicos nem busca de endereço (só rede local; testes)")
 	cmd.Flags().StringVar(&o.TeamBind, "team-bind", "", "Endereço UDP do endpoint Iroh (ex.: 127.0.0.1:0)")
 	cmd.Flags().BoolVar(&o.ExitOnStdin, "exit-on-stdin-close", false, "Encerra (com saída limpa) quando o stdin fecha: para quem sobe o servidor como processo filho (app desktop)")
+	cmd.Flags().BoolVar(&o.TokenStdin, "token-stdin", false, "Lê a credencial de acesso da primeira linha do stdin (no lugar de $PAPRIKA_TOKEN): para o app desktop")
+	addInsecureFlag(cmd, &o.Insecure)
 	return cmd
 }
 
@@ -85,6 +91,7 @@ func newMCPCmd(h handlers) *cobra.Command {
 	addDocFlag(cmd, &o.Doc)
 	addUIFlags(cmd, &o.Port, &o.Host, &o.Web)
 	cmd.Flags().BoolVar(&o.NoUI, "no-ui", false, "Não sobe o canvas HTTP")
+	addInsecureFlag(cmd, &o.Insecure)
 	return cmd
 }
 
@@ -97,17 +104,17 @@ type serverRun struct {
 	host     string
 	port     int
 	web      string
+	token    string
 }
 
 func (r *serverRun) startUI() error {
 	var err error
 	web := webRoot(r.web)
-	token := strings.TrimSpace(os.Getenv("PAPRIKA_MCP_TOKEN"))
-	r.http, err = server.StartHTTP(r.store, server.HTTPOptions{Host: r.host, Port: r.port, WebRoot: web, Log: logf, Shot: r.shot, Team: r.teamHTTP, MCPToken: token})
+	r.http, err = server.StartHTTP(r.store, server.HTTPOptions{Host: r.host, Port: r.port, WebRoot: web, Log: logf, Shot: r.shot, Team: r.teamHTTP, AccessToken: r.token})
 	if err != nil {
 		return err
 	}
-	logf(mcpAuthLine(token, r.host, r.teamHTTP != nil))
+	logf(accessLine(r.token, r.host, r.teamHTTP != nil))
 	served := web
 	if served == "" {
 		served = "nenhum app construído"
@@ -151,10 +158,26 @@ func openRun(db, doc, host, web string, port int) (*serverRun, string, error) {
 }
 
 func runServe(o serveOptions) error {
+	var stdin io.Reader = os.Stdin
+	token, err := envToken()
+	if err != nil {
+		return err
+	}
+	if o.TokenStdin {
+		buffered := bufio.NewReader(os.Stdin)
+		if token, err = readTokenLine(buffered); err != nil {
+			return err
+		}
+		stdin = buffered
+	}
+	if err := checkExposure(o.Host, token, o.Insecure); err != nil {
+		return err
+	}
 	r, dbPath, err := openRun(o.DB, o.Doc, o.Host, o.Web, o.Port)
 	if err != nil {
 		return err
 	}
+	r.token = token
 	if o.Team {
 		dir := o.TeamDir
 		if dir == "" {
@@ -172,12 +195,9 @@ func runServe(o serveOptions) error {
 	defer stop()
 	if o.ExitOnStdin {
 		signal.Ignore(syscall.SIGPIPE)
-		go stopOnEOF(os.Stdin, stop)
+		go stopOnEOF(stdin, stop)
 	}
 	go server.WatchMemory(ctx, server.ApplyMemoryLimit(logf), logf)
-	if o.Host != "127.0.0.1" && o.Host != "localhost" {
-		logf("AVISO: exposto fora do loopback e sem autenticação.")
-	}
 	if err := r.startUI(); err != nil {
 		return err
 	}
@@ -195,10 +215,20 @@ func stopOnEOF(r io.Reader, stop func()) {
 }
 
 func runMCP(o mcpOptions) error {
+	token, err := envToken()
+	if err != nil {
+		return err
+	}
+	if !o.NoUI {
+		if err := checkExposure(o.Host, token, o.Insecure); err != nil {
+			return err
+		}
+	}
 	r, _, err := openRun(o.DB, o.Doc, o.Host, o.Web, o.Port)
 	if err != nil {
 		return err
 	}
+	r.token = token
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if !o.NoUI {
@@ -222,12 +252,51 @@ func runMCP(o mcpOptions) error {
 	return err
 }
 
-func mcpAuthLine(token, host string, team bool) string {
+func addInsecureFlag(cmd *cobra.Command, insecure *bool) {
+	cmd.Flags().BoolVar(insecure, "insecure-no-auth", false, "Aceita --host fora do loopback sem credencial de acesso (qualquer um na rede abre e altera os dados)")
+}
+
+func isLoopback(host string) bool {
+	return host == "127.0.0.1" || host == "localhost" || host == "::1"
+}
+
+func envToken() (string, error) {
+	token := strings.TrimSpace(os.Getenv("PAPRIKA_TOKEN"))
+	legacy := strings.TrimSpace(os.Getenv("PAPRIKA_MCP_TOKEN"))
+	if token != "" && legacy != "" && token != legacy {
+		return "", fmt.Errorf("PAPRIKA_TOKEN e PAPRIKA_MCP_TOKEN têm valores diferentes; defina só PAPRIKA_TOKEN")
+	}
+	if token == "" {
+		token = legacy
+	}
+	return token, nil
+}
+
+func readTokenLine(r *bufio.Reader) (string, error) {
+	line, err := r.ReadString('\n')
+	token := strings.TrimSpace(line)
+	if token == "" {
+		if err == nil {
+			err = io.ErrUnexpectedEOF
+		}
+		return "", fmt.Errorf("--token-stdin: a primeira linha do stdin deve ter a credencial: %w", err)
+	}
+	return token, nil
+}
+
+func checkExposure(host, token string, insecure bool) error {
+	if token != "" || insecure || isLoopback(host) || os.Getenv("PAPRIKA_BIND_INTERNAL") == "1" {
+		return nil
+	}
+	return fmt.Errorf("--host %s expõe o Paprika fora do loopback sem credencial: defina PAPRIKA_TOKEN (ou use --insecure-no-auth, que deixa qualquer um na rede abrir e alterar os dados)", host)
+}
+
+func accessLine(token, host string, team bool) string {
 	if token != "" {
-		return "MCP HTTP: exige Authorization: Bearer (PAPRIKA_MCP_TOKEN)"
+		return "acesso: credencial exigida em /api, /ws, /mcp e no app (Authorization: Bearer, ou abra o app uma vez com ?token=)"
 	}
-	if team || (host != "127.0.0.1" && host != "localhost" && host != "::1") {
-		return "aviso: /mcp sem token; com --host ou --team, defina PAPRIKA_MCP_TOKEN para exigir Authorization: Bearer"
+	if team || !isLoopback(host) {
+		return "AVISO: sem credencial de acesso; defina PAPRIKA_TOKEN para exigir Authorization: Bearer em /api, /ws e /mcp"
 	}
-	return "MCP HTTP: sem token (só localhost); defina PAPRIKA_MCP_TOKEN para exigir Authorization: Bearer"
+	return "acesso: sem credencial (só localhost); defina PAPRIKA_TOKEN para exigir uma"
 }

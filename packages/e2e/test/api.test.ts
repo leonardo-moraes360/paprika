@@ -3062,8 +3062,8 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
     expect(unknown.body.error).toMatchObject({ code: -32602, message: "Unknown tool: nope" });
   });
 
-  it("PAPRIKA_MCP_TOKEN exige Authorization: Bearer no /mcp, nas duas eras, e deixa o resto aberto", async () => {
-    const guarded = await startServer({ env: { PAPRIKA_MCP_TOKEN: "e2e-token" } });
+  it("PAPRIKA_TOKEN exige a credencial em /mcp (nas duas eras), /api, /ws e no app", async () => {
+    const guarded = await startServer({ env: { PAPRIKA_TOKEN: "e2e-token" } });
     try {
       const open = new Client({ name: "no-token", version: "0" });
       await expect(open.connect(new StreamableHTTPClientTransport(new URL(`${guarded.url}/mcp`)))).rejects.toThrow();
@@ -3080,7 +3080,27 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
       });
       expect(res.status).toBe(401);
       expect(res.headers.get("www-authenticate")).toMatch(/^Bearer/);
-      expect((await fetch(`${guarded.url}/api/health`)).status).toBe(200);
+      const health = await fetch(`${guarded.url}/api/health`);
+      expect(health.status).toBe(200);
+      expect(await health.json()).toEqual({ ok: true });
+      expect((await fetch(`${guarded.url}/api/document`)).status).toBe(401);
+      expect((await fetch(`${guarded.url}/api/team`)).status).toBe(401);
+      expect((await fetch(`${guarded.url}/api/document`, { headers: { Authorization: "Bearer e2e-token" } })).status).toBe(200);
+      const ws = new WebSocket(`${guarded.url.replace("http", "ws")}/ws`);
+      const wsOutcome = await new Promise<string>((resolve) => {
+        ws.addEventListener("open", () => resolve("open"));
+        ws.addEventListener("error", () => resolve("error"));
+      });
+      ws.close();
+      expect(wsOutcome).toBe("error");
+      const link = await fetch(`${guarded.url}/?token=e2e-token`, { redirect: "manual" });
+      expect(link.status).toBe(303);
+      expect(link.headers.get("location")).toBe("/");
+      const cookie = (link.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+      expect(cookie).toMatch(/^paprika_access=/);
+      expect(cookie).not.toContain("e2e-token");
+      expect((await fetch(`${guarded.url}/api/document`, { headers: { Cookie: cookie } })).status).toBe(200);
+      expect((await fetch(`${guarded.url}/`)).status).toBe(401);
     } finally {
       await guarded.stop();
     }

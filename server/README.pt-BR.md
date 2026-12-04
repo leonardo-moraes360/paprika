@@ -125,4 +125,4 @@ Depois de mudar `packages/core`: `pnpm build && pnpm go:golden`, e faça o `pnpm
 
 - Contas de ponto flutuante (`Math.pow`, `sin`, `cos`) podem diferir do V8 no último bit; as fixtures passam hoje, mas um path cujos bounds caiam exatamente num limite de arredondamento poderia arredondar diferente.
 - O erro do WebSocket para JSON malformado tem texto diferente da mensagem do `JSON.parse`.
-- Sem autenticação: `--host 0.0.0.0` expõe o documento na rede.
+- Ainda sem login: sem `PAPRIKA_TOKEN` o servidor responde a quem alcança a porta, então `--host` fora do loopback exige o token (ou `--insecure-no-auth`).

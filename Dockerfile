@@ -269,7 +269,7 @@ COPY --link --chmod=0555 --from=healthcheck /out/healthcheck /app/healthcheck
 COPY --link --from=web /src/apps/web/dist/client/ /app/web/
 COPY --link --chmod=0555 --from=server /out/paprika /app/paprika
 COPY --link --from=server --chown=65532:65532 --chmod=0700 /out/data /data
-ENV PAPRIKA_DB=/data/paprika.db PAPRIKA_WEB_ROOT=/app/web PAPRIKA_INSTALL=docker
+ENV PAPRIKA_DB=/data/paprika.db PAPRIKA_WEB_ROOT=/app/web PAPRIKA_INSTALL=docker PAPRIKA_BIND_INTERNAL=1
 USER 65532:65532
 WORKDIR /data
 VOLUME ["/data"]
@@ -277,7 +277,8 @@ EXPOSE 4777
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/app/healthcheck"]
 ENTRYPOINT ["/app/paprika"]
-# 0.0.0.0 inside the container only; publish it on the host's loopback (-p 127.0.0.1:4777:4777).
+# 0.0.0.0 inside the container only (PAPRIKA_BIND_INTERNAL=1 tells serve so); publish it on the host's loopback
+# (-p 127.0.0.1:4777:4777), or set PAPRIKA_TOKEN before publishing it anywhere else.
 CMD ["serve", "--host", "0.0.0.0", "--port", "4777"]
 
 # ------------------------------------------------------------------ runtime (default): the image above

@@ -1,13 +1,10 @@
 package server
 
-import (
-	"net/http"
-	"testing"
-)
+import "testing"
 
-func TestMCPTokenGuardsOnlyTheMCPEndpoint(t *testing.T) {
+func TestAccessTokenGuardsMCP(t *testing.T) {
 	s, _ := openTemp(t)
-	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0, MCPToken: "s3cret"})
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0, AccessToken: "s3cret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,24 +28,11 @@ func TestMCPTokenGuardsOnlyTheMCPEndpoint(t *testing.T) {
 			t.Errorf("%q: %d", auth, code)
 		}
 	}
-	resp, err := httpGet(srv.URL + "/api/health")
-	if err != nil || resp != 200 {
-		t.Fatalf("/api/health stays open: %d %v", resp, err)
-	}
 }
 
-func TestNoMCPTokenKeepsTheEndpointOpen(t *testing.T) {
+func TestNoAccessTokenKeepsTheEndpointOpen(t *testing.T) {
 	c, _ := startMCPHTTP(t)
 	if code, _, _ := c.post(modernHeaders("tools/list", ""), `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+modernMeta+`}}`); code != 200 {
 		t.Fatalf("open endpoint: %d", code)
 	}
-}
-
-func httpGet(url string) (int, error) {
-	res, err := http.Get(url)
-	if err != nil {
-		return 0, err
-	}
-	res.Body.Close()
-	return res.StatusCode, nil
 }
