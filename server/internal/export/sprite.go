@@ -21,21 +21,26 @@ import (
 )
 
 const (
-	SpriteSheet  = "sheet"
-	SpriteGIF    = "gif"
-	SpriteWebP   = "webp"
-	SpriteFrames = "frames"
-	spriteMaxOut = 8192
+	SpriteSheet     = "sheet"
+	SpriteGIF       = "gif"
+	SpriteWebP      = "webp"
+	SpriteFrames    = "frames"
+	SpriteFilmstrip = "filmstrip"
+	spriteMaxOut    = 8192
 )
 
 type SpriteOptions struct {
-	Format  string
-	Tag     string
-	Layout  string
-	Padding int
-	Scale   int
-	JSON    string
-	Once    bool
+	Format    string
+	Tag       string
+	Layout    string
+	Padding   int
+	Scale     int
+	JSON      string
+	Once      bool
+	Columns   int
+	PlayOrder bool
+	ShowRig   bool
+	Onion     *core.SpriteOnionOptions
 }
 
 type SpriteFile struct {
@@ -56,6 +61,7 @@ type spriteTag struct {
 	Name      string
 	From, To  int
 	Direction string
+	Repeat    *int
 }
 
 type spriteRun struct {
@@ -74,7 +80,12 @@ func spriteTags(sprite *core.Node) []spriteTag {
 		if dir == "" {
 			dir = "forward"
 		}
-		out = append(out, spriteTag{t.Str("name"), int(t.Num("from")), int(t.Num("to")), dir})
+		var rep *int
+		if t.Has("repeat") {
+			r := int(t.Num("repeat"))
+			rep = &r
+		}
+		out = append(out, spriteTag{t.Str("name"), int(t.Num("from")), int(t.Num("to")), dir, rep})
 	}
 	return out
 }
@@ -109,7 +120,7 @@ func selectRun(sprite *core.Node, tag string) (spriteRun, error) {
 		for i := t.From; i <= t.To && i < n; i++ {
 			frames = append(frames, i)
 		}
-		return spriteRun{frames, []spriteTag{{t.Name, 0, len(frames) - 1, t.Direction}}}, nil
+		return spriteRun{frames, []spriteTag{{t.Name, 0, len(frames) - 1, t.Direction, t.Repeat}}}, nil
 	}
 	names := make([]string, len(tags))
 	for i, t := range tags {
@@ -256,8 +267,10 @@ func ExportSprite(doc *core.Document, id, base string, o SpriteOptions) (SpriteR
 			return SpriteResult{}, err
 		}
 		return SpriteResult{Files: []SpriteFile{{base + "-frames.zip", "application/zip", buf.Bytes()}}, Width: w, Height: h, Frames: len(run.frames)}, nil
+	case SpriteFilmstrip:
+		return spriteFilmstrip(doc, sprite, run, durations, w, h, base, o)
 	}
-	return SpriteResult{}, fmt.Errorf("unsupported sprite format %q: expected sheet, gif, webp or frames", o.Format)
+	return SpriteResult{}, fmt.Errorf("unsupported sprite format %q: expected sheet, gif, webp, frames or filmstrip", o.Format)
 }
 
 type sheetRect struct {
@@ -277,6 +290,7 @@ type sheetTag struct {
 	From      int    `json:"from"`
 	To        int    `json:"to"`
 	Direction string `json:"direction"`
+	Repeat    *int   `json:"repeat,omitempty"`
 }
 
 type sheetRigBone struct {
@@ -386,6 +400,15 @@ func spriteSheet(doc *core.Document, sprite *core.Node, run spriteRun, durations
 		return SpriteResult{}, err
 	}
 	imageName := base + "-sheet.png"
+	if o.JSON == "godot" {
+		tres := godotSpriteFrames(run, durations, rects, imageName)
+		return SpriteResult{
+			Files:  []SpriteFile{{imageName, "image/png", pngBuf.Bytes()}, {base + ".tres", "text/plain; charset=utf-8", tres}},
+			Width:  sw,
+			Height: sh,
+			Frames: n,
+		}, nil
+	}
 	tags := make([]sheetTag, 0, len(run.tags))
 	for _, t := range run.tags {
 		tags = append(tags, sheetTag(t))
@@ -405,11 +428,19 @@ func spriteSheet(doc *core.Document, sprite *core.Node, run spriteRun, durations
 		for i, f := range run.frames {
 			frames[i] = aseFrame{fmt.Sprintf("%s %d", base, i), rects[i], false, false, sheetRect{0, 0, w, h}, sheetSize{w, h}, durations[f]}
 		}
+		aseTags := make([]aseFrameTag, 0, len(run.tags))
+		for _, t := range run.tags {
+			at := aseFrameTag{Name: t.Name, From: t.From, To: t.To, Direction: t.Direction}
+			if t.Repeat != nil {
+				at.Repeat = strconv.Itoa(*t.Repeat)
+			}
+			aseTags = append(aseTags, at)
+		}
 		meta = map[string]any{
 			"frames": frames,
 			"meta": map[string]any{
 				"app": "https://paprikaspice.org", "version": "1", "image": imageName, "format": "RGBA8888",
-				"size": sheetSize{sw, sh}, "scale": fmt.Sprint(o.Scale), "frameTags": tags, "layers": []any{}, "slices": []any{},
+				"size": sheetSize{sw, sh}, "scale": fmt.Sprint(o.Scale), "frameTags": aseTags, "layers": spriteSheetLayers(doc, sprite), "slices": []any{},
 			},
 		}
 	} else {
@@ -425,7 +456,10 @@ func spriteSheet(doc *core.Document, sprite *core.Node, run spriteRun, durations
 		for i, f := range run.frames {
 			frames[i] = ownFrame{f, rects[i].X, rects[i].Y, w, h, durations[f]}
 		}
-		m := map[string]any{"image": imageName, "size": sheetSize{sw, sh}, "frameSize": sheetSize{w, h}, "scale": o.Scale, "frames": frames, "tags": tags}
+		m := map[string]any{
+			"image": imageName, "size": sheetSize{sw, sh}, "frameSize": sheetSize{w, h},
+			"scale": o.Scale, "frames": frames, "tags": tags, "animations": spriteSheetAnimations(run, durations),
+		}
 		if rigMeta := spriteSheetRig(doc, sprite, run.frames); rigMeta != nil {
 			m["rig"] = rigMeta
 		}

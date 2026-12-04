@@ -68,6 +68,7 @@ func registerSpriteTools(k spriteToolKit) {
 	registerSpriteEditTools(k)
 	registerSpriteImportTool(k)
 	registerRigTools(k)
+	registerAnimTools(k)
 	k.add("create_sprite", z.Object(
 		z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
 		z.Field{Name: "gridWidth", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
@@ -85,6 +86,7 @@ func registerSpriteTools(k spriteToolKit) {
 			z.Field{Name: "from", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
 			z.Field{Name: "to", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
 			z.Field{Name: "direction", Schema: z.Optional(z.Enum("forward", "reverse", "pingpong", "pingpong_reverse"))},
+			z.Field{Name: "repeat", Schema: z.Optional(z.Int().Min(0).Max(65_535))},
 		)).Max(256))},
 		z.Field{Name: "pixelScale", Schema: z.Optional(z.Int().Min(1).Max(64))},
 		z.Field{Name: "parentId", Schema: z.Optional(z.Nullable(z.String()))},
@@ -660,6 +662,7 @@ func registerSpriteEditTools(k spriteToolKit) {
 			z.Field{Name: "from", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
 			z.Field{Name: "to", Schema: z.Int().Min(0).Max(core.SpriteMaxFrames - 1)},
 			z.Field{Name: "direction", Schema: z.Optional(z.Enum("forward", "reverse", "pingpong", "pingpong_reverse"))},
+			z.Field{Name: "repeat", Schema: z.Optional(z.Int().Min(0).Max(65_535))},
 		)).Max(256))},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
@@ -741,13 +744,17 @@ func registerSpriteEditTools(k spriteToolKit) {
 
 	k.add("export_sprite", z.Object(
 		z.Field{Name: "id", Schema: z.String().Min(1)},
-		z.Field{Name: "format", Schema: z.Default(z.Enum(export.SpriteSheet, export.SpriteGIF, export.SpriteWebP, export.SpriteFrames), export.SpriteSheet)},
+		z.Field{Name: "format", Schema: z.Default(z.Enum(export.SpriteSheet, export.SpriteGIF, export.SpriteWebP, export.SpriteFrames, export.SpriteFilmstrip), export.SpriteSheet)},
 		z.Field{Name: "tag", Schema: z.Optional(z.String().Min(1).Max(100))},
 		z.Field{Name: "layout", Schema: z.Default(z.Enum("rows", "columns", "packed"), "rows")},
 		z.Field{Name: "padding", Schema: z.Default(z.Int().Min(0).Max(64), 0.0)},
 		z.Field{Name: "scale", Schema: z.Default(z.Int().Min(1).Max(64), 1.0)},
-		z.Field{Name: "json", Schema: z.Default(z.Enum("paprika", "aseprite"), "paprika")},
+		z.Field{Name: "json", Schema: z.Default(z.Enum("paprika", "aseprite", "godot"), "paprika")},
 		z.Field{Name: "once", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "columns", Schema: z.Optional(z.Int().Min(1).Max(64))},
+		z.Field{Name: "playOrder", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "showRig", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "onion", Schema: onionFieldSchema()},
 		z.Field{Name: "name", Schema: z.Optional(z.String().Min(1).Max(120))},
 		z.Field{Name: "dir", Schema: z.Optional(z.String().Min(1).Max(500))},
 		workspaceID(),
@@ -760,6 +767,10 @@ func registerSpriteEditTools(k spriteToolKit) {
 		if err != nil {
 			return nil, err
 		}
+		onion, err := parseOnionArg(a)
+		if err != nil {
+			return nil, err
+		}
 		base := spriteBaseName(a.Str("name"))
 		if !a.Has("name") {
 			base = spriteBaseName(sprite.Str("name"))
@@ -767,6 +778,7 @@ func registerSpriteEditTools(k spriteToolKit) {
 		res, err := export.ExportSprite(doc, sprite.Str("id"), base, export.SpriteOptions{
 			Format: a.Str("format"), Tag: a.Str("tag"), Layout: a.Str("layout"),
 			Padding: int(a.Num("padding")), Scale: int(a.Num("scale")), JSON: a.Str("json"), Once: a.Bool("once"),
+			Columns: int(a.Num("columns")), PlayOrder: a.Bool("playOrder"), ShowRig: a.Bool("showRig"), Onion: onion,
 		})
 		if err != nil {
 			return nil, err
@@ -785,7 +797,7 @@ func registerSpriteEditTools(k spriteToolKit) {
 				switch {
 				case strings.HasPrefix(f.Mime, "image/"):
 					content = append(content, jsonv.NewObject("type", "image", "data", base64.StdEncoding.EncodeToString(f.Data), "mimeType", f.Mime))
-				case f.Mime == "application/json":
+				case f.Mime == "application/json" || strings.HasPrefix(f.Mime, "text/"):
 					content = append(content, jsonv.NewObject("type", "text", "text", string(f.Data)))
 				default:
 					content = append(content, jsonv.NewObject("type", "resource", "resource", jsonv.NewObject("uri", "paprika://export/"+f.Name, "mimeType", f.Mime, "blob", base64.StdEncoding.EncodeToString(f.Data))))

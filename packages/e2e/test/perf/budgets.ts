@@ -255,4 +255,15 @@ export const BUDGETS: Record<string, Budget> = {
     enforce: true,
     ticket: "PAP-A-116",
   },
+  spriteOnionFrameMs: {
+    id: "spriteOnionFrameMs",
+    scenario: "sprite",
+    label: "spriteOnionRaster of one frame (before=2, after=2, tinted), 256×256, 8 layers × 24 frames (p95 of 24 frames)",
+    unit: "ms",
+    kind: "exact",
+    limit: 150,
+    today: "95 ms p95 in Node on worst-case 256×256 8-layer sprite (5 composed frames + integer Porter-Duff tint)",
+    enforce: true,
+    ticket: "PAP-A-116",
+  },
 };

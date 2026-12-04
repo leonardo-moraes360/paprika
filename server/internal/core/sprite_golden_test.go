@@ -217,3 +217,108 @@ func TestGoldenSpriteRig(t *testing.T) {
 		eq(t, "undo "+label, jsonv.Stringify(Nodes(back.Doc), ""), jsonv.Stringify(Nodes(base), ""))
 	}
 }
+
+func parseGoldenOnionOpts(o *jsonv.Object) *SpriteOnionOptions {
+	if o == nil {
+		return nil
+	}
+	opts := &SpriteOnionOptions{
+		BeforeColor: o.Str("beforeColor"),
+		AfterColor:  o.Str("afterColor"),
+		Loop:        o.Bool("loop"),
+		Tag:         o.Str("tag"),
+	}
+	if o.Has("before") {
+		v := int(o.Num("before"))
+		opts.Before = &v
+	}
+	if o.Has("after") {
+		v := int(o.Num("after"))
+		opts.After = &v
+	}
+	if o.Has("opacity") {
+		v := o.Num("opacity")
+		opts.Opacity = &v
+	}
+	if o.Has("tint") {
+		v := o.Bool("tint")
+		opts.Tint = &v
+	}
+	return opts
+}
+
+func TestGoldenSpriteAnim(t *testing.T) {
+	g := loadGolden(t)
+	docs := baseDocs(t, g)
+	ac := g.Obj("spriteAnimCases")
+	for _, v := range ac.Arr("sequences") {
+		c := v.(*jsonv.Object)
+		label := c.Str("doc") + "/" + c.Str("id") + "/" + c.Str("tag")
+		got, err := SpritePlaySequence(docs[c.Str("doc")], c.Str("id"), c.Str("tag"))
+		if c.Has("error") {
+			if err == nil {
+				t.Errorf("%s: expected error %q", label, c.Str("error"))
+				continue
+			}
+			eq(t, label, err.Error(), c.Str("error"))
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", label, err)
+			continue
+		}
+		frames := make([]any, len(got.Frames))
+		for i, f := range got.Frames {
+			frames[i] = float64(f)
+		}
+		out := jsonv.NewObject(
+			"frames", frames,
+			"totalDurationMs", float64(got.TotalDurationMs),
+			"fps", got.FPS,
+			"loop", got.Loop,
+			"repeat", nil,
+		)
+		if got.Repeat != nil {
+			out.Set("repeat", float64(*got.Repeat))
+		}
+		if got.Tag != nil {
+			tagObj := jsonv.NewObject("name", got.Tag.Name, "from", float64(got.Tag.From), "to", float64(got.Tag.To), "direction", got.Tag.Direction)
+			if got.Tag.Repeat != nil {
+				tagObj.Set("repeat", float64(*got.Tag.Repeat))
+			}
+			out.Set("tag", tagObj)
+		}
+		eq(t, label, jsonv.Stringify(out, ""), jsonv.Stringify(c.Obj("result"), ""))
+	}
+	for i, v := range ac.Arr("onions") {
+		c := v.(*jsonv.Object)
+		label := c.Str("doc") + "/" + c.Str("id") + "#" + jsonv.FormatNumber(float64(i))
+		got, err := SpriteOnionRaster(docs[c.Str("doc")], c.Str("id"), c.Num("frame"), parseGoldenOnionOpts(c.Obj("options")))
+		if c.Has("error") {
+			if err == nil {
+				t.Errorf("%s: expected error %q", label, c.Str("error"))
+				continue
+			}
+			eq(t, label, err.Error(), c.Str("error"))
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", label, err)
+			continue
+		}
+		out := jsonv.NewObject("width", float64(got.Width), "height", float64(got.Height), "data", intsOf(got.Data))
+		eq(t, label, jsonv.Stringify(out, ""), jsonv.Stringify(c.Obj("result"), ""))
+	}
+	for _, v := range ac.Arr("onionDocs") {
+		c := v.(*jsonv.Object)
+		d, err := SpriteOnionFrameDoc(docs[c.Str("doc")], int(c.Num("frame")), parseGoldenOnionOpts(c.Obj("options")), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		html, _, err := RenderHTML(d, RenderOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		eq(t, "onionDoc "+c.Str("doc"), html, c.Str("html"))
+	}
+}

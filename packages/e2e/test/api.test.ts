@@ -214,7 +214,7 @@ describe("API: MCP", () => {
         "rename_workspace", "render_screenshot", "resize_image", "analyze_image", "compare_reference", "fit_to_reference", "trace_image", "propose_tokens", "set_assets", "set_tokens", "get_design_system", "set_design_rules", "set_workspace_cover", "unarchive_workspace", "undo", "ungroup_nodes", "update_nodes",
         "duplicate_nodes",
         "create_sprite", "paint_pixels", "get_pixels", "set_palette", "edit_frames", "export_sprite", "import_sprite",
-        "set_rig", "pose_rig", "get_rig", "bake_rig",
+        "set_rig", "pose_rig", "get_rig", "bake_rig", "preview_animation",
         "claim_pin", "list_pins", "reply_pin", "resolve_pin", "update_pin", "wait_for_pins",
         "create_library", "list_libraries", "publish_library", "search_components", "get_component",
         "load_library", "unload_library", "get_library_updates", "update_library",
@@ -1694,6 +1694,66 @@ describe("API: MCP", () => {
 
     const bakedF1 = (await call(client, "get_pixels", { id: spriteId, frame: 1 })) as WithStruct;
     expect(bakedF1.structuredContent.rows).toEqual(liveRows1);
+
+    await call(client, "delete_nodes", { ids: [spriteId] });
+  });
+
+  it("pixel art animation suite: preview_animation (filmstrip + onion + rig + staticTransitions) e export_sprite Godot/Aseprite/filmstrip (ADR 0023)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const created = (await call(client, "create_sprite", {
+      name: "AnimBot",
+      gridWidth: 8,
+      gridHeight: 8,
+      palette: ["#ff0000", "#00ff00"],
+      frames: 3,
+      duration: 100,
+      layers: ["Body"],
+      tags: [
+        { name: "walk", from: 0, to: 2, direction: "pingpong" },
+        { name: "hit", from: 1, to: 2, direction: "forward", repeat: 1 },
+      ],
+    })) as WithStruct;
+    expect(created.isError, textOf(created)).toBeFalsy();
+    const { spriteId, layerIds } = created.structuredContent as { spriteId: string; layerIds: string[] };
+    const bodyId = layerIds[0]!;
+    await call(client, "paint_pixels", { id: bodyId, frame: 0, points: [[2, 2, 1], [3, 2, 2]] });
+    await call(client, "set_rig", {
+      id: spriteId,
+      bones: [{ id: "root", name: "Root", parentId: null, x: 2, y: 2, rotation: 0, length: 3 }],
+      bindings: { [bodyId]: "root" },
+    });
+    await call(client, "pose_rig", {
+      id: spriteId,
+      poses: { "1": { root: { dx: 0 } }, "2": { root: { dx: 2 } } },
+      linkCelsFrom: 0,
+    });
+
+    const prev = (await call(client, "preview_animation", { id: spriteId, tag: "walk", onion: { before: 1, after: 1, opacity: 0.4, tint: true } })) as WithStruct;
+    expect(prev.isError, textOf(prev)).toBeFalsy();
+    expect(prev.structuredContent).toMatchObject({
+      spriteId,
+      tag: "walk",
+      frameCount: 4,
+      frames: [0, 1, 2, 1],
+      totalDurationMs: 400,
+      fps: 10,
+      loop: true,
+      showRig: true,
+    });
+    expect(prev.structuredContent.staticTransitions).toEqual([{ step: 1, fromFrame: 0, toFrame: 1 }]);
+    expect(prev.content.some((b) => b.type === "image" && b.mimeType === "image/png")).toBe(true);
+
+    const godot = (await call(client, "export_sprite", { id: spriteId, format: "sheet", json: "godot", scale: 2 })) as WithStruct;
+    expect(godot.isError, textOf(godot)).toBeFalsy();
+    const tres = godot.content.find((b) => b.type === "text" && b.text?.includes("SpriteFrames"))?.text ?? "";
+    expect(tres).toContain('[gd_resource type="SpriteFrames"');
+    expect(tres).toContain('"name": &"walk"');
+    expect(tres).toContain('"name": &"hit"');
+    expect(tres).toContain('"loop": false');
+
+    const film = (await call(client, "export_sprite", { id: spriteId, format: "filmstrip", tag: "walk", playOrder: true, showRig: true, scale: 4 })) as WithStruct;
+    expect(film.isError, textOf(film)).toBeFalsy();
+    expect(film.structuredContent).toMatchObject({ format: "filmstrip", frames: 4 });
 
     await call(client, "delete_nodes", { ids: [spriteId] });
   });

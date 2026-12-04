@@ -9385,6 +9385,64 @@
             "minimum": 0,
             "maximum": 511
           },
+          "onion": {
+            "description": "Sprite onion skinning: true (defaults: before 1, after 1, opacity 0.35, tinted) or an object {before, after, opacity, tint, beforeColor, afterColor, loop, tag}. Composites previous (warm) and next (cool) frames behind the active frame, including live FK rig poses. Not supported with renderer wasm.",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "before": {
+                    "description": "Number of previous frames to show (0 to 8, default 1).",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 8
+                  },
+                  "after": {
+                    "description": "Number of next frames to show (0 to 8, default 1).",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 8
+                  },
+                  "opacity": {
+                    "description": "Base opacity for distance-1 ghost frames (0.05 to 0.95, default 0.35).",
+                    "type": "number",
+                    "minimum": 0.05,
+                    "maximum": 0.95
+                  },
+                  "tint": {
+                    "description": "Tint previous frames warm and next frames cool (default true).",
+                    "type": "boolean"
+                  },
+                  "beforeColor": {
+                    "description": "Hex tint color (#rgb or #rrggbb) for previous frames (default #e11d48).",
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 16
+                  },
+                  "afterColor": {
+                    "description": "Hex tint color (#rgb or #rrggbb) for next frames (default #2563eb).",
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 16
+                  },
+                  "loop": {
+                    "description": "Wrap neighbors around the sprite or tag range (default false).",
+                    "type": "boolean"
+                  },
+                  "tag": {
+                    "description": "Optional tag name to clamp and wrap onion skin neighbors.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
           "compare": {
             "type": "string",
             "description": "PNG, JPEG, GIF or WebP (data URL, raw base64 or a path under PAPRIKA_IMPORT_DIRS) drawn to the right of the screenshot, scaled to the same height"
@@ -15014,6 +15072,12 @@
                     "pingpong",
                     "pingpong_reverse"
                   ]
+                },
+                "repeat": {
+                  "description": "Repeat count (0 or omitted = infinite loop, 1 = play once, N = N passes).",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535
                 }
               },
               "required": [
@@ -16054,6 +16118,12 @@
                     "pingpong",
                     "pingpong_reverse"
                   ]
+                },
+                "repeat": {
+                  "description": "Repeat count (0 or omitted = infinite loop, 1 = play once, N = N passes).",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535
                 }
               },
               "required": [
@@ -16166,7 +16236,7 @@
     {
       "name": "export_sprite",
       "title": "Export sprite",
-      "description": "Exports a sprite (id = the sprite or one of its layers) for a game or an engine: format \"sheet\" (default) is a PNG sprite sheet (layout rows | columns | packed, padding 0–64 px between frames) plus its JSON (json \"paprika\": frames with x/y/w/h/duration and tags; \"aseprite\": Aseprite's hash layout with frames and meta.frameTags, read by common engine importers); \"gif\" and \"webp\" are animations with the recorded durations (exact GIF palette up to 255 colors, pixels under 50% alpha transparent; lossless WebP), looping unless once; \"frames\" is a .zip with one PNG per frame (<name>-1.png …). tag limits it to that tag's frames (played in its direction); scale is a whole number of px per grid pixel (output capped at 8192 px per side). Files are named after name (default the sprite name). Without dir the files come back as content blocks (images as image, the JSON as text, the zip as a resource); with dir they are written under the screenshot directory instead and structuredContent.files gives each path. Same output as /api/sprite and the Export dialog.",
+      "description": "Exports a sprite (id = the sprite or one of its layers) for a game or an engine: format \"sheet\" (default) is a PNG sprite sheet (layout rows | columns | packed, padding 0–64 px between frames) plus metadata (json \"paprika\": frames, tags, animations summary and rig metadata; \"aseprite\": Aseprite hash layout with frames, meta.layers and meta.frameTags; \"godot\": Godot 4 SpriteFrames .tres resource with AtlasTexture sub-resources and tag animations); \"gif\" and \"webp\" are animations with the recorded durations (exact GIF palette up to 255 colors, pixels under 50% alpha transparent; lossless WebP), looping unless once; \"frames\" is a .zip with one PNG per frame (<name>-1.png …); \"filmstrip\" is a labeled contact-sheet PNG with checkerboard transparency, optional playOrder expansion, optional onion skin and optional showRig bone overlay. tag limits it to that tag's frames (played in its direction); scale is a whole number of px per grid pixel (output capped at 8192 px per side). Files are named after name (default the sprite name). Without dir the files come back as content blocks (images as image, JSON/.tres as text, the zip as a resource); with dir they are written under the screenshot directory instead and structuredContent.files gives each path. Same output as /api/sprite and the Export dialog.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -16177,13 +16247,14 @@
             "minLength": 1
           },
           "format": {
-            "description": "sheet (default, PNG plus JSON), gif, webp or frames (a .zip with one PNG per frame).",
+            "description": "sheet (default, PNG plus JSON/.tres), gif, webp, frames (a .zip with one PNG per frame) or filmstrip (labeled contact-sheet PNG).",
             "type": "string",
             "enum": [
               "sheet",
               "gif",
               "webp",
-              "frames"
+              "frames",
+              "filmstrip"
             ],
             "default": "sheet"
           },
@@ -16194,7 +16265,7 @@
             "maxLength": 100
           },
           "layout": {
-            "description": "Sheet layout: rows (default), columns or packed.",
+            "description": "Sheet or filmstrip layout: rows (default), columns or packed.",
             "type": "string",
             "enum": [
               "rows",
@@ -16204,7 +16275,7 @@
             "default": "rows"
           },
           "padding": {
-            "description": "Pixels between frames in the sheet (0 to 64, default 0).",
+            "description": "Pixels between frames in the sheet or filmstrip (0 to 64, default 0).",
             "type": "integer",
             "minimum": 0,
             "maximum": 64,
@@ -16218,17 +16289,90 @@
             "default": 1
           },
           "json": {
-            "description": "Sheet JSON flavor: paprika (default) or aseprite.",
+            "description": "Sheet metadata preset: paprika (default), aseprite or godot (Godot 4 SpriteFrames .tres).",
             "type": "string",
             "enum": [
               "paprika",
-              "aseprite"
+              "aseprite",
+              "godot"
             ],
             "default": "paprika"
           },
           "once": {
             "type": "boolean",
             "description": "Play the animation once instead of looping"
+          },
+          "columns": {
+            "description": "Maximum columns per row when format is filmstrip (1 to 64).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "playOrder": {
+            "description": "When format is filmstrip, expand reverse/pingpong/pingpong_reverse playback order instead of raw frame order.",
+            "type": "boolean"
+          },
+          "showRig": {
+            "description": "When format is filmstrip, draw FK skeleton bones and joint pivots over each cell.",
+            "type": "boolean"
+          },
+          "onion": {
+            "description": "When format is filmstrip, apply onion skinning to each cell (true or {before, after, opacity, tint, beforeColor, afterColor, loop, tag}).",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "before": {
+                    "description": "Number of previous frames to show (0 to 8, default 1).",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 8
+                  },
+                  "after": {
+                    "description": "Number of next frames to show (0 to 8, default 1).",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 8
+                  },
+                  "opacity": {
+                    "description": "Base opacity for distance-1 ghost frames (0.05 to 0.95, default 0.35).",
+                    "type": "number",
+                    "minimum": 0.05,
+                    "maximum": 0.95
+                  },
+                  "tint": {
+                    "description": "Tint previous frames warm and next frames cool (default true).",
+                    "type": "boolean"
+                  },
+                  "beforeColor": {
+                    "description": "Hex tint color (#rgb or #rrggbb) for previous frames (default #e11d48).",
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 16
+                  },
+                  "afterColor": {
+                    "description": "Hex tint color (#rgb or #rrggbb) for next frames (default #2563eb).",
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 16
+                  },
+                  "loop": {
+                    "description": "Wrap neighbors around the sprite or tag range (default false).",
+                    "type": "boolean"
+                  },
+                  "tag": {
+                    "description": "Optional tag name to clamp and wrap onion skin neighbors.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
           },
           "name": {
             "description": "Base name of the exported files (default: the sprite name).",
@@ -17417,6 +17561,212 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "preview_animation",
+      "title": "Preview sprite animation filmstrip",
+      "description": "Renders a labeled contact-sheet filmstrip PNG of a sprite animation cycle (on checkerboard transparency, with frame numbers and durations, optional FK rig bone overlay and optional onion skinning) and returns animation timing, tag summaries, rig status and static transition diagnostics (consecutive playback steps with identical pixels). Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id of the sprite (or one of its layers).",
+            "type": "string",
+            "minLength": 1
+          },
+          "tag": {
+            "description": "Optional animation tag name to inspect.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scale": {
+            "description": "Integer pixel scale per grid pixel (1 to 64). Omit to auto-scale cells to at least 64 px.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "columns": {
+            "description": "Maximum frames per row before wrapping (1 to 64, default 8).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "playOrder": {
+            "description": "Expand reverse/pingpong/pingpong_reverse playback order (default true).",
+            "type": "boolean",
+            "default": true
+          },
+          "showRig": {
+            "description": "Draw FK skeleton bones and joint pivots over each cell (defaults to true when the sprite has a rig).",
+            "type": "boolean"
+          },
+          "onion": {
+            "description": "Optional onion skinning on each cell: true or {before, after, opacity, tint, beforeColor, afterColor, loop, tag}.",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "before": {
+                    "description": "Number of previous frames to show (0 to 8, default 1).",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 8
+                  },
+                  "after": {
+                    "description": "Number of next frames to show (0 to 8, default 1).",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 8
+                  },
+                  "opacity": {
+                    "description": "Base opacity for distance-1 ghost frames (0.05 to 0.95, default 0.35).",
+                    "type": "number",
+                    "minimum": 0.05,
+                    "maximum": 0.95
+                  },
+                  "tint": {
+                    "description": "Tint previous frames warm and next frames cool (default true).",
+                    "type": "boolean"
+                  },
+                  "beforeColor": {
+                    "description": "Hex tint color (#rgb or #rrggbb) for previous frames (default #e11d48).",
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 16
+                  },
+                  "afterColor": {
+                    "description": "Hex tint color (#rgb or #rrggbb) for next frames (default #2563eb).",
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 16
+                  },
+                  "loop": {
+                    "description": "Wrap neighbors around the sprite or tag range (default false).",
+                    "type": "boolean"
+                  },
+                  "tag": {
+                    "description": "Optional tag name to clamp and wrap onion skin neighbors.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "path": {
+            "description": "Write the filmstrip PNG to this path under the screenshot directory instead of returning inline bytes.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "spriteId": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "scale": {
+            "type": "integer"
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "frameCount": {
+            "type": "integer"
+          },
+          "totalDurationMs": {
+            "type": "integer"
+          },
+          "fps": {
+            "type": "number"
+          },
+          "loop": {
+            "type": "boolean"
+          },
+          "repeat": {
+            "type": "integer"
+          },
+          "playOrder": {
+            "type": "boolean"
+          },
+          "showRig": {
+            "type": "boolean"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "rig": {
+            "type": "object"
+          },
+          "onion": {
+            "type": "object"
+          },
+          "staticTransitions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "spriteId",
+          "width",
+          "height",
+          "scale",
+          "frames",
+          "frameCount",
+          "totalDurationMs",
+          "fps",
+          "loop",
+          "playOrder",
+          "showRig",
+          "tags",
+          "staticTransitions"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
       },
       "execution": {
         "taskSupport": "forbidden"

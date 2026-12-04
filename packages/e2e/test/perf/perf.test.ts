@@ -14,7 +14,7 @@ import { BUDGETS } from "./budgets.js";
 import { evaluate, table, writeReport, type Result } from "./report.js";
 import { buildWorstCase, type WorstCase } from "./synthetic.js";
 import { instrument, longTasks, cdpDelta, mcp, measureFrames, median, percentile } from "./helpers.js";
-import { applyOps, createDocument, encodeCel, frameComposer, spriteRaster } from "@paprika/core";
+import { applyOps, createDocument, encodeCel, frameComposer, spriteOnionRaster, spriteRaster } from "@paprika/core";
 
 const hasWeb = existsSync(webDist);
 const log = (m: string) => {
@@ -258,6 +258,12 @@ describe("perf: worst-case document", () => {
       spriteRaster(rigDoc, "rspr", f);
       rigScrub.push(performance.now() - t);
     }
+    const onionScrub: number[] = [];
+    for (let f = 0; f < 24; f++) {
+      const t = performance.now();
+      spriteOnionRaster(doc, "spr", f, { before: 2, after: 2, opacity: 0.35, tint: true });
+      onionScrub.push(performance.now() - t);
+    }
     const starts: number[] = [];
     const moves: number[] = [];
     for (let r = 0; r < 4; r++) {
@@ -307,10 +313,11 @@ describe("perf: worst-case document", () => {
       ws.close();
       const strokeMs = median(stroke.slice(1));
       const strokeBytes = median(bytes.slice(1));
-      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), rigScrubMedianMs: median(rigScrub), rigScrubP95Ms: percentile(rigScrub, 0.95), strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95), recolorMs: recolor, recolorWsBytes: recolorBytes };
+      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), rigScrubMedianMs: median(rigScrub), rigScrubP95Ms: percentile(rigScrub, 0.95), onionMedianMs: median(onionScrub), onionP95Ms: percentile(onionScrub, 0.95), strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95), recolorMs: recolor, recolorWsBytes: recolorBytes };
       assertWithinBudgets([
         record("spriteScrubFrameMs", percentile(scrub, 0.95)),
         record("spriteRigScrubFrameMs", percentile(rigScrub, 0.95)),
+        record("spriteOnionFrameMs", percentile(onionScrub, 0.95)),
         record("spriteStrokeMs", strokeMs),
         record("spriteStrokeWsBytes", strokeBytes),
         record("spritePreviewStartMs", median(starts.slice(1))),

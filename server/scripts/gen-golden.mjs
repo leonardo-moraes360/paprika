@@ -13,7 +13,7 @@ const {
   parseColor, contrastRatio, Op, Document, groupOps, ungroupOps, addPageOps, duplicateOps, combinePathsOps, alignOps, distributeOps, wrapOps, revealOps, importSVG, importHTML, exportSVG,
   diagramOps, shapeOutline, tailwindClassesFor, layout, displayList, measureText, FONT_AVG, normalizePath, pathOrigin,
   pathToSubpaths, subpathsToPath, moveAnchor, moveHandle, pathEditProps, anchorByFlatIndex, roundPathCorners, shapePath, repeatOps, outlineStrokeOps,
-  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc, rigWorldBones, bakeRigOps,
+  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc, rigWorldBones, bakeRigOps, spritePlaySequence, spriteOnionRaster, spriteOnionFrameDoc,
 } = core;
 
 const json = (v) => JSON.stringify(v, null, 2);
@@ -1890,7 +1890,38 @@ const spriteRigCases = {
   }),
 };
 
-const out = { spriteCodec, spriteRasters, spriteFrames, riggedFrames, spriteRigCases, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
+const spriteAnimCases = {
+  sequences: [
+    { doc: "sprites", id: "hero", tag: "" },
+    { doc: "sprites", id: "hero", tag: "walk" },
+    { doc: "sprites", id: "hero", tag: "idle" },
+    { doc: "sprites", id: "hero", tag: "missing" },
+    { doc: "rigged", id: "puppet", tag: "" },
+  ].map((c) => {
+    const r = err(() => spritePlaySequence(docs[c.doc], c.id, c.tag || undefined));
+    return r.ok ? { ...c, result: r.value } : { ...c, error: r.error };
+  }),
+  onions: [
+    { doc: "sprites", id: "hero", frame: 1, options: { before: 1, after: 1, opacity: 0.35, tint: true } },
+    { doc: "sprites", id: "hero", frame: 0, options: { before: 2, after: 2, opacity: 0.5, tint: false, loop: true } },
+    { doc: "sprites", id: "hero", frame: 0, options: { before: 1, after: 1, tag: "walk", loop: true, beforeColor: "#f90", afterColor: "#09f" } },
+    { doc: "rigged", id: "puppet", frame: 1, options: { before: 1, after: 1, opacity: 0.4, tint: true } },
+    { doc: "sprites", id: "hero", frame: 0, options: { before: 9 } },
+    { doc: "sprites", id: "hero", frame: 0, options: { opacity: 0.01 } },
+    { doc: "sprites", id: "hero", frame: 0, options: { beforeColor: "bad" } },
+  ].map((c) => {
+    const r = err(() => spriteOnionRaster(docs[c.doc], c.id, c.frame, c.options));
+    return r.ok
+      ? { ...c, result: { width: r.value.width, height: r.value.height, data: [...r.value.data] } }
+      : { ...c, error: r.error };
+  }),
+  onionDocs: [
+    { doc: "sprites", frame: 1, options: { before: 1, after: 1, opacity: 0.35, tint: true } },
+    { doc: "rigged", frame: 1, options: { before: 1, after: 1, opacity: 0.4, tint: true } },
+  ].map((c) => ({ ...c, html: renderHTML(spriteOnionFrameDoc(docs[c.doc], c.frame, c.options)).html })),
+};
+
+const out = { spriteCodec, spriteRasters, spriteFrames, riggedFrames, spriteRigCases, spriteAnimCases, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
 const dest = join(here, "../internal/core/testdata/golden.json");
 mkdirSync(dirname(dest), { recursive: true });
 writeFileSync(dest, JSON.stringify(out, null, 1) + "\n");

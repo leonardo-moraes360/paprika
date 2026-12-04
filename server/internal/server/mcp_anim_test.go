@@ -1,0 +1,171 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"image/png"
+	"strings"
+	"testing"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+)
+
+type spriteCaptureShot struct {
+	lastDoc *core.Document
+	png     []byte
+}
+
+func (s *spriteCaptureShot) Screenshot(_ context.Context, d *core.Document, _ string, _ float64) ([]byte, int, int, error) {
+	return s.ScreenshotMode(context.Background(), d, "", 1, "")
+}
+
+func (s *spriteCaptureShot) ScreenshotMode(_ context.Context, d *core.Document, rootID string, _ float64, _ string) ([]byte, int, int, error) {
+	s.lastDoc = d
+	if rootID != "" {
+		if n := core.GetNode(d, rootID); n != nil && n.Str("type") == "sprite" {
+			data, err := core.SpritePNG(d, rootID, 0)
+			if err != nil {
+				return nil, 0, 0, err
+			}
+			img, err := png.Decode(bytes.NewReader(data))
+			if err != nil {
+				return nil, 0, 0, err
+			}
+			return data, img.Bounds().Dx(), img.Bounds().Dy(), nil
+		}
+	}
+	return s.png, 2, 2, nil
+}
+
+func TestPreviewAnimationAndDiagnostics(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m,
+		"name", "Runner",
+		"frames", 3.0,
+		"tags", []any{
+			obj("name", "walk", "from", 0.0, "to", 2.0, "direction", "pingpong"),
+			obj("name", "stop", "from", 1.0, "to", 2.0, "direction", "forward", "repeat", 1.0),
+		},
+	)
+	id := sc.Str("spriteId")
+	base := sc.Strings("layerIds")[0]
+	// Paint frame 0 and frame 1 identically, frame 2 differently -> step 1 (0->1) is a static transition.
+	callTool(t, m, "paint_pixels", obj("id", base, "frame", 0.0, "points", []any{[]any{0.0, 0.0, 1.0}}))
+	callTool(t, m, "paint_pixels", obj("id", base, "frame", 1.0, "points", []any{[]any{0.0, 0.0, 1.0}}))
+	callTool(t, m, "paint_pixels", obj("id", base, "frame", 2.0, "points", []any{[]any{3.0, 0.0, 2.0}}))
+
+	r, text := callTool(t, m, "preview_animation", obj("id", id, "tag", "walk", "onion", true))
+	if r == nil {
+		t.Fatal(text)
+	}
+	got := r.Obj("structuredContent")
+	if got.Num("frameCount") != 4 || got.Num("totalDurationMs") != 400 || got.Num("fps") != 10 || !got.Bool("loop") {
+		t.Fatalf("unexpected structuredContent: %v", got)
+	}
+	if len(got.Arr("staticTransitions")) != 1 {
+		t.Fatalf("expected 1 static transition (0->1), got %v", got.Arr("staticTransitions"))
+	}
+	if got.Obj("onion") == nil || got.Obj("onion").Num("before") != 1 {
+		t.Fatalf("expected onion summary, got %v", got)
+	}
+	if !strings.Contains(text, "filmstrip: 4 frame(s)") || !strings.Contains(text, "1 static transition(s)") {
+		t.Fatalf("unexpected text summary: %q", text)
+	}
+	// First content item must be a valid PNG image.
+	imgItem := r.Arr("content")[0].(*jsonv.Object)
+	if imgItem.Str("type") != "image" || imgItem.Str("mimeType") != "image/png" {
+		t.Fatalf("expected inline PNG, got %v", imgItem)
+	}
+	raw, err := base64.StdEncoding.DecodeString(imgItem.Str("data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Bounds().Dx() != int(got.Num("width")) || decoded.Bounds().Dy() != int(got.Num("height")) {
+		t.Fatalf("PNG dimensions %v != %vx%v", decoded.Bounds(), got.Num("width"), got.Num("height"))
+	}
+
+	// Verify one-shot tag repeat=1 sets loop=false.
+	r2, text2 := callTool(t, m, "preview_animation", obj("id", id, "tag", "stop", "path", "anim/stop.png"))
+	if r2 == nil {
+		t.Fatal(text2)
+	}
+	got2 := r2.Obj("structuredContent")
+	if got2.Bool("loop") || got2.Num("repeat") != 1 || got2.Str("path") == "" {
+		t.Fatalf("stop tag preview %v", got2)
+	}
+}
+
+func TestExportSpriteGodotAndFilmstripMCP(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m,
+		"name", "Slime",
+		"frames", 2.0,
+		"tags", []any{obj("name", "hop", "from", 0.0, "to", 1.0, "direction", "forward", "repeat", 1.0)},
+	)
+	id := sc.Str("spriteId")
+	callTool(t, m, "paint_pixels", obj("id", sc.Strings("layerIds")[0], "frame", 0.0, "points", []any{[]any{0.0, 0.0, 1.0}}))
+	callTool(t, m, "paint_pixels", obj("id", sc.Strings("layerIds")[0], "frame", 1.0, "points", []any{[]any{1.0, 0.0, 2.0}}))
+
+	r, text := callTool(t, m, "export_sprite", obj("id", id, "format", "sheet", "json", "godot", "scale", 2.0))
+	if r == nil {
+		t.Fatal(text)
+	}
+	if !strings.Contains(text, `[gd_resource type="SpriteFrames"`) || !strings.Contains(text, `"loop": false`) {
+		t.Fatalf("expected inline .tres in export_sprite, got %q", text)
+	}
+
+	r2, text2 := callTool(t, m, "export_sprite", obj("id", id, "format", "filmstrip", "scale", 4.0, "onion", obj("before", 1.0, "after", 1.0)))
+	if r2 == nil {
+		t.Fatal(text2)
+	}
+	if r2.Obj("structuredContent").Str("format") != "filmstrip" || r2.Obj("structuredContent").Num("frames") != 2 {
+		t.Fatalf("filmstrip result %v", r2.Obj("structuredContent"))
+	}
+}
+
+func TestRenderScreenshotOnionSkin(t *testing.T) {
+	s, _ := openTemp(t)
+	shot := &spriteCaptureShot{}
+	m := NewMCP(s, "agent:test", shot)
+	sc := newSprite(t, m, "frames", 3.0)
+	id := sc.Str("spriteId")
+	base := sc.Strings("layerIds")[0]
+	callTool(t, m, "paint_pixels", obj("id", base, "frame", 0.0, "points", []any{[]any{0.0, 0.0, 1.0}}))
+	callTool(t, m, "paint_pixels", obj("id", base, "frame", 1.0, "points", []any{[]any{1.0, 0.0, 1.0}}))
+	callTool(t, m, "paint_pixels", obj("id", base, "frame", 2.0, "points", []any{[]any{2.0, 0.0, 2.0}}))
+
+	r, text := callTool(t, m, "render_screenshot", obj("rootId", id, "frame", 1.0, "onion", obj("before", 1.0, "after", 1.0, "opacity", 0.5, "tint", true)))
+	if r == nil {
+		t.Fatal(text)
+	}
+	if !strings.Contains(text, "onion skin") {
+		t.Fatalf("expected onion skin note in summary, got %q", text)
+	}
+	if r.Obj("structuredContent").Obj("onion") == nil {
+		t.Fatalf("expected onion in structuredContent: %v", r.Obj("structuredContent"))
+	}
+	// Verify the shot received the onion-composited raster (ghosts at x=0 and x=2, active pixel at x=1).
+	imgItem := r.Arr("content")[0].(*jsonv.Object)
+	raw, _ := base64.StdEncoding.DecodeString(imgItem.Str("data"))
+	img, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, a0 := img.At(0, 0).RGBA(); a0 == 0 {
+		t.Fatal("expected previous frame ghost pixel at (0,0)")
+	}
+	if _, _, _, a1 := img.At(1, 0).RGBA(); a1 != 0xffff {
+		t.Fatal("expected current frame opaque pixel at (1,0)")
+	}
+	if _, _, _, a2 := img.At(2, 0).RGBA(); a2 == 0 {
+		t.Fatal("expected next frame ghost pixel at (2,0)")
+	}
+}
