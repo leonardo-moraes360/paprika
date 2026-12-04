@@ -206,6 +206,22 @@ function OverviewView({
     coverInput.current?.click();
   }, []);
 
+  const libraryCard = (library: LibraryEntry) => (
+    <LibraryItem
+      key={library.id}
+      library={library}
+      preview={renderLibraryPreview?.(library)}
+      buttons={buttons}
+      onOpen={onOpen}
+      onRename={renameCard}
+      onRequestDelete={requestDelete}
+      onArchive={archiveCard}
+      onRestore={restoreCard}
+      onPickCover={pickCover}
+      onRemoveCover={removeCover}
+    />
+  );
+
   const count = libraryView ? visibleLibraries.length : visible.length + archivedLibraries.length;
   const project = view.kind === "project" ? projects.find((entry) => entry.id === view.id) : undefined;
   const heading = libraryView
@@ -341,21 +357,7 @@ function OverviewView({
         ) : null}
         {showList && libraryView ? (
           <ul aria-label={t("frontends.overview.libraries.list")} className={gridClasses}>
-            {visibleLibraries.map((library) => (
-              <LibraryItem
-                key={library.id}
-                library={library}
-                preview={renderLibraryPreview?.(library)}
-                buttons={buttons}
-                onOpen={onOpen}
-                onRename={renameCard}
-                onRequestDelete={requestDelete}
-                onArchive={archiveCard}
-                onRestore={restoreCard}
-                onPickCover={pickCover}
-                onRemoveCover={removeCover}
-              />
-            ))}
+            {visibleLibraries.map(libraryCard)}
           </ul>
         ) : null}
         {showList && !libraryView ? (
@@ -383,21 +385,7 @@ function OverviewView({
         ) : null}
         {showList && archivedLibraries.length > 0 ? (
           <ul aria-label={t("frontends.overview.libraries.archivedList")} className={gridClasses}>
-            {archivedLibraries.map((library) => (
-              <LibraryItem
-                key={library.id}
-                library={library}
-                preview={renderLibraryPreview?.(library)}
-                buttons={buttons}
-                onOpen={onOpen}
-                onRename={renameCard}
-                onRequestDelete={requestDelete}
-                onArchive={archiveCard}
-                onRestore={restoreCard}
-                onPickCover={pickCover}
-                onRemoveCover={removeCover}
-              />
-            ))}
+            {archivedLibraries.map(libraryCard)}
           </ul>
         ) : null}
         {!loading && count === 0 && error === null && archivedView && !searching ? (

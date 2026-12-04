@@ -1,10 +1,10 @@
-import { Ellipsis, Library } from "lucide-react";
+import { Library } from "lucide-react";
 import { memo, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { IconButton } from "@/components/ui/icon-button";
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { Pill } from "@/components/ui/pill";
 import { WorkspaceCard } from "@/components/ui/workspace-card";
+import { CardMenu } from "./card-menu";
 import { useCardRename } from "./card-rename";
 import { CoverPreview } from "./preview";
 import type { LibraryEntry } from "./types";
@@ -59,21 +59,13 @@ export const LibraryItem = memo(function LibraryItem({ library, preview, buttons
         onRenameCancel={() => finishRename(null)}
         menu={
           renaming || !hasMenu ? null : (
-            <Menu pendingAnnouncement={t("common.working")}>
-              <MenuTrigger render={<IconButton size="sm" bordered aria-label={t("frontends.overview.card.more")} className="bg-popover" />}>
-                <Ellipsis aria-hidden="true" />
-              </MenuTrigger>
-              <MenuContent align="end" className="w-63.75">
-                <MenuItem shortcut="Enter" onSelect={() => onOpen(id)}>
-                  {t("frontends.overview.card.open")}
-                </MenuItem>
-                <MenuItem shortcut="F2" onSelect={startRename}>
-                  {t("frontends.overview.card.rename")}
-                </MenuItem>
-                {onPickCover ? (
-                  <MenuItem onSelect={() => onPickCover(id)}>{library.cover ? t("frontends.overview.card.changeCover") : t("frontends.overview.card.addCover")}</MenuItem>
-                ) : null}
-                {library.cover && onRemoveCover ? <MenuItem onSelect={() => onRemoveCover(id)}>{t("frontends.overview.card.removeCover")}</MenuItem> : null}
+            <CardMenu
+              cover={!!library.cover}
+              onOpen={() => onOpen(id)}
+              onRename={startRename}
+              {...(onPickCover ? { onPickCover: () => onPickCover(id) } : {})}
+              {...(onRemoveCover ? { onRemoveCover: () => onRemoveCover(id) } : {})}
+            >
                 <MenuSeparator />
                 {archived ? (
                   <MenuItem disabled={!onRestore} onSelect={() => onRestore?.(id)}>
@@ -87,8 +79,7 @@ export const LibraryItem = memo(function LibraryItem({ library, preview, buttons
                 <MenuItem destructive shortcut={inUse ? undefined : "Del"} disabled={inUse || !onRequestDelete} onSelect={() => onRequestDelete?.(id)}>
                   {inUse ? t("frontends.overview.libraries.deleteInUse", { count: library.loadedBy }) : t("frontends.overview.card.delete")}
                 </MenuItem>
-              </MenuContent>
-            </Menu>
+            </CardMenu>
           )
         }
       />

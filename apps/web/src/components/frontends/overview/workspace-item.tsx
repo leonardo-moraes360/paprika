@@ -1,21 +1,10 @@
-import { Ellipsis } from "lucide-react";
 import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { IconButton } from "@/components/ui/icon-button";
-import {
-  Menu,
-  MenuContent,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuTrigger,
-} from "@/components/ui/menu";
+import { MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator } from "@/components/ui/menu";
 import { WorkspaceCard } from "@/components/ui/workspace-card";
 import { relativeTime } from "./model";
 import { CoverPreview } from "./preview";
+import { CardMenu } from "./card-menu";
 import { useCardRename } from "./card-rename";
 import type { ProjectEntry, WorkspaceEntry } from "./types";
 
@@ -130,25 +119,13 @@ export const WorkspaceItem = memo(function WorkspaceItem({
         onRenameCancel={() => finishRename(null)}
         menu={
           renaming ? null : (
-            <Menu pendingAnnouncement={t("common.working")}>
-              <MenuTrigger render={<IconButton size="sm" bordered aria-label={t("frontends.overview.card.more")} className="bg-popover" />}>
-                <Ellipsis aria-hidden="true" />
-              </MenuTrigger>
-              <MenuContent align="end" className="w-63.75">
-                <MenuItem shortcut="Enter" onSelect={() => onOpen(id)}>
-                  {t("frontends.overview.card.open")}
-                </MenuItem>
-                <MenuItem shortcut="F2" onSelect={startRename}>
-                  {t("frontends.overview.card.rename")}
-                </MenuItem>
-                <MenuItem onSelect={() => onPickCover(id)}>
-                  {workspace.cover ? t("frontends.overview.card.changeCover") : t("frontends.overview.card.addCover")}
-                </MenuItem>
-                {workspace.cover ? (
-                  <MenuItem onSelect={() => onRemoveCover(id)}>
-                    {t("frontends.overview.card.removeCover")}
-                  </MenuItem>
-                ) : null}
+            <CardMenu
+              cover={!!workspace.cover}
+              onOpen={() => onOpen(id)}
+              onRename={startRename}
+              onPickCover={() => onPickCover(id)}
+              onRemoveCover={() => onRemoveCover(id)}
+            >
                 {projects.length > 0 ? (
                   <>
                     <MenuSeparator />
@@ -180,8 +157,7 @@ export const WorkspaceItem = memo(function WorkspaceItem({
                 <MenuItem destructive shortcut="Del" disabled={!canDelete} onSelect={() => onRequestDelete(id)}>
                   {t("frontends.overview.card.delete")}
                 </MenuItem>
-              </MenuContent>
-            </Menu>
+            </CardMenu>
           )
         }
       />
