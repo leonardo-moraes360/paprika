@@ -230,6 +230,12 @@ func TestLoadRejectsTamperingAndLooseMode(t *testing.T) {
 func TestWipeClearsKeys(t *testing.T) {
 	ks, _, _ := newStore(t)
 	ks.SetKey("dek", []byte{1, 2, 3})
+	ks.SetKey("gone", []byte{4})
+	ks.DropKey("gone")
+	ks.DropKey("never there")
+	if ks.Key("gone") != nil || ks.Key("dek") == nil {
+		t.Fatal("DropKey dropped the wrong key")
+	}
 	ks.Wipe()
 	if ks.Key("dek") != nil {
 		t.Fatal("key survived Wipe")

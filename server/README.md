@@ -129,7 +129,8 @@ After changing `packages/core`: `pnpm build && pnpm go:golden`, then make `pnpm 
 - `POST /api/auth/setup` `{name, password}` (12 characters or more) returns 6 recovery codes and writes nothing; `POST /api/auth/setup/confirm` `{code}` with one of them writes `<db>.keys` (mode 0600) and the `profile` row, and signs the browser in.
 - After a restart the instance is **locked** (`423`, and a JSON-RPC error on `/mcp`, also for the token). `POST /api/auth/unlock` `{password}` unlocks it and signs in; `{code, newPassword}` spends a recovery code and sets a new password. Five wrong attempts from one address start a wait that doubles up to 15 minutes (`429` with `Retry-After`).
 - Once unlocked, a browser needs its `paprika_session` cookie (`HttpOnly`, `Secure`, `SameSite=Strict`; 24 hours idle, 7 days at most) and agents keep using `PAPRIKA_TOKEN`. `GET /api/auth/state` tells which state the instance is in; `POST /api/auth/logout`, `/lock`, `/password` `{current, new}` and `/recovery-codes` `{password}` do what they say. A password change ends the other sessions.
-- The database is not encrypted yet (PAP-A-186): deleting `<db>.keys` turns the instance back to setup without losing data.
+- With `--team`, the sidecar starts only after the first unlock, with the member key from the keystore ([team sync](../docs/en-US/team-sync.md)).
+- The database is not encrypted yet (PAP-A-186): deleting `<db>.keys` turns the instance back to setup without losing data. In team mode, the member key created in the keystore goes with it, so the instance would need a new invite.
 
 ## Known limitations
 

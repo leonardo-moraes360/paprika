@@ -192,13 +192,23 @@ func runServe(o serveOptions) error {
 		if dir == "" {
 			dir = strings.TrimSuffix(dbPath, filepath.Ext(dbPath)) + ".team"
 		}
-		r.teamSvc, err = team.New(context.Background(), r.store, team.Options{DataDir: dir, Name: o.TeamName, NoRelay: o.TeamNoRelay, Bind: o.TeamBind, Stderr: os.Stderr}, logf)
-		if err != nil {
-			r.store.Close()
-			return fmt.Errorf("time: %w", err)
+		topts := team.Options{DataDir: dir, Name: o.TeamName, NoRelay: o.TeamNoRelay, Bind: o.TeamBind, Stderr: os.Stderr}
+		if r.login != nil {
+			keys := &teamKeys{dir: dir, log: logf}
+			topts.Keys = keys.source()
+			svc := team.NewDeferred(r.store, topts, logf)
+			r.login.OnUnlock = func(v server.Vault) { keys.begin(svc, v) }
+			r.teamSvc = svc
+			logf("time: sobe quando o dono destravar (a chave do membro fica no chaveiro)")
+		} else {
+			r.teamSvc, err = team.New(context.Background(), r.store, topts, logf)
+			if err != nil {
+				r.store.Close()
+				return fmt.Errorf("time: %w", err)
+			}
+			logf(fmt.Sprintf("time: chave %s · dados em %s", r.teamSvc.Sidecar().ID, dir))
 		}
 		r.teamHTTP = r.teamSvc
-		logf(fmt.Sprintf("time: chave %s · dados em %s", r.teamSvc.Sidecar().ID, dir))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

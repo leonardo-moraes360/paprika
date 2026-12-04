@@ -51,6 +51,40 @@ type LoginOptions struct {
 	KeysPath string
 	KDF      keystore.KDF
 	Now      func() time.Time
+	OnUnlock func(Vault)
+}
+
+type Vault interface {
+	Key(name string) []byte
+	SetKeys(set map[string][]byte, drop ...string) error
+}
+
+var ErrLocked = errors.New("this Paprika is locked")
+
+type loginVault struct{ l *login }
+
+func (v loginVault) Key(name string) []byte {
+	v.l.mu.Lock()
+	defer v.l.mu.Unlock()
+	if v.l.ks == nil {
+		return nil
+	}
+	return v.l.ks.Key(name)
+}
+
+func (v loginVault) SetKeys(set map[string][]byte, drop ...string) error {
+	v.l.mu.Lock()
+	defer v.l.mu.Unlock()
+	if v.l.ks == nil {
+		return ErrLocked
+	}
+	for name, value := range set {
+		v.l.ks.SetKey(name, value)
+	}
+	for _, name := range drop {
+		v.l.ks.DropKey(name)
+	}
+	return v.l.ks.Save(v.l.path)
 }
 
 type session struct {
@@ -84,6 +118,7 @@ type login struct {
 	kdf      keystore.KDF
 	now      func() time.Time
 	logf     func(string)
+	onUnlock func(Vault)
 	access   *accessGate
 	internal string
 
@@ -110,6 +145,7 @@ func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(str
 		kdf:      kdf,
 		now:      now,
 		logf:     logf,
+		onUnlock: opts.OnUnlock,
 		access:   access,
 		internal: randomToken(),
 		sessions: map[[32]byte]*session{},
@@ -294,6 +330,12 @@ func (l *login) claimExpiredLocked() bool {
 		l.logf("login: a janela da primeira configuração expirou; reinicie o servidor para abrir outra")
 	}
 	return l.claim.expired
+}
+
+func (l *login) unlocked() {
+	if l.onUnlock != nil {
+		go l.onUnlock(loginVault{l})
+	}
 }
 
 func (l *login) issueSession(w http.ResponseWriter) {
@@ -586,6 +628,7 @@ func (l *login) handleConfirm(c *gin.Context) {
 	l.ks = p.ks
 	l.pending = nil
 	l.claim = nil
+	l.unlocked()
 	clearCookie(c.Writer, SetupCookie)
 	l.issueSession(c.Writer)
 	l.logf(fmt.Sprintf("login: perfil criado e chaveiro gravado em %s (de %s)", l.path, remoteHost(c.Request)))
@@ -653,6 +696,7 @@ func (l *login) handleUnlock(c *gin.Context) {
 	if l.ks == nil {
 		l.ks = ks
 		l.logf("login: destravado com a senha (de " + host + ")")
+		l.unlocked()
 	} else {
 		ks.Wipe()
 	}
@@ -698,11 +742,15 @@ func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
 	l.succeeded(host)
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	wasLocked := l.ks == nil
 	if l.ks != nil {
 		l.ks.Wipe()
 	}
 	l.ks = ks
 	clear(l.sessions)
+	if wasLocked {
+		l.unlocked()
+	}
 	l.issueSession(c.Writer)
 	l.logf(fmt.Sprintf("login: destravado com um código de recuperação, senha trocada (de %s; restam %d códigos)", host, ks.CodesLeft()))
 	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateUnlocked, "recoveryCodesLeft", float64(ks.CodesLeft())), "")

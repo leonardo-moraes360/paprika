@@ -255,6 +255,13 @@ func (ks *Keystore) SetKey(name string, value []byte) {
 	ks.keys[name] = append([]byte(nil), value...)
 }
 
+func (ks *Keystore) DropKey(name string) {
+	if v, ok := ks.keys[name]; ok {
+		clear(v)
+		delete(ks.keys, name)
+	}
+}
+
 func (ks *Keystore) EnsureKey(name string, size int) []byte {
 	if v, ok := ks.keys[name]; ok {
 		return append([]byte(nil), v...)

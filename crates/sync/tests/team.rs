@@ -2,8 +2,8 @@ mod common;
 
 use std::time::Duration;
 
-use common::{start, wait_for};
-use paprika_sync::node::Node;
+use common::{start, start_keyed, wait_for};
+use paprika_sync::node::{KeyInput, Node};
 use serde_json::{Value, json};
 
 fn members(n: &Node) -> Vec<String> {
@@ -360,4 +360,107 @@ async fn an_agent_capped_at_commenter_comments_but_cannot_edit() {
     b.command(&json!({"t": "agents.cap"})).await.unwrap();
     assert!(b.status()["team"]["agentCap"].is_null());
     assert!(!db.path().join("agent-cap").exists());
+}
+
+fn hex32(v: &Value) -> [u8; 32] {
+    hex::decode(v.as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_key_from_stdin_never_touches_the_disk_and_rotates_through_the_reply() {
+    let (da, dc) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (a, _ea) = start(da.path(), "Ana").await;
+    let first = [7u8; 32];
+    let (c, mut ec) = start_keyed(
+        dc.path(),
+        "Carla",
+        KeyInput {
+            key: first,
+            next: None,
+        },
+    )
+    .await;
+    assert_eq!(c.adopted(), None);
+    assert!(
+        !dc.path().join("key").exists(),
+        "a keyed sidecar wrote its key"
+    );
+    a.command(&json!({"t": "team.create", "name": "T"}))
+        .await
+        .unwrap();
+    invite(&a, &c).await;
+    wait_for(&mut ec, |v| v["t"] == "peer" && v["state"] == "connected").await;
+
+    let r = c.command(&json!({"t": "key.rotate"})).await.unwrap();
+    let next = hex32(&r["nextSecret"]);
+    assert!(
+        !dc.path().join("key.next").exists(),
+        "the next key reached the disk"
+    );
+    until("A sees the new key", || {
+        a.status()["team"]["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["key"] == r["new"] && m["rotated"] == true)
+    })
+    .await;
+    c.shutdown().await;
+    drop(c);
+
+    let (c, _ec) = start_keyed(
+        dc.path(),
+        "Carla",
+        KeyInput {
+            key: first,
+            next: Some(next),
+        },
+    )
+    .await;
+    assert_eq!(c.adopted(), Some(true));
+    assert_eq!(c.id().to_string(), r["new"]);
+    c.shutdown().await;
+    drop(c);
+
+    let stranger = [9u8; 32];
+    let (c, _ec) = start_keyed(
+        dc.path(),
+        "Carla",
+        KeyInput {
+            key: next,
+            next: Some(stranger),
+        },
+    )
+    .await;
+    assert_eq!(
+        c.adopted(),
+        Some(false),
+        "a next key outside the team is dropped"
+    );
+    assert_eq!(c.id().to_string(), r["new"]);
+}
+
+#[test]
+fn key_lines_parse_and_reject_bad_input() {
+    let k = KeyInput::parse(&format!(r#"{{"key":"{}"}}"#, "ab".repeat(32))).unwrap();
+    assert_eq!(k.key, [0xab; 32]);
+    assert!(k.next.is_none());
+    let k = KeyInput::parse(&format!(
+        r#"{{"key":"{}","next":"{}"}}"#,
+        "01".repeat(32),
+        "02".repeat(32)
+    ))
+    .unwrap();
+    assert_eq!(k.next, Some([2; 32]));
+    assert!(KeyInput::parse("{}").is_err());
+    assert!(KeyInput::parse(r#"{"key":"zz"}"#).is_err());
+    assert!(KeyInput::parse(r#"{"key":"abcd"}"#).is_err());
+    assert!(KeyInput::parse("not json").is_err());
+    assert!(
+        !format!("{k:?}").contains("0101"),
+        "Debug must not print the key"
+    );
 }

@@ -29,7 +29,7 @@ server/bin/paprika serve --team --team-name Ana
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--team` | off | Start the sidecar and join the team mode. Without it (or without the binary) the server is local only. |
-| `--team-dir` | `<db>.team/` | Key (`key`, mode 0600), team file, invites and the operation log. |
+| `--team-dir` | `<db>.team/` | Key (`key`, mode 0600; with `serve --login` the key lives in the keystore instead, see below), team file, invites and the operation log. |
 | `--team-name` | `$USER` | How the other members see you. |
 | `--team-no-relay` | off | No public relays or DNS address lookup: loopback/LAN only (tests). |
 | `--team-bind` | any | UDP address of the Iroh endpoint, for example `127.0.0.1:0`. |
@@ -255,6 +255,13 @@ as they are):
   (their links carry the old address), sends the team file to the peers and returns; the Go server restarts the
   sidecar, which swaps `key.next` in at start only when the team file has that rotation. The addresses it knew
   are kept in `addrs.json` for the first dials.
+- **With `serve --login`** (PAP-A-182): the sidecar starts only after the owner unlocks the instance, and gets the
+  member key over stdin (`--key-stdin`, a first line `{"key": "<hex>", "next": "<hex>"}`) from the keystore, named
+  `iroh`. A new instance never writes `key`; an old one has its `key` (and `key.next`) copied into the keystore on the
+  first unlock, and the file stays until the migration of PAP-A-187. A rotation returns the new secret to the Go
+  server only (`nextSecret`, stripped from the HTTP reply), which keeps it as `iroh.next`; the next start passes both,
+  the sidecar adopts the next one only when the team file has that rotation and says so in `ready` (`adopted`), and
+  the server promotes or drops it. Locking the instance does not stop a sidecar that is already running.
 
 ## HTTP and WebSocket
 

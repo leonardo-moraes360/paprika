@@ -2,7 +2,9 @@ package team
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -35,17 +37,50 @@ type Service struct {
 }
 
 func New(ctx context.Context, store *server.Store, opts Options, log func(string)) (*Service, error) {
+	t := NewDeferred(store, opts, log)
+	if err := t.Begin(ctx); err != nil {
+		t.sync.close()
+		return nil, err
+	}
+	return t, nil
+}
+
+func NewDeferred(store *server.Store, opts Options, log func(string)) *Service {
 	if log == nil {
 		log = func(string) {}
 	}
 	t := &Service{store: store, opts: opts, log: log, listeners: map[int]func(string){}}
 	t.sync = newSyncer(t)
-	sc, err := Start(ctx, opts, t.onEvent)
+	return t
+}
+
+func (t *Service) start(ctx context.Context) (*Sidecar, error) {
+	sc, err := Start(ctx, t.opts, t.onEvent)
 	if err != nil {
-		t.sync.close()
 		return nil, err
 	}
+	if sc.Adopted != nil && t.opts.Keys != nil && t.opts.Keys.Adopted != nil {
+		if err := t.opts.Keys.Adopted(*sc.Adopted); err != nil {
+			t.log("time: a chave nova não foi gravada no chaveiro: " + err.Error())
+		}
+	}
+	return sc, nil
+}
+
+func (t *Service) Begin(ctx context.Context) error {
+	t.scMu.Lock()
+	if t.sc != nil {
+		t.scMu.Unlock()
+		return nil
+	}
+	sc, err := t.start(ctx)
+	if err != nil {
+		t.scMu.Unlock()
+		return err
+	}
 	t.sc = sc
+	t.scMu.Unlock()
+	store := t.store
 	store.SetWriteGuard(t.guard)
 	t.sync.enqueue(t.sync.start)
 	t.stopDocs = store.OnChange(func(ev server.ChangeEvent) { t.sync.enqueue(func() { t.sync.onChange(ev) }) })
@@ -63,7 +98,7 @@ func New(ctx context.Context, store *server.Store, opts Options, log func(string
 		}
 		_, _ = t.side().Call(c, map[string]any{"t": "presence", "data": data})
 	})
-	return t, nil
+	return nil
 }
 
 func (t *Service) Sidecar() *Sidecar { return t.side() }
@@ -80,16 +115,44 @@ func (t *Service) RotateKey(ctx context.Context) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
+	if res, err = t.keepNextKey(res); err != nil {
+		return nil, err
+	}
 	t.scMu.Lock()
 	defer t.scMu.Unlock()
 	t.sc.Close()
-	sc, err := Start(ctx, t.opts, t.onEvent)
+	sc, err := t.start(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("the key changed but the sidecar did not restart: %w (restart Paprika)", err)
 	}
 	t.sc = sc
 	t.log("time: chave trocada; sidecar reiniciado com " + sc.ID[:8])
 	return res, nil
+}
+
+func (t *Service) keepNextKey(res json.RawMessage) (json.RawMessage, error) {
+	var out map[string]any
+	if err := json.Unmarshal(res, &out); err != nil {
+		return nil, err
+	}
+	secret, ok := out["nextSecret"].(string)
+	if !ok {
+		return res, nil
+	}
+	delete(out, "nextSecret")
+	next, err := hex.DecodeString(secret)
+	if err != nil || len(next) != 32 {
+		return nil, errors.New("the sidecar returned a malformed key")
+	}
+	if t.opts.Keys == nil || t.opts.Keys.Rotated == nil {
+		return nil, errors.New("the sidecar returned a key but nothing keeps it")
+	}
+	if err := t.opts.Keys.Rotated(next); err != nil {
+		clear(next)
+		return nil, fmt.Errorf("the key changed in the team but could not be saved in the keystore (%w): keep Paprika running and try again", err)
+	}
+	clear(next)
+	return json.Marshal(out)
 }
 
 func (t *Service) Close() {

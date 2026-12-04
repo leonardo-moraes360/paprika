@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -511,5 +512,63 @@ func TestScreenshotCookieWorksWithLogin(t *testing.T) {
 	forged.cookies[AccessCookie] = newAccessGate("tok3n").cookie
 	if r := forged.do("GET", "/api/document", nil); r.status != 401 {
 		t.Fatalf("the token-derived browser cookie must not bypass login: %d", r.status)
+	}
+}
+
+func TestOnUnlockGetsAVaultThatPersists(t *testing.T) {
+	s, _ := openTemp(t)
+	keys := filepath.Join(t.TempDir(), "paprika.db.keys")
+	got := make(chan Vault, 4)
+	opts := &LoginOptions{KeysPath: keys, KDF: testKDF, OnUnlock: func(v Vault) { got <- v }}
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0, Login: opts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &loginEnv{srv: srv, store: s, keys: keys, clock: &clock{t: time.Now()}}
+	setupOwner(t, e)
+	var v Vault
+	select {
+	case v = <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("OnUnlock was not called after the first setup")
+	}
+	if len(v.Key("dek")) != 32 {
+		t.Fatal("the vault does not expose the setup keys")
+	}
+	if err := v.SetKeys(map[string][]byte{"iroh": []byte("member key bytes")}); err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+	srv, err = StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0, Login: opts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { srv.Close() })
+	e.srv = srv
+	b := e.browser(t)
+	b.do("POST", "/api/auth/unlock", map[string]string{"password": ownerPassword})
+	select {
+	case v = <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("OnUnlock was not called after an unlock")
+	}
+	if string(v.Key("iroh")) != "member key bytes" {
+		t.Fatal("a key set through the vault did not survive a restart")
+	}
+	if err := v.SetKeys(nil, "iroh"); err != nil || v.Key("iroh") != nil {
+		t.Fatal("drop failed")
+	}
+	b.do("POST", "/api/auth/unlock", map[string]string{"password": ownerPassword})
+	select {
+	case <-got:
+		t.Fatal("logging in on an unlocked instance must not call OnUnlock again")
+	case <-time.After(200 * time.Millisecond):
+	}
+	b.do("POST", "/api/auth/lock", nil)
+	if v.Key("dek") != nil {
+		t.Fatal("a locked vault still hands out keys")
+	}
+	if err := v.SetKeys(map[string][]byte{"x": {1}}); !errors.Is(err, ErrLocked) {
+		t.Fatalf("SetKeys while locked: %v", err)
 	}
 }
