@@ -210,6 +210,9 @@ Every peer checks it when it accepts an envelope, so a role is a permission, not
   the team file, so an action that follows a promotion is never dated before it, even across clock skew.
 - The canvas document of a workspace takes envelopes from editors and admins; `<doc>/pins` also from commenters.
   A refused envelope is counted in `rejected` with the reason `may not write <doc>`.
+- Publishing a version of a shared library (`publish_library`, `POST /api/libraries/<id>/publish`) takes the same
+  write check as an edit: a viewer or commenter is refused (HTTP 403), an agent by its cap; a dry run only reads
+  (PAP-A-149).
 - **Pins live in their own document.** The sidecar splits every change set: `pin` and `reply` changes go to the
   Loro document `<doc>/pins` (log file `<doc>.pins.log`), the rest to the canvas document. A removed pin or reply
   is stored as `{"$deleted": true}` so it can win over an older value. `state` and `remote` overlay `<doc>/pins` on
