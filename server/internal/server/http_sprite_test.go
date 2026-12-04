@@ -47,6 +47,16 @@ func TestHTTPSpriteExport(t *testing.T) {
 		t.Fatalf("json: %d %s", code, body)
 	}
 
+	code, body, _ = httpDo(t, srv, "GET", base+"&part=meta&json=godot&tag=walk", nil, "")
+	if code != 200 || !strings.Contains(body, `[gd_resource type="SpriteFrames"`) || !strings.Contains(body, `"name": &"walk"`) {
+		t.Fatalf("godot: %d %s", code, body)
+	}
+
+	code, body, _ = httpDo(t, srv, "GET", base+"&format=filmstrip&scale=4&onion=true", nil, "")
+	if code != 200 || !bytes.HasPrefix([]byte(body), []byte("\x89PNG")) {
+		t.Fatalf("filmstrip: %d %q", code, body[:min(len(body), 40)])
+	}
+
 	for format, magic := range map[string]string{"gif": "GIF89a", "webp": "RIFF", "frames": "PK"} {
 		code, body, _ = httpDo(t, srv, "GET", base+"&format="+format+"&once=true", nil, "")
 		if code != 200 || !strings.HasPrefix(body, magic) {

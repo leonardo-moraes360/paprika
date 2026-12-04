@@ -3,6 +3,7 @@ import {
   SPRITE_MAX_FRAMES,
   type Document,
   type SpriteCel,
+  type SpriteFramePose,
   type SpriteLayerNode,
   type SpriteNode,
 } from "./schema.js";
@@ -288,6 +289,14 @@ function sortedCels(entries: [number, SpriteCel][]): Record<string, SpriteCel> {
   return out;
 }
 
+function sortedPoses(
+  entries: [number, SpriteFramePose][],
+): Record<string, SpriteFramePose> {
+  const out: Record<string, SpriteFramePose> = {};
+  for (const [k, p] of entries.sort((a, b) => a[0] - b[0])) out[String(k)] = p;
+  return out;
+}
+
 function remap(doc: Document, sprite: SpriteNode, map: (k: number) => number) {
   for (const layer of layersOf(doc, sprite)) {
     const entries = Object.entries(layer.cels).map(
@@ -297,6 +306,12 @@ function remap(doc: Document, sprite: SpriteNode, map: (k: number) => number) {
       ],
     );
     layer.cels = sortedCels(entries);
+  }
+  if (sprite.rig) {
+    const entries = Object.entries(sprite.rig.poses).map(
+      ([k, p]): [number, SpriteFramePose] => [map(Number(k)), p],
+    );
+    sprite.rig = { ...sprite.rig, poses: sortedPoses(entries) };
   }
 }
 
@@ -371,6 +386,13 @@ export function applySpriteFrames(
       checkRange(sprite, op.at, count);
       checkCount(sprite, n + count);
       const end = op.at + count;
+      const poseCopies: [number, SpriteFramePose][] = [];
+      if (sprite.rig) {
+        for (let s = op.at; s < end; s++) {
+          const p = sprite.rig.poses[String(s)];
+          if (p) poseCopies.push([s + count, structuredClone(p)]);
+        }
+      }
       const copies = layersOf(doc, sprite).map((l) => {
         const out: [number, SpriteCel][] = [];
         for (let s = op.at; s < end; s++) {
@@ -391,6 +413,17 @@ export function applySpriteFrames(
         end,
         sprite.frames.slice(op.at, end).map((f) => f.duration),
       );
+      if (sprite.rig && poseCopies.length) {
+        sprite.rig = {
+          ...sprite.rig,
+          poses: sortedPoses([
+            ...Object.entries(sprite.rig.poses).map(
+              ([k, p]): [number, SpriteFramePose] => [Number(k), p],
+            ),
+            ...poseCopies,
+          ]),
+        };
+      }
       layersOf(doc, sprite).forEach((l, i) => {
         if (copies[i]!.length)
           l.cels = sortedCels([
@@ -462,6 +495,24 @@ export function applySpriteFrames(
         .filter((t) => t.from <= t.to);
       if (JSON.stringify(tags) !== JSON.stringify(prevTags))
         inverse.push({ op: "update", id: op.id, props: { tags: prevTags } });
+      if (sprite.rig) {
+        const prevRig = sprite.rig;
+        const nextEntries: [number, SpriteFramePose][] = [];
+        let hadDeletedPose = false;
+        for (const [kStr, p] of Object.entries(prevRig.poses)) {
+          const k = Number(kStr);
+          if (gone(k)) hadDeletedPose = true;
+          else nextEntries.push([shift(k), p]);
+        }
+        if (hadDeletedPose) {
+          inverse.push({
+            op: "update",
+            id: op.id,
+            props: { rig: structuredClone(prevRig) },
+          });
+        }
+        sprite.rig = { ...prevRig, poses: sortedPoses(nextEntries) };
+      }
       const layerInverse: InverseOp[] = [];
       for (const layer of layersOf(doc, sprite)) {
         const restore: Record<string, SpriteCel> = {};

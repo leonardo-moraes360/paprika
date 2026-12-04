@@ -116,7 +116,7 @@ func TestSpriteSheetAsepriteJSONAndTag(t *testing.T) {
 	if ase.Meta.Image != "hero-sheet.png" || ase.Meta.Format != "RGBA8888" || ase.Meta.Scale != "1" || ase.Meta.Size.W != 4 {
 		t.Fatalf("meta %+v", ase.Meta)
 	}
-	if len(ase.Meta.FrameTags) != 1 || ase.Meta.FrameTags[0] != (sheetTag{"walk", 0, 1, "pingpong"}) {
+	if len(ase.Meta.FrameTags) != 1 || ase.Meta.FrameTags[0] != (sheetTag{Name: "walk", From: 0, To: 1, Direction: "pingpong"}) {
 		t.Fatalf("tags %+v", ase.Meta.FrameTags)
 	}
 }
@@ -248,5 +248,177 @@ func TestSpriteExportRejects(t *testing.T) {
 		if _, err := ExportSprite(doc, c.id, "hero", c.o); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Fatalf("%+v: err=%v want %q", c.o, err, c.want)
 		}
+	}
+}
+
+func TestSpriteSheetRigMetadataAndPosedPixels(t *testing.T) {
+	cel := jsonv.NewObject("x", 1.0, "y", 1.0, "w", 1.0, "h", 1.0, "data", core.EncodeCel([]byte{1}, 1))
+	r, err := core.ApplyOps(core.CreateDocument("t", "d"), []any{jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+		"type", "sprite", "id", "s", "name", "Rigged", "gridWidth", 4.0, "gridHeight", 4.0,
+		"palette", []any{jsonv.NewObject("color", "#00000000"), jsonv.NewObject("color", "#ff0000")},
+		"frames", []any{jsonv.NewObject("duration", 100.0), jsonv.NewObject("duration", 100.0)},
+		"rig", jsonv.NewObject(
+			"bones", []any{jsonv.NewObject("id", "root", "name", "Root", "parentId", nil, "x", 1.0, "y", 1.0, "rotation", 0.0, "length", 2.0)},
+			"poses", jsonv.NewObject("1", jsonv.NewObject("root", jsonv.NewObject("dx", 2.0, "dy", 1.0))),
+		),
+		"children", []any{jsonv.NewObject("type", "sprite_layer", "id", "l", "boneId", "root", "cels", jsonv.NewObject("0", cel, "1", jsonv.NewObject("link", 0.0)))},
+	))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := ExportSprite(r.Doc, "s", "rigged", SpriteOptions{Format: SpriteSheet, Scale: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(res.Files[0].Data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Frame 0 at (0..3, 0..3): pixel (1,1) is red.
+	if red, _, _, a := img.At(1, 1).RGBA(); red != 0xffff || a != 0xffff {
+		t.Fatalf("frame 0 pixel (1,1) not red")
+	}
+	// Frame 1 at (4..7, 0..3): shifted by (+2, +1) -> pixel (4+3, 2) = (7, 2) is red, (4+1, 1) is transparent.
+	if red, _, _, a := img.At(7, 2).RGBA(); red != 0xffff || a != 0xffff {
+		t.Fatalf("frame 1 posed pixel (7,2) not red")
+	}
+	if _, _, _, a := img.At(5, 1).RGBA(); a != 0 {
+		t.Fatalf("frame 1 old pixel (5,1) should be transparent")
+	}
+	var meta struct {
+		Rig *sheetRig `json:"rig"`
+	}
+	if err := json.Unmarshal(res.Files[1].Data, &meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta.Rig == nil || len(meta.Rig.Bones) != 1 || meta.Rig.Bones[0].TipX != 3 || meta.Rig.Bindings["l"] != "root" {
+		t.Fatalf("rig meta %+v", meta.Rig)
+	}
+	if _, ok := meta.Rig.Poses["1"]["root"]; !ok {
+		t.Fatalf("rig poses %+v", meta.Rig.Poses)
+	}
+}
+
+func TestSpriteSheetGodotAndAsepriteLayers(t *testing.T) {
+	cel := func(a, b byte) any {
+		return jsonv.NewObject("x", 0.0, "y", 0.0, "w", 2.0, "h", 1.0, "data", core.EncodeCel([]byte{a, b}, 1))
+	}
+	r, err := core.ApplyOps(core.CreateDocument("t", "d"), []any{jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+		"type", "sprite", "id", "s", "name", "Knight", "gridWidth", 2.0, "gridHeight", 1.0,
+		"palette", []any{jsonv.NewObject("color", "#00000000"), jsonv.NewObject("color", "#ff0000"), jsonv.NewObject("color", "#0000ff")},
+		"frames", []any{jsonv.NewObject("duration", 100.0), jsonv.NewObject("duration", 200.0), jsonv.NewObject("duration", 100.0)},
+		"tags", []any{
+			jsonv.NewObject("name", "walk", "from", 0.0, "to", 2.0, "direction", "pingpong"),
+			jsonv.NewObject("name", "slash", "from", 1.0, "to", 2.0, "direction", "reverse", "repeat", 1.0),
+		},
+		"children", []any{
+			jsonv.NewObject("type", "sprite_layer", "id", "body", "name", "Body", "opacity", 0.5, "cels", jsonv.NewObject("0", cel(1, 0), "1", cel(2, 1), "2", cel(0, 2))),
+			jsonv.NewObject("type", "sprite_layer", "id", "ref", "name", "Ref", "reference", true),
+		},
+	))})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	godot, err := ExportSprite(r.Doc, "s", "knight", SpriteOptions{Format: SpriteSheet, Scale: 2, JSON: "godot"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(godot.Files) != 2 || godot.Files[0].Name != "knight-sheet.png" || godot.Files[1].Name != "knight.tres" {
+		t.Fatalf("godot files %+v", godot.Files)
+	}
+	tres := string(godot.Files[1].Data)
+	for _, want := range []string{
+		`[gd_resource type="SpriteFrames" load_steps=5 format=3]`,
+		`path="res://knight-sheet.png"`,
+		`region = Rect2(4, 0, 4, 2)`,
+		`"name": &"walk"`,
+		`"loop": true`,
+		`"speed": 10.0`,
+		`"duration": 2.0`,
+		`"name": &"slash"`,
+		`"loop": false`,
+	} {
+		if !strings.Contains(tres, want) {
+			t.Fatalf("tres missing %q:\n%s", want, tres)
+		}
+	}
+
+	ase, err := ExportSprite(r.Doc, "s", "knight", SpriteOptions{Format: SpriteSheet, Scale: 1, JSON: "aseprite"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var aseMeta struct {
+		Meta struct {
+			Layers    []aseLayer    `json:"layers"`
+			FrameTags []aseFrameTag `json:"frameTags"`
+		} `json:"meta"`
+	}
+	if err := json.Unmarshal(ase.Files[1].Data, &aseMeta); err != nil {
+		t.Fatal(err)
+	}
+	if len(aseMeta.Meta.Layers) != 1 || aseMeta.Meta.Layers[0].Name != "Body" || aseMeta.Meta.Layers[0].Opacity != 128 {
+		t.Fatalf("aseprite layers %+v", aseMeta.Meta.Layers)
+	}
+	if len(aseMeta.Meta.FrameTags) != 2 || aseMeta.Meta.FrameTags[1].Repeat != "1" {
+		t.Fatalf("aseprite tags %+v", aseMeta.Meta.FrameTags)
+	}
+
+	own, err := ExportSprite(r.Doc, "s", "knight", SpriteOptions{Format: SpriteSheet, Scale: 1, JSON: "paprika"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ownMeta struct {
+		Animations []sheetAnimation `json:"animations"`
+	}
+	if err := json.Unmarshal(own.Files[1].Data, &ownMeta); err != nil {
+		t.Fatal(err)
+	}
+	if len(ownMeta.Animations) != 2 || !slices.Equal(ownMeta.Animations[0].Frames, []int{0, 1, 2, 1}) || !ownMeta.Animations[0].Loop || ownMeta.Animations[1].Loop {
+		t.Fatalf("paprika animations %+v", ownMeta.Animations)
+	}
+}
+
+func TestSpriteFilmstripWithOnionAndRigOverlay(t *testing.T) {
+	cel := jsonv.NewObject("x", 1.0, "y", 1.0, "w", 1.0, "h", 1.0, "data", core.EncodeCel([]byte{1}, 1))
+	r, err := core.ApplyOps(core.CreateDocument("t", "d"), []any{jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+		"type", "sprite", "id", "s", "name", "Bot", "gridWidth", 4.0, "gridHeight", 4.0,
+		"palette", []any{jsonv.NewObject("color", "#00000000"), jsonv.NewObject("color", "#ff0000")},
+		"frames", []any{jsonv.NewObject("duration", 100.0), jsonv.NewObject("duration", 100.0), jsonv.NewObject("duration", 100.0)},
+		"tags", []any{jsonv.NewObject("name", "wave", "from", 0.0, "to", 2.0, "direction", "pingpong")},
+		"rig", jsonv.NewObject(
+			"bones", []any{jsonv.NewObject("id", "root", "name", "Root", "parentId", nil, "x", 1.0, "y", 1.0, "rotation", 0.0, "length", 2.0)},
+			"poses", jsonv.NewObject("1", jsonv.NewObject("root", jsonv.NewObject("dx", 1.0)), "2", jsonv.NewObject("root", jsonv.NewObject("dx", 2.0))),
+		),
+		"children", []any{jsonv.NewObject("type", "sprite_layer", "id", "l", "boneId", "root", "cels", jsonv.NewObject("0", cel, "1", jsonv.NewObject("link", 0.0), "2", jsonv.NewObject("link", 0.0)))},
+	))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := 1
+	after := 1
+	plain, err := ExportSprite(r.Doc, "s", "bot", SpriteOptions{Format: SpriteFilmstrip, Tag: "wave", Scale: 8, PlayOrder: true, Columns: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plain.Files) != 1 || plain.Files[0].Name != "bot-filmstrip.png" || plain.Frames != 4 {
+		t.Fatalf("filmstrip %+v", plain)
+	}
+	img, err := png.Decode(bytes.NewReader(plain.Files[0].Data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Bounds().Dx() != plain.Width || img.Bounds().Dy() != plain.Height {
+		t.Fatalf("bounds mismatch %v vs %dx%d", img.Bounds(), plain.Width, plain.Height)
+	}
+	rich, err := ExportSprite(r.Doc, "s", "bot", SpriteOptions{
+		Format: SpriteFilmstrip, Tag: "wave", Scale: 8, PlayOrder: true, Columns: 2, ShowRig: true,
+		Onion: &core.SpriteOnionOptions{Before: &before, After: &after},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(plain.Files[0].Data, rich.Files[0].Data) {
+		t.Fatal("expected rig overlay + onion skin filmstrip to differ from plain filmstrip")
 	}
 }

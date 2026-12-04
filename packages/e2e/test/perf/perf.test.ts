@@ -14,7 +14,7 @@ import { BUDGETS } from "./budgets.js";
 import { evaluate, table, writeReport, type Result } from "./report.js";
 import { buildWorstCase, type WorstCase } from "./synthetic.js";
 import { instrument, longTasks, cdpDelta, mcp, measureFrames, median, percentile } from "./helpers.js";
-import { applyOps, createDocument, encodeCel, frameComposer, spriteRaster } from "@paprika/core";
+import { applyOps, createDocument, encodeCel, frameComposer, spriteOnionRaster, spriteRaster } from "@paprika/core";
 
 const hasWeb = existsSync(webDist);
 const log = (m: string) => {
@@ -232,6 +232,38 @@ describe("perf: worst-case document", () => {
       spriteRaster(doc, "spr", f);
       scrub.push(performance.now() - t);
     }
+    const rigBones = Array.from({ length: 8 }, (_, i) => ({
+      id: `b${i}`, name: `B${i}`, parentId: i === 0 ? null : `b${i - 1}`,
+      x: i === 0 ? 128 : 16, y: i === 0 ? 128 : 0, rotation: 0, length: 16,
+    }));
+    const rigPoses: Record<string, Record<string, { rotation: number }>> = {};
+    for (let f = 0; f < 24; f++) {
+      rigPoses[String(f)] = Object.fromEntries(rigBones.map((b, i) => [b.id, { rotation: (f * 7 + i * 11) % 360 }]));
+    }
+    const rigLayers = Array.from({ length: 8 }, (_, l) => {
+      const px = new Uint8Array(64 * 64);
+      for (let i = 0; i < px.length; i++) px[i] = ((i * 7 + l) >> 3) % 16;
+      const cels: Record<string, unknown> = {
+        "0": { x: 96 + (l % 4) * 16, y: 96 + Math.floor(l / 4) * 16, w: 64, h: 64, data: encodeCel(px, 1) },
+      };
+      for (let f = 1; f < 24; f++) cels[String(f)] = { link: 0 };
+      return { type: "sprite_layer", id: `rl${l}`, boneId: `b${l}`, cels };
+    });
+    const rigDoc = applyOps(createDocument("Rigged", "perfrig"), [
+      { op: "create", node: { type: "sprite", id: "rspr", width: 512, height: 512, gridWidth: size, gridHeight: size, palette, frames: Array.from({ length: 24 }, () => ({ duration: 100 })), rig: { bones: rigBones, poses: rigPoses }, children: rigLayers } as never },
+    ]).doc;
+    const rigScrub: number[] = [];
+    for (let f = 0; f < 24; f++) {
+      const t = performance.now();
+      spriteRaster(rigDoc, "rspr", f);
+      rigScrub.push(performance.now() - t);
+    }
+    const onionScrub: number[] = [];
+    for (let f = 0; f < 24; f++) {
+      const t = performance.now();
+      spriteOnionRaster(doc, "spr", f, { before: 2, after: 2, opacity: 0.35, tint: true });
+      onionScrub.push(performance.now() - t);
+    }
     const starts: number[] = [];
     const moves: number[] = [];
     for (let r = 0; r < 4; r++) {
@@ -281,9 +313,11 @@ describe("perf: worst-case document", () => {
       ws.close();
       const strokeMs = median(stroke.slice(1));
       const strokeBytes = median(bytes.slice(1));
-      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95), recolorMs: recolor, recolorWsBytes: recolorBytes };
+      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), rigScrubMedianMs: median(rigScrub), rigScrubP95Ms: percentile(rigScrub, 0.95), onionMedianMs: median(onionScrub), onionP95Ms: percentile(onionScrub, 0.95), strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95), recolorMs: recolor, recolorWsBytes: recolorBytes };
       assertWithinBudgets([
         record("spriteScrubFrameMs", percentile(scrub, 0.95)),
+        record("spriteRigScrubFrameMs", percentile(rigScrub, 0.95)),
+        record("spriteOnionFrameMs", percentile(onionScrub, 0.95)),
         record("spriteStrokeMs", strokeMs),
         record("spriteStrokeWsBytes", strokeBytes),
         record("spritePreviewStartMs", median(starts.slice(1))),

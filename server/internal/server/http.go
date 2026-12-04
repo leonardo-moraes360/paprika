@@ -779,7 +779,28 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			send(c.Writer, 400, errBody("frame must be a whole number from 0 to "+strconv.Itoa(core.SpriteMaxFrames-1)), "")
 			return
 		}
-		png, _, _, err := opts.Shot.ScreenshotMode(c.Request.Context(), core.SpriteFrameDoc(store.Doc(), frame), c.Query("root"), scale, c.Query("mode"))
+		onion, err := parseOnionQuery(c)
+		if err != nil {
+			send(c.Writer, 400, errBody(err.Error()), "")
+			return
+		}
+		doc := store.Doc()
+		if onion != nil {
+			targetSprite := ""
+			if rid := c.Query("root"); rid != "" {
+				if rn := core.GetNode(doc, rid); rn != nil && rn.Str("type") == "sprite" {
+					targetSprite = rid
+				}
+			}
+			doc, err = core.SpriteOnionFrameDoc(doc, frame, onion, targetSprite)
+			if err != nil {
+				send(c.Writer, 400, errBody(err.Error()), "")
+				return
+			}
+		} else {
+			doc = core.SpriteFrameDoc(doc, frame)
+		}
+		png, _, _, err := opts.Shot.ScreenshotMode(c.Request.Context(), doc, c.Query("root"), scale, c.Query("mode"))
 		if err != nil {
 			logf("erro HTTP: " + err.Error())
 			send(c.Writer, 500, errBody(err.Error()), "")
@@ -878,7 +899,7 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			return
 		}
 		f := res.Files[0]
-		if part == "json" {
+		if part == "json" || part == "meta" {
 			f = res.Files[len(res.Files)-1]
 		}
 		h := c.Writer.Header()
@@ -1587,11 +1608,13 @@ func ServeStdio(ctx context.Context, m *MCP, in io.Reader, out io.Writer) error 
 
 func spriteExportQuery(c *gin.Context) (export.SpriteOptions, string, error) {
 	o := export.SpriteOptions{
-		Format: c.DefaultQuery("format", export.SpriteSheet),
-		Tag:    c.Query("tag"),
-		Layout: c.DefaultQuery("layout", "rows"),
-		JSON:   c.DefaultQuery("json", "paprika"),
-		Once:   c.Query("once") == "true",
+		Format:    c.DefaultQuery("format", export.SpriteSheet),
+		Tag:       c.Query("tag"),
+		Layout:    c.DefaultQuery("layout", "rows"),
+		JSON:      c.DefaultQuery("json", "paprika"),
+		Once:      c.Query("once") == "true",
+		PlayOrder: c.Query("playOrder") == "true",
+		ShowRig:   c.Query("showRig") == "true",
 	}
 	switch o.Layout {
 	case "rows", "columns", "packed":
@@ -1599,19 +1622,19 @@ func spriteExportQuery(c *gin.Context) (export.SpriteOptions, string, error) {
 		return o, "", fmt.Errorf("layout must be rows, columns or packed")
 	}
 	switch o.JSON {
-	case "paprika", "aseprite":
+	case "paprika", "aseprite", "godot":
 	default:
-		return o, "", fmt.Errorf("json must be paprika or aseprite")
+		return o, "", fmt.Errorf("json must be paprika, aseprite or godot")
 	}
 	part := c.DefaultQuery("part", "image")
-	if part != "image" && part != "json" || part == "json" && o.Format != export.SpriteSheet {
-		return o, "", fmt.Errorf("part must be image, or json for the sheet")
+	if part != "image" && part != "json" && part != "meta" || (part == "json" || part == "meta") && o.Format != export.SpriteSheet {
+		return o, "", fmt.Errorf("part must be image, or json/meta for the sheet")
 	}
 	for _, f := range []struct {
 		key  string
 		def  int
 		dest *int
-	}{{"scale", 1, &o.Scale}, {"padding", 0, &o.Padding}} {
+	}{{"scale", 1, &o.Scale}, {"padding", 0, &o.Padding}, {"columns", 0, &o.Columns}} {
 		*f.dest = f.def
 		if raw := c.Query(f.key); raw != "" {
 			v, err := strconv.Atoi(raw)
@@ -1621,6 +1644,11 @@ func spriteExportQuery(c *gin.Context) (export.SpriteOptions, string, error) {
 			*f.dest = v
 		}
 	}
+	onion, err := parseOnionQuery(c)
+	if err != nil {
+		return o, "", err
+	}
+	o.Onion = onion
 	return o, part, nil
 }
 

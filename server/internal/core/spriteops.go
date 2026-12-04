@@ -364,6 +364,18 @@ func remapCels(doc *Document, sprite *Node, m func(int) int) {
 		}
 		layer.Set("cels", celsFrom(entries))
 	}
+	if rig := sprite.Obj("rig"); rig != nil {
+		if poses := rig.Obj("poses"); poses != nil {
+			var entries []celEntry
+			for _, k := range poses.Keys() {
+				n, _ := strconv.Atoi(k)
+				entries = append(entries, celEntry{m(n), poses.Obj(k)})
+			}
+			nr := rig.Spread()
+			nr.Set("poses", celsFrom(entries))
+			sprite.Set("rig", nr)
+		}
+	}
 }
 
 func frameDurations(sprite *Node, from, to int) []any {
@@ -466,6 +478,16 @@ func ApplySpriteFrames(doc *Document, op *jsonv.Object) ([]any, error) {
 			return nil, err
 		}
 		end := at + count
+		var poseCopies []celEntry
+		if rig := sprite.Obj("rig"); rig != nil {
+			if poses := rig.Obj("poses"); poses != nil {
+				for s := at; s < end; s++ {
+					if p := poses.Obj(strconv.Itoa(s)); p != nil {
+						poseCopies = append(poseCopies, celEntry{s + count, jsonv.Clone(p).(*jsonv.Object)})
+					}
+				}
+			}
+		}
 		layers := spriteLayerIDs(doc, sprite)
 		copies := make([][]celEntry, len(layers))
 		for i, lid := range layers {
@@ -482,6 +504,17 @@ func ApplySpriteFrames(doc *Document, op *jsonv.Object) ([]any, error) {
 			}
 		}
 		insertSpriteFrames(doc, sprite, end, frameDurations(sprite, at, end))
+		if rig := sprite.Obj("rig"); rig != nil && len(poseCopies) > 0 {
+			poses := rig.Obj("poses")
+			var entries []celEntry
+			for _, k := range poses.Keys() {
+				n, _ := strconv.Atoi(k)
+				entries = append(entries, celEntry{n, poses.Obj(k)})
+			}
+			nr := rig.Spread()
+			nr.Set("poses", celsFrom(append(entries, poseCopies...)))
+			sprite.Set("rig", nr)
+		}
 		for i, lid := range layers {
 			if len(copies[i]) == 0 {
 				continue
@@ -569,6 +602,26 @@ func ApplySpriteFrames(doc *Document, op *jsonv.Object) ([]any, error) {
 		}
 		if !jsonv.Equal(tags, prevTags) {
 			inverse = append(inverse, jsonv.NewObject("op", "update", "id", id, "props", jsonv.NewObject("tags", prevTags)))
+		}
+		if prevRig := sprite.Obj("rig"); prevRig != nil {
+			var entries []celEntry
+			hadDeletedPose := false
+			if poses := prevRig.Obj("poses"); poses != nil {
+				for _, key := range poses.Keys() {
+					k, _ := strconv.Atoi(key)
+					if gone(k) {
+						hadDeletedPose = true
+					} else {
+						entries = append(entries, celEntry{shift(k), poses.Obj(key)})
+					}
+				}
+			}
+			if hadDeletedPose {
+				inverse = append(inverse, jsonv.NewObject("op", "update", "id", id, "props", jsonv.NewObject("rig", jsonv.Clone(prevRig))))
+			}
+			nr := prevRig.Spread()
+			nr.Set("poses", celsFrom(entries))
+			sprite.Set("rig", nr)
 		}
 		var layerInverse []any
 		for _, lid := range spriteLayerIDs(doc, sprite) {

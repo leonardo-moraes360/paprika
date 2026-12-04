@@ -1966,6 +1966,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "mode", Schema: z.Optional(core.ModeNameSchema)},
 		z.Field{Name: "renderer", Schema: z.Optional(z.Enum("dom", "wasm"))},
 		spriteFrameField(),
+		z.Field{Name: "onion", Schema: onionFieldSchema()},
 		optStr("compare"),
 		z.Field{Name: "grid", Schema: z.Optional(z.Union(z.Bool(), z.Object(
 			z.Field{Name: "step", Schema: z.Optional(z.Number().Positive())},
@@ -1987,7 +1988,27 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if err != nil {
 			return nil, err
 		}
-		d = core.SpriteFrameDoc(d, int(a.Num("frame")))
+		onion, err := parseOnionArg(a)
+		if err != nil {
+			return nil, err
+		}
+		if a.Str("renderer") == "wasm" && onion != nil {
+			return nil, errors.New(`renderer "wasm" paints the canvas as the app shows it and does not take "onion"; omit onion or use renderer "dom"`)
+		}
+		if onion != nil {
+			targetSprite := ""
+			if rid := a.Str("rootId"); rid != "" {
+				if rn := core.GetNode(d, rid); rn != nil && rn.Str("type") == "sprite" {
+					targetSprite = rid
+				}
+			}
+			d, err = core.SpriteOnionFrameDoc(d, int(a.Num("frame")), onion, targetSprite)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			d = core.SpriteFrameDoc(d, int(a.Num("frame")))
+		}
 		var png []byte
 		var w, h int
 		if a.Str("renderer") == "wasm" {
@@ -2069,6 +2090,9 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if usedRegion != nil {
 			shotText += fmt.Sprintf(", region x=%s y=%s %s×%s", formatGridValue(usedRegion.X), formatGridValue(usedRegion.Y), formatGridValue(usedRegion.W), formatGridValue(usedRegion.H))
 		}
+		if onion != nil {
+			shotText += ", onion skin"
+		}
 		extras := func(o *jsonv.Object) {
 			if painter != "" {
 				o.Set("painter", painter)
@@ -2081,6 +2105,9 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			}
 			if usedRegion != nil {
 				o.Set("region", jsonv.NewObject("x", usedRegion.X, "y", usedRegion.Y, "width", usedRegion.W, "height", usedRegion.H))
+			}
+			if onion != nil {
+				o.Set("onion", onionSummaryObject(onion))
 			}
 		}
 		if rel := a.Str("path"); rel != "" {
