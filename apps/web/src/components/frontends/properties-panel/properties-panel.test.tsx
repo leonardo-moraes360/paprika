@@ -853,6 +853,24 @@ describe("Document", () => {
     expect(onSelect).toHaveBeenCalledWith(["t1"]);
   });
 
+  it("a design-rule finding names its rule, uses the suggested token in one update and opens the Design system page", async () => {
+    const user = userEvent.setup();
+    const onOpenDesignSystem = vi.fn();
+    const lint: LintIssue[] = [
+      { rule: "design-rule", severity: "warning", nodeId: "r1", message: "m", ruleId: "r2", check: "token-only", prop: "fill", value: "rgb(200, 64, 31)", source: "local", text: "Colors come from tokens.", suggest: "$brand" },
+      { rule: "design-rule", severity: "warning", nodeId: "f1", message: "m", ruleId: "r1", check: "prefer-component", value: "Home", source: "local", text: "Use Card.", suggest: "c1" },
+    ];
+    const { onApply, onSelect } = setup({ lint, onOpenDesignSystem });
+    await user.click(screen.getByRole("button", { name: /Rule r2 Colors come from tokens\. fill is "rgb\(200, 64, 31\)"; use \$brand\./ }));
+    expect(onSelect).toHaveBeenCalledWith(["r1"]);
+    await user.click(screen.getByRole("button", { name: "Use $brand for fill" }));
+    expect(onApply).toHaveBeenCalledWith([{ op: "update", id: "r1", props: { fill: "$brand" } }], "Use a token from the design system");
+    expect(screen.getByText('"Home" looks like a component; use an instance of it.')).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Use / })).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "See rule r1" }));
+    expect(onOpenDesignSystem).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the empty and the pending review states", async () => {
     const user = userEvent.setup();
     const first = setup({ lint: [] });

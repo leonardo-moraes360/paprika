@@ -106,6 +106,14 @@ Where the code differs from the sketch above, and why:
 - **Inherited rules** come from `(*Store).LoadedLibraries(docID)`, the method the libraries work (PAP-A-146..147) adds; `get_design_system` uses it when it exists. Components with `libraryRef` and tokens with `tokenMeta.library` are marked with that library as their `source`.
 - **Not yet:** team sync does not carry `designSystem` (as it does not carry `tokenMeta` today); it joins team mode with the libraries (PAP-A-149).
 
+## Implementation notes (PAP-A-143 and PAP-A-144, 2026-12-03)
+
+- **One lint rule, `design-rule`,** instead of the `off-token-color`, `off-scale-spacing` and `off-system-font` codes the backlog first named: the finding carries the rule's `check` and `ruleId`, so one code covers every check and the format is the board's (`ruleId`, `check`, `prop`, `value`, `source`, `text`, `suggest`). Severity is `warning`; `lintIgnore: ["design-rule"]` and `ignoreRules` silence it.
+- **What passes:** `token-only` passes a `$token` and neutral values (0, transparent, none, auto, normal); `scale` passes a token of the scale or a literal equal to one of its values; `font` compares the first family of the stack (`Inter, system-ui` passes `font.sans = Inter`); `prefer-component` skips the component, its instances and anything inside them. Instance copies (`sourceId`) and library nodes (`libraryRef`) are not checked: the finding belongs to the component.
+- **The suggestion** is the closest token of the allowed set whose `tokenMeta.type` fits the prop (a token without a type fits any): RGB distance for colors, absolute difference for numbers, same first family for fonts.
+- **Where the app shows it:** in Review (the document's properties panel), not in the node's own field as the board drew it, because Review is where the lint already lives; the Design system page counts local findings per rule.
+- **Inherited sections on the page** stay empty until the libraries work loads libraries in the app; `lint_design` already enforces inherited rules on the server.
+
 ## Consequences
 
 - Agents get one call instead of reading the outline plus a search through nodes plus guessing the rules.

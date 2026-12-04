@@ -1880,7 +1880,12 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "report", Schema: z.Optional(z.Enum("contrast"))},
 		workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
-		d, err := docOf(a)
+		head, err := store.ReadWorkspace(a.Str("workspaceId"))
+		if err != nil {
+			return nil, wsErr(a.Str("workspaceId"), err)
+		}
+		d := head.Doc
+		libs, err := store.inheritedDesignSystems(head.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -1890,7 +1895,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		}
 		roots = append(roots, a.Strings("rootIds")...)
 		seen := map[string]bool{}
-		opts := core.LintOpts{MinSeverity: a.Str("minSeverity")}
+		opts := core.LintOpts{MinSeverity: a.Str("minSeverity"), Inherited: inheritedOf(libs)}
 		for _, id := range roots {
 			if seen[id] {
 				continue

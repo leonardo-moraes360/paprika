@@ -1,4 +1,4 @@
-import { describeDesignSystem, renderHTML, tokenValue, type DesignRule, type DesignSource, type DesignSystemView, type Document, type Op } from "@paprika/core";
+import { describeDesignSystem, designLint, renderHTML, tokenValue, type DesignRule, type DesignSource, type DesignSystemView, type Document, type Op } from "@paprika/core";
 import type { DsComponent, DsComponentGroup, DsLibrary, DsRule, DsSection, DsToken, DsTokenGroup, DsTokenKind, DsRuleOptions } from "@/components/frontends/design-system";
 
 const sourceKey = (source: DesignSource) => (source === "local" ? "local" : `${source.libraryId}@${source.version}`);
@@ -164,4 +164,15 @@ export function deleteRuleOp(doc: Document, id: string): Op {
   if (rules.length > 0) ds.rules = rules;
   else delete ds.rules;
   return { op: "set_design_system", designSystem: ds.pages || ds.groups || ds.rules ? ds : null };
+}
+
+/** How many design-rule findings each local rule has now (PAP-A-144), for the counts on the Design system page. */
+export function ruleFindingCounts(doc: Document): Record<string, number> {
+  const counts: Record<string, number> = {};
+  if (!doc.designSystem?.rules?.some((r) => r.check)) return counts;
+  for (const r of doc.designSystem.rules) if (r.check) counts[r.id] = 0;
+  for (const f of designLint(doc, Object.keys(doc.nodes))) {
+    if (f.source === "local") counts[f.ruleId] = (counts[f.ruleId] ?? 0) + 1;
+  }
+  return counts;
 }
