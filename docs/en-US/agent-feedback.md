@@ -1473,3 +1473,15 @@ Task: draw the Pixel Rigging UI (dark and light 1440×860 frames showing the flo
 | 341 | Draw bone-tree connectors and icons in text labels | `render_screenshot` warned about missing glyphs for Unicode box-drawing / symbol characters (`└`, `🦴`) in Inter, which rendered as tofu boxes until replaced with ASCII/vector shapes | Have `lint_design` flag codepoints missing from the embedded fonts (same root as #327) | P3 |
 
 - Fine: passing `workspaceId: "ybtt2h84fl"` kept the maintainer's active workspace untouched, and `render_screenshot` produced crisp 1440×860 dark and light PNGs directly.
+
+## 2026-12-04 · Settings panel board (PAP-A-184, cloud test server, then the local Paprika)
+
+Task: draw the settings page (Profile, Security, Agents, Backups, Team), its dialogs (new agent, token shown once, revoke, new recovery codes), the entry point and the rules, in dark and light, with `docs/en-US/design/draw-settings.mjs`.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 342 | Wrap helper text under a field | A wrapped text in a fixed-width column hugs to one line high unless the script sets its height, so `draw-settings.mjs` estimates lines from a character count (`wrapped`); the estimate left a lone "-" on a second line that only the PNG showed | Let a text with `width` set and `height: "hug"` grow to its wrapped height (the known hug bug), or return the measured line count from `create_nodes` | P2 |
+| 343 | Leave a table cell empty | An empty text node in a row raised `empty-text`; the script now puts a spacer rect in the cell | Accept `text: ""` for a placeholder cell without a lint warning, or offer a `spacer` node | P3 |
+| 344 | Read the lint of both themes | Linting one root at a time printed two long reports; `lint_design` with `rootIds` and `issues: false` gives one summary | Mention `rootIds` in the `lint_design` description example | P3 |
+
+- Fine: the same script drew the board on the cloud test server and in the local Paprika with no MCP errors; `render_screenshot` gave both 3016×2609 PNGs.

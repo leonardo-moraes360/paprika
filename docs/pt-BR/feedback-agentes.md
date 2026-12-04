@@ -1475,3 +1475,15 @@ Tarefa: desenhar a UI de rigging de pixels (frames 1440×860 escuro e claro most
 | 341 | Desenhar conectores da árvore de bones e ícones em rótulos de texto | O `render_screenshot` avisou sobre glifos ausentes para caracteres Unicode de desenho de caixa/símbolos (`└`, `🦴`) na Inter, que saíram como caixas vazias até serem trocados por ASCII/vetores | Fazer o `lint_design` apontar codepoints ausentes nas fontes embutidas (mesma raiz do #327) | P3 |
 
 - Funcionou: passar `workspaceId: "ybtt2h84fl"` manteve o workspace ativo do mantenedor intacto, e o `render_screenshot` gerou PNGs nítidos de 1440×860 no escuro e no claro diretamente.
+
+## 2026-12-04 · Prancha do painel de configurações (PAP-A-184, servidor de teste na nuvem, depois o Paprika local)
+
+Tarefa: desenhar a página de configurações (Perfil, Segurança, Agentes, Backups, Time), os diálogos (novo agente, token mostrado uma vez, revogar, novos códigos de recuperação), a entrada e as regras, no escuro e no claro, com `docs/en-US/design/draw-settings.mjs`.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 342 | Quebrar o texto de apoio sob um campo | Um texto com quebra numa coluna de largura fixa fica com altura de uma linha se o script não definir a altura, então o `draw-settings.mjs` estima as linhas pela contagem de caracteres (`wrapped`); a estimativa deixou um "-" sozinho na segunda linha, que só o PNG mostrou | Deixar um texto com `width` definido e `height: "hug"` crescer até a altura com quebra (o bug conhecido do hug), ou devolver a contagem de linhas medida no `create_nodes` | P2 |
+| 343 | Deixar uma célula de tabela vazia | Um texto vazio numa linha gerou `empty-text`; o script agora põe um retângulo espaçador na célula | Aceitar `text: ""` em célula de espaço sem aviso de lint, ou oferecer um nó `spacer` | P3 |
+| 344 | Ler o lint dos dois temas | Rodar o lint uma raiz por vez imprimiu dois relatórios longos; o `lint_design` com `rootIds` e `issues: false` dá um resumo só | Citar `rootIds` no exemplo da descrição do `lint_design` | P3 |
+
+- Funcionou: o mesmo script desenhou a prancha no servidor de teste da nuvem e no Paprika local sem erro do MCP; o `render_screenshot` gerou os dois PNGs de 3016×2609.

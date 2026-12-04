@@ -91,6 +91,9 @@ func (v loginVault) SetKeys(set map[string][]byte, drop ...string) error {
 }
 
 type session struct {
+	id       string
+	agent    string
+	from     string
 	created  time.Time
 	lastSeen time.Time
 }
@@ -344,10 +347,10 @@ func (l *login) unlocked() {
 	}
 }
 
-func (l *login) issueSession(w http.ResponseWriter) {
+func (l *login) issueSession(w http.ResponseWriter, r *http.Request) {
 	value := randomToken()
 	now := l.now()
-	l.sessions[hashOf(value)] = &session{created: now, lastSeen: now}
+	l.sessions[hashOf(value)] = &session{id: sessionID(), agent: userAgent(r), from: remoteHost(r), created: now, lastSeen: now}
 	setCookie(w, SessionCookie, value, int(sessionMax/time.Second))
 }
 
@@ -516,6 +519,7 @@ func (l *login) routes(r gin.IRoutes) {
 	r.Any("/api/auth/password", l.handlePassword)
 	r.Any("/api/auth/recovery-codes", l.handleRecoveryCodes)
 	l.agentRoutes(r)
+	l.sessionRoutes(r)
 }
 
 func validName(name string) (string, bool) {
@@ -637,7 +641,7 @@ func (l *login) handleConfirm(c *gin.Context) {
 	l.claim = nil
 	l.unlocked()
 	clearCookie(c.Writer, SetupCookie)
-	l.issueSession(c.Writer)
+	l.issueSession(c.Writer, c.Request)
 	l.logf(fmt.Sprintf("login: perfil criado e chaveiro gravado em %s (de %s)", l.path, remoteHost(c.Request)))
 	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateUnlocked, "recoveryCodesLeft", float64(l.ks.CodesLeft())), "")
 }
@@ -707,7 +711,7 @@ func (l *login) handleUnlock(c *gin.Context) {
 	} else {
 		ks.Wipe()
 	}
-	l.issueSession(c.Writer)
+	l.issueSession(c.Writer, c.Request)
 	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateUnlocked, "recoveryCodesLeft", float64(l.ks.CodesLeft())), "")
 }
 
@@ -758,7 +762,7 @@ func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
 	if wasLocked {
 		l.unlocked()
 	}
-	l.issueSession(c.Writer)
+	l.issueSession(c.Writer, c.Request)
 	l.logf(fmt.Sprintf("login: destravado com um código de recuperação, senha trocada (de %s; restam %d códigos)", host, ks.CodesLeft()))
 	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateUnlocked, "recoveryCodesLeft", float64(ks.CodesLeft())), "")
 }
