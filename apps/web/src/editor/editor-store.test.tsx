@@ -33,6 +33,9 @@ describe("editor store", () => {
       pixel: null,
       pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false },
       pixelOnion: { before: 1, after: 1, opacity: 0.35, tint: true, loop: false },
+      pixelTag: null,
+      pixelPreviewOpen: false,
+      pixelPreviewScale: 2,
       pixelUnlink: null,
       pixelPlaying: false,
       pixelLoop: true,
@@ -40,6 +43,20 @@ describe("editor store", () => {
       designSystemOpen: false,
       library: false,
     });
+  });
+
+  it("manages active pixel tag and floating preview state", () => {
+    const { result } = setup();
+    const { store, actions } = result.current;
+    act(() => actions.setPixelPreviewOpen(true));
+    expect(store.state.pixelPreviewOpen).toBe(false);
+    act(() => actions.enterPixels({ spriteId: "s", layerId: "l", frame: 0, primary: 1, secondary: 0 }));
+    act(() => actions.setPixelTag("walk"));
+    act(() => actions.setPixelPreviewOpen(true));
+    act(() => actions.setPixelPreviewScale(4));
+    expect(store.state).toMatchObject({ pixelTag: "walk", pixelPreviewOpen: true, pixelPreviewScale: 4 });
+    act(() => actions.exitPixels());
+    expect(store.state).toMatchObject({ pixelTag: null, pixelPreviewOpen: false, pixelPreviewScale: 4 });
   });
 
   it("updates pixel onion settings and clamps playback speed", () => {

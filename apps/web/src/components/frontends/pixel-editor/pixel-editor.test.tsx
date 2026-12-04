@@ -1,10 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { applyOps, createDocument, encodeCel, type Op } from "@paprika/core";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import {
   PixelBar,
   PixelPalette,
+  PixelPreview,
   PixelTimeline,
   PixelUnlinkDialog,
   type PixelBarProps,
@@ -388,5 +390,111 @@ describe("PixelTimeline", () => {
       onDeleteFrame: vi.fn(),
     });
     expect(screen.getByRole("button", { name: "Delete frame" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("creates, edits, deletes tags and filters playback by tag", async () => {
+    const user = userEvent.setup();
+    const onTagsChange = vi.fn();
+    const onActiveTagChange = vi.fn();
+    const onPreviewOpenChange = vi.fn();
+    timeline({
+      activeTag: null,
+      previewOpen: false,
+      onTagsChange,
+      onActiveTagChange,
+      onPreviewOpenChange,
+    });
+
+    await user.click(screen.getByRole("combobox", { name: "Playback tag" }));
+    await user.click(screen.getByRole("option", { name: "walk ↔" }));
+    expect(onActiveTagChange).toHaveBeenCalledWith("walk");
+
+    await user.click(screen.getByRole("button", { name: "Animation preview" }));
+    expect(onPreviewOpenChange).toHaveBeenCalledWith(true);
+
+    await user.click(screen.getByRole("button", { name: "Add tag" }));
+    const nameInput = screen.getByRole("textbox", { name: "Name" });
+    await user.type(nameInput, "walk");
+    expect(screen.getByText("A tag with this name already exists.")).toBeInTheDocument();
+    await user.clear(nameInput);
+    await user.type(nameInput, "idle");
+    await user.click(screen.getByRole("button", { name: "Save tag" }));
+    expect(onTagsChange).toHaveBeenCalledWith([
+      { name: "walk", from: 0, to: 1, direction: "pingpong" },
+      { name: "idle", from: 1, to: 1, direction: "forward" },
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Edit tag walk" }));
+    await user.click(screen.getByRole("button", { name: "Delete tag" }));
+    expect(onTagsChange).toHaveBeenLastCalledWith([]);
+  });
+});
+
+describe("PixelPreview", () => {
+  const makeSpriteDoc = () => {
+    const ops: Op[] = [
+      { op: "add_page", id: "page", name: "Page" } as unknown as Op,
+      {
+        op: "create",
+        parentId: "page",
+        node: {
+          type: "sprite",
+          id: "s",
+          name: "Hero",
+          x: 0,
+          y: 0,
+          width: 16,
+          height: 16,
+          gridWidth: 8,
+          gridHeight: 8,
+          palette: [{ color: "#00000000" }, { color: "#ff0000" }],
+          frames: [{ duration: 100 }, { duration: 100 }, { duration: 100 }],
+          tags: [{ name: "walk", from: 0, to: 2, direction: "pingpong" }],
+        },
+      } as unknown as Op,
+      {
+        op: "create",
+        parentId: "s",
+        node: {
+          type: "sprite_layer",
+          id: "l0",
+          name: "base",
+          cels: {
+            "0": { x: 0, y: 0, w: 1, h: 1, data: encodeCel(Uint8Array.of(1), 1) },
+          },
+        },
+      } as unknown as Op,
+    ];
+    return applyOps(createDocument("Preview", "doc-p"), ops).doc;
+  };
+
+  it("loops frames in tag playback order, toggles pause, changes zoom and closes", async () => {
+    const doc = makeSpriteDoc();
+    const onScaleChange = vi.fn();
+    const onClose = vi.fn();
+    vi.useFakeTimers();
+    render(
+      <PixelPreview
+        doc={doc}
+        spriteId="s"
+        tag="walk"
+        speed={1}
+        scale={2}
+        onScaleChange={onScaleChange}
+        onClose={onClose}
+      />,
+    );
+    expect(screen.getByText("walk")).toBeInTheDocument();
+    expect(screen.getByText("Frame 1 of 4 · 10 fps")).toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(100));
+    expect(screen.getByText("Frame 2 of 4 · 10 fps")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Pause preview" }));
+    act(() => void vi.advanceTimersByTime(300));
+    expect(screen.getByText("Frame 2 of 4 · 10 fps")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "4×" }));
+    expect(onScaleChange).toHaveBeenCalledWith(4);
+    fireEvent.click(screen.getByRole("button", { name: "Close preview" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    vi.useRealTimers();
   });
 });
