@@ -214,6 +214,7 @@ describe("API: MCP", () => {
         "rename_workspace", "render_screenshot", "resize_image", "analyze_image", "compare_reference", "fit_to_reference", "trace_image", "propose_tokens", "set_assets", "set_tokens", "get_design_system", "set_design_rules", "set_workspace_cover", "unarchive_workspace", "undo", "ungroup_nodes", "update_nodes",
         "duplicate_nodes",
         "create_sprite", "paint_pixels", "get_pixels", "set_palette", "edit_frames", "export_sprite", "import_sprite",
+        "set_rig", "pose_rig", "get_rig", "bake_rig",
         "claim_pin", "list_pins", "reply_pin", "resolve_pin", "update_pin", "wait_for_pins",
         "create_library", "list_libraries", "publish_library", "search_components", "get_component",
         "load_library", "unload_library", "get_library_updates", "update_library",
@@ -1623,6 +1624,77 @@ describe("API: MCP", () => {
     const bad = await call(client, "export_sprite", { id: spriteId, tag: "run" });
     expect(bad.isError).toBe(true);
     expect(textOf(bad)).toContain("tags: walk");
+    await call(client, "delete_nodes", { ids: [spriteId] });
+  });
+
+  it("pixel art rigging: set_rig, pose_rig, get_rig, export_sprite com rig e bake_rig (ADR 0022)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const created = (await call(client, "create_sprite", {
+      name: "RiggedHero",
+      gridWidth: 10,
+      gridHeight: 10,
+      palette: ["#ff0000", "#0000ff", "#00ff00"],
+      frames: 3,
+      layers: ["Torso", "Arm"],
+    })) as WithStruct;
+    expect(created.isError, textOf(created)).toBeFalsy();
+    const { spriteId, layerIds } = created.structuredContent as { spriteId: string; layerIds: string[] };
+    const [torsoId, armId] = layerIds as [string, string];
+
+    expect((await call(client, "paint_pixels", { id: torsoId, frame: 0, points: [[5, 5, 1], [6, 5, 1]] })).isError).toBeFalsy();
+    expect((await call(client, "paint_pixels", { id: armId, frame: 0, points: [[6, 5, 2], [7, 5, 3]] })).isError).toBeFalsy();
+
+    const rigged = (await call(client, "set_rig", {
+      id: spriteId,
+      bones: [
+        { id: "root", name: "Root", parentId: null, x: 5, y: 5, rotation: 0, length: 3 },
+        { id: "arm", name: "Arm", parentId: "root", x: 1, y: 0, rotation: 0, length: 2 },
+      ],
+      bindings: { [torsoId]: "root", [armId]: "arm" },
+    })) as WithStruct;
+    expect(rigged.isError, textOf(rigged)).toBeFalsy();
+    expect(rigged.structuredContent).toMatchObject({ hasRig: true, bindings: { [torsoId]: "root", [armId]: "arm" } });
+
+    const posed = (await call(client, "pose_rig", {
+      id: spriteId,
+      poses: {
+        "1": { root: { dx: 1, rotation: 90 } },
+        "2": { root: { dy: -1 }, arm: { rotation: 90 } },
+      },
+      linkCelsFrom: 0,
+    })) as WithStruct;
+    expect(posed.isError, textOf(posed)).toBeFalsy();
+    expect(posed.structuredContent).toMatchObject({ frames: [1, 2], linkedCels: 4 });
+
+    const info = (await call(client, "get_rig", { id: spriteId, frame: 1 })) as WithStruct;
+    expect(info.isError, textOf(info)).toBeFalsy();
+    expect(info.structuredContent.worldPose).toEqual([
+      { id: "root", name: "Root", parentId: null, x: 6, y: 5, rotation: 90, length: 3, tipX: 6, tipY: 8 },
+      { id: "arm", name: "Arm", parentId: "root", x: 6, y: 6, rotation: 90, length: 2, tipX: 6, tipY: 8 },
+    ]);
+
+    const liveF1 = (await call(client, "get_pixels", { id: spriteId, frame: 1 })) as WithStruct;
+    expect(liveF1.isError, textOf(liveF1)).toBeFalsy();
+    const liveRows1 = liveF1.structuredContent.rows as string[];
+    expect(liveRows1[5]).toBe(".....0....");
+    expect(liveRows1[6]).toBe(".....1....");
+    expect(liveRows1[7]).toBe(".....2....");
+
+    const sheet = (await call(client, "export_sprite", { id: spriteId, format: "sheet", json: "paprika" })) as WithStruct;
+    expect(sheet.isError, textOf(sheet)).toBeFalsy();
+    const jsonText = sheet.content.find((b) => b.type === "text" && b.text?.includes('"rig"'))?.text;
+    expect(jsonText).toBeTruthy();
+    const parsedMeta = JSON.parse(jsonText!);
+    expect(parsedMeta.rig.bones).toHaveLength(2);
+    expect(parsedMeta.rig.bindings[armId]).toBe("arm");
+
+    const baked = (await call(client, "bake_rig", { id: spriteId })) as WithStruct;
+    expect(baked.isError, textOf(baked)).toBeFalsy();
+    expect(baked.structuredContent).toMatchObject({ bakedFrames: [0, 1, 2], rigCleared: true });
+
+    const bakedF1 = (await call(client, "get_pixels", { id: spriteId, frame: 1 })) as WithStruct;
+    expect(bakedF1.structuredContent.rows).toEqual(liveRows1);
+
     await call(client, "delete_nodes", { ids: [spriteId] });
   });
 

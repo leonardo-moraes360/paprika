@@ -16911,6 +16911,518 @@
       }
     },
     {
+      "name": "set_rig",
+      "title": "Set sprite rig",
+      "description": "Creates, updates or clears a cutout skeleton rig on a sprite (ADR 0022) and binds sprite_layer children to bones, in one undo step. Each bone has an id, name, optional parentId (null for root bones), rest joint position (x, y: grid coordinates for roots, parent-local offset for children), rest rotation in degrees (clockwise in screen space) and length. Replacing bones preserves existing frame poses for bone ids that remain and clears bindings/poses for removed bones. Pass bindings {layerId: boneId | null} to bind or unbind layers. Pass clear: true to remove the rig and unbind every layer. Returns the bones, bindings and computed worldRest joint and tip positions.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id of the sprite (or one of its layers).",
+            "type": "string",
+            "minLength": 1
+          },
+          "bones": {
+            "description": "Full list of bones in the skeleton (up to 64). Replaces existing bones while keeping poses for surviving bone ids.",
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "description": "Unique bone identifier ([A-Za-z0-9_-]{1,64}).",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "name": {
+                  "description": "Display name of the bone.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "parentId": {
+                  "description": "Id of the parent bone, or null for a root bone.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "x": {
+                  "description": "Rest joint X (sprite grid coordinates for a root bone, parent-local offset for a child bone).",
+                  "type": "number",
+                  "minimum": -10000,
+                  "maximum": 10000
+                },
+                "y": {
+                  "description": "Rest joint Y (sprite grid coordinates for a root bone, parent-local offset for a child bone).",
+                  "type": "number",
+                  "minimum": -10000,
+                  "maximum": 10000
+                },
+                "rotation": {
+                  "description": "Rest angle in degrees, clockwise in screen space (+X right, +Y down).",
+                  "type": "number",
+                  "minimum": -3600,
+                  "maximum": 3600
+                },
+                "length": {
+                  "description": "Bone length in grid pixels (0 to 1024), used to compute the bone tip.",
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1024
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            }
+          },
+          "bindings": {
+            "description": "Map of sprite_layer id to bone id (or null to unbind that layer).",
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "clear": {
+            "description": "When true, removes the rig from the sprite and unbinds all layers. Cannot be combined with bones or bindings.",
+            "type": "boolean"
+          },
+          "label": {
+            "description": "Undo history label for this change.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Group consecutive calls with the same batch into one undo step.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "spriteId": {
+            "type": "string"
+          },
+          "hasRig": {
+            "type": "boolean"
+          },
+          "bones": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "bindings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "worldRest": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "object"
+          },
+          "openPins": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "version",
+          "spriteId",
+          "hasRig",
+          "bones",
+          "bindings",
+          "worldRest"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "pose_rig",
+      "title": "Pose sprite rig",
+      "description": "Sets, merges or clears Forward Kinematics (FK) bone pose deltas (dx, dy, rotation relative to rest pose) on one frame (frame + bones) or across multiple frames in one call (poses), in one undo step. Live spriteRaster, screenshots and exports compose bound layers through the FK hierarchy automatically. Pass linkCelsFrom (e.g. 0) to link empty cels on the posed frames for every bone-bound layer that has pixels on that base frame. Returns the posed frame indexes, linkedCels count and computed worldPoses joint/tip positions.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id of the sprite (or one of its layers).",
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "description": "Frame index (from 0, default 0) when using bones.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511
+          },
+          "bones": {
+            "description": "Map of bone id to {dx?, dy?, rotation?} delta (or null to reset that bone to rest pose) on frame.",
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "dx": {
+                  "description": "Local X translation delta in grid pixels.",
+                  "type": "number",
+                  "minimum": -10000,
+                  "maximum": 10000
+                },
+                "dy": {
+                  "description": "Local Y translation delta in grid pixels.",
+                  "type": "number",
+                  "minimum": -10000,
+                  "maximum": 10000
+                },
+                "rotation": {
+                  "description": "Local rotation delta in degrees, clockwise in screen space.",
+                  "type": "number",
+                  "minimum": -3600,
+                  "maximum": 3600
+                }
+              }
+            }
+          },
+          "poses": {
+            "description": "Map of frame index string (e.g. \"1\", \"2\") to a bone-pose map (or null to reset that frame to rest pose). Cannot be combined with bones or frame.",
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "object",
+                "null"
+              ]
+            }
+          },
+          "replace": {
+            "description": "When true, replaces each posed frame's bone map instead of merging into its existing pose.",
+            "type": "boolean"
+          },
+          "linkCelsFrom": {
+            "description": "Optional base frame index (e.g. 0): links empty cels on each posed frame for bone-bound layers that have pixels on this base frame.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511
+          },
+          "label": {
+            "description": "Undo history label for this change.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Group consecutive calls with the same batch into one undo step.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "spriteId": {
+            "type": "string"
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "linkedCels": {
+            "type": "integer"
+          },
+          "worldPoses": {
+            "type": "object"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "object"
+          },
+          "openPins": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "version",
+          "spriteId",
+          "frames",
+          "linkedCels",
+          "worldPoses"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "get_rig",
+      "title": "Get sprite rig",
+      "description": "Reads a sprite's cutout skeleton, layer bindings, per-frame poses and computed world FK joint/tip positions (worldRest, plus worldPose when frame is passed). Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id of the sprite (or one of its layers).",
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "description": "Optional frame index (from 0) to evaluate worldPose FK joint and tip positions.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511
+          },
+          "workspaceId": {
+            "description": "Workspace to read. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "spriteId": {
+            "type": "string"
+          },
+          "gridWidth": {
+            "type": "integer"
+          },
+          "gridHeight": {
+            "type": "integer"
+          },
+          "hasRig": {
+            "type": "boolean"
+          },
+          "bones": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "bindings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "poses": {
+            "type": "object"
+          },
+          "worldRest": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "frame": {
+            "type": "integer"
+          },
+          "worldPose": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "spriteId",
+          "gridWidth",
+          "gridHeight",
+          "hasRig",
+          "bones",
+          "bindings",
+          "poses",
+          "worldRest"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "bake_rig",
+      "title": "Bake sprite rig to cels",
+      "description": "Bakes live skeletal FK poses into editable pixel cels (preserving palette indexes in indexed mode and raw RGBA in rgba mode) in one undo step, producing pixel-for-pixel identical output to live spriteRaster so pixels can be hand-retouched. Linked cels pointing at modified frames are unlinked first. Baking all frames clears the rig and layer bindings unless keepRig is true; baking a subset of frames keeps the rig by default and clears only the baked frames' poses.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id of the sprite (or one of its layers).",
+            "type": "string",
+            "minLength": 1
+          },
+          "frames": {
+            "description": "Optional list of frame indexes (from 0) to bake. Omit to bake every frame.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 512,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 511
+            }
+          },
+          "keepRig": {
+            "description": "Keep the rig after baking (clearing only baked frames' poses). Defaults to false when baking all frames, true when baking a subset.",
+            "type": "boolean"
+          },
+          "label": {
+            "description": "Undo history label for this change.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Group consecutive calls with the same batch into one undo step.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "spriteId": {
+            "type": "string"
+          },
+          "bakedFrames": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "bakedLayers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rigCleared": {
+            "type": "boolean"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "object"
+          },
+          "openPins": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "version",
+          "spriteId",
+          "bakedFrames",
+          "bakedLayers",
+          "rigCleared"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "create_library",
       "title": "Create library",
       "description": "Creates a component library (ADR 0007): a document of kind library, listed apart from workspaces (list_libraries) and shown under Libraries in the overview. It behaves like a workspace: pass its id as workspaceId to draw in it, then mark frames with create_component. It starts with one page, \"Components\", returned as pageId. Nothing reaches other workspaces until publish_library makes a version. With fromWorkspace and pages it moves those pages into the new library instead (Move to a new library): same node ids, published as v1, loaded by that workspace, whose components become instances of the linked copies (returned under move).",

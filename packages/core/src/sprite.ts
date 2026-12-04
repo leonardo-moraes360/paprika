@@ -1,5 +1,6 @@
 import { parseColor } from "./lint.js";
 import { SPRITE_MAX_LAYER_DATA, SPRITE_MAX_LAYERS, type Document, type Node, type SpriteCel, type SpriteLayerNode, type SpriteNode } from "./schema.js";
+import { rigLayerTransforms, transformedCelBounds } from "./spriteRig.js";
 import { modeOf, resolveValue } from "./style.js";
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -182,9 +183,13 @@ export function spriteError(doc: Document, touched: Iterable<string>): string | 
     if (sprite.children.length > SPRITE_MAX_LAYERS) return `sprite "${id}" has ${sprite.children.length} layers; the limit is ${SPRITE_MAX_LAYERS}`;
     const host = componentHost(doc, sprite);
     if (host) return `sprite "${id}" cannot be inside a component or an instance yet ("${host}")`;
+    const boneIds = sprite.rig ? new Set(sprite.rig.bones.map((b) => b.id)) : null;
     for (const lid of sprite.children) {
       const layer = doc.nodes[lid];
       if (layer?.type !== "sprite_layer") return `sprite "${id}" only takes sprite_layer children (got ${layer?.type ?? "nothing"} "${lid}")`;
+      if (layer.boneId !== undefined && (!boneIds || !boneIds.has(layer.boneId))) {
+        return `sprite layer "${lid}" references unknown bone "${layer.boneId}"`;
+      }
       const shape = layerShapeError(sprite, layer);
       if (shape) return shape;
       if (layers.has(lid)) {
@@ -233,7 +238,7 @@ export function celFor(layer: SpriteLayerNode, frame: number): SpriteCel | undef
 export function spriteRasterInputs(doc: Document, spriteId: string): readonly unknown[] {
   const s = Object.hasOwn(doc.nodes, spriteId) ? doc.nodes[spriteId] : undefined;
   if (s?.type !== "sprite") return [s];
-  return [s.gridWidth, s.gridHeight, s.colorMode, s.transparentIndex, JSON.stringify(paletteRGBA(doc, s)), s.frames.length, s.children.join("\u0000"), ...s.children.map((c) => doc.nodes[c])];
+  return [s.gridWidth, s.gridHeight, s.colorMode, s.transparentIndex, JSON.stringify(paletteRGBA(doc, s)), s.frames.length, s.rig, s.children.join("\u0000"), ...s.children.map((c) => doc.nodes[c])];
 }
 
 export const sameInputs = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -248,7 +253,32 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
   const out = new Uint8Array(W * H * 4);
   const bpp = bytesPerPixel(sprite);
   const palette = sprite.colorMode === "indexed" ? paletteRGBA(doc, sprite) : [];
+  const transforms = sprite.rig && sprite.rig.bones.length > 0 ? rigLayerTransforms(sprite.rig, frame) : null;
   const src: RGBA8 = [0, 0, 0, 0];
+  const blendAt = (x: number, y: number, px: Uint8Array, p: number, op: number) => {
+    if (bpp === 1) {
+      const v = px[p]!;
+      if (v === sprite.transparentIndex) return;
+      const c = palette[v];
+      if (!c) return;
+      src[0] = c[0];
+      src[1] = c[1];
+      src[2] = c[2];
+      src[3] = c[3];
+    } else {
+      src[0] = px[p]!;
+      src[1] = px[p + 1]!;
+      src[2] = px[p + 2]!;
+      src[3] = px[p + 3]!;
+    }
+    const a = div255(src[3] * op);
+    if (a === 0) return;
+    const d = (y * W + x) * 4;
+    const t = div255(out[d + 3]! * (255 - a));
+    const oa = a + t;
+    for (let k = 0; k < 3; k++) out[d + k] = Math.floor((src[k]! * a + out[d + k]! * t + (oa >> 1)) / oa);
+    out[d + 3] = oa;
+  };
   for (const lid of sprite.children) {
     const layer = doc.nodes[lid];
     if (layer?.type !== "sprite_layer" || !layer.visible || layer.reference) continue;
@@ -257,35 +287,35 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
     const px = decodeCel(cel, bpp);
     if (typeof px === "string") continue;
     const op = byte(layer.opacity * 255);
+    const t = layer.boneId && transforms ? transforms.get(layer.boneId) : undefined;
+    if (t && !t.identity) {
+      const bounds = transformedCelBounds(cel.x!, cel.y!, cel.w!, cel.h!, t, W, H);
+      if (!bounds) continue;
+      const cx0 = cel.x!;
+      const cy0 = cel.y!;
+      const cw = cel.w!;
+      const ch = cel.h!;
+      for (let y = bounds.minY; y <= bounds.maxY; y++) {
+        const dy = y + 0.5 - t.py;
+        const dySin = dy * t.sin;
+        const dyCos = dy * t.cos;
+        for (let x = bounds.minX; x <= bounds.maxX; x++) {
+          const dx = x + 0.5 - t.px;
+          const sx = Math.floor(t.rx + dx * t.cos + dySin + 1e-9);
+          const sy = Math.floor(t.ry - dx * t.sin + dyCos + 1e-9);
+          if (sx < cx0 || sy < cy0 || sx >= cx0 + cw || sy >= cy0 + ch) continue;
+          blendAt(x, y, px, ((sy - cy0) * cw + (sx - cx0)) * bpp, op);
+        }
+      }
+      continue;
+    }
     for (let cy = 0; cy < cel.h!; cy++) {
       const y = cel.y! + cy;
       if (y >= H) break;
       for (let cx = 0; cx < cel.w!; cx++) {
         const x = cel.x! + cx;
         if (x >= W) break;
-        const p = (cy * cel.w! + cx) * bpp;
-        if (bpp === 1) {
-          const v = px[p]!;
-          if (v === sprite.transparentIndex) continue;
-          const c = palette[v];
-          if (!c) continue;
-          src[0] = c[0];
-          src[1] = c[1];
-          src[2] = c[2];
-          src[3] = c[3];
-        } else {
-          src[0] = px[p]!;
-          src[1] = px[p + 1]!;
-          src[2] = px[p + 2]!;
-          src[3] = px[p + 3]!;
-        }
-        const a = div255(src[3] * op);
-        if (a === 0) continue;
-        const d = (y * W + x) * 4;
-        const t = div255(out[d + 3]! * (255 - a));
-        const oa = a + t;
-        for (let k = 0; k < 3; k++) out[d + k] = Math.floor((src[k]! * a + out[d + k]! * t + (oa >> 1)) / oa);
-        out[d + 3] = oa;
+        blendAt(x, y, px, (cy * cel.w! + cx) * bpp, op);
       }
     }
   }
@@ -306,6 +336,7 @@ export function frameComposer(doc: Document, spriteId: string, frame: number, ra
   const H = sprite.gridHeight;
   const bpp = bytesPerPixel(sprite);
   const palette = sprite.colorMode === "indexed" ? paletteRGBA(doc, sprite) : [];
+  const transforms = sprite.rig && sprite.rig.bones.length > 0 ? rigLayerTransforms(sprite.rig, frame) : null;
   const layers: { id: string; op: number; px: Uint8Array | null; has: Uint8Array | null }[] = [];
   for (const lid of sprite.children) {
     const layer = doc.nodes[lid];
@@ -318,6 +349,31 @@ export function frameComposer(doc: Document, spriteId: string, frame: number, ra
     if (typeof px === "string") continue;
     entry.px = new Uint8Array(W * H * bpp);
     entry.has = new Uint8Array(W * H);
+    const t = layer.boneId && transforms ? transforms.get(layer.boneId) : undefined;
+    if (t && !t.identity) {
+      const bounds = transformedCelBounds(cel.x!, cel.y!, cel.w!, cel.h!, t, W, H);
+      if (!bounds) continue;
+      const cx0 = cel.x!;
+      const cy0 = cel.y!;
+      const cw = cel.w!;
+      const ch = cel.h!;
+      for (let y = bounds.minY; y <= bounds.maxY; y++) {
+        const dy = y + 0.5 - t.py;
+        const dySin = dy * t.sin;
+        const dyCos = dy * t.cos;
+        for (let x = bounds.minX; x <= bounds.maxX; x++) {
+          const dx = x + 0.5 - t.px;
+          const sx = Math.floor(t.rx + dx * t.cos + dySin + 1e-9);
+          const sy = Math.floor(t.ry - dx * t.sin + dyCos + 1e-9);
+          if (sx < cx0 || sy < cy0 || sx >= cx0 + cw || sy >= cy0 + ch) continue;
+          const sp = ((sy - cy0) * cw + (sx - cx0)) * bpp;
+          const di = y * W + x;
+          entry.px.set(px.subarray(sp, sp + bpp), di * bpp);
+          entry.has[di] = 1;
+        }
+      }
+      continue;
+    }
     for (let cy = 0; cy < cel.h!; cy++) {
       const y = cel.y! + cy;
       if (y >= H) break;
@@ -457,6 +513,10 @@ export function spriteFrameDoc(doc: Document, frame: number): Document {
     const f = Math.min(frame, n.frames.length - 1);
     if (f <= 0) continue;
     nodes ??= { ...doc.nodes };
+    if (n.rig) {
+      const pose = n.rig.poses[String(f)];
+      nodes[n.id] = { ...n, rig: { ...n.rig, poses: pose ? { "0": pose } : {} } };
+    }
     for (const lid of n.children) {
       const layer = doc.nodes[lid];
       if (layer?.type !== "sprite_layer") continue;
