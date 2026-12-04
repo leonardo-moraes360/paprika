@@ -119,8 +119,19 @@ async function mount() {
   act(() => rig.deliver(docMessage(doc, 1)));
   const key = (k: string) =>
     act(() => void fireEvent.keyDown(document.body, { key: k }));
+  const unmount = () => {
+    const socket = rig.sockets.last;
+    const version = rig.client.store.state.version || 1;
+    act(() => {
+      for (const msg of socket.sentOf("ops")) {
+        if (msg.reqId) socket.ack(msg.reqId, version);
+      }
+    });
+    view.unmount();
+  };
   return {
     ...view,
+    unmount,
     rig,
     doc,
     state: () => store.state,
