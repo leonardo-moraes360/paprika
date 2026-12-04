@@ -97,4 +97,40 @@ describe("Overview libraries", () => {
   it("filterLibraries drops archived ones", () => {
     expect(filterLibraries(libraries, "").map((l) => l.id)).toEqual(["l1", "l2"]);
   });
+  it("the card menu renames, archives and deletes a library; a loaded one cannot be deleted, only archived", async () => {
+    const user = userEvent.setup();
+    const h = setup({ defaultView: { kind: "libraries" }, confirmDeleteByName: false });
+    await user.click(within(libraryCard("l1")).getByRole("button", { name: "More actions" }));
+    const used = screen.getByRole("menuitem", { name: "Delete (used in 5)" });
+    expect(used).toHaveAttribute("aria-disabled", "true");
+    await user.click(screen.getByRole("menuitem", { name: "Archive" }));
+    await waitFor(() => expect(h.onArchive).toHaveBeenCalledWith("l1"));
+
+    await user.click(within(libraryCard("l2")).getByRole("button", { name: "More actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Rename" }));
+    const field = within(libraryCard("l2")).getByRole("textbox");
+    await user.clear(field);
+    await user.type(field, "Ícones v2{Enter}");
+    await waitFor(() => expect(h.onRename).toHaveBeenCalledWith("l2", "Ícones v2"));
+
+    await user.click(within(libraryCard("l2")).getByRole("button", { name: "More actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Delete “Ícones”?" });
+    expect(dialog).toHaveTextContent("The library, its published versions and the undo history will be erased.");
+    await user.click(within(dialog).getByRole("button", { name: "Delete library" }));
+    await waitFor(() => expect(h.onDelete).toHaveBeenCalledWith("l2"));
+  });
+
+  it("archived libraries show under Archived, counted in the sidebar, and restore from their menu", async () => {
+    const user = userEvent.setup();
+    const h = setup({ defaultView: { kind: "archived" } });
+    expect(screen.getByRole("button", { name: /Archived/ })).toHaveTextContent("1");
+    expect(screen.getByText("1 archived library.")).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Archived libraries" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(libraryCard("l3")).getByText("archived")).toBeInTheDocument();
+    await user.click(within(libraryCard("l3")).getByRole("button", { name: "More actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Restore" }));
+    await waitFor(() => expect(h.onRestore).toHaveBeenCalledWith("l3"));
+  });
 });

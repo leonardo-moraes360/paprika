@@ -18,13 +18,14 @@ export function filterWorkspaces(workspaces: readonly WorkspaceEntry[], view: Ov
   });
 }
 
-export function filterLibraries(libraries: readonly LibraryEntry[], query: string): LibraryEntry[] {
+/** Whether `library` matches the search `query` (name or description, ignoring case). */
+export function matchesLibrary(library: LibraryEntry, query: string): boolean {
   const needle = query.trim().toLocaleLowerCase();
-  return libraries.filter(
-    (library) =>
-      library.archived !== true &&
-      (needle === "" || library.name.toLocaleLowerCase().includes(needle) || (library.description ?? "").toLocaleLowerCase().includes(needle)),
-  );
+  return needle === "" || library.name.toLocaleLowerCase().includes(needle) || (library.description ?? "").toLocaleLowerCase().includes(needle);
+}
+
+export function filterLibraries(libraries: readonly LibraryEntry[], query: string): LibraryEntry[] {
+  return libraries.filter((library) => library.archived !== true && matchesLibrary(library, query));
 }
 
 const units = { seconds: "second", minutes: "minute", hours: "hour", days: "day" } as const;

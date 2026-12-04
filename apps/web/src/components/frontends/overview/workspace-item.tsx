@@ -1,6 +1,5 @@
-import { useHotkey } from "@tanstack/react-hotkeys";
 import { Ellipsis } from "lucide-react";
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { IconButton } from "@/components/ui/icon-button";
 import {
@@ -17,7 +16,7 @@ import {
 import { WorkspaceCard } from "@/components/ui/workspace-card";
 import { relativeTime } from "./model";
 import { CoverPreview } from "./preview";
-import { OverviewRegion } from "./store";
+import { useCardRename } from "./card-rename";
 import type { ProjectEntry, WorkspaceEntry } from "./types";
 
 const noProject = "__none__";
@@ -84,49 +83,12 @@ export const WorkspaceItem = memo(function WorkspaceItem({
   onMove,
 }: WorkspaceItemProps) {
   const { t } = useTranslation();
-  const actions = OverviewRegion.useRegionActions();
-  const renaming = OverviewRegion.useRegion((s) => s.renamingId === workspace.id);
-  const item = useRef<HTMLLIElement>(null);
-  const button = useRef<HTMLButtonElement | null>(null);
-  const settled = useRef(false);
-  const returnFocus = useRef(false);
   const [dropping, setDropping] = useState(false);
   const { id, name } = workspace;
   const archived = workspace.archived === true;
   const canDelete = workspace.canDelete !== false;
   const canArchive = workspace.canArchive !== false;
-
-  const openRef = useCallback(
-    (element: HTMLButtonElement | null) => {
-      button.current = element;
-      if (element) buttons.current.set(id, element);
-      else buttons.current.delete(id);
-    },
-    [buttons, id],
-  );
-
-  useLayoutEffect(() => {
-    if (renaming || !returnFocus.current) return;
-    returnFocus.current = false;
-    button.current?.focus();
-  }, [renaming]);
-
-  const startRename = () => {
-    settled.current = false;
-    actions.startRename(id);
-  };
-
-  const finishRename = (value: string | null) => {
-    if (settled.current) return;
-    settled.current = true;
-    returnFocus.current = item.current?.contains(document.activeElement) ?? false;
-    actions.stopRename();
-    const next = value?.trim();
-    if (next && next !== name) onRename(id, next);
-  };
-
-  useHotkey("F2", startRename, { target: item, enabled: !renaming });
-  useHotkey("Delete", () => onRequestDelete(id), { target: item, enabled: !renaming && canDelete });
+  const { item, openRef, renaming, startRename, finishRename } = useCardRename(id, name, buttons, onRename, canDelete ? onRequestDelete : null);
 
   const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
   const projectValue = workspace.projectId ?? noProject;

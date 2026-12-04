@@ -12,8 +12,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { CreateForm } from "./create-form";
-import { DeleteDialog } from "./delete-dialog";
-import { filterLibraries, filterWorkspaces, sameView, workspacesView } from "./model";
+import { DeleteDialog, type DeleteDialogProps } from "./delete-dialog";
+import { filterLibraries, filterWorkspaces, matchesLibrary, sameView, workspacesView } from "./model";
 import { LibraryItem } from "./library-item";
 import { Sidebar } from "./sidebar";
 import { initialOverviewState, OverviewRegion } from "./store";
@@ -30,6 +30,7 @@ export function Overview(props: OverviewProps) {
 
 type FailureKind = "create" | "createLibrary" | "rename" | "delete" | "archive" | "restore" | "cover" | "move" | "project";
 type PendingFocus = { removedId: string; targetId: string | null };
+type DeletingEntry = DeleteDialogProps["workspace"];
 
 const staleFocusMs = 1000;
 const noProjects: readonly ProjectEntry[] = [];
@@ -88,6 +89,7 @@ function OverviewView({
   const requestedView = controlledView ?? innerView;
   const view = requestedView.kind === "libraries" && libraries === undefined ? workspacesView : requestedView;
   const libraryView = view.kind === "libraries";
+  const archivedView = view.kind === "archived";
   const loading = libraryView ? librariesLoading : workspacesLoading;
   const listError = libraryView ? librariesError : workspacesError;
   const error = listError === null ? null : listError.trim() || t("frontends.overview.unknownError");
@@ -131,16 +133,22 @@ function OverviewView({
   // callbacks are read through a ref and the handlers below depend only on `run`.
   const owner = useRef({ onRename, onArchive, onRestore, onChangeCover, onMoveToProject });
   owner.current = { onRename, onArchive, onRestore, onChangeCover, onMoveToProject };
-  const visibleRef = useRef(visible);
-  visibleRef.current = visible;
+  const visibleRef = useRef<readonly { id: string }[]>(visible);
   const renameCard = useCallback((id: string, name: string) => void run("rename", () => owner.current.onRename(id, name)), [run]);
   const archiveCard = useCallback((id: string) => void run("archive", () => owner.current.onArchive(id)), [run]);
   const restoreCard = useCallback((id: string) => void run("restore", () => owner.current.onRestore(id)), [run]);
   const dropCover = useCallback((id: string, file: File) => void run("cover", () => owner.current.onChangeCover(id, file)), [run]);
   const removeCover = useCallback((id: string) => void run("cover", () => owner.current.onChangeCover(id, null)), [run]);
   const moveCard = useCallback((id: string, projectId: string | null) => void run("move", () => owner.current.onMoveToProject(id, projectId)), [run]);
-  const deletingEntry = useRef<WorkspaceEntry | null>(null);
-  const found = workspaces.find((workspace) => workspace.id === deletingId);
+  const archivedLibraries = useMemo(
+    () => (archivedView && libraries ? libraries.filter((library) => library.archived === true && matchesLibrary(library, query)) : noLibraries),
+    [archivedView, libraries, query],
+  );
+  visibleRef.current = libraryView ? visibleLibraries : archivedLibraries.length > 0 ? [...visible, ...archivedLibraries] : visible;
+  const archivedLibraryCount = useMemo(() => (libraries ?? noLibraries).filter((library) => library.archived === true).length, [libraries]);
+  const deletingEntry = useRef<DeletingEntry | null>(null);
+  const deletingLibrary = libraries?.find((library) => library.id === deletingId);
+  const found: DeletingEntry | undefined = deletingLibrary ? { ...deletingLibrary, kind: "library" } : workspaces.find((workspace) => workspace.id === deletingId);
   if (found) deletingEntry.current = found;
   const deleting = found ?? (deletingEntry.current?.id === deletingId ? deletingEntry.current : undefined);
 
@@ -154,11 +162,11 @@ function OverviewView({
 
   useLayoutEffect(() => {
     const pending = pendingFocus.current;
-    if (!pending || deletingId !== null || workspaces.some((workspace) => workspace.id === pending.removedId)) return;
+    if (!pending || deletingId !== null || workspaces.some((workspace) => workspace.id === pending.removedId) || libraries?.some((library) => library.id === pending.removedId)) return;
     pendingFocus.current = null;
     const neighbour = pending.targetId === null ? undefined : buttons.current.get(pending.targetId);
     (neighbour ?? createButton.current)?.focus();
-  }, [workspaces, deletingId]);
+  }, [workspaces, libraries, deletingId]);
 
   useEffect(() => {
     if (deletingId !== null && !deleting) actions.cancelDelete();
@@ -198,8 +206,7 @@ function OverviewView({
     coverInput.current?.click();
   }, []);
 
-  const count = libraryView ? visibleLibraries.length : visible.length;
-  const archivedView = view.kind === "archived";
+  const count = libraryView ? visibleLibraries.length : visible.length + archivedLibraries.length;
   const project = view.kind === "project" ? projects.find((entry) => entry.id === view.id) : undefined;
   const heading = libraryView
     ? t("frontends.overview.libraries.title")
@@ -209,7 +216,12 @@ function OverviewView({
   const lead = libraryView
     ? t("frontends.overview.libraries.lead")
     : archivedView
-      ? t("frontends.overview.leadArchived", { count })
+      ? [
+          visible.length > 0 || archivedLibraries.length === 0 ? t("frontends.overview.leadArchived", { count: visible.length }) : "",
+          archivedLibraries.length > 0 ? t("frontends.overview.libraries.leadArchived", { count: archivedLibraries.length }) : "",
+        ]
+          .filter(Boolean)
+          .join(" ")
       : t("frontends.overview.leadWorkspaces", { count });
   const searching = query.trim() !== "";
   const showList = !loading && count > 0;
@@ -245,6 +257,7 @@ function OverviewView({
         workspaces={workspaces}
         projects={projects}
         libraryCount={libraryCount}
+        archivedLibraryCount={archivedLibraryCount}
         profile={profile}
         query={query}
         searchRef={searchRef}
@@ -329,7 +342,19 @@ function OverviewView({
         {showList && libraryView ? (
           <ul aria-label={t("frontends.overview.libraries.list")} className={gridClasses}>
             {visibleLibraries.map((library) => (
-              <LibraryItem key={library.id} library={library} preview={renderLibraryPreview?.(library)} buttons={buttons} onOpen={onOpen} />
+              <LibraryItem
+                key={library.id}
+                library={library}
+                preview={renderLibraryPreview?.(library)}
+                buttons={buttons}
+                onOpen={onOpen}
+                onRename={renameCard}
+                onRequestDelete={requestDelete}
+                onArchive={archiveCard}
+                onRestore={restoreCard}
+                onPickCover={pickCover}
+                onRemoveCover={removeCover}
+              />
             ))}
           </ul>
         ) : null}
@@ -352,6 +377,25 @@ function OverviewView({
                 onDropCover={dropCover}
                 onRemoveCover={removeCover}
                 onMove={moveCard}
+              />
+            ))}
+          </ul>
+        ) : null}
+        {showList && archivedLibraries.length > 0 ? (
+          <ul aria-label={t("frontends.overview.libraries.archivedList")} className={gridClasses}>
+            {archivedLibraries.map((library) => (
+              <LibraryItem
+                key={library.id}
+                library={library}
+                preview={renderLibraryPreview?.(library)}
+                buttons={buttons}
+                onOpen={onOpen}
+                onRename={renameCard}
+                onRequestDelete={requestDelete}
+                onArchive={archiveCard}
+                onRestore={restoreCard}
+                onPickCover={pickCover}
+                onRemoveCover={removeCover}
               />
             ))}
           </ul>

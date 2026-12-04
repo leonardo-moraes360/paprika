@@ -2,10 +2,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { TextField } from "@/components/ui/text-field";
-import type { WorkspaceEntry } from "./types";
+import type { LibraryEntry, WorkspaceEntry } from "./types";
 
 export type DeleteDialogProps = {
-  workspace: WorkspaceEntry;
+  /** The workspace or library (`kind: "library"`) to delete. */
+  workspace: (WorkspaceEntry & { kind?: "workspace" }) | (LibraryEntry & { kind: "library" });
   requireName: boolean;
   finalFocus?: () => HTMLElement | null;
   onCancel: () => void;
@@ -24,8 +25,8 @@ export function DeleteDialog({ workspace, requireName, finalFocus, onCancel, onC
       }}
       pendingAnnouncement={t("common.working")}
       title={t("frontends.overview.delete.title", { name: workspace.name })}
-      description={t("frontends.overview.delete.description", { count: workspace.nodes })}
-      confirmLabel={t("frontends.overview.delete.confirm")}
+      description={workspace.kind === "library" ? t("frontends.overview.libraries.deleteDescription") : t("frontends.overview.delete.description", { count: workspace.nodes })}
+      confirmLabel={workspace.kind === "library" ? t("frontends.overview.libraries.deleteConfirm") : t("frontends.overview.delete.confirm")}
       confirmDisabled={!matches}
       cancelLabel={t("frontends.overview.delete.cancel")}
       onConfirm={() => onConfirm(workspace.id)}
