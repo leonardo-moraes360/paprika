@@ -174,15 +174,16 @@ outline=$(tool 5 get_document_outline '{}')
 grep -q 'Docker smoke' <<<"$outline" || fail "node lost after restart: $(head -c 400 <<<"$outline")"
 echo "ok   SQLite on the volume survives a restart"
 
-extra_env=(-e PAPRIKA_TOKEN=smoke-token)
+smoke_token=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
+extra_env=(-e "PAPRIKA_TOKEN=$smoke_token")
 start
 code=$(curl -s -o /dev/null -w '%{http_code}' "$base/api/document")
 [[ "$code" = "401" ]] || fail "PAPRIKA_TOKEN set: /api/document without credential answered $code, expected 401"
-code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer smoke-token' "$base/api/document")
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $smoke_token" "$base/api/document")
 [[ "$code" = "200" ]] || fail "PAPRIKA_TOKEN set: /api/document with the token answered $code"
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' "$base/mcp" -d '{}')
 [[ "$code" = "401" ]] || fail "PAPRIKA_TOKEN set: /mcp without credential answered $code, expected 401"
-cookie=$(curl -s -o /dev/null -D - "$base/?token=smoke-token" | tr -d '\r' | awk -F'[=;]' 'tolower($1)=="set-cookie: paprika_access"{print $2}')
+cookie=$(curl -s -o /dev/null -D - "$base/?token=$smoke_token" | tr -d '\r' | awk -F'[=;]' 'tolower($1)=="set-cookie: paprika_access"{print $2}')
 [[ -n "$cookie" ]] || fail "PAPRIKA_TOKEN set: the access link did not set the browser cookie"
 code=$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: paprika_access=$cookie" "$base/")
 [[ "$code" = "200" ]] || fail "PAPRIKA_TOKEN set: the app with the access cookie answered $code"
