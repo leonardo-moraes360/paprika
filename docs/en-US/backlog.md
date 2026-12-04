@@ -666,7 +666,7 @@ Planned with the maintainer on 2026-12-04 ([ADR 0020](adr/0020-community-federat
 
 | Id | Item | Scope | Status | Pri. |
 |---|---|---|---|---|
-| PAP-A-165 | ADR 0020: community and federation | [ADR 0020](adr/0020-community-federation.md) proposed (2026-12-04) with the maintainer's choices: ActivityPub, discovery by gossip, libraries only, public address or Iroh. Open: what "F2P" means (D4), who runs the bootstrap nodes | 🟡 | P2 |
+| PAP-A-165 | ADR 0020: community and federation | [ADR 0020](adr/0020-community-federation.md) proposed (2026-12-04) with the maintainer's choices: ActivityPub, discovery by gossip, libraries only, public address or Iroh. "F2P" = federation to peer (D4). Open: who runs the bootstrap nodes | 🟡 | P2 |
 | PAP-A-166 | Spike: signatures and gossip | HTTP Signatures (the format Mastodon accepts and RFC 9421) in Go against local Mastodon and GoToSocial; Iroh gossip with Iroh 1.5; the largest practical attachment; fetching a package over an Iroh ticket | ⬜ | P2 |
 | PAP-A-167 | Signed library package | `paprika-lib/1`: export a published version, sign it, import it after checking the signature and every hash, sanitize and cap it; `paprika lib export` and `paprika lib import` in the CLI. After PAP-A-146 and PAP-A-147 | ⬜ | P2 |
 | PAP-A-168 | Where a library came from, and trust | `library_loads.source` and the key fingerprint; a library from outside is read-only; a new version only with the same key or a signed rotation | ⬜ | P2 |

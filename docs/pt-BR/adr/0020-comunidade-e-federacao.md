@@ -30,7 +30,7 @@ As escolhas do mantenedor em 2026-12-04, uma por pergunta:
 | D3 | O que se compartilha primeiro | **Só bibliotecas, com o design system** | bibliotecas e modelos de workspace; qualquer workspace |
 | D5 | Como publica quem não tem endereço HTTPS público | **Endereço público ou Iroh** | só endereço público; instância comunitária hospedada |
 
-D4, o que "F2P" quer dizer nos rótulos atuais, segue em aberto: os rótulos ficam como estão até o mantenedor responder.
+D4: "F2P" nos rótulos atuais quer dizer **federation to peer**, federação até o peer (o mantenedor, 2026-12-04). Os rótulos ficam.
 
 Em resumo: o gossip diz o que existe, o ActivityPub entrega as versões, e os dois carregam o mesmo pacote assinado.
 
@@ -91,6 +91,5 @@ Modelos de workspace e workspaces inteiros (D3; uma fase seguinte pode reaprovei
 
 ## Em aberto
 
-- D4: o que "F2P" quer dizer, e se o rótulo fica.
 - Quem mantém os nós de bootstrap do gossip (proposta: um nó do projeto mais uma lista configurável).
 - A interface (Federações e Explorar, PAP-A-173 e PAP-A-174) é desenhada no Paprika local pelo MCP e aprovada antes de qualquer código.

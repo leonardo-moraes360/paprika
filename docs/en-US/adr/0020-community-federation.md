@@ -30,7 +30,7 @@ The maintainer's choices on 2026-12-04, one per question:
 | D3 | What is shared first | **Libraries only, with their design system** | libraries and workspace templates; any workspace |
 | D5 | How someone without a public HTTPS address publishes | **Public address or Iroh** | public address only; a hosted community instance |
 
-D4, what "F2P" means in the current labels, is still open: the labels stay as they are until the maintainer answers.
+D4: "F2P" in the current labels means **federation to peer** (the maintainer, 2026-12-04). The labels stay.
 
 In short: gossip says what exists, ActivityPub delivers the versions, and both carry the same signed package.
 
@@ -91,6 +91,5 @@ Workspace templates and whole workspaces (D3; a later phase can reuse the packag
 
 ## Open
 
-- D4: what "F2P" means, and whether the label stays.
 - Who runs the gossip bootstrap nodes (proposal: one node kept by the project, plus a configurable list).
 - The interface (Federations and Explore, PAP-A-173 and PAP-A-174) is drawn in the local Paprika through the MCP and approved before any code.
