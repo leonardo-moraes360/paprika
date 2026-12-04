@@ -10,6 +10,7 @@ import { activityEn } from "./frontends/activity";
 import { workspaceNoticeEn } from "./frontends/workspaceNotice";
 import { updateNoticeEn } from "./frontends/updateNotice";
 import { suggestionEn } from "./frontends/suggestion";
+import { authEn } from "./frontends/auth";
 import { libraryPublishEn } from "./frontends/libraryPublish";
 import { returnBarEn } from "./frontends/returnBar";
 import { libraryUpdateEn } from "./frontends/libraryUpdate";
@@ -68,6 +69,7 @@ export const en = {
     workspaceNotice: workspaceNoticeEn,
     updateNotice: updateNoticeEn,
     suggestion: suggestionEn,
+    auth: authEn,
     libraryPublish: libraryPublishEn,
     returnBar: returnBarEn,
     libraryUpdate: libraryUpdateEn,

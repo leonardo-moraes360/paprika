@@ -8,13 +8,15 @@ export class ApiError extends Error {
   readonly code: ApiErrorCode;
   readonly status: number;
   readonly path: string;
+  readonly retryAfter?: number;
 
-  constructor(code: ApiErrorCode, message: string, status: number, path: string) {
+  constructor(code: ApiErrorCode, message: string, status: number, path: string, retryAfter?: number) {
     super(message);
     this.name = "ApiError";
     this.code = code;
     this.status = status;
     this.path = path;
+    if (retryAfter !== undefined) this.retryAfter = retryAfter;
   }
 }
 
@@ -50,7 +52,14 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     const message = (body as { error?: unknown } | null)?.error;
     // 4xx keep the server's own message; a gateway status means the server is not there.
     if (isGatewayStatus(response.status)) throw new ApiError("network", noServer(), response.status, path);
-    throw new ApiError("http", typeof message === "string" && message ? message : response.statusText || `HTTP ${response.status}`, response.status, path);
+    const retry = Number(response.headers.get("retry-after"));
+    throw new ApiError(
+      "http",
+      typeof message === "string" && message ? message : response.statusText || `HTTP ${response.status}`,
+      response.status,
+      path,
+      Number.isFinite(retry) && retry > 0 ? retry : undefined,
+    );
   }
   if (body === null) throw new ApiError("invalid-response", i18n.t("app.connection.invalidResponse", { path }), response.status, path);
   return body as T;
