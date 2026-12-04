@@ -156,7 +156,9 @@ ALPNs stay versioned as today (`paprika/sync/1`, `paprika/join/1`). On every syn
   or `viewer`) is the member's limit for its agents, set with `agents.cap` / `PUT /api/team/agents/cap`; a
   certificate with `cap` is signed over `paprika-cert/2` (the `/1` fields plus the cap). Every peer refuses an
   agent's envelope that its cap does not allow, on top of the member's own role, and the member's own server
-  refuses the write first with the same `403` as a role.
+  refuses the write first with the same `403` as a role. With `serve --login`, an agent that connects with its own
+  token (PAP-A-183) is named after the token and signs with the token's scope as `cap`, which replaces the
+  instance cap for that agent; the local command carries it as `scope`. It never goes above the member's role.
 - An envelope is accepted when its author is a member, or an agent with a valid certificate from a member.
   Otherwise it is dropped and counted in `status.rejected`.
 

@@ -345,3 +345,22 @@ func scopeRefusal(scope, tool string) string {
 		return fmt.Sprintf("this agent's token is viewer: it can only read, not run %s; the owner can raise the scope in Settings › Agents", tool)
 	}
 }
+
+func (l *login) agentScope(actor string) string {
+	name, ok := strings.CutPrefix(actor, "agent:")
+	if !ok || name == "" {
+		return ""
+	}
+	rows, err := l.store.DB().Query(`SELECT `+agentColumns+` FROM agent_tokens WHERE name = ? AND revoked_at IS NULL`, name)
+	if err != nil {
+		return ""
+	}
+	defer rows.Close()
+	now := l.now()
+	for rows.Next() {
+		if a, err := scanAgent(rows); err == nil && a.active(now) {
+			return a.Scope
+		}
+	}
+	return ""
+}

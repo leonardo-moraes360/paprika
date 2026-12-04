@@ -182,7 +182,11 @@ func (s *syncer) onChange(ev server.ChangeEvent) {
 		s.setSynced(ev.DocID, ev.Version)
 		return
 	}
-	if _, err := s.call(map[string]any{"t": "local", "doc": ev.DocID, "author": ev.Actor, "changes": changes}); err != nil {
+	cmd := map[string]any{"t": "local", "doc": ev.DocID, "author": ev.Actor, "changes": changes}
+	if scope := s.t.agentScope(ev.Actor); scope != "" {
+		cmd["scope"] = scope
+	}
+	if _, err := s.call(cmd); err != nil {
 		s.t.log("sync: change set refused: " + err.Error())
 		return
 	}

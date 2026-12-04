@@ -156,7 +156,9 @@ Os ALPNs continuam versionados como hoje (`paprika/sync/1`, `paprika/join/1`). E
   `viewer`) é o limite que o membro põe nos seus agentes, definido com `agents.cap` / `PUT /api/team/agents/cap`;
   um certificado com `cap` é assinado sobre `paprika-cert/2` (os campos do `/1` mais o limite). Todo peer recusa o
   envelope de um agente que o limite não permite, além do papel do próprio membro, e o servidor do membro recusa
-  a escrita antes, com o mesmo `403` de um papel.
+  a escrita antes, com o mesmo `403` de um papel. Com `serve --login`, um agente que entra com o próprio token
+  (PAP-A-183) leva o nome do token e assina com o escopo do token como `cap`, que substitui o limite da instância
+  para esse agente; o comando `local` o leva como `scope`. Ele nunca passa do papel do membro.
 - Um envelope é aceito quando o autor é membro, ou um agente com certificado válido de um membro. Senão é
   descartado e contado em `status.rejected`.
 

@@ -34,6 +34,23 @@ type Service struct {
 	stopPubs  func()
 	sync      *syncer
 	access    access
+	scopeOf   func(actor string) string
+}
+
+func (t *Service) SetAgentScope(fn func(actor string) string) {
+	t.mu.Lock()
+	t.scopeOf = fn
+	t.mu.Unlock()
+}
+
+func (t *Service) agentScope(actor string) string {
+	t.mu.Lock()
+	fn := t.scopeOf
+	t.mu.Unlock()
+	if fn == nil || !strings.HasPrefix(actor, "agent:") {
+		return ""
+	}
+	return fn(actor)
 }
 
 func New(ctx context.Context, store *server.Store, opts Options, log func(string)) (*Service, error) {
@@ -513,7 +530,11 @@ func (t *Service) guard(docID, actor string, comment bool) error {
 		return nil
 	}
 	role, who, fix := a.role, "your role in the team is", "ask a team admin to change your role"
-	if strings.HasPrefix(actor, "agent:") && a.agentCap != "" && roleRank[a.agentCap] < roleRank[role] {
+	if scope := t.agentScope(actor); scope != "" {
+		if roleRank[scope] < roleRank[role] {
+			role, who, fix = scope, "this agent's token is", "the owner can raise the token's scope in Settings › Agents"
+		}
+	} else if strings.HasPrefix(actor, "agent:") && a.agentCap != "" && roleRank[a.agentCap] < roleRank[role] {
 		role, who, fix = a.agentCap, "agents of this instance are capped at", "the person running this Paprika can lift the cap"
 	}
 	switch {

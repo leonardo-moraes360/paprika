@@ -195,3 +195,33 @@ func TestScopeRefusalFollowsTheContract(t *testing.T) {
 		t.Fatal("editor runs everything")
 	}
 }
+
+func TestAgentScopeFollowsTheActiveToken(t *testing.T) {
+	s, _ := openTemp(t)
+	now := time.Unix(1_800_000_000, 0)
+	l := &login{store: s, now: func() time.Time { return now }, logf: func(string) {}}
+	a, _, err := l.createAgent("leitor", ScopeViewer, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := loginVault{l}
+	if got := v.AgentScope("agent:leitor"); got != ScopeViewer {
+		t.Fatalf("scope = %q", got)
+	}
+	for _, actor := range []string{"agent:outro", "leitor", "user", "agent:"} {
+		if got := v.AgentScope(actor); got != "" {
+			t.Fatalf("%s: scope = %q", actor, got)
+		}
+	}
+	now = now.Add(25 * time.Hour)
+	if got := v.AgentScope("agent:leitor"); got != "" {
+		t.Fatalf("expired token still scopes: %q", got)
+	}
+	now = now.Add(-25 * time.Hour)
+	if _, err := l.revokeAgent(a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := v.AgentScope("agent:leitor"); got != "" {
+		t.Fatalf("revoked token still scopes: %q", got)
+	}
+}

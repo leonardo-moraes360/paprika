@@ -362,6 +362,45 @@ async fn an_agent_capped_at_commenter_comments_but_cannot_edit() {
     assert!(!db.path().join("agent-cap").exists());
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_token_scope_replaces_the_instance_cap_in_the_certificate() {
+    let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (a, mut ea) = start(da.path(), "Ana").await;
+    let (b, mut eb) = start(db.path(), "Bruno").await;
+    a.command(&json!({"t": "team.create", "name": "T"}))
+        .await
+        .unwrap();
+    invite(&a, &b).await;
+    wait_for(&mut eb, |v| v["t"] == "peer" && v["state"] == "connected").await;
+    b.command(&json!({"t": "agents.cap", "role": "commenter"}))
+        .await
+        .unwrap();
+    a.command(&json!({"t": "share", "doc": "w1", "author": "user", "state": doc()}))
+        .await
+        .unwrap();
+    wait_for(&mut eb, |v| v["t"] == "remote" && v["doc"] == "w1").await;
+    b.command(
+        &json!({"t": "local", "doc": "w1", "author": "agent:editor", "scope": "editor",
+                      "changes": [{"k": "set", "id": "t", "fields": {"text": "do editor"}}]}),
+    )
+    .await
+    .unwrap();
+    until(
+        "A takes the edit of an editor token over the instance cap",
+        || text(&a) == "do editor",
+    )
+    .await;
+    b.command(
+        &json!({"t": "local", "doc": "w1", "author": "agent:leitor", "scope": "viewer",
+                      "changes": [{"k": "set", "id": "t", "fields": {"text": "do leitor"}}]}),
+    )
+    .await
+    .unwrap();
+    let r = wait_for(&mut ea, |v| v["t"] == "rejected" && v["doc"] == "w1").await;
+    assert!(r["reason"].as_str().unwrap().contains("may not write"));
+    assert_eq!(text(&a), "do editor");
+}
+
 fn hex32(v: &Value) -> [u8; 32] {
     hex::decode(v.as_str().unwrap())
         .unwrap()

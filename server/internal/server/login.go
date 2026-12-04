@@ -57,11 +57,14 @@ type LoginOptions struct {
 type Vault interface {
 	Key(name string) []byte
 	SetKeys(set map[string][]byte, drop ...string) error
+	AgentScope(actor string) string
 }
 
 var ErrLocked = errors.New("this Paprika is locked")
 
 type loginVault struct{ l *login }
+
+func (v loginVault) AgentScope(actor string) string { return v.l.agentScope(actor) }
 
 func (v loginVault) Key(name string) []byte {
 	v.l.mu.Lock()
