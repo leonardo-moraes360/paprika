@@ -129,7 +129,8 @@ Depois de mudar `packages/core`: `pnpm build && pnpm go:golden`, e faça o `pnpm
 - `POST /api/auth/setup` `{name, password}` (12 caracteres ou mais) devolve 6 códigos de recuperação e não grava nada; `POST /api/auth/setup/confirm` `{code}` com um deles grava `<db>.keys` (modo 0600) e a linha de `profile`, e entra com o navegador.
 - Depois de reiniciar, a instância fica **travada** (`423`, e um erro JSON-RPC no `/mcp`, também para o token). `POST /api/auth/unlock` `{password}` destrava e entra; `{code, newPassword}` gasta um código de recuperação e define uma senha nova. Cinco erros vindos de um endereço iniciam uma espera que dobra até 15 minutos (`429` com `Retry-After`).
 - Destravada, um navegador precisa do cookie `paprika_session` (`HttpOnly`, `Secure`, `SameSite=Strict`; 24 horas parado, 7 dias no máximo) e os agentes seguem com o `PAPRIKA_TOKEN`. `GET /api/auth/state` diz em que estado a instância está; `POST /api/auth/logout`, `/lock`, `/password` `{current, new}` e `/recovery-codes` `{password}` fazem o que dizem. Trocar a senha encerra as outras sessões.
-- O banco ainda não é criptografado (PAP-A-186): apagar `<db>.keys` volta a instância para a configuração sem perder dados.
+- Com `--team`, o sidecar só sobe depois do primeiro destravamento, com a chave do membro vinda do keystore ([sincronização do time](../docs/pt-BR/sincronizacao-time.md)).
+- O banco ainda não é criptografado (PAP-A-186): apagar `<db>.keys` volta a instância para a configuração sem perder dados. No modo time, a chave do membro criada no keystore vai junto, e a instância precisaria de um convite novo.
 
 ## Limitações conhecidas
 

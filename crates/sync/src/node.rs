@@ -7,7 +7,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 use iroh::{
-    Endpoint, EndpointAddr, EndpointId, SecretKey,
+    Endpoint, EndpointAddr, EndpointId, PublicKey, SecretKey,
     endpoint::{Connection, RecvStream, SendStream, presets},
     protocol::{AcceptError, ProtocolHandler, Router},
 };
@@ -93,6 +93,58 @@ pub struct Config {
     pub app: String,
     pub format: String,
     pub team_format: String,
+    pub keys: Option<KeyInput>,
+}
+
+#[derive(Clone)]
+pub struct KeyInput {
+    pub key: [u8; 32],
+    pub next: Option<[u8; 32]>,
+}
+
+impl std::fmt::Debug for KeyInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("KeyInput(<redacted>)")
+    }
+}
+
+impl KeyInput {
+    pub fn parse(line: &str) -> Result<Self> {
+        let v: serde_json::Value = serde_json::from_str(line).context("key line: invalid JSON")?;
+        let field = |name: &str| -> Result<Option<[u8; 32]>> {
+            match v.get(name).and_then(|x| x.as_str()) {
+                None | Some("") => Ok(None),
+                Some(h) => {
+                    let bytes =
+                        hex::decode(h).with_context(|| format!("key line: {name} is not hex"))?;
+                    let arr: [u8; 32] = bytes
+                        .as_slice()
+                        .try_into()
+                        .map_err(|_| anyhow!("key line: {name} must hold 32 bytes"))?;
+                    Ok(Some(arr))
+                }
+            }
+        };
+        let Some(key) = field("key")? else {
+            bail!("key line: missing key")
+        };
+        Ok(Self {
+            key,
+            next: field("next")?,
+        })
+    }
+}
+
+pub fn choose_key(
+    input: &KeyInput,
+    accept: impl Fn(&PublicKey) -> bool,
+) -> (SecretKey, Option<bool>) {
+    let key = SecretKey::from_bytes(&input.key);
+    match input.next.map(|n| SecretKey::from_bytes(&n)) {
+        Some(next) if accept(&next.public()) => (next, Some(true)),
+        Some(_) => (key, Some(false)),
+        None => (key, None),
+    }
 }
 
 impl Config {
@@ -105,6 +157,7 @@ impl Config {
             app: APP_VERSION.into(),
             format: FORMAT_VERSION.into(),
             team_format: TEAM_FORMAT.into(),
+            keys: None,
         }
     }
 }
@@ -234,6 +287,7 @@ const AGENT_CAP_FILE: &str = "agent-cap";
 struct Inner {
     cfg: Config,
     key: SecretKey,
+    adopted: Option<bool>,
     router: Router,
     state: Mutex<State>,
     out: Out,
@@ -271,21 +325,29 @@ impl ProtocolHandler for SyncHandler {
 impl Node {
     pub async fn start(cfg: Config, out: Out) -> Result<Self> {
         let data = cfg.data.clone();
+        let keys = cfg.keys.clone();
         type Loaded = (
-            SecretKey,
+            (SecretKey, Option<bool>),
             DocStore,
             Option<TeamFile>,
             Invites,
             Vec<EndpointAddr>,
             Option<Role>,
         );
-        let (key, docs, team, invites, hint, agent_cap) =
+        let ((key, adopted), docs, team, invites, hint, agent_cap) =
             tokio::task::spawn_blocking(move || -> Result<Loaded> {
                 std::fs::create_dir_all(&data)
                     .with_context(|| format!("creating {}", data.display()))?;
                 let mut team = TeamFile::load(&data)?;
-                crate::keys::adopt_next(&data, |k| team.as_ref().is_some_and(|t| t.is_member(k)))?;
-                let key = crate::keys::load_or_create(&data)?;
+                let is_member = |k: &PublicKey| team.as_ref().is_some_and(|t| t.is_member(k));
+                let mirrored = data.join("key").exists();
+                if keys.is_none() || mirrored {
+                    crate::keys::adopt_next(&data, is_member)?;
+                }
+                let (key, adopted) = match &keys {
+                    Some(input) => choose_key(input, is_member),
+                    None => (crate::keys::load_or_create(&data)?, None),
+                };
                 if let Some(t) = team.as_mut()
                     && t.ensure_roles(&key)
                 {
@@ -301,7 +363,7 @@ impl Node {
                     .ok()
                     .and_then(|s| Role::parse(s.trim()).ok());
                 Ok((
-                    key,
+                    (key, adopted),
                     DocStore::open(&data)?,
                     team,
                     Invites::load(&data),
@@ -336,6 +398,7 @@ impl Node {
             Inner {
                 cfg,
                 key,
+                adopted,
                 router,
                 state: Mutex::new(State {
                     docs: Some(docs),
@@ -363,6 +426,10 @@ impl Node {
 
     pub fn id(&self) -> EndpointId {
         self.0.key.public()
+    }
+
+    pub fn adopted(&self) -> Option<bool> {
+        self.0.adopted
     }
 
     pub fn endpoint(&self) -> &Endpoint {
@@ -1253,22 +1320,28 @@ impl Node {
                         );
                     }
                     let upto = st.docs().cut_for(&me.to_string());
-                    let new = SecretKey::from_bytes(&keys::random32());
+                    let secret = SecretKey::from_bytes(&keys::random32());
+                    let new = secret.clone();
                     team.rotate(&self.0.key, &new, upto)?;
-                    keys::stage_next(&self.0.cfg.data, &new)?;
+                    if self.0.cfg.keys.is_none() || self.0.cfg.data.join("key").exists() {
+                        keys::stage_next(&self.0.cfg.data, &new)?;
+                    }
                     team.save(&self.0.cfg.data)?;
                     st.team = Some(team.clone());
                     st.invites.as_mut().unwrap().revoke_all();
                     st.invites.as_ref().unwrap().save(&self.0.cfg.data)?;
                     let addrs: Vec<&EndpointAddr> = st.addrs.values().collect();
-                    (team, new.public(), serde_json::to_vec(&addrs)?)
+                    (team, (new.public(), secret), serde_json::to_vec(&addrs)?)
                 };
+                let (new, secret) = new;
                 let _ = tokio::fs::write(self.0.cfg.data.join("addrs.json"), addrs).await;
                 self.broadcast(PeerMsg::Team { team }, None);
                 tokio::time::sleep(Duration::from_millis(1500)).await;
-                Ok(
-                    json!({"old": me.to_string(), "new": new.to_string(), "fingerprint": keys::fingerprint(&new), "restart": true}),
-                )
+                let mut reply = json!({"old": me.to_string(), "new": new.to_string(), "fingerprint": keys::fingerprint(&new), "restart": true});
+                if self.0.cfg.keys.is_some() {
+                    reply["nextSecret"] = json!(hex::encode(secret.to_bytes()));
+                }
+                Ok(reply)
             }
             "invite.revoke" => {
                 let mut st = self.0.state.lock().unwrap();

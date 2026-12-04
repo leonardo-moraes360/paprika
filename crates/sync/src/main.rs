@@ -4,20 +4,21 @@ use anyhow::{Result, bail};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-use paprika_sync::node::{Config, Node};
+use paprika_sync::node::{Config, KeyInput, Node};
 use paprika_sync::proto::{APP_VERSION, FORMAT_VERSION};
 
 fn usage() -> &'static str {
-    "usage: paprika-sync --data DIR [--name NAME] [--no-relay] [--bind ADDR] [--app SEMVER] [--format paprika/N]"
+    "usage: paprika-sync --data DIR [--name NAME] [--no-relay] [--bind ADDR] [--app SEMVER] [--format paprika/N] [--key-stdin]"
 }
 
-fn parse_args() -> Result<Config> {
+fn parse_args() -> Result<(Config, bool)> {
     let mut data: Option<PathBuf> = None;
     let mut name = String::new();
     let mut relay = true;
     let mut bind = None;
     let mut app = APP_VERSION.to_string();
     let mut format = FORMAT_VERSION.to_string();
+    let mut key_stdin = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -27,6 +28,7 @@ fn parse_args() -> Result<Config> {
             "--bind" => bind = Some(args.next().unwrap_or_default().parse()?),
             "--app" => app = args.next().unwrap_or_default(),
             "--format" => format = args.next().unwrap_or_default(),
+            "--key-stdin" => key_stdin = true,
             "--version" => {
                 println!("paprika-sync {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
@@ -41,20 +43,31 @@ fn parse_args() -> Result<Config> {
     let Some(data) = data else {
         bail!("{}", usage())
     };
-    Ok(Config {
-        data,
-        name,
-        relay,
-        bind,
-        app,
-        format,
-        team_format: paprika_sync::proto::TEAM_FORMAT.into(),
-    })
+    Ok((
+        Config {
+            data,
+            name,
+            relay,
+            bind,
+            app,
+            format,
+            team_format: paprika_sync::proto::TEAM_FORMAT.into(),
+            keys: None,
+        },
+        key_stdin,
+    ))
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let cfg = parse_args()?;
+    let (mut cfg, key_stdin) = parse_args()?;
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    if key_stdin {
+        let Some(line) = lines.next_line().await? else {
+            bail!("--key-stdin: stdin closed before the key line")
+        };
+        cfg.keys = Some(KeyInput::parse(&line)?);
+    }
     let (out_tx, mut out_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     let writer = tokio::spawn(async move {
         let mut stdout = tokio::io::stdout();
@@ -70,8 +83,11 @@ async fn main() -> Result<()> {
         }
     });
     let node = Node::start(cfg, out_tx.clone()).await?;
-    let _ = out_tx.send(json!({"t": "ready", "id": node.id().to_string(), "addr": node.addr()}));
-    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    let mut ready = json!({"t": "ready", "id": node.id().to_string(), "addr": node.addr()});
+    if let Some(adopted) = node.adopted() {
+        ready["adopted"] = json!(adopted);
+    }
+    let _ = out_tx.send(ready);
     while let Some(line) = lines.next_line().await? {
         if line.trim().is_empty() {
             continue;

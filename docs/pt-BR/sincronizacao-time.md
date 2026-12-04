@@ -29,7 +29,7 @@ server/bin/paprika serve --team --team-name Ana
 | Flag | Padrão | Significado |
 | --- | --- | --- |
 | `--team` | desligado | Sobe o sidecar e entra no modo time. Sem ela (ou sem o binário) o servidor é só local. |
-| `--team-dir` | `<db>.team/` | Chave (`key`, modo 0600), arquivo de time, convites e o log de operações. |
+| `--team-dir` | `<db>.team/` | Chave (`key`, modo 0600; com `serve --login` a chave fica no keystore, veja abaixo), arquivo de time, convites e o log de operações. |
 | `--team-name` | `$USER` | Como os outros membros veem você. |
 | `--team-no-relay` | desligado | Sem relays públicos nem busca de endereço por DNS: só loopback/rede local (testes). |
 | `--team-bind` | qualquer | Endereço UDP do endpoint Iroh, por exemplo `127.0.0.1:0`. |
@@ -262,6 +262,13 @@ carregam como estão):
   os convites ativos (os links levam o endereço antigo), manda o arquivo de time aos peers e responde; o
   servidor Go reinicia o sidecar, que só adota `key.next` na partida se o arquivo de time tiver essa troca. Os
   endereços conhecidos ficam em `addrs.json` para as primeiras conexões.
+- **Com `serve --login`** (PAP-A-182): o sidecar só sobe depois que o dono destrava a instância, e recebe a chave
+  do membro pelo stdin (`--key-stdin`, uma primeira linha `{"key": "<hex>", "next": "<hex>"}`) vinda do keystore, com o
+  nome `iroh`. Uma instância nova nunca grava `key`; numa antiga, o `key` (e o `key.next`) é copiado para o keystore no
+  primeiro destravamento, e o arquivo fica até a migração do PAP-A-187. Uma troca de chave devolve o segredo novo só
+  ao servidor Go (`nextSecret`, tirado da resposta HTTP), que o guarda como `iroh.next`; a partida seguinte passa os
+  dois, o sidecar só adota o próximo se o arquivo de time tiver essa troca e avisa no `ready` (`adopted`), e o servidor
+  promove ou descarta. Travar a instância não para um sidecar que já está rodando.
 
 ## HTTP e WebSocket
 

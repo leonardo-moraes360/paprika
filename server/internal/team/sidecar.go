@@ -3,6 +3,7 @@ package team
 import (
 	"bufio"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,8 @@ import (
 )
 
 const BinaryName = "paprika-sync"
+
+var ErrNotStarted = errors.New("the team is still starting: unlock this Paprika and try again")
 
 var ErrNoSidecar = errors.New("sidecar not found: build crates/sync (cargo build --release) and put paprika-sync next to paprika, or set PAPRIKA_SYNC")
 
@@ -66,6 +69,13 @@ type Sidecar struct {
 	done    chan struct{}
 	ID      string
 	Addr    json.RawMessage
+	Adopted *bool
+}
+
+type KeySource struct {
+	Load    func() (key, next []byte, err error)
+	Rotated func(next []byte) error
+	Adopted func(adopted bool) error
 }
 
 type Options struct {
@@ -77,6 +87,7 @@ type Options struct {
 	App     string
 	Format  string
 	Stderr  io.Writer
+	Keys    *KeySource
 }
 
 func Start(ctx context.Context, opts Options, onEvent func(Event)) (*Sidecar, error) {
@@ -100,6 +111,19 @@ func Start(ctx context.Context, opts Options, onEvent func(Event)) (*Sidecar, er
 	if opts.Format != "" {
 		args = append(args, "--format", opts.Format)
 	}
+	var keyLine []byte
+	if opts.Keys != nil {
+		key, next, err := opts.Keys.Load()
+		if err != nil {
+			return nil, fmt.Errorf("team key: %w", err)
+		}
+		if len(key) != 32 || (next != nil && len(next) != 32) {
+			return nil, errors.New("team key: the keystore holds a key of the wrong size")
+		}
+		keyLine, _ = json.Marshal(map[string]string{"key": hex.EncodeToString(key), "next": hex.EncodeToString(next)})
+		keyLine = append(keyLine, '\n')
+		args = append(args, "--key-stdin")
+	}
 	cmd := exec.Command(bin, args...)
 	cmd.Stderr = opts.Stderr
 	stdin, err := cmd.StdinPipe()
@@ -113,6 +137,15 @@ func Start(ctx context.Context, opts Options, onEvent func(Event)) (*Sidecar, er
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("starting %s: %w", bin, err)
 	}
+	if keyLine != nil {
+		_, err := stdin.Write(keyLine)
+		clear(keyLine)
+		if err != nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			return nil, fmt.Errorf("handing the key to %s: %w", bin, err)
+		}
+	}
 	if onEvent == nil {
 		onEvent = func(Event) {}
 	}
@@ -124,6 +157,9 @@ func Start(ctx context.Context, opts Options, onEvent func(Event)) (*Sidecar, er
 	case ev := <-ready:
 		s.ID, _ = ev["id"].(string)
 		s.Addr, _ = json.Marshal(ev["addr"])
+		if adopted, ok := ev["adopted"].(bool); ok {
+			s.Adopted = &adopted
+		}
 		return s, nil
 	case <-s.done:
 		return nil, fmt.Errorf("%s exited before it was ready", bin)
@@ -180,6 +216,9 @@ func (s *Sidecar) read(r io.Reader, ready chan Event) {
 }
 
 func (s *Sidecar) Call(ctx context.Context, cmd map[string]any) (json.RawMessage, error) {
+	if s == nil {
+		return nil, ErrNotStarted
+	}
 	s.mu.Lock()
 	s.nextID++
 	id := s.nextID
@@ -218,6 +257,9 @@ func (s *Sidecar) Call(ctx context.Context, cmd map[string]any) (json.RawMessage
 func (s *Sidecar) Done() <-chan struct{} { return s.done }
 
 func (s *Sidecar) Close() {
+	if s == nil {
+		return
+	}
 	_ = s.stdin.Close()
 	select {
 	case <-s.done:

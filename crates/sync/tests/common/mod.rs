@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use paprika_sync::node::{Config, Node};
+use paprika_sync::node::{Config, KeyInput, Node};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -52,4 +52,16 @@ pub async fn connect_peers(a: &Node, b: &Node) {
     a.command(&json!({"t": "peer.add", "addr": b.addr()}))
         .await
         .unwrap();
+}
+
+#[allow(dead_code)]
+pub async fn start_keyed(
+    dir: &std::path::Path,
+    name: &str,
+    keys: KeyInput,
+) -> (Node, mpsc::UnboundedReceiver<Value>) {
+    let (tx, rx) = mpsc::unbounded_channel();
+    let mut cfg = Config::test(dir.to_path_buf(), name);
+    cfg.keys = Some(keys);
+    (Node::start(cfg, tx).await.unwrap(), rx)
 }
