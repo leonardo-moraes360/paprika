@@ -1453,3 +1453,14 @@ Tarefa: semear uma biblioteca com dois componentes (um `libraryHidden`), usar um
 | 337 | Fazer um workspace mostrar a página de sistema da biblioteca | `load_library` sozinho carrega a biblioteca mas não traz cópia, então a página **Libraries** só aparece depois do primeiro `create_instance` com `libraryId`; a descrição da ferramenta diz isso, o resultado não | Dizer no resultado de `load_library` que os componentes chegam no primeiro uso (ou com `update_library`) e quantos estão disponíveis | P3 |
 
 - Funcionou: `create_instance` com `libraryId` carregou e pôs o componente numa chamada só, na primeira página do workspace, nunca na página de sistema.
+
+## 2026-12-04 · Prancha da primeira configuração e do destravar (PAP-A-185, servidor de teste na nuvem e depois o Paprika local)
+
+Tarefa: desenhar as telas de login em página inteira (perfil, códigos de recuperação, agente, destravar, erros, configuração em andamento, prazo) no escuro e no claro com `docs/en-US/design/draw-first-setup.mjs`.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 338 | Mostrar seis códigos de 23 caracteres em duas colunas | Duas linhas `width: "fill"` de texto mono num cartão de 316 px quebraram cada código em duas linhas sem aviso; só o PNG mostrou | O `lint_design` apontar um texto que quebra dentro de uma linha hug ou fill quando o conteúdo não tem espaços (códigos, URLs, ids), ou o `get_bounds` informar a quebra | P3 |
+| 339 | Ler o lint da prancha | 25 avisos `small-text` para textos de apoio de 11 px que a prancha usa de propósito | Deixar o script de prancha marcar uma subárvore como documentação (`lintIgnore` na raiz herdado pelos filhos) | P3 |
+
+- Funcionou: o `redrawBoardPage` redesenhou os dois temas numa execução, e o `render_screenshot` de cada raiz gerou os PNGs sem navegador na nuvem.
