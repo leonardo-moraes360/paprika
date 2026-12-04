@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/tls"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -164,5 +165,28 @@ func BenchmarkAccessCheck(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func TestAccessCookieIsSecureOnLoopbackAndTLS(t *testing.T) {
+	for host, want := range map[string]bool{"localhost:4777": true, "127.0.0.1:4777": true, "[::1]:4777": true, "192.168.0.10:4777": false, "paprika.lan:4777": false} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host = host
+		if got := secureContext(r); got != want {
+			t.Errorf("%s: secure %v", host, got)
+		}
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Host = "paprika.lan"
+	r.TLS = &tls.ConnectionState{}
+	if !secureContext(r) {
+		t.Error("TLS request without Secure")
+	}
+	srv := startGuarded(t)
+	res, _ := request(t, "GET", srv.URL+"/?token=s3cret", nil)
+	for _, c := range res.Cookies() {
+		if c.Name == AccessCookie && !c.Secure {
+			t.Fatal("loopback cookie without Secure")
+		}
 	}
 }
