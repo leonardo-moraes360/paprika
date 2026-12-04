@@ -5,19 +5,19 @@ import (
 	"testing"
 )
 
-func TestMCPAuthLine(t *testing.T) {
+func TestAccessLine(t *testing.T) {
 	cases := []struct {
 		token, host string
 		team        bool
 		want        string
 	}{
-		{"x", "0.0.0.0", true, "exige Authorization"},
-		{"", "127.0.0.1", false, "sem token (só localhost)"},
-		{"", "0.0.0.0", false, "aviso:"},
-		{"", "127.0.0.1", true, "aviso:"},
+		{"x", "0.0.0.0", true, "credencial exigida"},
+		{"", "127.0.0.1", false, "sem credencial (só localhost)"},
+		{"", "0.0.0.0", false, "AVISO:"},
+		{"", "127.0.0.1", true, "AVISO:"},
 	}
 	for _, c := range cases {
-		if got := mcpAuthLine(c.token, c.host, c.team); !strings.Contains(got, c.want) {
+		if got := accessLine(c.token, c.host, c.team); !strings.Contains(got, c.want) {
 			t.Errorf("%+v: %q", c, got)
 		}
 	}

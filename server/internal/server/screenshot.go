@@ -31,17 +31,18 @@ import (
 )
 
 type Chrome struct {
-	mu         sync.Mutex
-	allocStop  context.CancelFunc
-	browser    context.Context
-	stop       context.CancelFunc
-	saved      map[string][]byte
-	savedOrder []string
-	canvas     string
-	Fonts      *WebFonts
-	Log        func(string)
-	Render     *render.Client
-	Shapes     *fonts.Source
+	mu           sync.Mutex
+	allocStop    context.CancelFunc
+	browser      context.Context
+	stop         context.CancelFunc
+	saved        map[string][]byte
+	savedOrder   []string
+	canvas       string
+	canvasCookie string
+	Fonts        *WebFonts
+	Log          func(string)
+	Render       *render.Client
+	Shapes       *fonts.Source
 }
 
 const maxSide = 4096.0

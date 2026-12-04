@@ -26,6 +26,7 @@ pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage
 - `PAPRIKA_DESKTOP_PATH=/w/<id>` abre um workspace direto.
 
 - O servidor roda com `--exit-on-stdin-close`: encerra de forma limpa quando o shell sai ou cai.
+- Token de acesso (PAP-A-178): o shell guarda um token aleatório em `access-token` (modo 0600) na pasta de dados do app, entrega ao servidor na primeira linha do stdin (`--token-stdin`) e abre a janela com `?token=`, então `/api`, `/ws`, `/mcp` e o app passam a exigi-lo. Agentes mandam `Authorization: Bearer <conteúdo de access-token>`.
 - No Linux sem nó de render DRM (ou com `LIBGL_ALWAYS_SOFTWARE=1`) a janela abre com `?transition=simple`, a transição de abertura sem View Transitions (F1 no spike).
 
 Lacunas conhecidas (F3–F5 no spike): sem `paprika-render` embutido, sem atualizador, sem interface para a URL do MCP.

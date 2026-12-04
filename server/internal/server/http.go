@@ -30,14 +30,14 @@ import (
 )
 
 type HTTPOptions struct {
-	Host     string
-	Port     int
-	WebRoot  string
-	Log      func(string)
-	Shot     Screenshotter
-	Team     TeamRoutes
-	MCPToken string
-	Updates  *UpdateChecker
+	Host        string
+	Port        int
+	WebRoot     string
+	Log         func(string)
+	Shot        Screenshotter
+	Team        TeamRoutes
+	AccessToken string
+	Updates     *UpdateChecker
 }
 
 type TeamRoutes interface {
@@ -296,11 +296,12 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 		return nil, err
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
+	gate := newAccessGate(opts.AccessToken)
 	if ep, ok := opts.Shot.(canvasEndpoint); ok {
 		if webRoot != "" {
-			ep.SetCanvas(canvasBase(opts.Host, port))
+			ep.SetCanvas(canvasBase(opts.Host, port), gate.cookie)
 		} else {
-			ep.SetCanvas("")
+			ep.SetCanvas("", "")
 		}
 	}
 
@@ -361,6 +362,10 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			c.Abort()
 			return
 		}
+		if !gate.check(c.Writer, c.Request) {
+			c.Abort()
+			return
+		}
 		c.Next()
 	})
 
@@ -373,11 +378,6 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 
 	clients := newClientNames(1024)
 	engine.Any("/mcp", func(c *gin.Context) {
-		if !mcpTokenOK(c.Request, opts.MCPToken) {
-			c.Header("WWW-Authenticate", `Bearer realm="paprika-mcp"`)
-			jsonRPCHTTPError(c.Writer, http.StatusUnauthorized, -32001, "Unauthorized: this server requires Authorization: Bearer <PAPRIKA_MCP_TOKEN>", nil)
-			return
-		}
 		ua := c.Request.Header.Get("User-Agent")
 		if ua == "" {
 			ua = "http"
@@ -388,6 +388,10 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 	engine.Any("/api/health", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {
 			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		if !gate.authorized(c.Request) {
+			send(c.Writer, 200, jsonv.NewObject("ok", true), "")
 			return
 		}
 		send(c.Writer, 200, jsonv.NewObject("ok", true, "version", float64(store.Version()), "file", store.Path(), "storage", "sqlite", "docId", store.DocID()), "")

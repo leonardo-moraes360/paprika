@@ -43,13 +43,14 @@ Once fixed, the issue is disclosed through a GitHub Security Advisory. You will 
 Paprika is a **local** tool. The design assumptions are:
 
 - The server binds to `127.0.0.1` by default and validates the `Host` and `Origin` headers to block DNS rebinding and CSRF from pages open in the browser.
-- There is **no authentication**. Anyone who can reach the port can read and edit the document.
+- There is **no login yet** (it comes with PAP-A-182, [ADR 0015](docs/en-US/adr/0015-access-encryption-backups.md)). With `PAPRIKA_TOKEN` set, every surface (`/api/*`, `/ws`, `/mcp` and the app) requires it, as `Authorization: Bearer` or a browser cookie derived from it; `serve` refuses a non-loopback `--host` without it unless `--insecure-no-auth` is given. Without the token, anyone who can reach the port can read and edit the document.
 - MCP clients (agents) are trusted to edit the document, but their input is still validated (zod schemas in TypeScript, the equivalent checks in Go) and every write is an atomic transaction.
 - Screenshots run a headless Chromium that fetches `https://` images referenced by the document.
 
 **In scope**, for example:
 
 - bypassing the Host/Origin checks, or reaching the server from a web page or another origin;
+- with `PAPRIKA_TOKEN` set, reading or changing data through any surface without the token or the access cookie;
 - a crafted `.paprika.json` document, MCP call or WebSocket message that leads to code execution, file access outside the document/database, script injection in the canvas or in exported HTML/TSX, or a crash that corrupts data;
 - path traversal or arbitrary file writes in the CLI, `import`/`export` or the store;
 - SSRF or local file reads through the screenshot pipeline beyond the documented `https://` image fetch;
@@ -57,7 +58,8 @@ Paprika is a **local** tool. The design assumptions are:
 
 **Out of scope**:
 
-- anything that requires running with `--host 0.0.0.0` (or another non-loopback address) on an untrusted network: this is documented as unsafe;
+- anything that requires running with `--insecure-no-auth`, or publishing the Docker port beyond loopback without `PAPRIKA_TOKEN`, on an untrusted network: this is documented as unsafe;
+- on a host where `PAPRIKA_TOKEN` is set, the first local browser (loopback) to open the app after a start receives the access cookie: another local user of the same machine who opens it first gets that access;
 - an attacker who already controls your user account, the MCP client configuration or the files on disk;
 - denial of service through huge documents sent by a trusted local client;
 - vulnerabilities in third-party dependencies with no demonstrated impact on Paprika: please report those upstream.

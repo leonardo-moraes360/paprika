@@ -20,8 +20,18 @@ if ("BACKEND" === "cpu") v.dataset.captureBox = "0,0,30,20";
 </script>`
 
 func stubServer(t *testing.T, backend, detail string) *Chrome {
+	return stubServerWithCookie(t, backend, detail, "")
+}
+
+func stubServerWithCookie(t *testing.T, backend, detail, cookie string) *Chrome {
 	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if cookie != "" {
+			if got, err := r.Cookie(AccessCookie); err != nil || got.Value != cookie {
+				http.Error(w, "no access cookie", http.StatusUnauthorized)
+				return
+			}
+		}
 		if !strings.HasPrefix(r.URL.Path, "/w/") || r.URL.Query().Get("renderer") != "wasm" || r.URL.Query().Get("capture") != "r" {
 			http.Error(w, "bad request "+r.URL.String(), 400)
 			return
@@ -32,7 +42,7 @@ func stubServer(t *testing.T, backend, detail string) *Chrome {
 	t.Cleanup(ts.Close)
 	c := &Chrome{}
 	t.Cleanup(c.Close)
-	c.SetCanvas(ts.URL)
+	c.SetCanvas(ts.URL, cookie)
 	return c
 }
 
@@ -95,6 +105,16 @@ func TestScreenshotWASMCapture(t *testing.T) {
 	m := NewMCP(s, "agent:test", c)
 	if _, isErr := callText(t, m, "render_screenshot", obj("renderer", "wasm", "mode", "dark")); !isErr {
 		t.Fatal("mode accepted with wasm")
+	}
+}
+
+func TestScreenshotWASMSendsTheAccessCookie(t *testing.T) {
+	if FindChromium() == "" || chromiumProblem() != "" {
+		t.Skip("Chromium not found")
+	}
+	c := stubServerWithCookie(t, "cpu", "", "cookie-value")
+	if _, _, _, err := c.ScreenshotWASM(context.Background(), "d", wasmDoc(t), "r", 1); err != nil {
+		t.Fatalf("the canvas behind the access gate did not open: %v", err)
 	}
 }
 

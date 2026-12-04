@@ -13,6 +13,7 @@ import (
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
@@ -23,7 +24,7 @@ type WASMScreenshotter interface {
 }
 
 type canvasEndpoint interface {
-	SetCanvas(base string)
+	SetCanvas(base, accessCookie string)
 }
 
 func canvasBase(host string, port int) string {
@@ -34,9 +35,10 @@ func canvasBase(host string, port int) string {
 	return (&url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}).String()
 }
 
-func (c *Chrome) SetCanvas(base string) {
+func (c *Chrome) SetCanvas(base, accessCookie string) {
 	c.mu.Lock()
 	c.canvas = base
+	c.canvasCookie = accessCookie
 	c.mu.Unlock()
 }
 
@@ -82,7 +84,7 @@ func (c *Chrome) ScreenshotWASM(ctx context.Context, workspaceID string, doc *co
 		return png, w, h, err
 	}
 	c.mu.Lock()
-	base := c.canvas
+	base, accessCookie := c.canvas, c.canvasCookie
 	c.mu.Unlock()
 	if base == "" {
 		return nil, 0, 0, errors.New(`renderer "wasm" needs the canvas web app, which this server is not serving (run "paprika serve" with a web build: apps/web/dist/client). Use renderer "dom" for the DOM screenshot`)
@@ -132,6 +134,14 @@ func (c *Chrome) ScreenshotWASM(ctx context.Context, workspaceID string, doc *co
 				return nil
 			}
 			return t.Call(ctx, emulation.SetDefaultBackgroundColorOverride.Method, map[string]any{"color": map[string]any{"r": 0, "g": 0, "b": 0, "a": 0}}, nil)
+		}),
+		chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+			if accessCookie == "" {
+				return nil
+			}
+			on := true
+			_, err := cdp.Call(ctx, t, network.SetCookie, network.SetCookieParams{Name: AccessCookie, Value: accessCookie, URL: base, Path: "/", HTTPOnly: &on, Secure: &on, SameSite: network.CookieSameSiteLax})
+			return err
 		}),
 		chromedp.Navigate(target),
 	)

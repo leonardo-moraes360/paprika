@@ -1,0 +1,2 @@
+# A dummy token in the Docker smoke test of PR #446 (commit 07a60d5), replaced by a random one in bd6918d. Not a real credential.
+07a60d564cd7420afd070342d83e4b791b83b765:.github/scripts/docker-smoke.sh:curl-auth-header:179

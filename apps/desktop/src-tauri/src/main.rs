@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
@@ -12,6 +12,7 @@ use tauri::{Manager, RunEvent, Url};
 const PREFERRED_PORT: u16 = 4777;
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(7);
 const READY_PREFIX: &str = "[paprika] canvas: ";
+const TOKEN_FILE: &str = "access-token";
 
 struct Server(Mutex<Option<Child>>);
 
@@ -60,11 +61,48 @@ fn start_url(base: Url) -> Url {
     url
 }
 
+fn new_token() -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)?.write_all(contents.as_bytes())
+}
+
+fn access_token(data_dir: &Path) -> Result<String, String> {
+    let path = data_dir.join(TOKEN_FILE);
+    if let Ok(saved) = std::fs::read_to_string(&path) {
+        let saved = saved.trim();
+        if !saved.is_empty() {
+            return Ok(saved.to_string());
+        }
+        std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+    }
+    let token = new_token()?;
+    write_private(&path, &format!("{token}\n"))
+        .map_err(|e| format!("could not save the access token: {e}"))?;
+    Ok(token)
+}
+
+fn with_access(mut url: Url, token: &str) -> Url {
+    url.query_pairs_mut().append_pair("token", token);
+    url
+}
+
 fn port_free(port: u16) -> bool {
     std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
 }
 
-fn spawn_server(data_dir: &Path, web_dir: &Path) -> Result<(Child, Url), String> {
+fn spawn_server(data_dir: &Path, web_dir: &Path, token: &str) -> Result<(Child, Url), String> {
     std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
     let port = if port_free(PREFERRED_PORT) {
         PREFERRED_PORT
@@ -75,6 +113,7 @@ fn spawn_server(data_dir: &Path, web_dir: &Path) -> Result<(Child, Url), String>
     let mut cmd = Command::new(sidecar_path());
     cmd.arg("serve")
         .arg("--exit-on-stdin-close")
+        .arg("--token-stdin")
         .arg("--db")
         .arg(&db)
         .arg("--port")
@@ -91,6 +130,13 @@ fn spawn_server(data_dir: &Path, web_dir: &Path) -> Result<(Child, Url), String>
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("could not start paprika: {e}"))?;
+    let sent = child.stdin.as_mut().ok_or("no stdin").and_then(|stdin| {
+        writeln!(stdin, "{token}").map_err(|_| "could not hand the access token to paprika")
+    });
+    if let Err(e) = sent {
+        stop_server(child);
+        return Err(e.into());
+    }
     let stderr = child.stderr.take().ok_or("no stderr")?;
     let (tx, rx) = mpsc::channel::<String>();
     std::thread::spawn(move || {
@@ -172,15 +218,23 @@ fn main() {
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
             let web_dir = app.path().resource_dir()?.join("web");
-            std::thread::spawn(move || match spawn_server(&data_dir, &web_dir) {
-                Ok((child, url)) => {
-                    *handle.state::<Server>().0.lock().unwrap() = Some(child);
-                    let url = start_url(url);
-                    if let Some(window) = handle.get_webview_window("main") {
-                        let _ = window.navigate(url);
+            std::thread::spawn(move || {
+                let started = std::fs::create_dir_all(&data_dir)
+                    .map_err(|e| e.to_string())
+                    .and_then(|_| access_token(&data_dir))
+                    .and_then(|token| {
+                        spawn_server(&data_dir, &web_dir, &token).map(|r| (r, token))
+                    });
+                match started {
+                    Ok(((child, url), token)) => {
+                        *handle.state::<Server>().0.lock().unwrap() = Some(child);
+                        let url = with_access(start_url(url), &token);
+                        if let Some(window) = handle.get_webview_window("main") {
+                            let _ = window.navigate(url);
+                        }
                     }
+                    Err(e) => show_error(&handle, &e),
                 }
-                Err(e) => show_error(&handle, &e),
             });
             Ok(())
         })
