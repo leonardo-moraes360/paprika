@@ -2,7 +2,7 @@
 
 # Roadmap
 
-Where Paprika is going, in three horizons. This page is the short version: every line points to the [backlog](docs/en-US/backlog.md), which holds the scope, the slices and the status. Releases are cut by hand, only with the maintainer's ok, so there are no dates here. Last revised on 2026-12-03, after v0.4.0.
+Where Paprika is going, in three horizons. This page is the short version: every line points to the [backlog](docs/en-US/backlog.md), which holds the scope, the slices and the status. Releases are cut by hand, only with the maintainer's ok, so there are no dates here. Last revised on 2026-12-03, after v0.4.0. The same items are on the [Paprika roadmap project](https://github.com/users/leonardo-moraes360/projects/1), with a Roadmap view.
 
 ## Now
 
@@ -22,8 +22,9 @@ Where Paprika is going, in three horizons. This page is the short version: every
 - **Desktop app and updates:** decide ADR 0017, then the Tauri app with a signed updater and rollback ([section AH](docs/en-US/backlog.md#ah-desktop-app-with-tauri-2026-12-03), PAP-A-161).
 - **Motion:** motion tokens and animations in the app interface, with reduced motion respected (PAP-A-162..164).
 - **Team mode for the new features:** libraries and chat over team sync (PAP-A-149, PAP-A-160).
+- **Community and federation:** share libraries beyond your instance: follow them over ActivityPub and find them in Explore through peer-to-peer gossip, each version a signed package ([ADR 0020](docs/en-US/adr/0020-community-federation.md), proposed; [section AJ](docs/en-US/backlog.md#aj-community-and-federation-2026-12-04), PAP-A-165..176).
 - **Everything else marked P3** in the [backlog](docs/en-US/backlog.md): overview leftovers, MCP ergonomics, performance, style, typography and pixel art follow-ups.
 
 ## How this page changes
 
-The order comes from the [backlog's priority order](docs/en-US/backlog.md#priority-order-revised-2026-12-03). When the backlog is reprioritized, this page changes in the same pull request. Ideas and bugs go through [issues](https://github.com/leonardo-moraes360/paprika/issues/new/choose).
+The order comes from the [backlog's priority order](docs/en-US/backlog.md#priority-order-revised-2026-12-03). When the backlog is reprioritized, this page changes in the same pull request, and the project's items are updated to match. Ideas and bugs go through [issues](https://github.com/leonardo-moraes360/paprika/issues/new/choose).

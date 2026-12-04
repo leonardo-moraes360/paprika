@@ -1,6 +1,6 @@
 import { applyOps, createDocument, type Document } from "@paprika/core";
 import { describe, expect, it } from "vitest";
-import { deleteRuleOp, designSystemData, hasDesignSystem, nextRuleId, saveRuleOp } from "./design-system";
+import { deleteRuleOp, designSystemData, hasDesignSystem, nextRuleId, ruleFindingCounts, saveRuleOp } from "./design-system";
 
 function build(): Document {
   const base = createDocument("DS", "d1");
@@ -53,5 +53,11 @@ describe("design system adapter", () => {
     expect(doc.designSystem?.rules).toBeUndefined();
     const bare = applyOps(createDocument("x", "d2"), [{ op: "set_design_system", designSystem: { rules: [{ id: "r1", text: "only" }] } }]).doc;
     expect(deleteRuleOp(bare, "r1")).toEqual({ op: "set_design_system", designSystem: null });
+  });
+
+  it("counts the findings of each local rule with a check", () => {
+    const doc = applyOps(build(), [{ op: "create", node: { id: "raw", type: "frame", name: "Raw", width: 10, height: 10, fill: "#123456" } }]).doc;
+    expect(ruleFindingCounts(doc)).toEqual({ r1: 2 });
+    expect(ruleFindingCounts(createDocument("x", "d3"))).toEqual({});
   });
 });

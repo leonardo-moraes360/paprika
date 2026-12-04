@@ -1,3 +1,5 @@
+import { designLint } from "./designLint.js";
+import type { DesignSource, InheritedDesignSystem } from "./designSystem.js";
 import { variantHidden } from "./component.js";
 import { parseModernColor } from "./color.js";
 import { layout } from "./layout.js";
@@ -123,6 +125,14 @@ export interface LintIssue {
   severity: Severity;
   nodeId: string;
   message: string;
+  /** Only on `design-rule` findings (PAP-A-144): the rule, its check, the prop and value found, where the rule comes from, its text and the token or component to use. */
+  ruleId?: string;
+  check?: string;
+  prop?: string;
+  value?: string | number;
+  source?: DesignSource;
+  text?: string;
+  suggest?: string;
 }
 
 function tokenRefs(node: Node): string[] {
@@ -186,6 +196,8 @@ export interface LintOptions {
   rootIds?: string[];
   minSeverity?: Severity;
   minFontSize?: number;
+  /** Design systems of the loaded libraries, whose rules the lint enforces too. */
+  inherited?: readonly InheritedDesignSystem[];
 }
 
 export interface LintGroup {
@@ -327,6 +339,15 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
   issues.push(...layoutLint(doc, ids, boxes));
   issues.push(...gridLint(doc, ids));
   issues.push(...geometryLint(doc, ids, boxes));
+  for (const f of designLint(doc, ids, opts.inherited)) {
+    const issue: LintIssue = { rule: "design-rule", severity: "warning", nodeId: f.nodeId, message: f.message, ruleId: f.ruleId, check: f.check };
+    if (f.prop !== undefined) issue.prop = f.prop;
+    if (f.value !== undefined) issue.value = f.value;
+    issue.source = f.source;
+    issue.text = f.text;
+    if (f.suggest !== undefined) issue.suggest = f.suggest;
+    issues.push(issue);
+  }
   return finishLint(doc, issues, opts);
 }
 

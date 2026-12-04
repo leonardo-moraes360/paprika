@@ -31,10 +31,9 @@ func (s *Store) inheritedDesignSystems(docID string) ([]LoadedLibrary, error) {
 var designSystemParts = []string{"tokens", "components", "rules"}
 
 func designSystemResult(head WorkspaceHead, libs []LoadedLibrary, include []string) *jsonv.Object {
-	inherited := make([]core.InheritedDesignSystem, len(libs))
+	inherited := inheritedOf(libs)
 	libList := make([]any, len(libs))
 	for i, l := range libs {
-		inherited[i] = core.InheritedDesignSystem{LibraryID: l.ID, Version: float64(l.Version), DesignSystem: l.DesignSystem}
 		libList[i] = jsonv.NewObject("id", l.ID, "name", l.Name, "version", float64(l.Version))
 	}
 	view := core.DescribeDesignSystem(head.Doc, inherited)
@@ -132,4 +131,12 @@ func mergeDesignRules(doc *core.Document, libs []LoadedLibrary, a *jsonv.Object)
 		return nil, nil
 	}
 	return ds, nil
+}
+
+func inheritedOf(libs []LoadedLibrary) []core.InheritedDesignSystem {
+	out := make([]core.InheritedDesignSystem, len(libs))
+	for i, l := range libs {
+		out[i] = core.InheritedDesignSystem{LibraryID: l.ID, Version: float64(l.Version), DesignSystem: l.DesignSystem}
+	}
+	return out
 }

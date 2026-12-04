@@ -1,9 +1,10 @@
 import type { Document, LintIssue, Op } from "@paprika/core";
-import { memo } from "react";
+import { memo, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { CommitTextField } from "../fields/commit-text-field";
 import { ActivitySection } from "../sections/activity-section";
 import { ModesSection } from "../sections/modes-section";
+import { designFixOp } from "../sections/design-fix";
 import { ReviewSection } from "../sections/review-section";
 import { TokensSection } from "../sections/tokens-section";
 import type { ActivityEntry } from "../types";
@@ -22,10 +23,20 @@ export type DocumentPanelProps = {
   onApply: (ops: Op[], label: string) => void;
   onSelect: (ids: string[]) => void;
   onSelectActivity?: (id: string) => void;
+  onOpenDesignSystem?: () => void;
 };
 
-export function DocumentPanel({ doc, lint, activity, activityMarker, onApply, onSelect, onSelectActivity }: DocumentPanelProps) {
+export function DocumentPanel({ doc, lint, activity, activityMarker, onApply, onSelect, onSelectActivity, onOpenDesignSystem }: DocumentPanelProps) {
   const { t } = useTranslation();
+  const latest = useRef(doc);
+  latest.current = doc;
+  const onFix = useCallback(
+    (issue: LintIssue) => {
+      const op = designFixOp(latest.current, issue);
+      if (op) onApply([op], t("frontends.propertiesPanel.review.design.fix"));
+    },
+    [onApply, t],
+  );
   return (
     <SectionList data-testid="document-panel">
       <div className="flex flex-col gap-2 px-3.5 pt-1 pb-3.5">
@@ -40,7 +51,7 @@ export function DocumentPanel({ doc, lint, activity, activityMarker, onApply, on
       </div>
       <MemoTokensSection doc={doc} onApply={onApply} />
       <MemoModesSection doc={doc} onApply={onApply} />
-      <MemoReviewSection lint={lint} onSelect={onSelect} />
+      <MemoReviewSection lint={lint} onSelect={onSelect} onFix={onFix} onOpenDesignSystem={onOpenDesignSystem} />
       <ActivitySection activity={activity} marker={activityMarker} onSelect={onSelectActivity} />
     </SectionList>
   );

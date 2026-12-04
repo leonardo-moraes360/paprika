@@ -1,8 +1,8 @@
 import type { DesignRule, Document } from "@paprika/core";
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useDeferredValue, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { DesignSystemPage } from "@/components/frontends/design-system";
-import { deleteRuleOp, designSystemData, nextRuleId, saveRuleOp } from "@/adapters/design-system";
+import { deleteRuleOp, designSystemData, nextRuleId, ruleFindingCounts, saveRuleOp } from "@/adapters/design-system";
 import { useLive, useLiveClient } from "@/data/live";
 import { useEditor, useEditorActions } from "../editor-store";
 import { useApplyOps } from "../use-apply";
@@ -35,6 +35,8 @@ function DesignSystemView() {
   const apply = useApplyOps();
   const data = useMemo(() => (doc ? designSystemData(doc, [], true, t("frontends.designSystem.rules.groupFallback"), t("frontends.designSystem.tokens.groupFallback")) : null), [doc, t]);
   const newRuleId = useMemo(() => (doc ? nextRuleId(doc) : "r1"), [doc]);
+  const lintDoc = useDeferredValue(doc);
+  const lintCounts = useMemo(() => (lintDoc ? ruleFindingCounts(lintDoc) : undefined), [lintDoc]);
 
   const onSaveRule = useCallback(
     async (rule: DesignRule, previousId: string | null) => {
@@ -68,7 +70,7 @@ function DesignSystemView() {
   if (!data) return null;
   return (
     <div className="absolute inset-0 z-20 bg-canvas" data-testid="design-system-view">
-      <DesignSystemPage sections={data.sections} modes={data.modes} counts={data.counts} ruleOptions={data.ruleOptions} newRuleId={newRuleId} onSaveRule={onSaveRule} onDeleteRule={onDeleteRule} onOpenComponent={onOpenComponent} />
+      <DesignSystemPage sections={data.sections} modes={data.modes} counts={data.counts} lintCounts={lintCounts} ruleOptions={data.ruleOptions} newRuleId={newRuleId} onSaveRule={onSaveRule} onDeleteRule={onDeleteRule} onOpenComponent={onOpenComponent} />
     </div>
   );
 }
