@@ -2,7 +2,7 @@
 
 # Roadmap
 
-Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: cada linha aponta para o [backlog](backlog.md), que tem o escopo, as fatias e o status. As releases são feitas à mão, só com o ok do mantenedor, por isso não há datas aqui. Revisto em 2026-12-03, depois da v0.4.0.
+Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: cada linha aponta para o [backlog](backlog.md), que tem o escopo, as fatias e o status. As releases são feitas à mão, só com o ok do mantenedor, por isso não há datas aqui. Revisto em 2026-12-03, depois da v0.4.0. Os mesmos itens estão no [projeto Paprika roadmap](https://github.com/users/leonardo-moraes360/projects/1), com uma vista Roadmap.
 
 ## Agora
 
@@ -27,4 +27,4 @@ Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: c
 
 ## Como esta página muda
 
-A ordem vem da [ordem de prioridade do backlog](backlog.md#ordem-de-prioridade-revista-em-2026-12-03). Quando o backlog é repriorizado, esta página muda no mesmo pull request. Ideias e bugs entram pelas [issues](https://github.com/leonardo-moraes360/paprika/issues/new/choose).
+A ordem vem da [ordem de prioridade do backlog](backlog.md#ordem-de-prioridade-revista-em-2026-12-03). Quando o backlog é repriorizado, esta página muda no mesmo pull request, e os itens do projeto são atualizados junto. Ideias e bugs entram pelas [issues](https://github.com/leonardo-moraes360/paprika/issues/new/choose).
