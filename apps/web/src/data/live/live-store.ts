@@ -364,12 +364,17 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
     };
   };
 
+  /**
+   * A snapshot of another workspace while the tab asked for one by id. The server sends the active workspace to a connection that has
+   * not named one yet (its short wait), so a reconnection whose `view` arrives late brings it first: taking it would close the editor
+   * and open it again on the first page.
+   */
+  const foreignDoc = (message: DocMessage) => viewId !== null && message.doc.id !== viewId;
+
   const applyDoc = (state: LiveState, message: DocMessage): LiveState => {
+    if (foreignDoc(message)) return state;
     resyncing = false;
     if (fromCache !== null) {
-      // A snapshot of another workspace while the tab still wants the cached one was sent before our `view` (the server's pick for a
-      // tab that had not asked yet): taking it would drop the delta that resumes the cached document, so it is ignored.
-      if (message.doc.id !== fromCache && viewId === fromCache) return state;
       fromCache = null;
       return { ...record(state, message.doc, message), activity: [], loadedPages: message.partial ? message.partial.loaded : null, loadingPages: [] };
     }
@@ -419,15 +424,18 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
     const presences = pendingPresence;
     pendingPresence = [];
     if (raws.length === 0 && presences.length === 0) return;
-    // A full snapshot supersedes everything queued before it.
+    // A full snapshot supersedes everything queued before it, unless it is of another workspace than the one asked for.
     let from = 0;
+    const parsed = new Map<number, DocMessage>();
     for (let i = raws.length - 1; i >= 0; i -= 1) {
-      if (isFullDocFrame(raws[i] as string)) {
-        from = i;
-        break;
-      }
+      if (!isFullDocFrame(raws[i] as string)) continue;
+      const message = JSON.parse(raws[i] as string) as DocMessage;
+      parsed.set(i, message);
+      if (foreignDoc(message)) continue;
+      from = i;
+      break;
     }
-    const messages = raws.slice(from).map((raw) => JSON.parse(raw) as DocMessage | DeltaMessage | NodesMessage);
+    const messages = raws.slice(from).map((raw, i) => parsed.get(from + i) ?? (JSON.parse(raw) as DocMessage | DeltaMessage | NodesMessage));
     const owned = new Set<object>();
     let mismatch = false;
     set((state) => {
