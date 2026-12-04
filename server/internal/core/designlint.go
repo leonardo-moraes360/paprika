@@ -415,18 +415,8 @@ func DesignLint(doc *Document, ids []string, inherited []InheritedDesignSystem) 
 						if isRef && allowedSet[ref] {
 							continue
 						}
-						if !isRef {
-							fam := dlFamily(v)
-							found := false
-							for _, f := range families {
-								if f == fam {
-									found = true
-									break
-								}
-							}
-							if found {
-								continue
-							}
+						if !isRef && slices.Contains(families, dlFamily(v)) {
+							continue
 						}
 						detail = "font " + dlShow(v) + " is not a system font"
 					}
@@ -448,10 +438,5 @@ func DesignLint(doc *Document, ids []string, inherited []InheritedDesignSystem) 
 }
 
 func dlContains(list []any, v any) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, v)
 }
