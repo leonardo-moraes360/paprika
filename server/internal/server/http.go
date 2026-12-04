@@ -402,7 +402,13 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			ua = "http"
 		}
 		actor := "agent:" + strings.SplitN(ua, "/", 2)[0]
-		serveMCPHTTP(c.Writer, c.Request, NewMCP(store, actor, opts.Shot), clients)
+		m := NewMCP(store, actor, opts.Shot)
+		if lg != nil {
+			if a, ok := lg.agentFor(c.Request); ok {
+				m.SetAgentToken(a.Actor(), a.Scope)
+			}
+		}
+		serveMCPHTTP(c.Writer, c.Request, m, clients)
 	})
 	engine.Any("/api/health", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {

@@ -34,6 +34,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(5, &goose.GoFunc{RunTx: libraryTables}, nil),
 	goose.NewGoMigration(6, &goose.GoFunc{RunTx: libraryLoadConflict}, nil),
 	goose.NewGoMigration(7, &goose.GoFunc{RunTx: profileTable}, nil),
+	goose.NewGoMigration(8, &goose.GoFunc{RunTx: agentTokensTable}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -64,6 +65,22 @@ CREATE TABLE IF NOT EXISTS profile (
   id         INTEGER PRIMARY KEY CHECK (id = 1),
   name       TEXT NOT NULL,
   created_at INTEGER NOT NULL
+)`)
+	return err
+}
+
+func agentTokensTable(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS agent_tokens (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
+  hash         BLOB NOT NULL UNIQUE,
+  hint         TEXT NOT NULL,
+  scope        TEXT NOT NULL CHECK (scope IN ('viewer', 'commenter', 'editor')),
+  created_at   INTEGER NOT NULL,
+  expires_at   INTEGER,
+  last_used_at INTEGER,
+  revoked_at   INTEGER
 )`)
 	return err
 }
