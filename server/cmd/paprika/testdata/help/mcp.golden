@@ -11,4 +11,5 @@ Opções:
       --insecure-no-auth   Aceita --host fora do loopback sem credencial de acesso (qualquer um na rede abre e altera os dados)
       --no-ui              Não sobe o canvas HTTP
   -p, --port int           Porta HTTP (0 = aleatória) (default 4777)
+      --url string         Repassa o MCP ao servidor que já está rodando neste endereço (ex.: http://127.0.0.1:4777/mcp), com $PAPRIKA_AGENT_TOKEN; é o padrão quando o banco tem login (<db>.keys)
       --web string         Pasta do app web (entrada _shell.html ou index.html); sem ele, $PAPRIKA_WEB_ROOT ou detectado (apps/web/dist/client)

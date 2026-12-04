@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -223,5 +224,61 @@ func TestAgentScopeFollowsTheActiveToken(t *testing.T) {
 	}
 	if got := v.AgentScope("agent:leitor"); got != "" {
 		t.Fatalf("revoked token still scopes: %q", got)
+	}
+}
+
+func TestStdioProxyForwardsWithTheAgentToken(t *testing.T) {
+	e := startLogin(t, "")
+	owner, _ := setupOwner(t, e)
+	token, _ := createAgent(t, owner, "stdio", ScopeViewer, 0)
+	in := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"outro-nome","version":"1"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_document_outline","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_nodes","arguments":{"nodes":[{"type":"rect","width":1,"height":1}]}}}`,
+		`not json`,
+	}, "\n") + "\n"
+	var out strings.Builder
+	if err := (StdioProxy{URL: e.srv.URL + "/mcp", Token: token}).Serve(context.Background(), strings.NewReader(in), &out); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 4 {
+		t.Fatalf("want 4 answers (the notification has none), got %d:\n%s", len(lines), out.String())
+	}
+	if !strings.Contains(lines[0], `"id":1`) || !strings.Contains(lines[0], "serverInfo") {
+		t.Fatalf("initialize: %s", lines[0])
+	}
+	if !strings.Contains(lines[1], `"id":2`) || strings.Contains(lines[1], `"isError":true`) {
+		t.Fatalf("read: %s", lines[1])
+	}
+	if !strings.Contains(lines[2], `"id":3`) || !strings.Contains(lines[2], "token is viewer") {
+		t.Fatalf("a viewer token stays a viewer through stdio: %s", lines[2])
+	}
+	if !strings.Contains(lines[3], "Parse error") {
+		t.Fatalf("bad line: %s", lines[3])
+	}
+}
+
+func TestStdioProxyReportsAWrongTokenAndAMissingServer(t *testing.T) {
+	e := startLogin(t, "")
+	setupOwner(t, e)
+	call := `{"jsonrpc":"2.0","id":7,"method":"tools/list"}` + "\n"
+	var out strings.Builder
+	_ = (StdioProxy{URL: e.srv.URL + "/mcp", Token: AgentTokenPrefix + "nope"}).Serve(context.Background(), strings.NewReader(call), &out)
+	if !strings.Contains(out.String(), "Unauthorized") || !strings.Contains(out.String(), `"id":7`) {
+		t.Fatalf("wrong token: %s", out.String())
+	}
+	out.Reset()
+	_ = (StdioProxy{URL: "http://127.0.0.1:1/mcp", Token: "x"}).Serve(context.Background(), strings.NewReader(call), &out)
+	if !strings.Contains(out.String(), `"id":7`) || !strings.Contains(out.String(), "not answering") {
+		t.Fatalf("no server: %s", out.String())
+	}
+}
+
+func TestSSEDataIsUnwrapped(t *testing.T) {
+	got := string(sseData([]byte("event: message\r\ndata: {\"jsonrpc\":\"2.0\",\"id\":1}\r\n\r\n")))
+	if got != `{"jsonrpc":"2.0","id":1}` {
+		t.Fatalf("got %q", got)
 	}
 }

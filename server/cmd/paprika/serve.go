@@ -45,6 +45,7 @@ type mcpOptions struct {
 	Web      string
 	NoUI     bool
 	Insecure bool
+	URL      string
 }
 
 func newServeCmd(h handlers) *cobra.Command {
@@ -93,6 +94,7 @@ func newMCPCmd(h handlers) *cobra.Command {
 	addDocFlag(cmd, &o.Doc)
 	addUIFlags(cmd, &o.Port, &o.Host, &o.Web)
 	cmd.Flags().BoolVar(&o.NoUI, "no-ui", false, "Não sobe o canvas HTTP")
+	cmd.Flags().StringVar(&o.URL, "url", "", "Repassa o MCP ao servidor que já está rodando neste endereço (ex.: http://127.0.0.1:4777/mcp), com $PAPRIKA_AGENT_TOKEN; é o padrão quando o banco tem login (<db>.keys)")
 	addInsecureFlag(cmd, &o.Insecure)
 	return cmd
 }
@@ -233,7 +235,39 @@ func stopOnEOF(r io.Reader, stop func()) {
 	stop()
 }
 
+func mcpProxyURL(o mcpOptions) (string, error) {
+	if o.URL != "" {
+		return o.URL, nil
+	}
+	dbPath, _ := filepath.Abs(o.DB)
+	if _, err := os.Stat(dbPath + ".keys"); err != nil {
+		return "", nil
+	}
+	return fmt.Sprintf("http://127.0.0.1:%d/mcp", o.Port), nil
+}
+
+func runMCPProxy(url string, stdin io.Reader, stdout io.Writer) error {
+	token := strings.TrimSpace(os.Getenv("PAPRIKA_AGENT_TOKEN"))
+	if token == "" {
+		token, _ = envToken()
+	}
+	if token == "" {
+		return fmt.Errorf("este Paprika tem login: crie um token para o agente (Configurações › Agentes, ou POST /api/auth/agents) e defina PAPRIKA_AGENT_TOKEN; o MCP vai para %s", url)
+	}
+	logf("mcp: repassando o stdio para " + url)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return server.StdioProxy{URL: url, Token: token}.Serve(ctx, stdin, stdout)
+}
+
 func runMCP(o mcpOptions) error {
+	url, err := mcpProxyURL(o)
+	if err != nil {
+		return err
+	}
+	if url != "" {
+		return runMCPProxy(url, os.Stdin, os.Stdout)
+	}
 	token, err := envToken()
 	if err != nil {
 		return err
