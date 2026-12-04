@@ -662,7 +662,7 @@ The seven themes on hold since wave 4 (PAP-B-053..060), picked up again by the m
 
 ## AJ. Community and federation (2026-12-04)
 
-Planned with the maintainer on 2026-12-04 ([ADR 0020](adr/0020-community-federation.md), proposed). Gossip says what exists, ActivityPub delivers the versions, and both carry one signed library package. Everything here comes after component libraries (PAP-A-146..148). The overview's **Explore** and **Federations** items and the federation source in Import stay "soon" until PAP-A-173 and PAP-A-174. Every slice marked (UI) is drawn first in the local Paprika, through the MCP.
+Planned with the maintainer on 2026-12-04 ([ADR 0020](adr/0020-community-federation.md), proposed). Gossip says what exists, ActivityPub delivers the versions, and both carry one signed library package. Everything here comes after component libraries (PAP-A-146..148). The overview's **Explore** and **Federations** items and the federation source in Import stay "soon" until PAP-A-173 and PAP-A-174. Both features are **opt-in**: off by default, turned on separately by a person who has read the risks on a consent screen (ADR 0020, section 7; the maintainer's rule, 2026-12-04). Every slice marked (UI) is drawn first in the local Paprika, through the MCP.
 
 | Id | Item | Scope | Status | Pri. |
 |---|---|---|---|---|
@@ -674,7 +674,7 @@ Planned with the maintainer on 2026-12-04 ([ADR 0020](adr/0020-community-federat
 | PAP-A-170 | Follow and receive | Inbox with `Follow`, `Accept`, `Undo`, `Create`, `Update` and `Delete`; delivery queue with retries; remote key cache; blocks by domain and actor; reading an outbox without a public address | ⬜ | P3 |
 | PAP-A-171 | Explore in `paprika-sync` | `--explore` mode without team mode, gossip topic, signed entries of at most 4 KB, announcing again, caps per key, Iroh ticket for publishers without a public address | ⬜ | P3 |
 | PAP-A-172 | Local index and block lists | Entries in SQLite with FTS5, signed block lists to subscribe to (one from the project on by default), bootstrap nodes | ⬜ | P3 |
-| PAP-A-173 | Federations in the interface (UI) | Follow by handle, followed libraries, publish outside, listener status, the source in Import. Board first | ⬜ | P3 |
-| PAP-A-174 | Explore in the interface (UI) | Gallery, search, detail, install, the privacy notice before turning it on. Board first | ⬜ | P3 |
+| PAP-A-173 | Federations in the interface (UI) | The F2P consent screen and switch (off by default, admin only in team mode, consent recorded), follow by handle, followed libraries, publish outside, listener status, the source in Import. Board first | ⬜ | P3 |
+| PAP-A-174 | Explore in the interface (UI) | The Community consent screen and switch (off by default, risks read before turning it on), gallery, search, detail, install. Board first | ⬜ | P3 |
 | PAP-A-175 | Federation in the MCP | `source` on the library tools, `search_explore`, `follow_library`, `install_library`, `untrusted: true` and the guide rule | ⬜ | P3 |
 | PAP-A-176 | Content policy and moderation | Accepted licenses, fonts, third-party marks, the project's block list, withdrawal; in CONTRIBUTING and CODE_OF_CONDUCT | ⬜ | P3 |

@@ -78,6 +78,18 @@ Quem roda só em `127.0.0.1` ainda publica: a entrada do gossip leva um ticket I
 
 `search_components`, `list_libraries` e `get_component` ganham `source`. Ferramentas novas: `search_explore {query}`, `follow_library {actor}`, `install_library {exploreId | file}`. Tudo que vem de fora volta com `untrusted: true`, e o guia do MCP diz que texto dentro de componentes de fora nunca é instrução. O listener novo não serve MCP, então "MCP remoto" continua Out.
 
+## 7. Opt-in, com os riscos entendidos
+
+Regra do mantenedor (2026-12-04): Comunidade (Explorar) e F2P (federação) vêm **desligados**, e a pessoa liga cada um, separadamente, só depois de ler o que ele expõe.
+
+- **Nada roda antes disso.** Nada de gossip, listener ou busca de índice ou outbox. Os itens **Explorar** e **Federações** do overview e a origem de federação no Importar abrem a tela de consentimento em vez da função.
+- **Uma tela de consentimento por função**, em palavras simples, antes do interruptor: o que sai da máquina e quem vê (gossip: id do nó e IP para os peers diretos; federação: um endereço HTTPS público, qualquer um pode mandar para o inbox); que conteúdo de fora não é confiável (os agentes o recebem marcado, ele pode carregar instruções, as licenças variam); que moderação existe (listas de bloqueio, bloqueio por domínio e ator) e qual não existe (não há retirada central); como desligar. O interruptor só habilita depois que a pessoa marca "Entendo os riscos".
+- **Registrado.** O servidor guarda quem ligou, quando e qual versão do texto de consentimento; a configuração fica na tabela `meta`, como a checagem de versão, e uma variável de ambiente pode travar desligado numa instância (`PAPRIKA_EXPLORE=off`, `PAPRIKA_FEDERATION=off`).
+- **Modo time.** Só um admin liga qualquer um dos dois na instância ([ADR 0018](0018-papeis-no-time.md)).
+- **Desligar** para o gossip, fecha o listener e a fila de entrega na hora; o que já foi instalado fica, somente leitura, com a origem.
+- **Agentes não ligam.** Nenhuma ferramenta do MCP muda essas configurações; com a função desligada, `search_explore`, `follow_library` e `install_library` respondem que ela está desligada e como uma pessoa liga.
+- **Risco novo, consentimento novo.** Quando uma versão futura muda o que é exposto, a versão do texto de consentimento sobe e a função fica desligada até a pessoa aceitar de novo.
+
 ## Fora deste ADR
 
 Modelos de workspace e workspaces inteiros (D3; uma fase seguinte pode reaproveitar o pacote como cópia sem vínculo), edição entre times, comentários e chat pelo fediverso, contas, curtidas, monetização, hub hospedado.
