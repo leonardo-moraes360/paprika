@@ -1,23 +1,11 @@
-import { useHotkey } from "@tanstack/react-hotkeys";
-import { Ellipsis } from "lucide-react";
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { IconButton } from "@/components/ui/icon-button";
-import {
-  Menu,
-  MenuContent,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuTrigger,
-} from "@/components/ui/menu";
+import { MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator } from "@/components/ui/menu";
 import { WorkspaceCard } from "@/components/ui/workspace-card";
 import { relativeTime } from "./model";
 import { CoverPreview } from "./preview";
-import { OverviewRegion } from "./store";
+import { CardMenu } from "./card-menu";
+import { useCardRename } from "./card-rename";
 import type { ProjectEntry, WorkspaceEntry } from "./types";
 
 const noProject = "__none__";
@@ -84,49 +72,12 @@ export const WorkspaceItem = memo(function WorkspaceItem({
   onMove,
 }: WorkspaceItemProps) {
   const { t } = useTranslation();
-  const actions = OverviewRegion.useRegionActions();
-  const renaming = OverviewRegion.useRegion((s) => s.renamingId === workspace.id);
-  const item = useRef<HTMLLIElement>(null);
-  const button = useRef<HTMLButtonElement | null>(null);
-  const settled = useRef(false);
-  const returnFocus = useRef(false);
   const [dropping, setDropping] = useState(false);
   const { id, name } = workspace;
   const archived = workspace.archived === true;
   const canDelete = workspace.canDelete !== false;
   const canArchive = workspace.canArchive !== false;
-
-  const openRef = useCallback(
-    (element: HTMLButtonElement | null) => {
-      button.current = element;
-      if (element) buttons.current.set(id, element);
-      else buttons.current.delete(id);
-    },
-    [buttons, id],
-  );
-
-  useLayoutEffect(() => {
-    if (renaming || !returnFocus.current) return;
-    returnFocus.current = false;
-    button.current?.focus();
-  }, [renaming]);
-
-  const startRename = () => {
-    settled.current = false;
-    actions.startRename(id);
-  };
-
-  const finishRename = (value: string | null) => {
-    if (settled.current) return;
-    settled.current = true;
-    returnFocus.current = item.current?.contains(document.activeElement) ?? false;
-    actions.stopRename();
-    const next = value?.trim();
-    if (next && next !== name) onRename(id, next);
-  };
-
-  useHotkey("F2", startRename, { target: item, enabled: !renaming });
-  useHotkey("Delete", () => onRequestDelete(id), { target: item, enabled: !renaming && canDelete });
+  const { item, openRef, renaming, startRename, finishRename } = useCardRename(id, name, buttons, onRename, canDelete ? onRequestDelete : null);
 
   const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
   const projectValue = workspace.projectId ?? noProject;
@@ -168,25 +119,13 @@ export const WorkspaceItem = memo(function WorkspaceItem({
         onRenameCancel={() => finishRename(null)}
         menu={
           renaming ? null : (
-            <Menu pendingAnnouncement={t("common.working")}>
-              <MenuTrigger render={<IconButton size="sm" bordered aria-label={t("frontends.overview.card.more")} className="bg-popover" />}>
-                <Ellipsis aria-hidden="true" />
-              </MenuTrigger>
-              <MenuContent align="end" className="w-63.75">
-                <MenuItem shortcut="Enter" onSelect={() => onOpen(id)}>
-                  {t("frontends.overview.card.open")}
-                </MenuItem>
-                <MenuItem shortcut="F2" onSelect={startRename}>
-                  {t("frontends.overview.card.rename")}
-                </MenuItem>
-                <MenuItem onSelect={() => onPickCover(id)}>
-                  {workspace.cover ? t("frontends.overview.card.changeCover") : t("frontends.overview.card.addCover")}
-                </MenuItem>
-                {workspace.cover ? (
-                  <MenuItem onSelect={() => onRemoveCover(id)}>
-                    {t("frontends.overview.card.removeCover")}
-                  </MenuItem>
-                ) : null}
+            <CardMenu
+              cover={!!workspace.cover}
+              onOpen={() => onOpen(id)}
+              onRename={startRename}
+              onPickCover={() => onPickCover(id)}
+              onRemoveCover={() => onRemoveCover(id)}
+            >
                 {projects.length > 0 ? (
                   <>
                     <MenuSeparator />
@@ -218,8 +157,7 @@ export const WorkspaceItem = memo(function WorkspaceItem({
                 <MenuItem destructive shortcut="Del" disabled={!canDelete} onSelect={() => onRequestDelete(id)}>
                   {t("frontends.overview.card.delete")}
                 </MenuItem>
-              </MenuContent>
-            </Menu>
+            </CardMenu>
           )
         }
       />

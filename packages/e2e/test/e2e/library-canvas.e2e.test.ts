@@ -220,4 +220,34 @@ describe.skipIf(!existsSync(webRoot))("E2E: biblioteca aberta no canvas (ADR 000
     expect(ups[0]).toMatchObject({ libraryId: lib, current: 2 });
     await page.close();
   }, 60_000);
+  it("o menu do card arquiva e restaura uma biblioteca, e não deixa excluir a que algum workspace carrega", async () => {
+    const extra = structured(await agent.callTool({ name: "create_library", arguments: { name: "Ilustrações" } })).library.id as string;
+    const page = await newPage();
+    await page.goto(`${external.url}/?view=libraries`);
+    const card = (id: string) => page.locator(`li[data-library-id="${id}"]`);
+    await expect.poll(() => card(lib).count(), POLL).toBe(1);
+
+    await card(lib).getByRole("button", { name: "Mais ações" }).click();
+    const blocked = page.getByRole("menuitem", { name: /^Excluir \(usada em \d+\)$/ });
+    await expect.poll(() => blocked.getAttribute("aria-disabled"), POLL).toBe("true");
+    await shot(page, "biblioteca-card-menu");
+    await page.keyboard.press("Escape");
+
+    await card(extra).getByRole("button", { name: "Mais ações" }).click();
+    await page.getByRole("menuitem", { name: "Arquivar" }).click();
+    await expect.poll(() => card(extra).count(), POLL).toBe(0);
+
+    await page.getByRole("button", { name: /Arquivados/ }).click();
+    const archived = page.getByRole("list", { name: "Bibliotecas arquivadas" });
+    await expect.poll(() => archived.locator(`li[data-library-id="${extra}"]`).count(), POLL).toBe(1);
+    await expect.poll(() => card(extra).getByText("arquivada").count(), POLL).toBe(1);
+    expect(await page.getByText("1 biblioteca arquivada.").count()).toBe(1);
+    await shot(page, "biblioteca-arquivada");
+    await card(extra).getByRole("button", { name: "Mais ações" }).click();
+    await page.getByRole("menuitem", { name: "Restaurar" }).click();
+    await expect.poll(() => archived.count(), POLL).toBe(0);
+    const listed = structured(await agent.callTool({ name: "list_libraries", arguments: {} })).libraries as { id: string; archived: boolean }[];
+    expect(listed.find((l) => l.id === extra)?.archived).toBe(false);
+    await page.close();
+  }, 60_000);
 });
