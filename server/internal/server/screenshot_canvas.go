@@ -139,8 +139,8 @@ func (c *Chrome) ScreenshotWASM(ctx context.Context, workspaceID string, doc *co
 			if accessCookie == "" {
 				return nil
 			}
-			httpOnly := true
-			_, err := cdp.Call(ctx, t, network.SetCookie, network.SetCookieParams{Name: AccessCookie, Value: accessCookie, URL: base, Path: "/", HTTPOnly: &httpOnly, SameSite: network.CookieSameSiteLax})
+			on := true
+			_, err := cdp.Call(ctx, t, network.SetCookie, network.SetCookieParams{Name: AccessCookie, Value: accessCookie, URL: base, Path: "/", HTTPOnly: &on, Secure: &on, SameSite: network.CookieSameSiteLax})
 			return err
 		}),
 		chromedp.Navigate(target),

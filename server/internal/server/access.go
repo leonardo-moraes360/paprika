@@ -63,25 +63,9 @@ func loopbackRemote(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func secureContext(r *http.Request) bool {
-	if r.TLS != nil {
-		return true
-	}
-	host, _, err := net.SplitHostPort(r.Host)
-	if err != nil {
-		host = r.Host
-	}
-	host = strings.Trim(host, "[]")
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
-}
-
-func (g *accessGate) setCookie(w http.ResponseWriter, r *http.Request) {
+func (g *accessGate) setCookie(w http.ResponseWriter) {
 	g.claimed.Store(true)
-	http.SetCookie(w, &http.Cookie{Name: AccessCookie, Value: g.cookie, Path: "/", HttpOnly: true, Secure: secureContext(r), SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: AccessCookie, Value: g.cookie, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 }
 
 func withoutToken(u *url.URL) string {
@@ -109,7 +93,7 @@ func (g *accessGate) check(w http.ResponseWriter, r *http.Request) bool {
 	p := r.URL.Path
 	page := !isAPIPath(p) && (r.Method == http.MethodGet || r.Method == http.MethodHead)
 	if given := r.URL.Query().Get(accessTokenParam); page && given != "" && sameSecret(given, g.token) {
-		g.setCookie(w, r)
+		g.setCookie(w)
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, withoutToken(r.URL), http.StatusSeeOther)
@@ -129,7 +113,7 @@ func (g *accessGate) check(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	if page && !r.URL.Query().Has(accessTokenParam) && loopbackRemote(r) && g.claimed.CompareAndSwap(false, true) {
-		g.setCookie(w, r)
+		g.setCookie(w)
 		return true
 	}
 	send(w, http.StatusUnauthorized, accessDeniedPage, "text/plain; charset=utf-8")
