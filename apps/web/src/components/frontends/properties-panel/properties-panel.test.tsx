@@ -1408,3 +1408,64 @@ describe("Section order and size", () => {
     expect(slotOf("Activity").style.getPropertyValue("--section-size")).toBe("210px");
   });
 });
+
+describe("library components (ADR 0007)", () => {
+  function libraryDocument(): Document {
+    return applyOps(buildDocument(), [
+      { op: "create", node: { type: "page", id: "sys", name: "Libraries", system: "libraries" } },
+      {
+        op: "create",
+        parentId: "sys",
+        node: { type: "frame", id: "lc", name: "Button", width: 120, height: 40, component: true, libraryRef: { libraryId: "lib1", key: "btn", version: 3 } },
+      },
+      { op: "create", parentId: "lc", node: { type: "text", id: "lt", name: "Label", text: "Pay" } },
+      { op: "create", parentId: "p1", node: { type: "frame", id: "li", name: "Pay button", instanceOf: "lc", x: 10, y: 900 } },
+    ] as Op[]).doc;
+  }
+  const library = (onOpen = vi.fn()) => ({ names: { lib1: "Brand" }, onOpen });
+
+  it("an instance says which library and version it comes from and opens it there, with no way to the hidden copy", async () => {
+    const onOpen = vi.fn();
+    const { onSelect } = setup({ doc: libraryDocument(), id: "li", library: library(onOpen) });
+    const source = screen.getByTestId("library-source");
+    expect(source).toHaveTextContent("From: Brand v3");
+    expect(screen.getByText("Props, overrides and slots stay free on the instance.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Go to component" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Button" })).toBeNull();
+    await userEvent.click(within(source).getByRole("button", { name: "Open in library" }));
+    expect(onOpen).toHaveBeenCalledWith("li");
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("a node of the linked copy is read-only: no fields, the warning, and the way to the library", async () => {
+    const onOpen = vi.fn();
+    await i18n.changeLanguage("pt-BR");
+    try {
+      setup({ doc: libraryDocument(), id: "lt", library: library(onOpen) });
+      const panel = screen.getByTestId("linked-copy-panel");
+      expect(within(panel).getByRole("heading", { level: 2, name: "Componente" })).toBeInTheDocument();
+      expect(within(panel).getByText("De: Brand v3")).toBeInTheDocument();
+      expect(within(panel).getByRole("status")).toHaveTextContent("Cópia vinculada: só leitura. Button muda só em Brand.");
+      expect(within(panel).queryByRole("textbox")).toBeNull();
+      await userEvent.click(within(panel).getByRole("button", { name: "Abrir na biblioteca" }));
+      expect(onOpen).toHaveBeenCalledWith("lt");
+    } finally {
+      await i18n.changeLanguage("en");
+    }
+  });
+
+  it("names an unknown library and hides Open without a handler; a local instance keeps Go to component", () => {
+    const { unmount } = setup({ doc: libraryDocument(), id: "li" });
+    expect(screen.getByTestId("library-source")).toHaveTextContent("From: a library v3");
+    expect(screen.queryByRole("button", { name: "Open in library" })).toBeNull();
+    unmount();
+    setup({ doc: libraryDocument(), id: "i1", library: library() });
+    expect(screen.queryByTestId("library-source")).toBeNull();
+    expect(screen.getByRole("button", { name: "Go to component" })).toBeInTheDocument();
+  });
+
+  it("titles the document panel Library in a library", () => {
+    setup({ library: { isLibrary: true } });
+    expect(screen.getByRole("heading", { level: 2, name: "Library" })).toBeInTheDocument();
+  });
+});

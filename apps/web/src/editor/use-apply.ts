@@ -4,8 +4,46 @@ import { useTranslation } from "react-i18next";
 import { INTERRUPTED_MESSAGE, isInterruptedError, isOfflineError, OFFLINE_MESSAGE, untilShown, useLiveActions, useLiveClient } from "@/data/live";
 import { showStatusToast } from "@/lib/notify";
 import { errorText } from "@/lib/use-async-action";
+import { useOpenInLibrary } from "./use-open-library";
 
 const READ_ONLY_TOAST_ID = "team:read-only";
+const LINKED_COPY_TOAST_ID = "library:read-only";
+
+/** The server's `LinkedCopyError` (`libraries_load.go`): a write to a library component's linked copy, with the link to the library. */
+const LINKED_COPY = /^"(.*)" is a read-only copy of a component from library "(.*)" v\d+: edit it in the library \((\/w\/[^)\s]+)\)/;
+const LIBRARY_TOKENS = /^tokens that came from a library are read-only here/;
+
+/**
+ * A write the server refused because it touched a library component's linked copy (ADR 0007): the warning of the board
+ * ("You cannot edit Button here · It comes from Brand"), with "Open in library". Returns whether it showed it.
+ */
+export function useLinkedCopyNotice() {
+  const { t } = useTranslation();
+  const { openPath } = useOpenInLibrary();
+  return useCallback(
+    (error: unknown): boolean => {
+      const text = errorText(error);
+      const copy = LINKED_COPY.exec(text);
+      if (copy) {
+        const [, component, library, path] = copy as unknown as [string, string, string, string];
+        showStatusToast({
+          status: "warning",
+          id: LINKED_COPY_TOAST_ID,
+          title: t("app.libraryReadOnly.title", { name: component }),
+          description: t("app.libraryReadOnly.description", { library }),
+          action: { label: t("app.libraryReadOnly.open"), onAction: () => void openPath(path) },
+        });
+        return true;
+      }
+      if (LIBRARY_TOKENS.test(text)) {
+        showStatusToast({ status: "warning", id: LINKED_COPY_TOAST_ID, title: t("app.libraryReadOnly.tokens") });
+        return true;
+      }
+      return false;
+    },
+    [t, openPath],
+  );
+}
 
 /**
  * A write the team refused because of your role (the server's `read only: your role in the team is commenter…`) is not
@@ -14,8 +52,10 @@ const READ_ONLY_TOAST_ID = "team:read-only";
  */
 export function useReadOnlyNotice() {
   const { t } = useTranslation();
+  const linkedCopy = useLinkedCopyNotice();
   return useCallback(
     (error: unknown): boolean => {
+      if (linkedCopy(error)) return true;
       const text = errorText(error);
       if (!text.startsWith("read only")) return false;
       const role = /\bviewer\b/.test(text) ? "viewer" : "commenter";
@@ -23,7 +63,7 @@ export function useReadOnlyNotice() {
       showStatusToast({ status: "warning", id: READ_ONLY_TOAST_ID, title: t("app.shell.readOnly.title"), description });
       return true;
     },
-    [t],
+    [t, linkedCopy],
   );
 }
 

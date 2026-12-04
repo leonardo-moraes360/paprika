@@ -5,6 +5,9 @@ import {
   nodeLinkUrl,
   parseLinkSearch,
   parseNodeLink,
+  returnOf,
+  returnSearch,
+  searchWithReturn,
 } from "./node-link";
 
 describe("node links", () => {
@@ -37,6 +40,17 @@ describe("node links", () => {
     });
     expect(parseLinkSearch({ page: 12, node: "  " })).toEqual({ page: "12" });
     expect(parseLinkSearch({ page: { x: 1 }, other: "y" })).toEqual({});
+  });
+
+  it("reads where Back to returns, only with a workspace to return to", () => {
+    const search = parseLinkSearch({ node: "k", from: "ws1", fromPage: "p1", fromNode: "a,b" });
+    expect(returnOf(search)).toEqual({ workspaceId: "ws1", page: "p1", node: "a,b" });
+    expect(returnSearch(search)).toEqual({ from: "ws1", fromPage: "p1", fromNode: "a,b" });
+    expect(parseLinkSearch({ fromPage: "p1", fromNode: "a" })).toEqual({});
+    expect(returnOf(parseLinkSearch({ node: "k" }))).toBeNull();
+    expect(returnSearch({ node: "k" })).toEqual({});
+    expect(searchWithReturn("k", { workspaceId: "ws1" })).toEqual({ node: "k", from: "ws1" });
+    expect(searchWithReturn("k", { workspaceId: "ws1", page: "p1", node: "a" })).toEqual({ node: "k", from: "ws1", fromPage: "p1", fromNode: "a" });
   });
 
   it("splits the ids, drops blanks and repeats, and keeps at most 64", () => {

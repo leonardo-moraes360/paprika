@@ -148,4 +148,33 @@ describe.skipIf(!existsSync(webRoot))("E2E: biblioteca aberta no canvas (ADR 000
     await expect.poll(instancesOnPage, POLL).toBe(2);
     await page.close();
   }, 60_000);
+
+  it("a instância diz de qual biblioteca vem, Abrir na biblioteca leva ao componente e Voltar para devolve a seleção", async () => {
+    const made = structured(await agent.callTool({ name: "create_workspace", arguments: { name: "Faturamento", page: true } }));
+    const ws = made.workspace.id as string;
+    await agent.callTool({ name: "load_library", arguments: { workspaceId: ws, libraryId: lib } });
+    const inst = await agent.callTool({ name: "create_instance", arguments: { workspaceId: ws, libraryId: lib, componentId: "botao", id: "cobrar", x: 80, y: 80 } });
+    expect((inst as { isError?: boolean }).isError).toBeFalsy();
+
+    const page = await newPage();
+    await page.goto(`${external.url}/w/${ws}?node=cobrar`);
+    const source = page.getByTestId("library-source");
+    await expect.poll(() => source.textContent(), POLL).toContain("De: Marca Paprika v1");
+    expect(await page.getByRole("button", { name: "Ir para o componente" }).count()).toBe(0);
+    await shot(page, "biblioteca-instancia");
+
+    await source.getByRole("button", { name: "Abrir na biblioteca" }).click();
+    await page.waitForURL(new RegExp(`/w/${lib}\\?.*from=${ws}`));
+    const bar = page.getByRole("region", { name: "Voltar" });
+    await expect.poll(() => bar.textContent(), POLL).toContain("Você veio de Faturamento, com 1 seleção");
+    await expect.poll(() => page.getByRole("heading", { level: 2, name: /#botao/ }).count(), POLL).toBe(1);
+    expect(new URL(page.url()).searchParams.get("node")).toBeNull();
+    await shot(page, "biblioteca-voltar");
+
+    await bar.getByRole("button", { name: "Voltar para Faturamento" }).click();
+    await page.waitForURL(new RegExp(`/w/${ws}`));
+    await expect.poll(() => page.getByTestId("library-source").textContent(), POLL).toContain("De: Marca Paprika v1");
+    expect(await page.getByRole("region", { name: "Voltar" }).count()).toBe(0);
+    await page.close();
+  }, 60_000);
 });

@@ -1,4 +1,8 @@
-export type LinkSearch = { page?: string; node?: string };
+/** `page`/`node` open a place; `from`, `fromPage` and `fromNode` say where "Back to" returns (ADR 0007: "Open in library"). */
+export type LinkSearch = { page?: string; node?: string; from?: string; fromPage?: string; fromNode?: string };
+
+/** Where the "Back to" bar returns: the workspace, its page and the selection that was left. */
+export type ReturnTo = { workspaceId: string; page?: string; node?: string };
 
 const MAX_IDS = 64;
 
@@ -11,7 +15,33 @@ function text(value: unknown): string | undefined {
 export function parseLinkSearch(search: Record<string, unknown>): LinkSearch {
   const page = text(search.page);
   const node = text(search.node);
-  return { ...(page ? { page } : {}), ...(node ? { node } : {}) };
+  const from = text(search.from);
+  const fromPage = from ? text(search.fromPage) : undefined;
+  const fromNode = from ? text(search.fromNode) : undefined;
+  return {
+    ...(page ? { page } : {}),
+    ...(node ? { node } : {}),
+    ...(from ? { from } : {}),
+    ...(fromPage ? { fromPage } : {}),
+    ...(fromNode ? { fromNode } : {}),
+  };
+}
+
+/** The "Back to" target a link carries, or `null`. */
+export function returnOf(search: LinkSearch): ReturnTo | null {
+  if (!search.from) return null;
+  return { workspaceId: search.from, ...(search.fromPage ? { page: search.fromPage } : {}), ...(search.fromNode ? { node: search.fromNode } : {}) };
+}
+
+/** Only the "Back to" part of a link: what stays in the address once the place it opened is shown. */
+export function returnSearch(search: LinkSearch): LinkSearch {
+  const back = returnOf(search);
+  return back ? { from: back.workspaceId, ...(back.page ? { fromPage: back.page } : {}), ...(back.node ? { fromNode: back.node } : {}) } : {};
+}
+
+/** The search of a link that opens `node` and returns to `back`. */
+export function searchWithReturn(node: string, back: ReturnTo): LinkSearch {
+  return { node, ...returnSearch({ from: back.workspaceId, fromPage: back.page, fromNode: back.node }) };
 }
 
 export function linkNodeIds(node: string | undefined): string[] {
