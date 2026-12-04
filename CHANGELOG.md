@@ -6,6 +6,8 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- Fix: the editor no longer jumps to the first page (or stays on "Opening workspace…") after the connection drops and comes back while agents work. A reconnection whose `view` reached the server after its short wait received the active workspace first, and the app took it over the one in the URL; a tab that asked for a workspace now ignores snapshots of any other.
+
 ## 0.4.0 - 2026-12-03
 
 The fourth release. What it brings:

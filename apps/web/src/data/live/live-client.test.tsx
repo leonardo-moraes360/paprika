@@ -447,6 +447,46 @@ describe("reconnection", () => {
     expect(rig.client.store.state.connected).toBe(false);
   });
 
+  it("a snapshot of the active workspace that beats the view of a reconnection is ignored: the workspace asked for stays, and its resume applies", async () => {
+    const rig = createLiveRig();
+    const first = await rig.connect();
+    const asked = rig.client.view("w1");
+    rig.deliver(docMessage(doc, 4));
+    act(() => first.ack(first.lastReqId("view") as string, 4));
+    await asked;
+    act(() => first.drop());
+    await act(async () => void vi.advanceTimersByTime(1000));
+    const second = rig.sockets.last;
+    act(() => second.open());
+    expect(second.sentOf("view")[0]).toMatchObject({ workspaceId: "w1" });
+    const before = rig.client.store.state.doc;
+    rig.deliver(docMessage(makeDocument(3, { id: "active", name: "Active" }), 9));
+    expect(rig.client.store.state.doc).toBe(before);
+    expect(rig.client.store.state.version).toBe(4);
+    rig.deliver(nodeDelta(doc, a, { x: 42 }, 5));
+    expect(rig.client.store.state.doc?.id).toBe("w1");
+    expect(rig.client.store.state.version).toBe(5);
+    expect(rig.client.store.state.doc?.nodes[a]).toMatchObject({ x: 42 });
+  });
+
+  it("a snapshot of another workspace last in a batch does not hide the snapshot of the workspace asked for", async () => {
+    const rig = createLiveRig();
+    await rig.connect();
+    void rig.client.view("w1");
+    rig.deliver(docMessage(doc, 4), docMessage(makeDocument(3, { id: "active" }), 9), nodeDelta(doc, a, { x: 7 }, 5));
+    expect(rig.client.store.state.doc?.id).toBe("w1");
+    expect(rig.client.store.state.version).toBe(5);
+  });
+
+  it("following the active workspace (view(null)) still takes a snapshot of another workspace", async () => {
+    const rig = createLiveRig();
+    await rig.connect();
+    void rig.client.view(null);
+    rig.deliver(docMessage(doc, 4));
+    rig.deliver(docMessage(makeDocument(3, { id: "active" }), 9));
+    expect(rig.client.store.state.doc?.id).toBe("active");
+  });
+
   it("stops reconnecting after stop", async () => {
     const rig = createLiveRig();
     const socket = await rig.connect();

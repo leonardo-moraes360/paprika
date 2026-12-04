@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- Correção: o editor não volta mais para a primeira página (nem fica em "Abrindo workspace…") quando a conexão cai e volta enquanto agentes trabalham. Uma reconexão cujo `view` chegava ao servidor depois da espera curta recebia antes o workspace ativo, e o app o trocava pelo da URL; uma aba que pediu um workspace agora ignora snapshots de qualquer outro.
+
 ## 0.4.0 - 2026-12-03
 
 A quarta versão. O que ela traz:
