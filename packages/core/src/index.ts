@@ -33,3 +33,4 @@ export * from "./shapes.js";
 export * from "./strokeOutline.js";
 export * from "./sprite.js";
 export * from "./spriteOps.js";
+export * from "./designSystem.js";

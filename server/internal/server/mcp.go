@@ -1500,6 +1500,53 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		return write(a, []any{op}, labelOr(a, "assets"))
 	})
 
+	add("get_design_system", z.Object(
+		z.Field{Name: "include", Schema: z.Optional(z.Array(z.Enum("tokens", "components", "rules")).Min(1).Max(3))},
+		workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		head, err := store.ReadWorkspace(a.Str("workspaceId"))
+		if err != nil {
+			return nil, wsErr(a.Str("workspaceId"), err)
+		}
+		libs, err := store.inheritedDesignSystems(head.ID)
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(designSystemResult(head, libs, a.Strings("include"))), nil
+	})
+
+	add("set_design_rules", z.Object(
+		z.Field{Name: "rules", Schema: z.Optional(z.Array(z.Object(
+			z.Field{Name: "id", Schema: core.DesignRuleIDSchema},
+			z.Field{Name: "text", Schema: z.Optional(z.String().Min(1).Max(500))},
+			z.Field{Name: "check", Schema: z.Optional(z.Nullable(core.DesignCheckSchema))},
+			z.Field{Name: "remove", Schema: z.Optional(z.Bool())},
+		)).Min(1).Max(200))},
+		z.Field{Name: "groups", Schema: z.Optional(z.Nullable(z.Array(z.Object(
+			z.Field{Name: "name", Schema: z.String().Min(1).Max(80)},
+			z.Field{Name: "components", Schema: z.Array(z.String()).Max(200)},
+		)).Max(50)))},
+		z.Field{Name: "pages", Schema: z.Optional(z.Nullable(z.Array(z.String()).Max(50)))},
+		label(), batch(), workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		head, err := store.ReadWorkspace(a.Str("workspaceId"))
+		if err != nil {
+			return nil, wsErr(a.Str("workspaceId"), err)
+		}
+		libs, err := store.inheritedDesignSystems(head.ID)
+		if err != nil {
+			return nil, err
+		}
+		next, err := mergeDesignRules(head.Doc, libs, a)
+		if err != nil {
+			return nil, err
+		}
+		if a.Str("workspaceId") == "" {
+			a.Set("workspaceId", head.ID)
+		}
+		return write(a, []any{jsonv.NewObject("op", "set_design_system", "designSystem", next)}, labelOr(a, "design rules"))
+	})
+
 	stepResult := func(key string, ok bool, head WorkspaceHead) ToolResult {
 		out := jsonv.NewObject(key, ok, "version", float64(head.Version), "canUndo", head.CanUndo, "canRedo", head.CanRedo)
 		stamp(out, head)

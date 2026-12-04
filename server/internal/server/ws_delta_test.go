@@ -105,6 +105,13 @@ func (m *deltaModel) apply(t *testing.T, msg string) {
 	if r, ok := d.Get("rootIds"); ok {
 		m.doc.Set("rootIds", r)
 	}
+	if ds, ok := d.Get("designSystem"); ok {
+		if ds == nil {
+			m.doc.Delete("designSystem")
+		} else {
+			m.doc.Set("designSystem", ds)
+		}
+	}
 	for _, key := range []string{"nodes", "tokens", "modes", "tokenMeta", "assets"} {
 		if p := d.Obj(key); p != nil {
 			patchMap(t, m.doc, key, p)
@@ -263,9 +270,15 @@ func TestDeltasConvergeWithServerDocument(t *testing.T) {
 			}
 			continue
 		default:
-			switch rng.Intn(3) {
+			switch rng.Intn(4) {
 			case 0:
 				ops = fmt.Sprintf(`[{"op":"set_tokens","tokens":{"t%d":"#00%02x00"}}]`, rng.Intn(5), rng.Intn(256))
+			case 3:
+				if rng.Intn(3) == 0 {
+					ops = `[{"op":"set_design_system","designSystem":null}]`
+				} else {
+					ops = fmt.Sprintf(`[{"op":"set_design_system","designSystem":{"rules":[{"id":"r%d","text":"regra %d"}]}}]`, rng.Intn(3), i)
+				}
 			case 1:
 				ops = fmt.Sprintf(`[{"op":"rename_document","name":"doc %d"}]`, i)
 			default:

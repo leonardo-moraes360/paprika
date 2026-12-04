@@ -19,6 +19,7 @@ type docDelta struct {
 	patches   map[string][]string
 	valid     bool
 	name      bool
+	design    bool
 	rootIDs   bool
 	nodes     mapDelta
 	tokens    mapDelta
@@ -27,7 +28,7 @@ type docDelta struct {
 	assets    mapDelta
 }
 
-var deltaDocKeys = map[string]bool{"format": true, "id": true, "name": true, "tokens": true, "modes": true, "tokenMeta": true, "rootIds": true, "nodes": true, "assets": true}
+var deltaDocKeys = map[string]bool{"format": true, "id": true, "name": true, "tokens": true, "modes": true, "tokenMeta": true, "rootIds": true, "nodes": true, "assets": true, "designSystem": true}
 
 func (d *docDelta) begin(doc, prev *core.Document) {
 	*d = docDelta{}
@@ -54,6 +55,9 @@ func (d *docDelta) begin(doc, prev *core.Document) {
 	}
 	d.valid = true
 	d.name = doc.Str("name") != prev.Str("name")
+	a0, _ := doc.Get("designSystem")
+	b0, _ := prev.Get("designSystem")
+	d.design = a0 != b0 && !jsonv.Equal(a0, b0)
 	a, _ := doc.Get("rootIds")
 	b, _ := prev.Get("rootIds")
 	d.rootIDs = !jsonv.Equal(a, b)
@@ -110,6 +114,10 @@ func deltaObject(e ChangeEvent, canUndo, canRedo bool) *jsonv.Object {
 		"kind", e.Kind, "canUndo", canUndo, "canRedo", canRedo)
 	if d.name {
 		o.Set("name", e.Doc.Str("name"))
+	}
+	if d.design {
+		v, _ := e.Doc.Get("designSystem")
+		o.Set("designSystem", v)
 	}
 	if d.rootIDs {
 		v, _ := e.Doc.Get("rootIds")

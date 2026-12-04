@@ -694,6 +694,7 @@ var DocumentSchema = z.Object(
 	z.Field{Name: "rootIds", Schema: z.Default(z.Array(z.String()), []any{})},
 	z.Field{Name: "nodes", Schema: z.Default(z.ParallelRecord(z.String(), NodeSchema), jsonv.NewObject())},
 	z.Field{Name: "assets", Schema: z.Optional(z.Record(AssetNameSchema, AssetSrcSchema))},
+	z.Field{Name: "designSystem", Schema: z.Optional(z.Lazy(func() z.Schema { return DesignSystemSchema }))},
 )
 
 var ImmutableKeys = map[string]bool{"id": true, "type": true, "parentId": true, "children": true}

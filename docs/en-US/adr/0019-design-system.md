@@ -94,6 +94,18 @@ Decided by the maintainer after [ADR 0007](0007-component-libraries.md) made lib
 - A workspace that loads no library keeps a design system of its own, as described above.
 - The board (PAP-A-143) gains an "Inherited from <library> vN" section; the rest stays.
 
+## Implementation notes (PAP-A-142, 2026-12-03)
+
+Where the code differs from the sketch above, and why:
+
+- **`version` is a content hash, not a counter.** `get_design_system` returns a hash of everything it returns (and of the loaded libraries), so it moves exactly when the answer moves, with no write to keep it current. The document does not store a version.
+- **Storage needs one migration.** The server keeps document-level fields in columns of `documents`, so `designSystem` lives in a new `documents.design_system` column (Go migration 4), not in a map table like `tokenMeta`. Old databases get an empty column; a document without the field behaves as before.
+- **Components are named by node id** in `groups` and in `prefer-component` checks; there is no separate component key.
+- **The op is `set_design_system`** (the whole field, `null` removes it), so undo, history, the WebSocket delta (`designSystem` in the delta message) and per-author undo work as for any other op. `set_design_rules` reads the current field, merges the rules by id and writes it with that op.
+- **The `tokens` change token also covers `designSystem`** (only when the field exists, so the hash of a workspace without it did not change).
+- **Inherited rules** come from `(*Store).LoadedLibraries(docID)`, the method the libraries work (PAP-A-146..147) adds; `get_design_system` uses it when it exists. Components with `libraryRef` and tokens with `tokenMeta.library` are marked with that library as their `source`.
+- **Not yet:** team sync does not carry `designSystem` (as it does not carry `tokenMeta` today); it joins team mode with the libraries (PAP-A-149).
+
 ## Consequences
 
 - Agents get one call instead of reading the outline plus a search through nodes plus guessing the rules.

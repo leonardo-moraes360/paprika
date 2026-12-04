@@ -19,8 +19,8 @@ func (c changeTokens) object() *jsonv.Object {
 
 type wsChangeCache struct {
 	doc    *core.Document
-	parts  [4]*jsonv.Object
-	partH  [4]uint64
+	parts  [5]*jsonv.Object
+	partH  [5]uint64
 	nodes  map[*jsonv.Object]uint64
 	result changeTokens
 }
@@ -64,7 +64,7 @@ func (c *changeCache) of(wsID string, doc *core.Document) changeTokens {
 		return prev.result
 	}
 	next := &wsChangeCache{doc: doc, nodes: map[*jsonv.Object]uint64{}}
-	parts := [4]*jsonv.Object{core.Tokens(doc), core.Modes(doc), core.TokenMeta(doc), core.Assets(doc)}
+	parts := [5]*jsonv.Object{core.Tokens(doc), core.Modes(doc), core.TokenMeta(doc), core.Assets(doc), core.DesignSystemOf(doc)}
 	for i, p := range parts {
 		next.parts[i] = p
 		if prev != nil && p != nil && prev.parts[i] == p && p.Frozen() {
@@ -73,7 +73,11 @@ func (c *changeCache) of(wsID string, doc *core.Document) changeTokens {
 			next.partH[i] = objectHash(p)
 		}
 	}
-	next.result.Tokens = tokenHex(hashString(tokenHex(next.partH[0]), tokenHex(next.partH[1]), tokenHex(next.partH[2])))
+	tokenParts := []string{tokenHex(next.partH[0]), tokenHex(next.partH[1]), tokenHex(next.partH[2])}
+	if next.parts[4] != nil {
+		tokenParts = append(tokenParts, tokenHex(next.partH[4]))
+	}
+	next.result.Tokens = tokenHex(hashString(tokenParts...))
 	next.result.Assets = tokenHex(next.partH[3])
 
 	nodes := core.Nodes(doc)
