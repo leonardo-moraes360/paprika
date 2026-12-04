@@ -90,7 +90,7 @@ describe("Export region", () => {
     const dialog = await screen.findByRole("dialog");
     const user = userEvent.setup();
     await user.click(within(dialog).getByRole("combobox", { name: "Format" }));
-    await user.click(await screen.findByRole("option", { name: "Sprite sheet (PNG + JSON)" }));
+    await user.click(await screen.findByRole("option", { name: "Sprite sheet (PNG + metadata)" }));
     await user.click(within(dialog).getByRole("button", { name: /export/i }));
     await waitFor(() => expect(view.downloads).toHaveLength(2));
     const urls = view.calls.map((c) => c.url).sort();
@@ -98,6 +98,37 @@ describe("Export region", () => {
       `/api/sprite?workspaceId=${view.doc.id}&id=hero&name=Hero&format=sheet&part=image&layout=rows&padding=1&scale=1&json=paprika`,
       `/api/sprite?workspaceId=${view.doc.id}&id=hero&name=Hero&format=sheet&part=json&layout=rows&padding=1&scale=1&json=paprika`,
     ]);
+  });
+
+  it("exports a sprite filmstrip and Godot .tres metadata via /api/sprite", async () => {
+    const view = await setup(
+      { selection: ["hero"] },
+      {
+        "GET /api/sprite": (req) =>
+          req.url.includes("part=json")
+            ? new Response("[gd_resource type=\"SpriteFrames\"]\n", { headers: { "content-type": "text/plain; charset=utf-8" } })
+            : new Response("x", { headers: { "content-type": "image/png" } }),
+      },
+      true,
+      (doc) => {
+        const parent = doc.nodes.n3!.parentId!;
+        const sprite = { id: "hero", type: "sprite", name: "Hero", parentId: parent, children: [], x: 0, y: 0, width: 32, height: 32, rotation: 0, opacity: 1, visible: true, locked: false, gridWidth: 8, gridHeight: 8, palette: [], frames: [{ duration: 100 }, { duration: 100 }], tags: [], rig: { bones: [{ id: "root", name: "root", pivot: [0, 0], length: 4 }] } };
+        (doc.nodes as Record<string, unknown>).hero = sprite;
+        (doc.nodes[parent] as { children: string[] }).children.push("hero");
+      },
+    );
+    const dialog = await screen.findByRole("dialog");
+    const user = userEvent.setup();
+    await user.click(within(dialog).getByRole("combobox", { name: "Format" }));
+    await user.click(await screen.findByRole("option", { name: "Filmstrip (PNG contact sheet)" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "Include onion skin overlay" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "Draw rig skeleton overlay" }));
+    await user.click(within(dialog).getByRole("button", { name: /export/i }));
+    await waitFor(() => expect(view.downloads).toHaveLength(1));
+    expect(view.calls[0]?.url).toContain("format=filmstrip");
+    expect(view.calls[0]?.url).toContain("playOrder=true");
+    expect(view.calls[0]?.url).toContain("onion=true");
+    expect(view.calls[0]?.url).toContain("showRig=true");
   });
 
   it("exports SVG made here with @paprika/core, with no request to the server, even when another workspace is the open one", async () => {

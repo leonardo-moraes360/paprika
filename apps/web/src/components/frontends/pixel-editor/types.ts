@@ -50,6 +50,16 @@ export type PixelTimelineTag = {
   direction: "forward" | "reverse" | "pingpong" | "pingpong_reverse";
 };
 
+export type PixelOnionOptions = {
+  before: number;
+  after: number;
+  opacity: number;
+  tint: boolean;
+  loop: boolean;
+};
+
+export const PIXEL_PLAYBACK_SPEEDS = [0.25, 0.5, 1, 2] as const;
+
 export type PixelTimelineProps = {
   layers: readonly PixelTimelineLayer[];
   durations: readonly number[];
@@ -59,11 +69,18 @@ export type PixelTimelineProps = {
   playing: boolean;
   loop: boolean;
   onion: boolean;
+  onionSettings?: PixelOnionOptions;
+  speed?: number;
   onSelect: (layerId: string, frame: number) => void;
   onFrameChange: (frame: number) => void;
   onPlayingChange: (playing: boolean) => void;
   onLoopChange: (loop: boolean) => void;
   onOnionChange: (onion: boolean) => void;
+  onOnionSettingsChange?: (patch: Partial<PixelOnionOptions>) => void;
+  onSpeedChange?: (speed: number) => void;
+  onAddFrame?: () => void;
+  onDuplicateFrame?: () => void;
+  onDeleteFrame?: () => void;
   onDurationCommit: (frame: number, duration: number) => void;
   onVisibleChange: (layerId: string, visible: boolean) => void;
   onLockedChange: (layerId: string, locked: boolean) => void;

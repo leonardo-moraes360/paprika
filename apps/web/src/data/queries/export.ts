@@ -24,14 +24,20 @@ export type SpriteExportQuery = {
   scale: number;
   json: string;
   once: boolean;
+  playOrder?: boolean;
+  onion?: boolean;
+  showRig?: boolean;
 };
 
-const spriteMimes = ["image/", "application/json", "application/zip"];
+const spriteMimes = ["image/", "application/json", "application/zip", "text/"];
 
 export async function fetchSprite(workspaceId: string, q: SpriteExportQuery, signal?: AbortSignal): Promise<Blob> {
   const query = new URLSearchParams({ workspaceId, id: q.id, name: q.name, format: q.format, part: q.part, layout: q.layout, padding: String(q.padding), scale: String(q.scale), json: q.json });
   if (q.tag !== null) query.set("tag", q.tag);
   if (q.once) query.set("once", "true");
+  if (q.playOrder) query.set("playOrder", "true");
+  if (q.onion) query.set("onion", "true");
+  if (q.showRig) query.set("showRig", "true");
   return fetchFile("/api/sprite", query, (type) => spriteMimes.some((m) => type.startsWith(m)), signal);
 }
 

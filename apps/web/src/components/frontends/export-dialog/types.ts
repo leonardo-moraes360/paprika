@@ -50,6 +50,9 @@ export type ExportRequest =
       scale: number;
       json: string;
       once: boolean;
+      playOrder?: boolean;
+      onion?: boolean;
+      showRig?: boolean;
     };
 
 export type ExportDialogProps = {
