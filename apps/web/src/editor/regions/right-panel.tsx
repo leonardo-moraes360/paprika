@@ -6,7 +6,7 @@ import { RegionProfiler } from "@/perf";
 import { editorRightTabs, useEditor, useEditorActions, type EditorRightTab } from "../editor-store";
 import { Activity } from "./activity";
 import { PixelPaletteRegion } from "./pixel";
-import { Properties } from "./properties";
+import { Properties, usePanelLibrary } from "./properties";
 import { TeamPanel } from "./team";
 
 /** "Properties | Team" at the top of the right panel (the design's tabs); the team tab only exists when the server runs with a team. */
@@ -33,6 +33,7 @@ function RightTabs({ value }: { value: EditorRightTab }) {
 export function RightPanel() {
   const hasTeam = useLive((s) => s.team != null);
   const tab = useEditor((s) => s.rightTab);
+  const library = usePanelLibrary();
   const pixel = useEditor((s) => s.pixel !== null);
   const showTeam = hasTeam && tab === "team";
   // A constant element per panel: re-rendering it (the tabs came or went) does not visit the activity region.
@@ -67,7 +68,7 @@ export function RightPanel() {
       ) : (
         <>
           <RegionProfiler id="properties">
-            <Properties header={tabs} />
+            <Properties header={tabs} library={library} />
           </RegionProfiler>
           {activityRegion}
         </>

@@ -9,6 +9,8 @@ import { CopyPanel } from "./panels/copy-panel";
 import { DocumentPanel } from "./panels/document-panel";
 import { GroupPanel } from "./panels/group-panel";
 import { InstancePanel } from "./panels/instance-panel";
+import { LinkedCopyPanel } from "./panels/linked-copy-panel";
+import { linkedCopyRoot } from "./node-helpers";
 import { MultiPanel } from "./panels/multi-panel";
 import { NodePanel } from "./panels/node-panel";
 import { PagePanel } from "./panels/page-panel";
@@ -47,6 +49,7 @@ function PropertiesPanelView({
   storageKey,
   store: ownerStore,
   shortcuts,
+  library,
   className,
 }: PropertiesPanelProps) {
   const { t } = useTranslation();
@@ -74,21 +77,24 @@ function PropertiesPanelView({
     return () => subscription.unsubscribe();
   }, [store, storageKey]);
 
-  const base = { onApply, onSelect, onError, renderFontPicker, shortcuts };
+  const base = { onApply, onSelect, onError, renderFontPicker, shortcuts, library };
   const setFor =
     (target: Node): SetProps =>
     (props, label) =>
       onApply([{ op: "update", id: target.id, props }], label ?? t("frontends.propertiesPanel.ops.editProperty"));
 
+  const linkedRoot = doc && node && selected.length <= 1 ? linkedCopyRoot(doc, node) : null;
   let body;
   if (!doc) {
     body = <p className="px-3.5 py-3.5 text-sm text-muted">{t("frontends.propertiesPanel.nothingSelected")}</p>;
   } else if (selected.length > 1) {
     body = <MultiPanel doc={doc} ids={selected} shortcuts={shortcuts} onApply={onApply} onSelect={onSelect} onError={onError} />;
   } else if (!node || node.type === "sprite_layer") {
-    body = <DocumentPanel doc={doc} lint={lint} activity={activity} activityMarker={activityMarker} onApply={onApply} onSelect={onSelect} onSelectActivity={onSelectActivity} onOpenDesignSystem={onOpenDesignSystem} />;
+    body = <DocumentPanel doc={doc} isLibrary={library?.isLibrary} lint={lint} activity={activity} activityMarker={activityMarker} onApply={onApply} onSelect={onSelect} onSelectActivity={onSelectActivity} onOpenDesignSystem={onOpenDesignSystem} />;
   } else if (node.type === "page") {
     body = <PagePanel {...base} doc={doc} node={node} set={setFor(node)} />;
+  } else if (linkedRoot) {
+    body = <LinkedCopyPanel node={node} root={linkedRoot} library={library} />;
   } else if (copyOwner(doc, node as SceneNode)) {
     body = <CopyPanel {...base} doc={doc} node={node as SceneNode} instance={copyOwner(doc, node as SceneNode) as FrameNode} set={setFor(node)} />;
   } else if (node.type === "group") {

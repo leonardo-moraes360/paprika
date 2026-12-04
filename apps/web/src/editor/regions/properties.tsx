@@ -5,14 +5,16 @@ import { documentFonts } from "@/adapters/doc-fonts";
 import { rebasePanelOps, rememberWrites, toPatchKeys, type OwnWrites } from "@/adapters/panel-rebase";
 import { panelInput, type PanelInput } from "@/adapters/properties";
 import { FontPicker } from "@/components/frontends/font-picker";
-import { PropertiesPanel, type FontPickerSlot, type PropertiesPanelProps, type PropertiesPanelShortcuts } from "@/components/frontends/properties-panel";
+import { PropertiesPanel, type FontPickerSlot, type PropertiesPanelLibrary, type PropertiesPanelProps, type PropertiesPanelShortcuts } from "@/components/frontends/properties-panel";
 import { useDocLint } from "@/data/lint";
+import { useLibrary, useWorkspaceLibraries } from "@/data/queries/libraries";
 import { shallow, useLive, useLiveActions, useLiveClient } from "@/data/live";
 import { showStatusToast } from "@/lib/notify";
 import { readPersisted, writePersisted } from "@/lib/persist";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 import { createRelativeClock, RelativeClockProvider } from "../relative-time";
 import { useFailureText, useReadOnlyNotice } from "../use-apply";
+import { useOpenInLibrary } from "../use-open-library";
 import { usePanelActivity } from "./activity";
 
 const MemoPanel = memo(PropertiesPanel);
@@ -121,13 +123,25 @@ function usePanelShortcuts(): PropertiesPanelShortcuts {
   );
 }
 
+/** What the panel shows about libraries (ADR 0007): whether this document is one, the names of those it loaded, and "Open in library". Stable while they do not change. */
+export function usePanelLibrary(): PropertiesPanelLibrary {
+  const docId = useLive((s) => s.doc?.id ?? null);
+  const { data: self } = useLibrary(docId);
+  const { data: loaded } = useWorkspaceLibraries(docId);
+  const { openNode } = useOpenInLibrary();
+  const isLibrary = !!self;
+  const names = useMemo(() => Object.fromEntries((loaded ?? []).map((library) => [library.id, library.name])), [loaded]);
+  const onOpen = useCallback((id: string) => void openNode(id), [openNode]);
+  return useMemo(() => ({ isLibrary, names, onOpen }), [isLibrary, names, onOpen]);
+}
+
 /**
  * Right panel of the editor: wires `PropertiesPanel` to the live document, the editor's selection and the server.
  * The panel gets the whole document by contract, so what keeps it still is the input: it changes only when a delta
  * touches something the panel shows (`adapters/properties`). Activity and lint feed the document panel only, and
  * are not even read while something is selected.
  */
-export function Properties({ header }: { header?: ReactNode } = {}) {
+export function Properties({ header, library }: { header?: ReactNode; library?: PropertiesPanelLibrary } = {}) {
   const { t } = useTranslation();
   const { apply } = useLiveActions();
   const { select, beginSampling, beginPicking, endPicking, openDesignSystem } = useEditorActions();
@@ -227,6 +241,7 @@ export function Properties({ header }: { header?: ReactNode } = {}) {
         pickNode={pickNode}
         storageKey={STORAGE_KEY}
         shortcuts={shortcuts}
+        library={library}
       />
     </RelativeClockProvider>
   );

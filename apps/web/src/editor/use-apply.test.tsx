@@ -73,3 +73,36 @@ describe("a write the team refused by role", () => {
     expect(await screen.findByText("Agents of this Paprika are capped at viewing. Whoever runs this Paprika can lift the cap in the Team tab.")).toBeInTheDocument();
   });
 });
+
+describe("a write to a library component's linked copy", () => {
+  it("warns that it cannot be edited here, names the library and offers to open it there", async () => {
+    const view = await renderRegions({ regions: [["probe", <Probe key="p" />]] });
+    serve(view.rig, view.doc);
+    const pending = apply!([{ op: "noop" } as never], "x");
+    await act(async () => void (await Promise.resolve()));
+    await act(async () => {
+      view.rig.push({
+        type: "error",
+        reqId: view.socket.lastReqId("ops") as string,
+        message: `"Button" is a read-only copy of a component from library "Brand" v3: edit it in the library (/w/lib1?node=btn&page=p9), publish a version and update this workspace (update_library); instances keep their own props, overrides and slots`,
+      });
+      await pending;
+    });
+    expect(await screen.findByText("You cannot edit “Button” here")).toBeInTheDocument();
+    expect(screen.getByText("It comes from Brand.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open in library" })).toBeInTheDocument();
+    expect(screen.queryByText("Could not apply the change")).not.toBeInTheDocument();
+  });
+
+  it("says library tokens change only in the library", async () => {
+    const view = await renderRegions({ regions: [["probe", <Probe key="p" />]] });
+    serve(view.rig, view.doc);
+    const pending = apply!([{ op: "noop" } as never], "x");
+    await act(async () => void (await Promise.resolve()));
+    await act(async () => {
+      view.rig.push({ type: "error", reqId: view.socket.lastReqId("ops") as string, message: "tokens that came from a library are read-only here: change them in the library, publish a version and update this workspace (update_library)" });
+      await pending;
+    });
+    expect(await screen.findByText("Tokens that came from a library change only in the library")).toBeInTheDocument();
+  });
+});

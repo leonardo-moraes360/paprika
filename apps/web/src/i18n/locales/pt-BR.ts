@@ -4,6 +4,7 @@ import { workspaceNoticePtBR } from "./frontends/workspaceNotice";
 import { updateNoticePtBR } from "./frontends/updateNotice";
 import { suggestionPtBR } from "./frontends/suggestion";
 import { libraryPublishPtBR } from "./frontends/libraryPublish";
+import { returnBarPtBR } from "./frontends/returnBar";
 import { libraryLoadPtBR } from "./frontends/libraryLoad";
 import { librariesPanelPtBR } from "./frontends/librariesPanel";
 import { historyPanelPtBR } from "./frontends/historyPanel";
@@ -66,6 +67,7 @@ export const ptBR: Translation = {
     updateNotice: updateNoticePtBR,
     suggestion: suggestionPtBR,
     libraryPublish: libraryPublishPtBR,
+    returnBar: returnBarPtBR,
     libraryLoad: libraryLoadPtBR,
     librariesPanel: librariesPanelPtBR,
     activity: activityPtBR,

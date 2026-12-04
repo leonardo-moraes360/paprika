@@ -31,6 +31,16 @@ export type PropertiesPanelShortcuts = {
 /** `onApply` may return a promise: the panel waits for it before it selects what the operation created. */
 export type ApplyResult = void | PromiseLike<unknown>;
 
+/** What the panel shows about libraries (ADR 0007). Absent, nothing. */
+export type PropertiesPanelLibrary = {
+  /** The document in view is a library: its panel is titled "Library". */
+  isLibrary?: boolean;
+  /** Names of the libraries this workspace has loaded, by id. */
+  names?: Readonly<Record<string, string>>;
+  /** "Open in library" for this node: an instance of a library component, or a node of its linked copy. */
+  onOpen?: (nodeId: string) => void;
+};
+
 export type PropertiesPanelProps = {
   doc: Document | null;
   node: Node | null;
@@ -53,6 +63,7 @@ export type PropertiesPanelProps = {
   pickNode?: PickNode;
   storageKey?: string;
   shortcuts?: PropertiesPanelShortcuts;
+  library?: PropertiesPanelLibrary;
   store?: PropertiesPanelStore;
   className?: string;
 };

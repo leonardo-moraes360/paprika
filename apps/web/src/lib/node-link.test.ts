@@ -5,6 +5,10 @@ import {
   nodeLinkUrl,
   parseLinkSearch,
   parseNodeLink,
+  componentPathTarget,
+  returnOf,
+  returnSearch,
+  searchWithReturn,
 } from "./node-link";
 
 describe("node links", () => {
@@ -37,6 +41,24 @@ describe("node links", () => {
     });
     expect(parseLinkSearch({ page: 12, node: "  " })).toEqual({ page: "12" });
     expect(parseLinkSearch({ page: { x: 1 }, other: "y" })).toEqual({});
+  });
+
+  it("reads where Back to returns, only with a workspace to return to", () => {
+    const search = parseLinkSearch({ node: "k", from: "ws1", fromPage: "p1", fromNode: "a,b" });
+    expect(returnOf(search)).toEqual({ workspaceId: "ws1", page: "p1", node: "a,b" });
+    expect(returnSearch(search)).toEqual({ from: "ws1", fromPage: "p1", fromNode: "a,b" });
+    expect(parseLinkSearch({ fromPage: "p1", fromNode: "a" })).toEqual({});
+    expect(returnOf(parseLinkSearch({ node: "k" }))).toBeNull();
+    expect(returnSearch({ node: "k" })).toEqual({});
+    expect(searchWithReturn("k", { workspaceId: "ws1" })).toEqual({ node: "k", from: "ws1" });
+    expect(searchWithReturn("k", { workspaceId: "ws1", page: "p1", node: "a" })).toEqual({ node: "k", from: "ws1", fromPage: "p1", fromNode: "a" });
+  });
+
+  it("reads the component link the server writes in a refusal", () => {
+    expect(componentPathTarget("/w/lib%201?page=p9&node=btn")).toEqual({ workspaceId: "lib 1", node: "btn" });
+    expect(componentPathTarget("/w/lib1?page=p9")).toBeNull();
+    expect(componentPathTarget("/x/lib1?node=btn")).toBeNull();
+    expect(componentPathTarget("/w/%E0?node=btn")).toBeNull();
   });
 
   it("splits the ids, drops blanks and repeats, and keeps at most 64", () => {

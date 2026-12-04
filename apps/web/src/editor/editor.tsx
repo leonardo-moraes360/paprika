@@ -1,5 +1,5 @@
 import { EditorLayout } from "@/components/frontends/editor-layout";
-import type { LinkSearch } from "@/lib/node-link";
+import type { LinkSearch, ReturnTo } from "@/lib/node-link";
 import { RegionProfiler } from "@/perf";
 import { EditorProvider, initialEditorState } from "./editor-store";
 import { readRendererPreference } from "./renderer-preference";
@@ -11,6 +11,7 @@ import { Import } from "./regions/import";
 import { LeftPanel } from "./regions/left-panel";
 import { Notice } from "./regions/notice";
 import { Pins } from "./regions/pins";
+import { ReturnBar } from "./regions/return-bar";
 import { RightPanel } from "./regions/right-panel";
 import { Stage } from "./regions/stage";
 import { OpenLink } from "./use-node-link";
@@ -19,7 +20,16 @@ import { OpenLink } from "./use-node-link";
  * The editor of one workspace. The route mounts it with `key={workspaceId}` once the document is in, so every
  * workspace gets its own editor state. Each region sits in a `RegionProfiler` and reads its own slices.
  */
-export function Editor({ link, onLinkOpened }: { link?: LinkSearch; onLinkOpened?: () => void } = {}) {
+export type EditorProps = {
+  link?: LinkSearch;
+  onLinkOpened?: () => void;
+  /** Where "Back to" returns, when the editor was opened from another workspace ("Open in library"). */
+  back?: ReturnTo | null;
+  onBack?: () => void;
+  onDismissBack?: () => void;
+};
+
+export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: EditorProps = {}) {
   return (
     <EditorProvider initial={() => initialEditorState({ renderer: readRendererPreference() })}>
       {link ? <OpenLink link={link} onOpened={onLinkOpened} /> : null}
@@ -28,6 +38,11 @@ export function Editor({ link, onLinkOpened }: { link?: LinkSearch; onLinkOpened
           <RegionProfiler id="header">
             <Header />
           </RegionProfiler>
+          {back && onBack ? (
+            <RegionProfiler id="return">
+              <ReturnBar back={back} onBack={onBack} onDismiss={onDismissBack} />
+            </RegionProfiler>
+          ) : null}
           <div className="min-h-0 flex-1">
             <EditorLayout
               storageKey="layout"
@@ -63,7 +78,7 @@ export function Editor({ link, onLinkOpened }: { link?: LinkSearch; onLinkOpened
   );
 }
 
-/** Names of the regions (the profiler ids). `agents` (the roster, inside the header) and `team` (the team tab of the right panel) mount only when there are agents or a team. */
-export const editorRegionIds = ["header", "pages", "layers", "stage", "properties", "activity", "history", "pins", "agents", "team", "notice", "export", "import"] as const;
+/** Names of the regions (the profiler ids). `agents` (the roster, inside the header) and `team` (the team tab of the right panel) mount only when there are agents or a team; `return` (the "Back to" bar) only when the editor was opened from another workspace. */
+export const editorRegionIds = ["header", "pages", "layers", "stage", "properties", "activity", "history", "pins", "agents", "team", "notice", "export", "import", "return"] as const;
 /** The regions that are always mounted once the editor is open. */
-export const alwaysMountedRegionIds = editorRegionIds.filter((id) => id !== "agents" && id !== "team");
+export const alwaysMountedRegionIds = editorRegionIds.filter((id) => id !== "agents" && id !== "team" && id !== "return");

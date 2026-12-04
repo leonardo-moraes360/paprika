@@ -17,6 +17,8 @@ const MemoReviewSection = memo(ReviewSection);
 
 export type DocumentPanelProps = {
   doc: Document;
+  /** The document is a library (ADR 0007). */
+  isLibrary?: boolean;
   lint?: readonly LintIssue[];
   activity: readonly ActivityEntry[];
   activityMarker?: number;
@@ -26,7 +28,7 @@ export type DocumentPanelProps = {
   onOpenDesignSystem?: () => void;
 };
 
-export function DocumentPanel({ doc, lint, activity, activityMarker, onApply, onSelect, onSelectActivity, onOpenDesignSystem }: DocumentPanelProps) {
+export function DocumentPanel({ doc, isLibrary, lint, activity, activityMarker, onApply, onSelect, onSelectActivity, onOpenDesignSystem }: DocumentPanelProps) {
   const { t } = useTranslation();
   const latest = useRef(doc);
   latest.current = doc;
@@ -40,7 +42,7 @@ export function DocumentPanel({ doc, lint, activity, activityMarker, onApply, on
   return (
     <SectionList data-testid="document-panel">
       <div className="flex flex-col gap-2 px-3.5 pt-1 pb-3.5">
-        <h2 className="text-sm font-semibold text-fg">{t("frontends.propertiesPanel.document.title")}</h2>
+        <h2 className="text-sm font-semibold text-fg">{t(isLibrary ? "frontends.propertiesPanel.document.libraryTitle" : "frontends.propertiesPanel.document.title")}</h2>
         <CommitTextField
           label={t("frontends.propertiesPanel.identity.name")}
           value={doc.name}

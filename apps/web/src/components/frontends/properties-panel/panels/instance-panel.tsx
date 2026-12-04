@@ -9,15 +9,19 @@ import { PanelSection } from "../panel-section";
 import { ArrangeSection } from "../sections/arrange-section";
 import { ConstraintsSection } from "../sections/constraints-section";
 import { InstanceValuesSection } from "../sections/instance-values-section";
+import { LibrarySourceSection } from "../sections/library-source-section";
+import { linkedCopyRoot } from "../node-helpers";
 import { NotesSection } from "../sections/notes-section";
 import { PositionSection } from "../sections/position-section";
 import type { NodePanelBase } from "./shared";
 import { SectionList } from "../section-list";
 
-export function InstancePanel({ doc, node, set, onApply, onSelect }: NodePanelBase<FrameNode & { instanceOf: string }>) {
+export function InstancePanel({ doc, node, set, onApply, onSelect, library }: NodePanelBase<FrameNode & { instanceOf: string }>) {
   const { t } = useTranslation();
   const component = doc.nodes[node.instanceOf];
   const overrides = Object.keys(node.overrides ?? {}).length;
+  // A library component's linked copy lives on the hidden system page: the way to it is the library itself.
+  const linked = component ? linkedCopyRoot(doc, component) : null;
   const label = t("frontends.propertiesPanel.ops.instance");
   return (
     <SectionList key={node.id} data-testid="instance-panel">
@@ -29,14 +33,20 @@ export function InstancePanel({ doc, node, set, onApply, onSelect }: NodePanelBa
         note={
           <p className="text-xs text-muted">
             {t("frontends.propertiesPanel.instance.of")}{" "}
-            <button type="button" className="cursor-pointer font-semibold text-select-ink underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-select" onClick={() => onSelect([node.instanceOf])}>
-              {component?.name || node.instanceOf}
-            </button>
+            {linked ? (
+              <span className="font-semibold text-fg">{component?.name || node.instanceOf}</span>
+            ) : (
+              <button type="button" className="cursor-pointer font-semibold text-select-ink underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-select" onClick={() => onSelect([node.instanceOf])}>
+                {component?.name || node.instanceOf}
+              </button>
+            )}
             {overrides > 0 ? ` · ${t("frontends.propertiesPanel.instance.overrideCount", { count: overrides })}` : null}
           </p>
         }
       />
+      {linked ? <LibrarySourceSection link={linked.libraryRef} nodeId={node.id} library={library} /> : null}
       <InstanceValuesSection doc={doc} instance={node} set={set} />
+      {linked ? <InlineNotice className="mx-3.5 my-2">{t("frontends.propertiesPanel.library.instanceFree")}</InlineNotice> : null}
       <PositionSection
         doc={doc}
         node={node}
@@ -55,9 +65,11 @@ export function InstancePanel({ doc, node, set, onApply, onSelect }: NodePanelBa
       </PanelSection>
       <ArrangeSection ids={[node.id]} onApply={onApply} />
       <div className="flex flex-wrap gap-2 border-t border-line px-3.5 py-3.5">
-        <Button type="button" variant="secondary" size="sm" onClick={() => onSelect([node.instanceOf])}>
-          {t("frontends.propertiesPanel.instance.goToComponent")}
-        </Button>
+        {linked ? null : (
+          <Button type="button" variant="secondary" size="sm" onClick={() => onSelect([node.instanceOf])}>
+            {t("frontends.propertiesPanel.instance.goToComponent")}
+          </Button>
+        )}
         {overrides > 0 ? (
           <Button type="button" variant="secondary" size="sm" onClick={() => set({ overrides: null }, t("frontends.propertiesPanel.ops.clearOverrides"))}>
             {t("frontends.propertiesPanel.instance.clearOverrides")}
