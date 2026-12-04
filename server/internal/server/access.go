@@ -79,7 +79,7 @@ func withoutToken(u *url.URL) string {
 }
 
 const accessDeniedPage = "This Paprika requires an access credential.\n\n" +
-	"Open http://<host>:<port>/?token=<your token> once in this browser, or send Authorization: Bearer <token>.\n" +
+	"Open this address once with ?token=<your token> appended, or send Authorization: Bearer <token>.\n" +
 	"The token is the value of PAPRIKA_TOKEN given to the server.\n"
 
 func isAPIPath(p string) bool {

@@ -3,6 +3,7 @@ package server
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -121,7 +122,7 @@ func TestFirstLoopbackAccessClaimsOnce(t *testing.T) {
 
 func TestFirstAccessNeedsLoopbackRemote(t *testing.T) {
 	g := newAccessGate("s3cret")
-	r, _ := http.NewRequest("GET", "http://localhost:4777/", nil)
+	r := httptest.NewRequest("GET", "/", nil)
 	r.RemoteAddr = "172.17.0.1:5000"
 	w := &headerRecorder{h: http.Header{}}
 	if g.check(w, r) || w.code != 401 {
@@ -153,7 +154,7 @@ func TestNoAccessTokenLeavesTheAPIOpen(t *testing.T) {
 func BenchmarkAccessCheck(b *testing.B) {
 	for name, token := range map[string]string{"no token": "", "bearer": "s3cret"} {
 		g := newAccessGate(token)
-		r, _ := http.NewRequest("GET", "http://127.0.0.1:4777/api/document", nil)
+		r := httptest.NewRequest("GET", "/api/document", nil)
 		r.Header.Set("Authorization", "Bearer s3cret")
 		w := &headerRecorder{h: http.Header{}}
 		b.Run(name, func(b *testing.B) {
