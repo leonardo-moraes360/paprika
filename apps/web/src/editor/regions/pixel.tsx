@@ -132,9 +132,17 @@ function usePixelPlayback() {
       }
       index.current = step.index;
       editor.actions.setPixel({ frame: step.frame });
-      timer = setTimeout(tick, now.durations[step.frame] ?? 100);
+      const delay = Math.max(
+        10,
+        Math.round((now.durations[step.frame] ?? 100) / Math.max(0.1, editor.state.pixelSpeed)),
+      );
+      timer = setTimeout(tick, delay);
     };
-    timer = setTimeout(tick, first.durations[start.frame] ?? 100);
+    const firstDelay = Math.max(
+      10,
+      Math.round((first.durations[start.frame] ?? 100) / Math.max(0.1, editor.state.pixelSpeed)),
+    );
+    timer = setTimeout(tick, firstDelay);
     return () => clearTimeout(timer);
   }, [playing, live, editor]);
 }
@@ -144,6 +152,8 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
   const pixel = useEditor((s) => s.pixel);
   const playing = useEditor((s) => s.pixelPlaying);
   const loop = useEditor((s) => s.pixelLoop);
+  const onionSettings = useEditor((s) => s.pixelOnion);
+  const speed = useEditor((s) => s.pixelSpeed);
   const data = useLive(
     (s) => pixelTimeline(s.doc, pixel?.spriteId ?? null),
     samePixelTimeline,
@@ -152,6 +162,41 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
   const live = useLiveClient().store;
   const apply = useApplyOps();
   usePixelPlayback();
+  const onAddFrame = useCallback(() => {
+    const p = editor.state.pixel;
+    if (!p) return;
+    const at = p.frame + 1;
+    void apply(
+      [{ op: "sprite_frames", id: p.spriteId, action: "insert", at, count: 1 }],
+      t("app.shell.labels.addFrame"),
+    ).then((ok) => {
+      if (ok) editor.actions.setPixel({ frame: at });
+    });
+  }, [apply, editor, t]);
+  const onDuplicateFrame = useCallback(() => {
+    const p = editor.state.pixel;
+    if (!p) return;
+    const at = p.frame;
+    void apply(
+      [{ op: "sprite_frames", id: p.spriteId, action: "duplicate", at, count: 1 }],
+      t("app.shell.labels.duplicateFrame"),
+    ).then((ok) => {
+      if (ok) editor.actions.setPixel({ frame: at + 1 });
+    });
+  }, [apply, editor, t]);
+  const onDeleteFrame = useCallback(() => {
+    const p = editor.state.pixel;
+    const sprite = p ? live.state.doc?.nodes[p.spriteId] : undefined;
+    if (!p || sprite?.type !== "sprite" || sprite.frames.length <= 1) return;
+    const at = p.frame;
+    const next = Math.min(at, sprite.frames.length - 2);
+    void apply(
+      [{ op: "sprite_frames", id: p.spriteId, action: "delete", at, count: 1 }],
+      t("app.shell.labels.deleteFrame"),
+    ).then((ok) => {
+      if (ok) editor.actions.setPixel({ frame: next });
+    });
+  }, [apply, editor, live, t]);
   const onDurationCommit = useCallback(
     (frame: number, duration: number) => {
       const spriteId = editor.state.pixel?.spriteId;
@@ -196,6 +241,8 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
         playing={playing}
         loop={loop}
         onion={pixel.onion}
+        onionSettings={onionSettings}
+        speed={speed}
         onSelect={(layerId, frame) =>
           editor.actions.setPixel({ layerId, frame })
         }
@@ -203,6 +250,11 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
         onPlayingChange={editor.actions.setPixelPlaying}
         onLoopChange={editor.actions.setPixelLoop}
         onOnionChange={(onion) => editor.actions.setPixel({ onion })}
+        onOnionSettingsChange={editor.actions.setPixelOnion}
+        onSpeedChange={editor.actions.setPixelSpeed}
+        onAddFrame={onAddFrame}
+        onDuplicateFrame={onDuplicateFrame}
+        onDeleteFrame={onDeleteFrame}
         onDurationCommit={onDurationCommit}
         onVisibleChange={onVisibleChange}
         onLockedChange={onLockedChange}

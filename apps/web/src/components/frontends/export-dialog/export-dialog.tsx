@@ -120,12 +120,13 @@ export function ExportDialog({
   };
 
   const exportSprite = async (format: Parameters<typeof spriteFileNames>[1]) => {
-    const names = spriteFileNames(fileName, format);
-    const { tag, layout, padding, scale, json, loop } = image.sprite;
+    const { tag, layout, padding, scale, json, loop, playOrder, onion, showRig } = image.sprite;
+    const names = spriteFileNames(fileName, format, json);
     try {
       const parts = format === "sheet" ? (["image", "json"] as const) : (["image"] as const);
+      const filmstripOpts = format === "filmstrip" ? { playOrder, onion, showRig } : {};
       const blobs = await Promise.all(
-        parts.map((part) => onRequestExport({ kind: "sprite", format, part, name: fileName, tag, layout, padding, scale, json, once: !loop })),
+        parts.map((part) => onRequestExport({ kind: "sprite", format, part, name: fileName, tag, layout, padding, scale, json, once: !loop, ...filmstripOpts })),
       );
       if (!openRef.current) return;
       blobs.forEach((out, i) => {

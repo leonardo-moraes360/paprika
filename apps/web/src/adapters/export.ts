@@ -76,6 +76,7 @@ export function exportSprite(doc: Document, selection: readonly string[]): (Expo
     gridHeight: node.gridHeight,
     durations: node.frames.map((frame) => frame.duration ?? 100),
     tags: node.tags.map(({ name, from, to, direction }) => ({ name, from, to, direction: direction ?? "forward" })),
+    hasRig: Boolean(node.rig && node.rig.bones.length > 0),
   };
 }
 

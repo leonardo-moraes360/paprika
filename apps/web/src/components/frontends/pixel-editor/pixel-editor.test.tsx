@@ -334,4 +334,59 @@ describe("PixelTimeline", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pausar" })).toBeInTheDocument();
   });
+
+  it("shows live FPS, changes playback speed, configures onion skin and runs frame CRUD", async () => {
+    const user = userEvent.setup();
+    const onSpeedChange = vi.fn();
+    const onOnionSettingsChange = vi.fn();
+    const onAddFrame = vi.fn();
+    const onDuplicateFrame = vi.fn();
+    const onDeleteFrame = vi.fn();
+    timeline({
+      speed: 1,
+      onion: true,
+      onionSettings: { before: 1, after: 1, opacity: 0.35, tint: true, loop: false },
+      onSpeedChange,
+      onOnionSettingsChange,
+      onAddFrame,
+      onDuplicateFrame,
+      onDeleteFrame,
+    });
+    expect(screen.getByText("7.5 fps")).toBeInTheDocument();
+    await user.click(screen.getByRole("combobox", { name: "Playback speed" }));
+    await user.click(screen.getByRole("option", { name: "2×" }));
+    expect(onSpeedChange).toHaveBeenCalledWith(2);
+
+    await user.click(screen.getByRole("button", { name: "Onion skin settings" }));
+    await user.click(screen.getByRole("checkbox", { name: "Wrap around loop" }));
+    expect(onOnionSettingsChange).toHaveBeenCalledWith({ loop: true });
+    await user.click(screen.getByRole("checkbox", { name: "Tint previous / next" }));
+    expect(onOnionSettingsChange).toHaveBeenCalledWith({ tint: false });
+
+    await user.click(screen.getByRole("button", { name: "Add frame" }));
+    await user.click(screen.getByRole("button", { name: "Duplicate frame" }));
+    await user.click(screen.getByRole("button", { name: "Delete frame" }));
+    expect(onAddFrame).toHaveBeenCalledOnce();
+    expect(onDuplicateFrame).toHaveBeenCalledOnce();
+    expect(onDeleteFrame).toHaveBeenCalledOnce();
+  });
+
+  it("disables deleting the only frame", () => {
+    timeline({
+      durations: [100],
+      frame: 0,
+      layers: [
+        {
+          id: "base",
+          name: "Base",
+          visible: true,
+          locked: false,
+          cels: ["cel"],
+          links: [null],
+        },
+      ],
+      onDeleteFrame: vi.fn(),
+    });
+    expect(screen.getByRole("button", { name: "Delete frame" })).toHaveAttribute("aria-disabled", "true");
+  });
 });

@@ -143,7 +143,18 @@ describe("exportSprite", () => {
   } as unknown as Document;
 
   it("gives the grid, durations and tags of a selected sprite", () => {
-    expect(exportSprite(d, ["s"])).toEqual({ id: "s", gridWidth: 32, gridHeight: 16, durations: [80, 100], tags: [{ name: "walk", from: 0, to: 1, direction: "forward" }] });
+    expect(exportSprite(d, ["s"])).toEqual({ id: "s", gridWidth: 32, gridHeight: 16, durations: [80, 100], tags: [{ name: "walk", from: 0, to: 1, direction: "forward" }], hasRig: false });
+  });
+
+  it("reports hasRig when the sprite has bones", () => {
+    const rigged = {
+      ...d,
+      nodes: {
+        ...d.nodes,
+        s: { ...(d.nodes.s as Record<string, unknown>), rig: { bones: [{ id: "root", name: "root", pivot: [0, 0], length: 4 }] } },
+      },
+    } as unknown as Document;
+    expect(exportSprite(rigged, ["s"])?.hasRig).toBe(true);
   });
 
   it("is undefined for other nodes", () => {

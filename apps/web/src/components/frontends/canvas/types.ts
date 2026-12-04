@@ -15,6 +15,22 @@ export type CanvasRenderer = "dom" | "cpu" | "gpu";
 export const pixelTools = ["pencil", "eraser", "bucket", "eyedropper", "line", "rect"] as const;
 export type PixelTool = (typeof pixelTools)[number];
 
+export type PixelOnionSettings = {
+  before: number;
+  after: number;
+  opacity: number;
+  tint: boolean;
+  loop: boolean;
+};
+
+export const DEFAULT_PIXEL_ONION: PixelOnionSettings = {
+  before: 1,
+  after: 1,
+  opacity: 0.35,
+  tint: true,
+  loop: false,
+};
+
 export type CanvasPixelEdit = {
   spriteId: string;
   layerId: string;
@@ -25,6 +41,7 @@ export type CanvasPixelEdit = {
   brush: number;
   grid: boolean;
   onion: boolean;
+  onionSettings?: PixelOnionSettings;
 };
 
 export type Pt = { x: number; y: number };

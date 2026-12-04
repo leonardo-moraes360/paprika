@@ -129,7 +129,7 @@ describe("ExportDialog image", () => {
       expect(screen.queryByRole("radio", { name: "PNG" })).not.toBeInTheDocument();
       await user.click(screen.getByRole("combobox", { name: "Format" }));
       const listbox = screen.getByRole("listbox");
-      expect(within(listbox).getAllByRole("option").map((o) => o.textContent)).toEqual(["PNG", "JPEG", "SVG", "Sprite sheet (PNG + JSON)", "Animated GIF", "Animated WebP", "PNG per frame (.zip)"]);
+      expect(within(listbox).getAllByRole("option").map((o) => o.textContent)).toEqual(["PNG", "JPEG", "SVG", "Sprite sheet (PNG + metadata)", "Animated GIF", "Animated WebP", "PNG per frame (.zip)", "Filmstrip (PNG contact sheet)"]);
       expect(within(listbox).getByText("Sprite")).toBeInTheDocument();
     });
 
@@ -143,18 +143,45 @@ describe("ExportDialog image", () => {
       const user = userEvent.setup();
       const { clicked } = stubDownload();
       const { onRequestExport } = setup({ sprite });
-      await pick(user, "Format", "Sprite sheet (PNG + JSON)");
+      await pick(user, "Format", "Sprite sheet (PNG + metadata)");
       expect(screen.getByText("8 frames · 263 × 32 px")).toBeInTheDocument();
       expect(screen.getByText("Home-sheet.png + Home-sheet.json")).toBeInTheDocument();
       expect(screen.queryByRole("combobox", { name: "What" })).not.toBeInTheDocument();
       await pick(user, "Arrangement", "Packed");
       expect(screen.getByText("8 frames · 98 × 98 px")).toBeInTheDocument();
-      await pick(user, "JSON", "Aseprite");
+      await pick(user, "Metadata", "Aseprite (.json)");
       await user.click(screen.getByRole("button", { name: "Export" }));
       const base = { kind: "sprite", format: "sheet", name: "Home", tag: null, layout: "packed", padding: 1, scale: 1, json: "aseprite", once: false };
       expect(onRequestExport).toHaveBeenCalledWith({ ...base, part: "image" });
       expect(onRequestExport).toHaveBeenCalledWith({ ...base, part: "json" });
       await waitFor(() => expect(clicked.map((c) => c.download)).toEqual(["Home-sheet.png", "Home-sheet.json"]));
+    });
+
+    it("exports Godot 4 (.tres) metadata alongside the sprite sheet", async () => {
+      const user = userEvent.setup();
+      const { clicked } = stubDownload();
+      const { onRequestExport } = setup({ sprite });
+      await pick(user, "Format", "Sprite sheet (PNG + metadata)");
+      await pick(user, "Metadata", "Godot 4 (.tres)");
+      expect(screen.getByText("Home-sheet.png + Home.tres")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Export" }));
+      expect(onRequestExport).toHaveBeenCalledWith(expect.objectContaining({ kind: "sprite", format: "sheet", json: "godot", part: "json" }));
+      await waitFor(() => expect(clicked.map((c) => c.download)).toEqual(["Home-sheet.png", "Home.tres"]));
+    });
+
+    it("exports a Filmstrip contact sheet with playOrder, onion and optional rig overlay", async () => {
+      const user = userEvent.setup();
+      const { clicked } = stubDownload();
+      const { onRequestExport } = setup({ sprite: { ...sprite, hasRig: true } });
+      await pick(user, "Format", "Filmstrip (PNG contact sheet)");
+      expect(screen.getByText("Home-filmstrip.png")).toBeInTheDocument();
+      await pick(user, "Frames", "Tag · walk (1–4, ping-pong)");
+      expect(screen.getByText(/6 frames ·/)).toBeInTheDocument();
+      await user.click(screen.getByRole("checkbox", { name: "Include onion skin overlay" }));
+      await user.click(screen.getByRole("checkbox", { name: "Draw rig skeleton overlay" }));
+      await user.click(screen.getByRole("button", { name: "Export" }));
+      expect(onRequestExport).toHaveBeenCalledWith(expect.objectContaining({ kind: "sprite", format: "filmstrip", part: "image", tag: "walk", playOrder: true, onion: true, showRig: true }));
+      await waitFor(() => expect(clicked.map((c) => c.download)).toEqual(["Home-filmstrip.png"]));
     });
 
     it("plays a tag with its direction in the animated GIF", async () => {
