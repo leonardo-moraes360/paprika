@@ -1,9 +1,11 @@
 import {
   frameComposer,
   rigWorldBones,
+  spriteOnionRaster,
   spriteRaster,
   type Document,
   type FrameComposer,
+  type SpriteOnionOptions,
   type SpriteRaster,
 } from "@paprika/core";
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
@@ -111,6 +113,39 @@ function draw(
   return { doc, spriteId, frame, raster };
 }
 
+function drawOnion(
+  canvas: HTMLCanvasElement | null,
+  doc: Document,
+  spriteId: string,
+  frame: number,
+  options: SpriteOnionOptions | null,
+) {
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) return;
+  if (!options) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    return;
+  }
+  let raster: SpriteRaster;
+  try {
+    raster = spriteOnionRaster(doc, spriteId, frame, options);
+  } catch {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    return;
+  }
+  if (canvas.width !== raster.width) canvas.width = raster.width;
+  if (canvas.height !== raster.height) canvas.height = raster.height;
+  ctx.putImageData(
+    new ImageData(
+      new Uint8ClampedArray(raster.data),
+      raster.width,
+      raster.height,
+    ),
+    0,
+    0,
+  );
+}
+
 export function PixelEditOverlay() {
   const rt = useCanvasRuntime();
   const pixel = useCanvasState((s) => s.pixel);
@@ -187,13 +222,28 @@ export function PixelEditOverlay() {
 
   useLayoutEffect(() => {
     if (!pixel || !grid) return;
-    draw(
-      onion.current,
-      doc,
-      pixel.spriteId,
-      pixel.onion && pixel.frame > 0 ? pixel.frame - 1 : null,
-    );
-  }, [doc, pixel, grid]);
+    if (!pixel.onion) {
+      drawOnion(onion.current, doc, pixel.spriteId, pixel.frame, null);
+      return;
+    }
+    const s = pixel.onionSettings;
+    const tag =
+      sprite?.type === "sprite"
+        ? sprite.tags.find(
+            (t) =>
+              pixel.frame >= Math.min(t.from, t.to) &&
+              pixel.frame <= Math.max(t.from, t.to),
+          )?.name
+        : undefined;
+    drawOnion(onion.current, doc, pixel.spriteId, pixel.frame, {
+      before: s?.before ?? 1,
+      after: s?.after ?? 1,
+      opacity: s?.opacity ?? 0.35,
+      tint: s?.tint ?? true,
+      loop: s?.loop ?? false,
+      ...(s?.loop && tag ? { tag } : {}),
+    });
+  }, [doc, pixel, grid, sprite]);
 
   if (!pixel || !grid) return null;
   const line = "color-mix(in srgb, var(--color-fg) 22%, transparent)";
@@ -221,7 +271,7 @@ export function PixelEditOverlay() {
       <canvas
         ref={onion}
         data-pixel-onion=""
-        style={{ ...LAYER_CSS, opacity: 0.25 }}
+        style={LAYER_CSS}
       />
       <canvas
         ref={main}

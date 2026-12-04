@@ -33,12 +33,46 @@ describe("editor store", () => {
       picker: null,
       pixel: null,
       pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false, rig: true },
+      pixelOnion: { before: 1, after: 1, opacity: 0.35, tint: true, loop: false },
+      pixelTag: null,
+      pixelPreviewOpen: false,
+      pixelPreviewScale: 2,
       pixelUnlink: null,
       pixelPlaying: false,
       pixelLoop: true,
+      pixelSpeed: 1,
       designSystemOpen: false,
       library: false,
     });
+  });
+
+  it("manages active pixel tag and floating preview state", () => {
+    const { result } = setup();
+    const { store, actions } = result.current;
+    act(() => actions.setPixelPreviewOpen(true));
+    expect(store.state.pixelPreviewOpen).toBe(false);
+    act(() => actions.enterPixels({ spriteId: "s", layerId: "l", frame: 0, primary: 1, secondary: 0 }));
+    act(() => actions.setPixelTag("walk"));
+    act(() => actions.setPixelPreviewOpen(true));
+    act(() => actions.setPixelPreviewScale(4));
+    expect(store.state).toMatchObject({ pixelTag: "walk", pixelPreviewOpen: true, pixelPreviewScale: 4 });
+    act(() => actions.exitPixels());
+    expect(store.state).toMatchObject({ pixelTag: null, pixelPreviewOpen: false, pixelPreviewScale: 4 });
+  });
+
+  it("updates pixel onion settings and clamps playback speed", () => {
+    const { result } = setup();
+    const { store, actions } = result.current;
+    act(() => actions.setPixelOnion({ before: 3, after: 2, opacity: 0.5, tint: false, loop: true }));
+    expect(store.state.pixelOnion).toEqual({ before: 3, after: 2, opacity: 0.5, tint: false, loop: true });
+    act(() => actions.setPixelOnion({ before: 99, after: -1, opacity: 2 }));
+    expect(store.state.pixelOnion).toEqual({ before: 8, after: 0, opacity: 0.95, tint: false, loop: true });
+    act(() => actions.setPixelSpeed(2));
+    expect(store.state.pixelSpeed).toBe(2);
+    act(() => actions.setPixelSpeed(0.01));
+    expect(store.state.pixelSpeed).toBe(0.25);
+    act(() => actions.setPixelSpeed(10));
+    expect(store.state.pixelSpeed).toBe(4);
   });
 
   it("opens the design system page and closes it when a page is chosen or an agent is followed", () => {

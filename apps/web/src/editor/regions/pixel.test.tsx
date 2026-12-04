@@ -25,6 +25,7 @@ import {
   PixelBarRegion,
   PixelGuard,
   PixelPaletteRegion,
+  PixelPreviewRegion,
   PixelRigRegion,
   PixelTimelineRegion,
   PixelUnlinkRegion,
@@ -100,6 +101,7 @@ async function mount() {
         <PixelGuard />
         <PixelBarRegion />
         <PixelPaletteRegion />
+        <PixelPreviewRegion />
         <PixelRigRegion />
         <PixelTimelineRegion />
         <PixelUnlinkRegion />
@@ -117,8 +119,19 @@ async function mount() {
   act(() => rig.deliver(docMessage(doc, 1)));
   const key = (k: string) =>
     act(() => void fireEvent.keyDown(document.body, { key: k }));
+  const unmount = () => {
+    const socket = rig.sockets.last;
+    const version = rig.client.store.state.version || 1;
+    act(() => {
+      for (const msg of socket.sentOf("ops")) {
+        if (msg.reqId) socket.ack(msg.reqId, version);
+      }
+    });
+    view.unmount();
+  };
   return {
     ...view,
+    unmount,
     rig,
     doc,
     state: () => store.state,
@@ -393,6 +406,92 @@ describe("pixel edit mode in the editor", () => {
         },
       },
     ]);
+    m.unmount();
+  });
+
+  it("adds, duplicates and deletes frames via sprite_frames ops and scales playback timer by speed", async () => {
+    const m = await mount();
+    act(() => m.actions().select(["s"]));
+    m.key("Enter");
+    const timeline = screen.getByTestId("pixel-timeline");
+    const socket = m.rig.sockets.last;
+
+    fireEvent.click(within(timeline).getByRole("button", { name: "Add frame" }));
+    fireEvent.click(within(timeline).getByRole("button", { name: "Duplicate frame" }));
+    fireEvent.click(within(timeline).getByRole("button", { name: "Delete frame" }));
+
+    const sent = socket.sentOf("ops").map((o) => [o.ops, o.label]);
+    expect(sent).toContainEqual([
+      [{ op: "sprite_frames", id: "s", action: "insert", at: 1, count: 1 }],
+      "add frame",
+    ]);
+    expect(sent).toContainEqual([
+      [{ op: "sprite_frames", id: "s", action: "duplicate", at: 0, count: 1 }],
+      "duplicate frame",
+    ]);
+    expect(sent).toContainEqual([
+      [{ op: "sprite_frames", id: "s", action: "delete", at: 0, count: 1 }],
+      "delete frame",
+    ]);
+
+    act(() => m.actions().setPixelOnion({ before: 2, after: 0, loop: true }));
+    expect(m.state().pixel?.onionSettings).toMatchObject({ before: 2, after: 0, loop: true });
+
+    vi.useFakeTimers();
+    act(() => m.actions().setPixel({ frame: 0 }));
+    act(() => m.actions().setPixelSpeed(2));
+    act(() => m.actions().setPixelPlaying(true));
+    act(() => void vi.advanceTimersByTime(50));
+    expect(m.state().pixel?.frame).toBe(1);
+    act(() => m.actions().setPixelPlaying(false));
+    vi.useRealTimers();
+    m.unmount();
+  });
+
+  it("edits tags via update op, honors tag repeat on playback and toggles floating preview", async () => {
+    const user = userEvent.setup();
+    const m = await mount();
+    act(() => m.actions().select(["s"]));
+    m.key("Enter");
+    const timeline = screen.getByTestId("pixel-timeline");
+    const socket = m.rig.sockets.last;
+
+    await user.click(within(timeline).getByRole("button", { name: "Add tag" }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "dash");
+    await user.click(screen.getByRole("button", { name: "Save tag" }));
+    const sent = socket.sentOf("ops").map((o) => [o.ops, o.label]);
+    expect(sent).toContainEqual([
+      [
+        {
+          op: "update",
+          id: "s",
+          props: {
+            tags: [{ name: "dash", from: 0, to: 0, direction: "forward" }],
+          },
+        },
+      ],
+      "edit animation tags",
+    ]);
+
+    const tagged = [
+      { name: "dash", from: 0, to: 1, direction: "forward" as const, repeat: 1 },
+    ];
+    act(() => m.rig.deliver(nodeDelta(m.doc, "s", { tags: tagged }, 2)));
+    act(() => m.actions().setPixelTag("dash"));
+
+    vi.useFakeTimers();
+    act(() => m.actions().setPixelPlaying(true));
+    act(() => void vi.advanceTimersByTime(100));
+    expect(m.state().pixel?.frame).toBe(1);
+    act(() => void vi.advanceTimersByTime(100));
+    expect(m.state().pixelPlaying).toBe(false);
+    vi.useRealTimers();
+
+    await user.click(within(timeline).getByRole("button", { name: "Animation preview" }));
+    expect(screen.getByTestId("pixel-preview")).toBeInTheDocument();
+    expect(screen.getByTestId("pixel-preview")).toHaveTextContent("dash");
+    await user.click(screen.getByRole("button", { name: "Close preview" }));
+    expect(screen.queryByTestId("pixel-preview")).toBeNull();
     m.unmount();
   });
 });
