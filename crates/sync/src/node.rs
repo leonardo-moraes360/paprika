@@ -992,7 +992,7 @@ impl Node {
         let mut docs: Vec<Value> = st
             .docs
             .as_ref()
-            .map(|d| d.docs.iter().filter(|(id, _)| !id.ends_with(crate::team::PINS_SUFFIX)).map(|(id, doc)| json!({"id": id, "envelopes": doc.envs.len(), "authors": doc.have.len()})).collect())
+            .map(|d| d.docs.iter().filter(|(id, _)| !crate::team::is_subdoc(id)).map(|(id, doc)| json!({"id": id, "envelopes": doc.envs.len(), "authors": doc.have.len()})).collect())
             .unwrap_or_default();
         docs.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
         let team = st.team.as_ref().map(|t| {
@@ -1331,7 +1331,7 @@ impl Node {
                     .map(|d| {
                         d.docs
                             .keys()
-                            .filter(|k| !k.ends_with(crate::team::PINS_SUFFIX))
+                            .filter(|k| !crate::team::is_subdoc(k))
                             .collect()
                     })
                     .unwrap_or_default();

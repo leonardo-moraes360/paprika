@@ -137,6 +137,7 @@ func (s *syncer) reconcile(doc string) {
 		return
 	}
 	s.syncMeta(doc, raw)
+	s.adoptVersions(doc, raw)
 	if s.syncedVersion(doc) == s.docVersion(doc) {
 		s.applyRemote(doc, state, "peer:time", "sincronizar com o time")
 		return
@@ -206,6 +207,7 @@ func (s *syncer) onRemote(doc string, rawState json.RawMessage, by []string, pus
 	}
 	s.applyRemote(doc, state, "peer:"+who, "time: "+who)
 	s.adoptMeta(doc, rawState)
+	s.adoptVersions(doc, rawState)
 	s.pullPins(doc, rawState)
 	s.pushPins(doc)
 }
@@ -273,6 +275,7 @@ func (s *syncer) share(doc string) error {
 		s.pinSnaps[doc] = snapFrom(exported)
 	}
 	s.pushPins(doc)
+	s.pushVersions(doc, nil)
 	if doc == s.lastID {
 		s.last = d
 	}

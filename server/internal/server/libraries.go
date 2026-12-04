@@ -396,6 +396,21 @@ func (c *libraryCache) keepSnapshot(id string, version int64, doc *core.Document
 	}
 }
 
+// forget drops the cached snapshots of library id (its version numbers changed).
+func (c *libraryCache) forget(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	keep := c.order[:0]
+	for _, key := range c.order {
+		if strings.HasPrefix(key, id+"@") {
+			delete(c.snaps, key)
+			continue
+		}
+		keep = append(keep, key)
+	}
+	c.order = keep
+}
+
 func libraryFingerprint(doc *core.Document) string {
 	h := sha256.New()
 	used := map[string]bool{}
@@ -836,32 +851,51 @@ func (s *Store) PublishLibrary(id, notes, actor string, dryRun bool) (LibraryPub
 		return out, err
 	}
 	defer tx.Rollback()
-	now := time.Now().UnixMilli()
-	if _, err := tx.Exec(`INSERT INTO library_versions(library_id, version, notes, summary, snapshot, fingerprint, actor, created_at) VALUES(?,?,?,?,?,?,?,?)`,
-		id, out.Version, strings.TrimSpace(notes), sumJSON, jsonv.Stringify(snap, ""), s.libCache.fingerprint(id, head.Version, head.Doc), actor, now); err != nil {
+	row := versionRow{Version: out.Version, Notes: strings.TrimSpace(notes), Summary: sumJSON, Fingerprint: s.libCache.fingerprint(id, head.Version, head.Doc), Actor: actor, CreatedAt: time.Now().UnixMilli()}
+	if err := insertVersion(tx, id, row, snap, head.Doc, shared); err != nil {
 		return out, err
-	}
-	for _, key := range shared {
-		sp, _ := specOf(snap, key)
-		sp.PageID = pageOf(head.Doc, key)
-		spec, err := jsonMarshal(sp)
-		if err != nil {
-			return out, err
-		}
-		if _, err := tx.Exec(`INSERT INTO library_components(library_id, version, key, name, description, spec) VALUES(?,?,?,?,?,?)`,
-			id, out.Version, key, sp.Name, sp.Description, spec); err != nil {
-			return out, err
-		}
-		if _, err := tx.Exec(`INSERT INTO library_components_fts(library_id, version, key, name, description, props) VALUES(?,?,?,?,?,?)`,
-			id, out.Version, key, searchText(sp.Name), searchText(sp.Description), searchText(propsText(sp))); err != nil {
-			return out, err
-		}
 	}
 	if err := tx.Commit(); err != nil {
 		return out, err
 	}
 	s.logWorkspaceOp(actor, "publish", id, head.Name, map[string]any{"version": out.Version})
+	s.notifyPublish(id)
 	return out, nil
+}
+
+type versionRow struct {
+	Version     int64
+	Notes       string
+	Summary     string
+	Fingerprint string
+	Actor       string
+	CreatedAt   int64
+}
+
+// insertVersion writes version row.Version of library id: the row, and each shared component's spec and search entry.
+// pageDoc says which page each component sits on (the library at publish time, or the snapshot itself).
+func insertVersion(tx *sql.Tx, id string, row versionRow, snap, pageDoc *core.Document, shared []string) error {
+	if _, err := tx.Exec(`INSERT INTO library_versions(library_id, version, notes, summary, snapshot, fingerprint, actor, created_at) VALUES(?,?,?,?,?,?,?,?)`,
+		id, row.Version, row.Notes, row.Summary, jsonv.Stringify(snap, ""), row.Fingerprint, row.Actor, row.CreatedAt); err != nil {
+		return err
+	}
+	for _, key := range shared {
+		sp, _ := specOf(snap, key)
+		sp.PageID = pageOf(pageDoc, key)
+		spec, err := jsonMarshal(sp)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT INTO library_components(library_id, version, key, name, description, spec) VALUES(?,?,?,?,?,?)`,
+			id, row.Version, key, sp.Name, sp.Description, spec); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT INTO library_components_fts(library_id, version, key, name, description, props) VALUES(?,?,?,?,?,?)`,
+			id, row.Version, key, searchText(sp.Name), searchText(sp.Description), searchText(propsText(sp))); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func propsText(sp ComponentSpec) string {
