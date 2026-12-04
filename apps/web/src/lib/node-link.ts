@@ -101,3 +101,17 @@ export function parseNodeLink(href: string): NodeLink | null {
     ...parseLinkSearch(Object.fromEntries(url.searchParams)),
   };
 }
+
+/** The workspace and first node of a link path the server writes (`/w/<id>?page=…&node=<key>`), or `null`. */
+export function componentPathTarget(path: string): { workspaceId: string; node: string } | null {
+  const [route = "", query = ""] = path.split("?", 2);
+  const parts = route.split("/").filter(Boolean);
+  if (parts.length !== 2 || parts[0] !== "w") return null;
+  const node = linkNodeIds(new URLSearchParams(query).get("node") ?? undefined)[0];
+  if (!node) return null;
+  try {
+    return { workspaceId: decodeURIComponent(parts[1]!), node };
+  } catch {
+    return null;
+  }
+}

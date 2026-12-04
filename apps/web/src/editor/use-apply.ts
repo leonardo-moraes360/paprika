@@ -10,7 +10,7 @@ const READ_ONLY_TOAST_ID = "team:read-only";
 const LINKED_COPY_TOAST_ID = "library:read-only";
 
 /** The server's `LinkedCopyError` (`libraries_load.go`): a write to a library component's linked copy, with the link to the library. */
-const LINKED_COPY = /^"(.*)" is a read-only copy of a component from library "(.*)" v\d+: edit it in the library \((\/w\/[^)\s]+)\)/;
+const LINKED_COPY = /^"([^"]*)" is a read-only copy of a component from library "([^"]*)" v\d+: edit it in the library \((\/w\/[^)\s]+)\)/;
 const LIBRARY_TOKENS = /^tokens that came from a library are read-only here/;
 
 /**

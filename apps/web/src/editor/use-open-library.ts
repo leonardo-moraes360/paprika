@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { linkedCopyRoot } from "@/components/frontends/properties-panel";
 import { resolvePageId } from "@/adapters/pages";
 import { useLiveClient } from "@/data/live";
-import { parseNodeLink, searchWithReturn, type ReturnTo } from "@/lib/node-link";
+import { componentPathTarget, searchWithReturn, type ReturnTo } from "@/lib/node-link";
 import { useEditorStore } from "./editor-store";
 
 const MAX_RETURN_IDS = 64;
@@ -55,9 +55,9 @@ export function useOpenInLibrary() {
   /** Opens a component link the server wrote (`/w/<library>?page=…&node=<key>`). */
   const openPath = useCallback(
     (path: string): boolean => {
-      const link = parseNodeLink(new URL(path, "http://paprika.local").href);
-      if (!link?.node) return false;
-      go(link.workspaceId, link.node);
+      const target = componentPathTarget(path);
+      if (!target) return false;
+      go(target.workspaceId, target.node);
       return true;
     },
     [go],
