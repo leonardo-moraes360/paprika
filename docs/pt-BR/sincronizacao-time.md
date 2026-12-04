@@ -102,9 +102,11 @@ sidecar move nós da árvore até a ordem bater. Dados derivados nunca viajam: c
 
 Apontamentos viajam no mesmo conjunto de mudanças, e não como nós: `{"k":"pin","id","value"}` (o cabeçalho; `null` remove) e `{"k":"reply","id","value"}` (uma mensagem). Cada resposta é uma chave própria, então dois peers podem acrescentar uma ao mesmo tempo. O cabeçalho do apontamento fica com o último a escrever. O servidor Go grava isso na tabela de apontamentos; não chama `applyOps`.
 
+O que um documento é viaja como `{"k":"meta","key","value"}` no documento do canvas, então só editores e admins escrevem. As chaves são `kind` (`workspace` ou `library`, enviado no `share`; o sidecar recusa uma mudança local que troque o tipo depois de definido) e `description` (a de uma biblioteca). Um documento compartilhado antes de o tipo viajar o recebe na próxima reconciliação de quem o compartilhou. O Go o adota com `Store.AdoptSyncMeta`: um documento que o time compartilha como biblioteca vira biblioteca em todos os peers e aparece em Bibliotecas, e uma biblioteca nunca volta a ser workspace (ADR 0007, PAP-A-149). Sidecars antigos importam o mapa `meta` e o ignoram.
+
 ### Estado materializado (`remote`)
 
-`{name, rootIds, nodes: {id: {…campos, parentId, children?}}, tokens, modes}`: o que o documento Loro tem,
+`{name, meta, rootIds, nodes: {id: {…campos, parentId, children?}}, tokens, modes}`: o que o documento Loro tem,
 na ordem da árvore. O Go transforma a diferença com o próprio documento em ops e as aplica numa transação fora
 da pilha local de undo: nós cujo pai mudou se movem primeiro, depois os que sumiram são apagados, um passeio na
 ordem da árvore cria os que faltam e põe o resto no lugar, e por fim atualizações de campos, `set_tokens` e
