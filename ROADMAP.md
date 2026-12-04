@@ -22,6 +22,7 @@ Where Paprika is going, in three horizons. This page is the short version: every
 - **Desktop app and updates:** decide ADR 0017, then the Tauri app with a signed updater and rollback ([section AH](docs/en-US/backlog.md#ah-desktop-app-with-tauri-2026-12-03), PAP-A-161).
 - **Motion:** motion tokens and animations in the app interface, with reduced motion respected (PAP-A-162..164).
 - **Team mode for the new features:** libraries and chat over team sync (PAP-A-149, PAP-A-160).
+- **Community and federation:** share libraries beyond your instance: follow them over ActivityPub and find them in Explore through peer-to-peer gossip, each version a signed package ([ADR 0020](docs/en-US/adr/0020-community-federation.md), proposed; [section AJ](docs/en-US/backlog.md#aj-community-and-federation-2026-12-04), PAP-A-165..176).
 - **Everything else marked P3** in the [backlog](docs/en-US/backlog.md): overview leftovers, MCP ergonomics, performance, style, typography and pixel art follow-ups.
 
 ## How this page changes
