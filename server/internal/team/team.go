@@ -29,6 +29,7 @@ type Service struct {
 	stopPres  func()
 	stopDocs  func()
 	stopPins  func()
+	stopPubs  func()
 	sync      *syncer
 	access    access
 }
@@ -49,6 +50,7 @@ func New(ctx context.Context, store *server.Store, opts Options, log func(string
 	t.sync.enqueue(t.sync.start)
 	t.stopDocs = store.OnChange(func(ev server.ChangeEvent) { t.sync.enqueue(func() { t.sync.onChange(ev) }) })
 	t.stopPins = store.OnPins(func(docID string) { t.sync.enqueue(func() { t.sync.pushPins(docID) }) })
+	t.stopPubs = store.OnLibraryPublish(func(id string) { t.sync.enqueue(func() { t.sync.pushVersions(id, nil) }) })
 	t.stopPres = store.Presence.OnPresence(func(p server.Presence) {
 		if strings.HasPrefix(p.Agent, "peer:") {
 			return
@@ -96,6 +98,9 @@ func (t *Service) Close() {
 	}
 	if t.stopDocs != nil {
 		t.stopDocs()
+	}
+	if t.stopPubs != nil {
+		t.stopPubs()
 	}
 	if t.stopPins != nil {
 		t.stopPins()

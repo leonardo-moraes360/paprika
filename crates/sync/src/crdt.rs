@@ -48,6 +48,10 @@ pub enum Change {
         id: String,
         value: Value,
     },
+    Version {
+        key: String,
+        value: Value,
+    },
 }
 
 pub struct Crdt {
@@ -205,6 +209,12 @@ impl Crdt {
                 Change::Reply { id, value } => {
                     write_json_map(&self.doc.get_map("replies"), id, value)?
                 }
+                Change::Version { key, value } => {
+                    if value.is_null() {
+                        bail!("a published version cannot be removed");
+                    }
+                    write_json_map(&self.doc.get_map("versions"), key, value)?
+                }
             }
         }
         self.doc.commit();
@@ -228,6 +238,10 @@ impl Crdt {
             json_map(&self.doc.get_map("pins")),
             json_map(&self.doc.get_map("replies")),
         )
+    }
+
+    pub fn version_map(&self) -> Map<String, Value> {
+        json_map(&self.doc.get_map("versions"))
     }
 
     pub fn materialize(&self) -> Value {

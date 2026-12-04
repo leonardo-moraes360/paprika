@@ -59,6 +59,12 @@ impl Role {
 
 pub const PINS_SUFFIX: &str = "/pins";
 
+pub const VERSIONS_SUFFIX: &str = "/versions";
+
+pub fn is_subdoc(doc: &str) -> bool {
+    doc.ends_with(PINS_SUFFIX) || doc.ends_with(VERSIONS_SUFFIX)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberEntry {

@@ -1003,6 +1003,7 @@ type Store struct {
 	listeners    map[int]func(ChangeEvent)
 	asideLis     map[int]func(AsideEvent)
 	pinListeners map[int]func(string)
+	pubListeners map[int]func(string)
 	nextID       int
 	errHandler   func(error)
 	stop         chan struct{}
@@ -1159,6 +1160,35 @@ func (s *Store) OnPins(fn func(docID string)) func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		delete(s.pinListeners, id)
+	}
+}
+
+// OnLibraryPublish calls fn with the library's id after each version published here (team sync sends it on).
+func (s *Store) OnLibraryPublish(fn func(libraryID string)) func() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pubListeners == nil {
+		s.pubListeners = map[int]func(string){}
+	}
+	id := s.nextID
+	s.nextID++
+	s.pubListeners[id] = fn
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.pubListeners, id)
+	}
+}
+
+func (s *Store) notifyPublish(libraryID string) {
+	s.mu.Lock()
+	ls := make([]func(string), 0, len(s.pubListeners))
+	for _, fn := range s.pubListeners {
+		ls = append(ls, fn)
+	}
+	s.mu.Unlock()
+	for _, fn := range ls {
+		fn(libraryID)
 	}
 }
 

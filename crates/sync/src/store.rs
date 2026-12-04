@@ -13,7 +13,7 @@ use crate::{
     crdt::{Change, Crdt},
     envelope::{Cert, Envelope},
     keys,
-    team::PINS_SUFFIX,
+    team::{PINS_SUFFIX, VERSIONS_SUFFIX, is_subdoc},
 };
 
 const DELETED: &str = "$deleted";
@@ -22,17 +22,24 @@ pub fn pins_doc(doc: &str) -> String {
     format!("{doc}{PINS_SUFFIX}")
 }
 
+pub fn versions_doc(doc: &str) -> String {
+    format!("{doc}{VERSIONS_SUFFIX}")
+}
+
 pub fn base_doc(doc: &str) -> &str {
-    doc.strip_suffix(PINS_SUFFIX).unwrap_or(doc)
+    doc.strip_suffix(PINS_SUFFIX)
+        .or_else(|| doc.strip_suffix(VERSIONS_SUFFIX))
+        .unwrap_or(doc)
 }
 
 fn log_name(doc: &str) -> String {
     doc.replace('/', ".")
 }
 
-fn split_changes(changes: &[Change]) -> (Vec<Change>, Vec<Change>) {
+fn split_changes(changes: &[Change]) -> (Vec<Change>, Vec<Change>, Vec<Change>) {
     let mut canvas = Vec::new();
     let mut pins = Vec::new();
+    let mut versions = Vec::new();
     for c in changes {
         match c {
             Change::Pin { id, value } => pins.push(Change::Pin {
@@ -43,10 +50,11 @@ fn split_changes(changes: &[Change]) -> (Vec<Change>, Vec<Change>) {
                 id: id.clone(),
                 value: tombstone(value),
             }),
+            Change::Version { .. } => versions.push(c.clone()),
             other => canvas.push(other.clone()),
         }
     }
-    (canvas, pins)
+    (canvas, pins, versions)
 }
 
 fn tombstone(value: &Value) -> Value {
@@ -230,9 +238,12 @@ impl DocStore {
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or_default();
-            let id = match stem.strip_suffix(".pins") {
-                Some(base) => pins_doc(base),
-                None => stem.to_string(),
+            let id = if let Some(base) = stem.strip_suffix(".pins") {
+                pins_doc(base)
+            } else if let Some(base) = stem.strip_suffix(".versions") {
+                versions_doc(base)
+            } else {
+                stem.to_string()
             };
             if check_doc_id(&id).is_err() {
                 continue;
@@ -282,6 +293,11 @@ impl DocStore {
             overlay(&mut state, "pins", pins);
             overlay(&mut state, "replies", replies);
         }
+        if let Some(v) = self.docs.get(&versions_doc(base))
+            && let Some(map) = state.as_object_mut()
+        {
+            map.insert("versions".into(), Value::Object(v.crdt.version_map()));
+        }
         Some(state)
     }
 
@@ -297,7 +313,7 @@ impl DocStore {
         if !self.docs.contains_key(&base) {
             bail!("workspace {base} is not shared with the team");
         }
-        let (canvas, pins) = split_changes(changes);
+        let (canvas, pins, versions) = split_changes(changes);
         let mut out = Vec::new();
         if !canvas.is_empty()
             && let Some(env) = self.local_one(&base, author, cert.clone(), &canvas)?
@@ -307,7 +323,14 @@ impl DocStore {
         if !pins.is_empty() {
             let p = pins_doc(&base);
             self.docs.entry(p.clone()).or_insert_with(SharedDoc::new);
-            if let Some(env) = self.local_one(&p, author, cert, &pins)? {
+            if let Some(env) = self.local_one(&p, author, cert.clone(), &pins)? {
+                out.push(env);
+            }
+        }
+        if !versions.is_empty() {
+            let v = versions_doc(&base);
+            self.docs.entry(v.clone()).or_insert_with(SharedDoc::new);
+            if let Some(env) = self.local_one(&v, author, cert, &versions)? {
                 out.push(env);
             }
         }
@@ -349,8 +372,11 @@ impl DocStore {
         state: &Value,
     ) -> Result<Vec<Envelope>> {
         check_doc_id(doc)?;
-        if doc.ends_with(PINS_SUFFIX) {
-            bail!("share the workspace {}, not its comments", base_doc(doc));
+        if is_subdoc(doc) {
+            bail!(
+                "share the workspace {}, not its comments or versions",
+                base_doc(doc)
+            );
         }
         if self.docs.contains_key(doc) {
             bail!("workspace {doc} is already shared");
@@ -361,11 +387,13 @@ impl DocStore {
             Ok(_) => {
                 self.docs.remove(doc);
                 self.docs.remove(&pins_doc(doc));
+                self.docs.remove(&versions_doc(doc));
                 bail!("nothing to share")
             }
             Err(e) => {
                 self.docs.remove(doc);
                 self.docs.remove(&pins_doc(doc));
+                self.docs.remove(&versions_doc(doc));
                 Err(e)
             }
         }
@@ -566,6 +594,54 @@ mod tests {
         assert!(check_doc_id("d1/pins").is_ok());
         assert!(check_doc_id("d1/other").is_err());
         assert!(s.share("d2/pins", &ana, None, &state).is_err());
+    }
+
+    #[test]
+    fn versions_live_in_their_own_document_and_only_editors_write_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let ana = SecretKey::from_bytes(&[1; 32]);
+        let mut s = DocStore::open(dir.path()).unwrap();
+        let state =
+            json!({"name": "Marca", "meta": {"kind": "library"}, "rootIds": [], "nodes": {}});
+        s.share("lib1", &ana, None, &state).unwrap();
+        let v1 =
+            json!({"version": 1, "fingerprint": "f1", "createdAt": 10, "snapshot": {"nodes": {}}});
+        let envs = s
+            .local(
+                "lib1",
+                &ana,
+                None,
+                &[Change::Version {
+                    key: "f1@10".into(),
+                    value: v1.clone(),
+                }],
+            )
+            .unwrap();
+        assert_eq!(envs.len(), 1);
+        assert_eq!(envs[0].doc, "lib1/versions");
+        assert_eq!(s.state("lib1").unwrap()["versions"], json!({"f1@10": v1}));
+        assert!(
+            s.local(
+                "lib1",
+                &ana,
+                None,
+                &[Change::Version {
+                    key: "f1@10".into(),
+                    value: Value::Null,
+                }],
+            )
+            .is_err()
+        );
+        let s2 = DocStore::open(dir.path()).unwrap();
+        assert_eq!(
+            s2.state("lib1").unwrap()["versions"]["f1@10"]["version"],
+            json!(1)
+        );
+        assert!(check_doc_id("lib1/versions").is_ok());
+        assert!(s.share("lib2/versions", &ana, None, &state).is_err());
+        assert!(crate::team::Role::Editor.writes("lib1/versions"));
+        assert!(!crate::team::Role::Commenter.writes("lib1/versions"));
+        assert!(!crate::team::Role::Viewer.writes("lib1/versions"));
     }
 
     #[test]

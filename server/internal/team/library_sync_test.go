@@ -44,3 +44,48 @@ func TestAdoptSyncMetaNeverTurnsALibraryBack(t *testing.T) {
 		t.Fatalf("kind and description: %+v", m)
 	}
 }
+
+func TestPublishedVersionsTravelBetweenPeers(t *testing.T) {
+	a, b := linked(t)
+	info, err := a.store.CreateLibrary("Marca", "", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lib := info.ID
+	d, _ := a.store.WorkspaceDocument(lib)
+	page := d.Strings("rootIds")[0]
+	if _, _, err := a.store.ApplyIn(lib, ops(t, `[{"op":"create","parentId":"`+page+`","node":{"type":"frame","id":"btn","name":"Botão","width":80,"height":32,"component":true}}]`), "user", "botão", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.team.Share(lib); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.store.PublishLibrary(lib, "primeira", "user", false); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "B gets v1", func() bool {
+		vs, err := b.store.LibraryVersionsForSync(lib)
+		return err == nil && len(vs) == 1 && vs[0].Notes == "primeira"
+	})
+	libs, err := b.store.ListLibraries("", false)
+	if err != nil || len(libs) != 1 || libs[0].Version != 1 {
+		t.Fatalf("B lists v1: %+v %v", libs, err)
+	}
+	if _, err := b.store.OpenWorkspace(lib, "user"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.store.Apply(ops(t, `[{"op":"update","id":"btn","props":{"fill":"#00ff00"}}]`), "user", "verde"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "A gets B's edit", func() bool {
+		d, err := a.store.WorkspaceDocument(lib)
+		return err == nil && d.Obj("nodes").Obj("btn").Str("fill") == "#00ff00"
+	})
+	if _, err := b.store.PublishLibrary(lib, "verde", "user", false); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "A gets B's v2", func() bool {
+		vs, err := a.store.LibraryVersionsForSync(lib)
+		return err == nil && len(vs) == 2 && vs[1].Version == 2 && vs[1].Notes == "verde"
+	})
+}

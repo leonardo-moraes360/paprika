@@ -6,6 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Versões de biblioteca no modo time** (PAP-A-149): as versões publicadas de uma biblioteca compartilhada chegam a todos os peers, com componentes e busca, por um documento `<biblioteca>/versions` que só editores e admins escrevem. Duas versões publicadas offline com o mesmo número deixam a mais antiga nele; a outra vai para o número seguinte, e os workspaces que a carregaram acompanham.
 - **Só editor e admin publicam uma biblioteca compartilhada** (PAP-A-149): no modo time, publicar uma versão de uma biblioteca compartilhada segue o papel do membro como uma edição; leitor e comentarista recebem HTTP 403 (e agentes, o seu teto). A simulação continua liberada.
 - **Bibliotecas no modo time, parte 1** (PAP-A-149): uma biblioteca compartilhada com o time continua biblioteca em todos os peers (o tipo e a descrição viajam no documento compartilhado como `meta`) e aparece em Bibliotecas lá. Uma biblioteca nunca volta a ser workspace.
 - **Da biblioteca e de volta** (PAP-A-148, parte 4a): uma instância de componente de biblioteca mostra **De: <biblioteca> vN** no painel de propriedades e **Abrir na biblioteca**, que abre o componente na biblioteca com a barra **Voltar para <workspace>**, que volta à página e à seleção deixadas. Um nó de cópia vinculada mostra um painel só leitura, e uma edição recusada dele mostra um aviso com **Abrir na biblioteca** em vez de um erro vermelho. O painel de propriedades de uma biblioteca se chama **Biblioteca**.

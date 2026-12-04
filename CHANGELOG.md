@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **Library versions in team mode** (PAP-A-149): the versions published of a shared library reach every peer, with their components and search, through a `<library>/versions` document only editors and admins write. Two versions published offline with the same number keep the older one under it; the other moves to the next number, and the workspaces that loaded it follow.
 - **Only editors and admins publish a shared library** (PAP-A-149): in team mode, publishing a version of a shared library follows the member's role like an edit; viewers and commenters get HTTP 403 (and agents their cap). A dry run is still allowed.
 - **Libraries in team mode, part 1** (PAP-A-149): a library shared with the team stays a library on every peer (its kind and description travel in the shared document as `meta`), and is listed under Libraries there. A library never turns back into a workspace.
 - **From a library and back** (PAP-A-148, part 4a): an instance of a library component shows **From: <library> vN** in the properties panel and **Open in library**, which opens the component in its library with a **Back to <workspace>** bar that returns to the page and selection you left. A node of a linked copy shows a read-only panel, and a refused edit of it shows a warning with **Open in library** instead of a red error. A library's properties panel is titled **Library**.
