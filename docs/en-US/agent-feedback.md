@@ -1451,3 +1451,14 @@ Task: seed a library with two components (one `libraryHidden`), use one in a wor
 | 337 | Make a workspace show the library's system page | `load_library` alone loads the library but brings no copy, so the **Libraries** page only appears after the first `create_instance` with `libraryId`; the tool description says so, the result does not | Say in the `load_library` result that components arrive on first use (or with `update_library`), and how many are available | P3 |
 
 - Fine: `create_instance` with `libraryId` loaded and placed the component in one call on the workspace's first page, never on the system page.
+
+## 2026-12-04 · First setup and unlock board (PAP-A-185, cloud test server, then the local Paprika)
+
+Task: draw the full-page login screens (profile, recovery codes, agent, unlock, errors, setup in progress, expired) in dark and light with `docs/en-US/design/draw-first-setup.mjs`.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 338 | Show six 23-character codes in two columns | Two `width: "fill"` rows of mono text inside a 316 px card wrapped each code onto two lines with no warning; only the PNG showed it | Have `lint_design` flag a text node that wraps inside a hug or fill row when its content has no spaces (codes, URLs, ids), or report the wrap in `get_bounds` | P3 |
+| 339 | Read the board's lint | 25 `small-text` warnings for 11 px helper text that the board uses on purpose | Let a board script mark a subtree as documentation (`lintIgnore` on the root inherited by its children) | P3 |
+
+- Fine: `redrawBoardPage` redrew both themes in one run, and `render_screenshot` of each root gave the PNGs with no browser in the cloud.
