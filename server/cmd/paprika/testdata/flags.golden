@@ -33,6 +33,7 @@
 --insecure-no-auth	-	bool	"false"
 --no-ui	-	bool	"false"
 --port	-p	int	"4777"
+--url	-	string	""
 --web	-	string	""
 [paprika serve]
 --db	-	string	"paprika.db"
