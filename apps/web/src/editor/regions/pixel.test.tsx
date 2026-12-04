@@ -25,6 +25,7 @@ import {
   PixelBarRegion,
   PixelGuard,
   PixelPaletteRegion,
+  PixelPreviewRegion,
   PixelRigRegion,
   PixelTimelineRegion,
   PixelUnlinkRegion,
@@ -100,6 +101,7 @@ async function mount() {
         <PixelGuard />
         <PixelBarRegion />
         <PixelPaletteRegion />
+        <PixelPreviewRegion />
         <PixelRigRegion />
         <PixelTimelineRegion />
         <PixelUnlinkRegion />
@@ -432,6 +434,53 @@ describe("pixel edit mode in the editor", () => {
     expect(m.state().pixel?.frame).toBe(1);
     act(() => m.actions().setPixelPlaying(false));
     vi.useRealTimers();
+    m.unmount();
+  });
+
+  it("edits tags via update op, honors tag repeat on playback and toggles floating preview", async () => {
+    const user = userEvent.setup();
+    const m = await mount();
+    act(() => m.actions().select(["s"]));
+    m.key("Enter");
+    const timeline = screen.getByTestId("pixel-timeline");
+    const socket = m.rig.sockets.last;
+
+    await user.click(within(timeline).getByRole("button", { name: "Add tag" }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "dash");
+    await user.click(screen.getByRole("button", { name: "Save tag" }));
+    const sent = socket.sentOf("ops").map((o) => [o.ops, o.label]);
+    expect(sent).toContainEqual([
+      [
+        {
+          op: "update",
+          id: "s",
+          props: {
+            tags: [{ name: "dash", from: 0, to: 0, direction: "forward" }],
+          },
+        },
+      ],
+      "edit animation tags",
+    ]);
+
+    const tagged = [
+      { name: "dash", from: 0, to: 1, direction: "forward" as const, repeat: 1 },
+    ];
+    act(() => m.rig.deliver(nodeDelta(m.doc, "s", { tags: tagged }, 2)));
+    act(() => m.actions().setPixelTag("dash"));
+
+    vi.useFakeTimers();
+    act(() => m.actions().setPixelPlaying(true));
+    act(() => void vi.advanceTimersByTime(100));
+    expect(m.state().pixel?.frame).toBe(1);
+    act(() => void vi.advanceTimersByTime(100));
+    expect(m.state().pixelPlaying).toBe(false);
+    vi.useRealTimers();
+
+    await user.click(within(timeline).getByRole("button", { name: "Animation preview" }));
+    expect(screen.getByTestId("pixel-preview")).toBeInTheDocument();
+    expect(screen.getByTestId("pixel-preview")).toHaveTextContent("dash");
+    await user.click(screen.getByRole("button", { name: "Close preview" }));
+    expect(screen.queryByTestId("pixel-preview")).toBeNull();
     m.unmount();
   });
 });

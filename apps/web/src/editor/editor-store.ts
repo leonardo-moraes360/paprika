@@ -68,6 +68,9 @@ export type EditorState = {
   pixelRightTab: EditorPixelTab;
   pixelOnion: PixelOnionSettings;
   pixelSpeed: number;
+  pixelTag: string | null;
+  pixelPreviewOpen: boolean;
+  pixelPreviewScale: 1 | 2 | 4;
   pixelUnlink: PixelUnlinkAsk | null;
   pixelPlaying: boolean;
   pixelLoop: boolean;
@@ -128,6 +131,9 @@ export type EditorActions = {
   setPixelLoop: (loop: boolean) => void;
   setPixelOnion: (patch: Partial<PixelOnionSettings>) => void;
   setPixelSpeed: (speed: number) => void;
+  setPixelTag: (tag: string | null) => void;
+  setPixelPreviewOpen: (open: boolean) => void;
+  setPixelPreviewScale: (scale: 1 | 2 | 4) => void;
 };
 
 type AgentColor = AgentEntry["tone"];
@@ -163,6 +169,9 @@ export function initialEditorState(overrides: Partial<EditorState> = {}): Editor
     pixelRightTab: "palette",
     pixelOnion: DEFAULT_PIXEL_ONION,
     pixelSpeed: 1,
+    pixelTag: null,
+    pixelPreviewOpen: false,
+    pixelPreviewScale: 2,
     pixelUnlink: null,
     pixelPlaying: false,
     pixelLoop: true,
@@ -216,8 +225,8 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
     })),
   beginPicking: (onNode) => setState((s) => ({ ...s, picker: onNode, sampler: null })),
   endPicking: () => setState((s) => (s.picker === null ? s : { ...s, picker: null })),
-  enterPixels: (edit) => setState((s) => ({ ...s, pixel: { ...s.pixelPrefs, boneId: null, onionSettings: s.pixelOnion, ...edit }, selection: [edit.spriteId], tool: "select", sampler: null, picker: null, pinPoint: null })),
-  exitPixels: () => setState((s) => (s.pixel === null ? s : { ...s, pixel: null, pixelUnlink: null, pixelPlaying: false })),
+  enterPixels: (edit) => setState((s) => ({ ...s, pixel: { ...s.pixelPrefs, boneId: null, onionSettings: s.pixelOnion, ...edit }, pixelTag: null, selection: [edit.spriteId], tool: "select", sampler: null, picker: null, pinPoint: null })),
+  exitPixels: () => setState((s) => (s.pixel === null ? s : { ...s, pixel: null, pixelTag: null, pixelPreviewOpen: false, pixelUnlink: null, pixelPlaying: false })),
   setPixel: (patch) =>
     setState((s) => {
       if (!s.pixel || Object.entries(patch).every(([k, v]) => s.pixel![k as keyof CanvasPixelEdit] === v)) return s;
@@ -250,6 +259,9 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
       const clamped = Math.min(4, Math.max(0.25, pixelSpeed));
       return s.pixelSpeed === clamped ? s : { ...s, pixelSpeed: clamped };
     }),
+  setPixelTag: (pixelTag) => setState((s) => (s.pixelTag === pixelTag ? s : { ...s, pixelTag })),
+  setPixelPreviewOpen: (pixelPreviewOpen) => setState((s) => (s.pixelPreviewOpen === pixelPreviewOpen || (pixelPreviewOpen && !s.pixel) ? s : { ...s, pixelPreviewOpen })),
+  setPixelPreviewScale: (pixelPreviewScale) => setState((s) => (s.pixelPreviewScale === pixelPreviewScale ? s : { ...s, pixelPreviewScale })),
   closeUnlink: () => setState((s) => (s.pixelUnlink === null ? s : { ...s, pixelUnlink: null })),
   assignAgentTones: (actors) =>
     setState((s) => {

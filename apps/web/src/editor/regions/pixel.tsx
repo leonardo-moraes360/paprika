@@ -4,11 +4,13 @@ import { defaultLayer } from "@/components/frontends/canvas";
 import {
   PixelBar,
   PixelPalette,
+  PixelPreview,
   PixelRig,
   PixelTimeline,
   PixelUnlinkDialog,
   type PixelRigBonePatch,
   type PixelRigPosePatch,
+  type PixelTimelineTag,
 } from "@/components/frontends/pixel-editor";
 import {
   pixelRig,
@@ -247,6 +249,7 @@ function usePixelPlayback() {
   const live = useLiveClient().store;
   const editor = useEditorStore();
   const playing = useEditor((s) => s.pixelPlaying);
+  const activeTag = useEditor((s) => s.pixelTag);
   const index = useRef(0);
   useEffect(() => {
     if (!playing) return;
@@ -256,20 +259,47 @@ function usePixelPlayback() {
     const first = data();
     const start = editor.state.pixel;
     if (!first || !start) return;
-    const sequence = playbackSequence(
-      first.durations.length,
-      playbackTag(first.tags, start.frame),
-    );
-    index.current = Math.max(0, sequence.indexOf(start.frame));
+    const chosenTag =
+      activeTag !== null
+        ? (first.tags.find((tg) => tg.name === activeTag) ?? null)
+        : playbackTag(first.tags, start.frame);
+    const sequence = playbackSequence(first.durations.length, chosenTag);
+    const maxRepeats = chosenTag?.repeat ?? 0;
+    let cycles = 0;
+    const initialIdx = sequence.indexOf(start.frame);
+    if (initialIdx >= 0) {
+      index.current = initialIdx;
+    } else if (sequence.length > 0) {
+      index.current = 0;
+      editor.actions.setPixel({ frame: sequence[0]! });
+    } else {
+      index.current = 0;
+    }
     const tick = () => {
       const pixel = editor.state.pixel;
       const now = data();
       if (!pixel || !now) return;
+      const validSeq = sequence.filter((f) => f < now.durations.length);
+      const willWrap =
+        validSeq.length > 0 &&
+        (validSeq[index.current] === pixel.frame
+          ? index.current
+          : validSeq.indexOf(pixel.frame)) +
+          1 >=
+          validSeq.length;
+      if (willWrap && maxRepeats > 0) {
+        cycles += 1;
+        if (cycles >= maxRepeats) {
+          editor.actions.setPixelPlaying(false);
+          return;
+        }
+      }
+      const allowLoop = maxRepeats > 0 ? cycles < maxRepeats : editor.state.pixelLoop;
       const step = nextPlaybackStep(
-        sequence.filter((f) => f < now.durations.length),
+        validSeq,
         index.current,
         pixel.frame,
-        editor.state.pixelLoop,
+        allowLoop,
       );
       if (!step) {
         editor.actions.setPixelPlaying(false);
@@ -283,13 +313,14 @@ function usePixelPlayback() {
       );
       timer = setTimeout(tick, delay);
     };
+    const startFrame = sequence[index.current] ?? start.frame;
     const firstDelay = Math.max(
       10,
-      Math.round((first.durations[start.frame] ?? 100) / Math.max(0.1, editor.state.pixelSpeed)),
+      Math.round((first.durations[startFrame] ?? 100) / Math.max(0.1, editor.state.pixelSpeed)),
     );
     timer = setTimeout(tick, firstDelay);
     return () => clearTimeout(timer);
-  }, [playing, live, editor]);
+  }, [playing, activeTag, live, editor]);
 }
 
 export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
@@ -299,6 +330,8 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
   const loop = useEditor((s) => s.pixelLoop);
   const onionSettings = useEditor((s) => s.pixelOnion);
   const speed = useEditor((s) => s.pixelSpeed);
+  const activeTag = useEditor((s) => s.pixelTag);
+  const previewOpen = useEditor((s) => s.pixelPreviewOpen);
   const data = useLive(
     (s) => pixelTimeline(s.doc, pixel?.spriteId ?? null),
     samePixelTimeline,
@@ -307,6 +340,43 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
   const live = useLiveClient().store;
   const apply = useApplyOps();
   usePixelPlayback();
+  const onTagsChange = useCallback(
+    (tags: readonly PixelTimelineTag[]) => {
+      const spriteId = editor.state.pixel?.spriteId;
+      const sprite = spriteId ? live.state.doc?.nodes[spriteId] : undefined;
+      if (sprite?.type !== "sprite") return;
+      const next = tags.map((tag) => ({
+        name: tag.name,
+        from: tag.from,
+        to: tag.to,
+        direction: tag.direction,
+        ...(tag.repeat !== undefined && tag.repeat > 0
+          ? { repeat: tag.repeat }
+          : {}),
+      }));
+      void apply(
+        [{ op: "update", id: sprite.id, props: { tags: next } }],
+        t("app.shell.labels.spriteTags"),
+      );
+      const currentTag = editor.state.pixelTag;
+      if (currentTag && !next.some((tg) => tg.name === currentTag)) {
+        editor.actions.setPixelTag(null);
+      }
+    },
+    [apply, editor, live, t],
+  );
+  const onActiveTagChange = useCallback(
+    (tag: string | null) => {
+      editor.actions.setPixelTag(tag);
+      if (tag !== null) {
+        const current = data?.tags.find((tg) => tg.name === tag);
+        if (current) {
+          editor.actions.setPixel({ frame: Math.min(current.from, current.to) });
+        }
+      }
+    },
+    [data, editor],
+  );
   const onAddFrame = useCallback(() => {
     const p = editor.state.pixel;
     if (!p) return;
@@ -389,6 +459,8 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
         onion={pixel.onion}
         onionSettings={onionSettings}
         speed={speed}
+        activeTag={activeTag}
+        previewOpen={previewOpen}
         onSelect={(layerId, frame) =>
           editor.actions.setPixel({ layerId, frame })
         }
@@ -398,6 +470,9 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
         onOnionChange={(onion) => editor.actions.setPixel({ onion })}
         onOnionSettingsChange={editor.actions.setPixelOnion}
         onSpeedChange={editor.actions.setPixelSpeed}
+        onActiveTagChange={onActiveTagChange}
+        onTagsChange={onTagsChange}
+        onPreviewOpenChange={editor.actions.setPixelPreviewOpen}
         onAddFrame={onAddFrame}
         onDuplicateFrame={onDuplicateFrame}
         onDeleteFrame={onDeleteFrame}
@@ -407,6 +482,36 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
       />
     </div>
   );
+});
+
+function PixelPreviewBody({ spriteId }: { spriteId: string }) {
+  const doc = useLive((s) => s.doc);
+  const tag = useEditor((s) => s.pixelTag);
+  const speed = useEditor((s) => s.pixelSpeed);
+  const scale = useEditor((s) => s.pixelPreviewScale);
+  const actions = useEditorActions();
+  if (!doc) return null;
+  return (
+    <div className="pointer-events-none absolute end-4 top-28 z-10">
+      <PixelPreview
+        className="pointer-events-auto"
+        doc={doc}
+        spriteId={spriteId}
+        tag={tag}
+        speed={speed}
+        scale={scale}
+        onScaleChange={actions.setPixelPreviewScale}
+        onClose={() => actions.setPixelPreviewOpen(false)}
+      />
+    </div>
+  );
+}
+
+export const PixelPreviewRegion = memo(function PixelPreviewRegion() {
+  const spriteId = useEditor((s) =>
+    s.pixel && s.pixelPreviewOpen ? s.pixel.spriteId : null,
+  );
+  return spriteId ? <PixelPreviewBody spriteId={spriteId} /> : null;
 });
 
 export const PixelUnlinkRegion = memo(function PixelUnlinkRegion() {
@@ -450,6 +555,9 @@ export function PixelGuard() {
       }
       if (pixel.frame >= sprite.frames.length)
         editor.actions.setPixel({ frame: sprite.frames.length - 1 });
+      const activeTag = editor.state.pixelTag;
+      if (activeTag && !sprite.tags.some((tg) => tg.name === activeTag))
+        editor.actions.setPixelTag(null);
       const selected = editor.state.selection;
       const picked =
         selected.length === 1 ? doc.nodes[selected[0]!] : undefined;

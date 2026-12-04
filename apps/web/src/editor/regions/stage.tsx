@@ -18,7 +18,7 @@ import { useActivePageReady } from "../use-active-page";
 import { CanvasRegion } from "./canvas";
 import { DesignSystemRegion } from "./design-system";
 import { FollowOverlay } from "./follow";
-import { PixelBarRegion, PixelGuard, PixelTimelineRegion, PixelUnlinkRegion } from "./pixel";
+import { PixelBarRegion, PixelGuard, PixelPreviewRegion, PixelTimelineRegion, PixelUnlinkRegion } from "./pixel";
 
 /** The page in view is on its way from the server (ADR 0008): the strip of the design (`PAP-A-071`), over an empty canvas. */
 const PageLoading = memo(function PageLoading() {
@@ -215,6 +215,7 @@ export function Stage() {
       <PageLoading />
       <PixelGuard />
       <PixelBarRegion />
+      <PixelPreviewRegion />
       <PixelTimelineRegion />
       <PixelUnlinkRegion />
       <StageChrome />
