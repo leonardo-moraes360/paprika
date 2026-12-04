@@ -1473,6 +1473,10 @@ func (s *Store) WorkspaceChoiceError(id string) error {
 }
 
 func (s *Store) ApplyIn(id string, ops []any, actor, label, batch string) (*core.ApplyResult, WorkspaceHead, error) {
+	return s.applyIn(id, ops, actor, label, batch, false)
+}
+
+func (s *Store) applyIn(id string, ops []any, actor, label, batch string, bypass bool) (*core.ApplyResult, WorkspaceHead, error) {
 	s.mu.Lock()
 	live, aside, err := s.liveLocked(id)
 	if err != nil {
@@ -1494,6 +1498,18 @@ func (s *Store) ApplyIn(id string, ops []any, actor, label, batch string) (*core
 	if err != nil {
 		s.mu.Unlock()
 		return nil, WorkspaceHead{}, err
+	}
+	if !bypass {
+		if n, touched := linkedCopyTouchedBy(prevDoc, live.history.Doc(), live.history.LastJournal()); touched {
+			restored := core.Restore(prevDoc, prevUndo, prevRedo)
+			if aside {
+				live.history = restored
+			} else {
+				s.history = restored
+			}
+			s.mu.Unlock()
+			return nil, WorkspaceHead{}, s.linkedCopyError(prevDoc, n)
+		}
 	}
 	version := live.version + 1
 	dd, err := s.persistLocked(target, live.history.Doc(), prevDoc, version, live.history, nil)
@@ -1813,6 +1829,11 @@ func (s *Store) ApplyBatch(ops []any, actor, label, batch string) (*core.ApplyRe
 	if err != nil {
 		s.mu.Unlock()
 		return nil, err
+	}
+	if n, touched := linkedCopyTouchedBy(prevDoc, s.history.Doc(), s.history.LastJournal()); touched {
+		s.history = core.Restore(prevDoc, prevUndo, prevRedo)
+		s.mu.Unlock()
+		return nil, s.linkedCopyError(prevDoc, n)
 	}
 	ls, ev, err := s.commitLocked(prevDoc, actor, label, "apply", nil)
 	if err != nil {

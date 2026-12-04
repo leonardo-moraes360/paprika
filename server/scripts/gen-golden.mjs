@@ -1329,6 +1329,12 @@ opCases.push(
   ["comp", [DS({ rules: [{ id: "k", text: "", check: { kind: "nope" } }] })]],
   ["themed", [{ op: "set_tokens", tokens: { "font.body": "Inter", "space.2": 8 }, collection: "space" }, DS({ rules: dsFull.rules.slice(2, 4) })]],
   ["paged", [DS({ pages: ["pg2"] })]],
+  ["empty", [{ op: "set_tokens", tokens: { "lib.ink": "#112233", "lib.gap": 8 }, library: { libraryId: "lib1", version: 2 } }]],
+  ["empty", [{ op: "set_tokens", tokens: { ink: "#112233" }, type: "color" }, { op: "set_tokens", tokens: { ink: "#112234" }, library: { libraryId: "lib1", version: 3 } }, { op: "set_tokens", tokens: { ink: "#112235" }, library: null }]],
+  ["empty", [{ op: "set_tokens", tokens: { ink: "#112233" }, library: { libraryId: "lib1", version: 1 } }, { op: "set_tokens", tokens: { ink: null } }]],
+  ["empty", [{ op: "set_tokens", tokens: { ink: "#1" }, library: { libraryId: "", version: 0 } }]],
+  ["empty", [{ op: "create", node: { type: "page", id: "sys", name: "Libraries", system: "libraries" } }, { op: "create", parentId: "sys", node: { type: "frame", id: "cp", component: true, libraryRef: { libraryId: "lib1", key: "btn", version: 2 } } }]],
+  ["empty", [{ op: "create", node: { type: "page", id: "sys", name: "Libraries", system: "other" } }]],
   ["themed", [
     { op: "set_tokens", tokens: { "space.4": 4, "space.8": 8, "font.body": "Inter", red: "#ee4a35", ink: "#1d1a1f" }, collection: "space" },
     { op: "create", node: { type: "frame", id: "dsA", name: "Save Button", width: 120, height: 40, fill: "#EE4A35", radius: [4, 6, 0, "$space.4"], stroke: { color: "#abc", width: 3 }, shadow: { x: 0, y: 2, blur: 4, color: "#00000033" }, layout: { mode: "row", gap: 7, padding: [4, 8, 13, 0] } } },

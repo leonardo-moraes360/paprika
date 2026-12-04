@@ -37584,6 +37584,152 @@
    "created": []
   },
   {
+   "doc": "empty",
+   "ops": [
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "lib.ink": "#112233",
+      "lib.gap": 8
+     },
+     "library": {
+      "libraryId": "lib1",
+      "version": 2
+     }
+    }
+   ],
+   "ok": true,
+   "result": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {\n    \"lib.ink\": \"#112233\",\n    \"lib.gap\": 8\n  },\n  \"rootIds\": [],\n  \"nodes\": {},\n  \"tokenMeta\": {\n    \"lib.ink\": {\n      \"library\": {\n        \"libraryId\": \"lib1\",\n        \"version\": 2\n      }\n    },\n    \"lib.gap\": {\n      \"library\": {\n        \"libraryId\": \"lib1\",\n        \"version\": 2\n      }\n    }\n  }\n}",
+   "inverse": "[{\"op\":\"set_tokens\",\"tokens\":{\"lib.ink\":null},\"library\":null},{\"op\":\"set_tokens\",\"tokens\":{\"lib.gap\":null},\"library\":null}]",
+   "created": []
+  },
+  {
+   "doc": "empty",
+   "ops": [
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "ink": "#112233"
+     },
+     "type": "color"
+    },
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "ink": "#112234"
+     },
+     "library": {
+      "libraryId": "lib1",
+      "version": 3
+     }
+    },
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "ink": "#112235"
+     },
+     "library": null
+    }
+   ],
+   "ok": true,
+   "result": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {\n    \"ink\": \"#112235\"\n  },\n  \"rootIds\": [],\n  \"nodes\": {},\n  \"tokenMeta\": {\n    \"ink\": {\n      \"type\": \"color\"\n    }\n  }\n}",
+   "inverse": "[{\"op\":\"set_tokens\",\"tokens\":{\"ink\":\"#112234\"},\"library\":{\"libraryId\":\"lib1\",\"version\":3}},{\"op\":\"set_tokens\",\"tokens\":{\"ink\":\"#112233\"},\"library\":null},{\"op\":\"set_tokens\",\"tokens\":{\"ink\":null},\"type\":null}]",
+   "created": []
+  },
+  {
+   "doc": "empty",
+   "ops": [
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "ink": "#112233"
+     },
+     "library": {
+      "libraryId": "lib1",
+      "version": 1
+     }
+    },
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "ink": null
+     }
+    }
+   ],
+   "ok": true,
+   "result": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {},\n  \"rootIds\": [],\n  \"nodes\": {}\n}",
+   "inverse": "[{\"op\":\"set_tokens\",\"tokens\":{\"ink\":\"#112233\"},\"library\":{\"libraryId\":\"lib1\",\"version\":1}},{\"op\":\"set_tokens\",\"tokens\":{\"ink\":null},\"library\":null}]",
+   "created": []
+  },
+  {
+   "doc": "empty",
+   "ops": [
+    {
+     "op": "set_tokens",
+     "tokens": {
+      "ink": "#1"
+     },
+     "library": {
+      "libraryId": "",
+      "version": 0
+     }
+    }
+   ],
+   "ok": false,
+   "error": "op[0]: invalid operation: library.libraryId: Too small: expected string to have >=1 characters; library.version: Too small: expected number to be >=1"
+  },
+  {
+   "doc": "empty",
+   "ops": [
+    {
+     "op": "create",
+     "node": {
+      "type": "page",
+      "id": "sys",
+      "name": "Libraries",
+      "system": "libraries"
+     }
+    },
+    {
+     "op": "create",
+     "parentId": "sys",
+     "node": {
+      "type": "frame",
+      "id": "cp",
+      "component": true,
+      "libraryRef": {
+       "libraryId": "lib1",
+       "key": "btn",
+       "version": 2
+      }
+     }
+    }
+   ],
+   "ok": true,
+   "result": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {},\n  \"rootIds\": [\n    \"sys\"\n  ],\n  \"nodes\": {\n    \"sys\": {\n      \"id\": \"sys\",\n      \"name\": \"Libraries\",\n      \"parentId\": null,\n      \"type\": \"page\",\n      \"children\": [\n        \"cp\"\n      ],\n      \"system\": \"libraries\"\n    },\n    \"cp\": {\n      \"id\": \"cp\",\n      \"name\": \"\",\n      \"parentId\": \"sys\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 100,\n      \"height\": 100,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"radius\": 0,\n      \"type\": \"frame\",\n      \"children\": [],\n      \"clip\": true,\n      \"component\": true,\n      \"libraryRef\": {\n        \"libraryId\": \"lib1\",\n        \"key\": \"btn\",\n        \"version\": 2\n      }\n    }\n  }\n}",
+   "inverse": "[{\"op\":\"delete\",\"id\":\"cp\"},{\"op\":\"delete\",\"id\":\"sys\"}]",
+   "created": [
+    "sys",
+    "cp"
+   ]
+  },
+  {
+   "doc": "empty",
+   "ops": [
+    {
+     "op": "create",
+     "node": {
+      "type": "page",
+      "id": "sys",
+      "name": "Libraries",
+      "system": "other"
+     }
+    }
+   ],
+   "ok": false,
+   "error": "op[0]: invalid node: system: Invalid input: expected \"libraries\""
+  },
+  {
    "doc": "themed",
    "ops": [
     {
@@ -79712,6 +79858,203 @@
   },
   {
    "name": "op543",
+   "doc": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {\n    \"lib.ink\": \"#112233\",\n    \"lib.gap\": 8\n  },\n  \"tokenMeta\": {\n    \"lib.ink\": {\n      \"library\": {\n        \"libraryId\": \"lib1\",\n        \"version\": 2\n      }\n    },\n    \"lib.gap\": {\n      \"library\": {\n        \"libraryId\": \"lib1\",\n        \"version\": 2\n      }\n    }\n  },\n  \"rootIds\": [],\n  \"nodes\": {}\n}",
+   "outline": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "outlineDepth0": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "outlineDepth1": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "lint": "[]",
+   "designSystem": "{\"tokens\":[{\"name\":\"lib.ink\",\"value\":\"#112233\",\"source\":{\"libraryId\":\"lib1\",\"version\":2}},{\"name\":\"lib.gap\",\"value\":8,\"source\":{\"libraryId\":\"lib1\",\"version\":2}}],\"components\":[],\"rules\":[],\"groups\":[],\"pages\":[],\"warnings\":[]}",
+   "lintRoots": {},
+   "html": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body></body></html>",
+   "htmlRoots": {},
+   "htmlPages": {},
+   "react": {},
+   "htmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{--lib\\.ink:#112233;--lib\\.gap:8px}</style>\n</head><body></body></html>",
+   "htmlVarsRoots": {},
+   "reactVars": {},
+   "tailwind": {},
+   "tailwindVars": {},
+   "tailwindHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n</head><body class=\"relative w-[800px] h-[600px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"></body></html>",
+   "tailwindHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n<style>:root{--lib\\.ink:#112233;--lib\\.gap:8px}</style>\n</head><body class=\"relative w-[800px] h-[600px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"></body></html>",
+   "tailwindHtmlRoots": {},
+   "cssModules": {},
+   "cssModulesVars": {},
+   "angular": {},
+   "angularVars": {},
+   "svelte": {},
+   "svelteVars": {},
+   "frameworkHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body></body></html>",
+   "frameworkHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{--lib\\.ink:#112233;--lib\\.gap:8px}</style>\n</head><body></body></html>",
+   "describe": {},
+   "style": {},
+   "find": {
+    "text": [],
+    "nameA": [],
+    "textE": [],
+    "within": []
+   }
+  },
+  {
+   "name": "op544",
+   "doc": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {\n    \"ink\": \"#112235\"\n  },\n  \"tokenMeta\": {\n    \"ink\": {\n      \"type\": \"color\"\n    }\n  },\n  \"rootIds\": [],\n  \"nodes\": {}\n}",
+   "outline": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "outlineDepth0": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "outlineDepth1": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "lint": "[]",
+   "designSystem": "{\"tokens\":[{\"name\":\"ink\",\"value\":\"#112235\",\"type\":\"color\",\"source\":\"local\"}],\"components\":[],\"rules\":[],\"groups\":[],\"pages\":[],\"warnings\":[]}",
+   "lintRoots": {},
+   "html": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body></body></html>",
+   "htmlRoots": {},
+   "htmlPages": {},
+   "react": {},
+   "htmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{--ink:#112235}</style>\n</head><body></body></html>",
+   "htmlVarsRoots": {},
+   "reactVars": {},
+   "tailwind": {},
+   "tailwindVars": {},
+   "tailwindHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n</head><body class=\"relative w-[800px] h-[600px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"></body></html>",
+   "tailwindHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n<style>:root{--ink:#112235}</style>\n</head><body class=\"relative w-[800px] h-[600px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"></body></html>",
+   "tailwindHtmlRoots": {},
+   "cssModules": {},
+   "cssModulesVars": {},
+   "angular": {},
+   "angularVars": {},
+   "svelte": {},
+   "svelteVars": {},
+   "frameworkHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body></body></html>",
+   "frameworkHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{--ink:#112235}</style>\n</head><body></body></html>",
+   "describe": {},
+   "style": {},
+   "find": {
+    "text": [],
+    "nameA": [],
+    "textE": [],
+    "within": []
+   }
+  },
+  {
+   "name": "op545",
+   "doc": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {},\n  \"rootIds\": [],\n  \"nodes\": {}\n}",
+   "outline": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "outlineDepth0": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "outlineDepth1": "(empty document)\ncontent: x=0 y=0 w=0 h=0\nnext: x=0 y=0",
+   "lint": "[]",
+   "designSystem": "{\"tokens\":[],\"components\":[],\"rules\":[],\"groups\":[],\"pages\":[],\"warnings\":[]}",
+   "lintRoots": {},
+   "html": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body></body></html>",
+   "htmlRoots": {},
+   "htmlPages": {},
+   "react": {},
+   "htmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{}</style>\n</head><body></body></html>",
+   "htmlVarsRoots": {},
+   "reactVars": {},
+   "tailwind": {},
+   "tailwindVars": {},
+   "tailwindHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n</head><body class=\"relative w-[800px] h-[600px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"></body></html>",
+   "tailwindHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n<style>:root{}</style>\n</head><body class=\"relative w-[800px] h-[600px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"></body></html>",
+   "tailwindHtmlRoots": {},
+   "cssModules": {},
+   "cssModulesVars": {},
+   "angular": {},
+   "angularVars": {},
+   "svelte": {},
+   "svelteVars": {},
+   "frameworkHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body></body></html>",
+   "frameworkHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:800px;height:600px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{}</style>\n</head><body></body></html>",
+   "describe": {},
+   "style": {},
+   "find": {
+    "text": [],
+    "nameA": [],
+    "textE": [],
+    "within": []
+   }
+  },
+  {
+   "name": "op547",
+   "doc": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {},\n  \"rootIds\": [\n    \"sys\"\n  ],\n  \"nodes\": {\n    \"sys\": {\n      \"id\": \"sys\",\n      \"name\": \"Libraries\",\n      \"parentId\": null,\n      \"type\": \"page\",\n      \"children\": [\n        \"cp\"\n      ],\n      \"system\": \"libraries\"\n    },\n    \"cp\": {\n      \"id\": \"cp\",\n      \"name\": \"\",\n      \"parentId\": \"sys\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 100,\n      \"height\": 100,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"radius\": 0,\n      \"type\": \"frame\",\n      \"children\": [],\n      \"clip\": true,\n      \"component\": true,\n      \"libraryRef\": {\n        \"libraryId\": \"lib1\",\n        \"key\": \"btn\",\n        \"version\": 2\n      }\n    }\n  }\n}",
+   "outline": "page#sys \"Libraries\"\n  frame#cp 100×100 @0,0 component\ncontent: page=sys x=0 y=0 w=100 h=100\nnext: x=180 y=0",
+   "outlineDepth0": "page#sys \"Libraries\"\n  … 1 filho(s)\ncontent: page=sys x=0 y=0 w=100 h=100\nnext: x=180 y=0",
+   "outlineDepth1": "page#sys \"Libraries\"\n  frame#cp 100×100 @0,0 component\ncontent: page=sys x=0 y=0 w=100 h=100\nnext: x=180 y=0",
+   "lint": "[{\"rule\":\"unnamed-frame\",\"severity\":\"info\",\"nodeId\":\"cp\",\"message\":\"top-level frame without a name\"}]",
+   "designSystem": "{\"tokens\":[],\"components\":[{\"id\":\"cp\",\"name\":\"\",\"page\":\"sys\",\"width\":100,\"height\":100,\"props\":[],\"slots\":[],\"source\":{\"libraryId\":\"lib1\",\"version\":2}}],\"rules\":[],\"groups\":[],\"pages\":[],\"warnings\":[]}",
+   "lintRoots": {
+    "sys": "[{\"rule\":\"unnamed-frame\",\"severity\":\"info\",\"nodeId\":\"cp\",\"message\":\"top-level frame without a name\"}]"
+   },
+   "html": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden\"></div></body></html>",
+   "htmlRoots": {
+    "sys": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:transparent;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden\"></div></body></html>"
+   },
+   "htmlPages": {
+    "sys": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden\"></div></body></html>"
+   },
+   "react": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)",
+    "cp": "export function Cp() {\n  return (\n    <div style={{ boxSizing: \"border-box\", position: \"absolute\", left: \"0px\", top: \"0px\", width: \"100px\", flexShrink: 0, height: \"100px\", overflow: \"hidden\" }} />\n  );\n}\n"
+   },
+   "htmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden\"></div></body></html>",
+   "htmlVarsRoots": {
+    "sys": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden\"></div></body></html>",
+    "cp": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden\"></div></body></html>"
+   },
+   "reactVars": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)",
+    "cp": "export const tokensCss = \":root{}\";\n\nexport function Cp() {\n  return (\n    <div style={{ boxSizing: \"border-box\", position: \"absolute\", left: \"0px\", top: \"0px\", width: \"100px\", flexShrink: 0, height: \"100px\", overflow: \"hidden\" }} />\n  );\n}\n"
+   },
+   "tailwind": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)",
+    "cp": "export function Cp() {\n  return (\n    <div className=\"box-border absolute left-[0px] top-[0px] w-[100px] shrink-0 h-[100px] overflow-hidden\" />\n  );\n}\n"
+   },
+   "tailwindVars": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "tailwindHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n</head><body class=\"relative w-[100px] h-[100px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" class=\"box-border absolute left-[0px] top-[0px] w-[100px] shrink-0 h-[100px] overflow-hidden\"></div></body></html>",
+   "tailwindHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n<style>:root{}</style>\n</head><body class=\"relative w-[100px] h-[100px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" class=\"box-border absolute left-[0px] top-[0px] w-[100px] shrink-0 h-[100px] overflow-hidden\"></div></body></html>",
+   "tailwindHtmlRoots": {
+    "sys": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n<style>:root{}</style>\n</head><body class=\"relative w-[100px] h-[100px] bg-[color:#ffffff] font-[family-name:Inter,system-ui,sans-serif] antialiased\"><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" class=\"box-border absolute left-[0px] top-[0px] w-[100px] shrink-0 h-[100px] overflow-hidden\"></div></body></html>"
+   },
+   "cssModules": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "cssModulesVars": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "angular": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "angularVars": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "svelte": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "svelteVars": {
+    "sys": "ERROR: \"sys\" is a page; export one of its frames (export_code with the frame id)"
+   },
+   "frameworkHtml": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}.cp{box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" class=\"cp\"></div></body></html>",
+   "frameworkHtmlVars": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:100px;height:100px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}:root{}\n.cp{box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden}</style>\n</head><body><div data-paprika-id=\"cp\" data-paprika-type=\"frame\" class=\"cp\"></div></body></html>",
+   "describe": {
+    "sys": "page#sys \"Libraries\"",
+    "cp": "frame#cp 100×100 @0,0 component"
+   },
+   "style": {
+    "sys": "",
+    "cp": "box-sizing:border-box;position:absolute;left:0px;top:0px;width:100px;flex-shrink:0;height:100px;overflow:hidden"
+   },
+   "find": {
+    "text": [],
+    "nameA": [
+     "sys"
+    ],
+    "textE": [],
+    "within": [
+     "sys",
+     "cp"
+    ]
+   }
+  },
+  {
+   "name": "op549",
    "doc": "{\n  \"format\": \"paprika/1\",\n  \"id\": \"doc1\",\n  \"name\": \"Teste\",\n  \"tokens\": {\n    \"10\": \"#000\",\n    \"bg\": \"#ffffff\",\n    \"fg\": \"#1e2336\",\n    \"brand.main\": \"#c43d27\",\n    \"accent\": \"$brand.main\",\n    \"size\": 16,\n    \"space.4\": 4,\n    \"space.8\": 8,\n    \"font.body\": \"Inter\",\n    \"red\": \"#ee4a35\",\n    \"ink\": \"#1d1a1f\"\n  },\n  \"modes\": {\n    \"dark\": {\n      \"bg\": \"#14161f\",\n      \"fg\": \"#f2f2f2\",\n      \"only\": \"rgba(0,0,0,.5)\",\n      \"size\": 18\n    },\n    \"odd\": {\n      \"fg\": \"a;b}<\\\\/style>\"\n    }\n  },\n  \"tokenMeta\": {\n    \"space.4\": {\n      \"collection\": \"space\"\n    },\n    \"space.8\": {\n      \"collection\": \"space\"\n    },\n    \"font.body\": {\n      \"collection\": \"space\"\n    },\n    \"red\": {\n      \"collection\": \"space\"\n    },\n    \"ink\": {\n      \"collection\": \"space\"\n    }\n  },\n  \"rootIds\": [\n    \"t-light\",\n    \"t-dark\",\n    \"t-ghost\",\n    \"dsA\",\n    \"dsB\"\n  ],\n  \"nodes\": {\n    \"t-light\": {\n      \"id\": \"t-light\",\n      \"name\": \"Tema light\",\n      \"parentId\": null,\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 320,\n      \"height\": 160,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"$bg\",\n      \"stroke\": {\n        \"color\": \"$accent\",\n        \"width\": 1\n      },\n      \"radius\": 0,\n      \"shadow\": {\n        \"x\": 0,\n        \"y\": 2,\n        \"blur\": 4,\n        \"spread\": 0,\n        \"color\": \"$only\"\n      },\n      \"type\": \"frame\",\n      \"children\": [\n        \"t-light-title\",\n        \"t-light-icon\",\n        \"t-light-inner\"\n      ],\n      \"clip\": true,\n      \"layout\": {\n        \"mode\": \"column\",\n        \"gap\": 8,\n        \"padding\": 16,\n        \"align\": \"start\",\n        \"justify\": \"start\",\n        \"wrap\": false\n      }\n    },\n    \"t-light-title\": {\n      \"id\": \"t-light-title\",\n      \"name\": \"\",\n      \"parentId\": \"t-light\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": \"fill\",\n      \"height\": \"hug\",\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"radius\": 0,\n      \"type\": \"text\",\n      \"text\": \"Olá\",\n      \"color\": \"$fg\",\n      \"fontFamily\": \"Inter, system-ui, sans-serif\",\n      \"fontSize\": \"$size\",\n      \"fontWeight\": 400,\n      \"lineHeight\": 1.4,\n      \"letterSpacing\": 0,\n      \"textAlign\": \"left\"\n    },\n    \"t-light-icon\": {\n      \"id\": \"t-light-icon\",\n      \"name\": \"\",\n      \"parentId\": \"t-light\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 10,\n      \"height\": 10,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"$accent\",\n      \"stroke\": {\n        \"color\": \"$fg\",\n        \"width\": 1\n      },\n      \"radius\": 0,\n      \"type\": \"path\",\n      \"d\": \"M0 0 L10 10\",\n      \"fillRule\": \"nonzero\",\n      \"strokeCap\": \"round\",\n      \"strokeJoin\": \"round\"\n    },\n    \"t-light-inner\": {\n      \"id\": \"t-light-inner\",\n      \"name\": \"\",\n      \"parentId\": \"t-light\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 40,\n      \"height\": 20,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"$fg\",\n      \"radius\": 0,\n      \"type\": \"frame\",\n      \"children\": [],\n      \"clip\": true,\n      \"mode\": \"odd\"\n    },\n    \"t-dark\": {\n      \"id\": \"t-dark\",\n      \"name\": \"Tema dark\",\n      \"parentId\": null,\n      \"x\": 340,\n      \"y\": 0,\n      \"width\": 320,\n      \"height\": 160,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"$bg\",\n      \"stroke\": {\n        \"color\": \"$accent\",\n        \"width\": 1\n      },\n      \"radius\": 0,\n      \"shadow\": {\n        \"x\": 0,\n        \"y\": 2,\n        \"blur\": 4,\n        \"spread\": 0,\n        \"color\": \"$only\"\n      },\n      \"type\": \"frame\",\n      \"children\": [\n        \"t-dark-title\",\n        \"t-dark-icon\",\n        \"t-dark-inner\"\n      ],\n      \"clip\": true,\n      \"layout\": {\n        \"mode\": \"column\",\n        \"gap\": 8,\n        \"padding\": 16,\n        \"align\": \"start\",\n        \"justify\": \"start\",\n        \"wrap\": false\n      },\n      \"mode\": \"dark\"\n    },\n    \"t-dark-title\": {\n      \"id\": \"t-dark-title\",\n      \"name\": \"\",\n      \"parentId\": \"t-dark\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": \"fill\",\n      \"height\": \"hug\",\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"radius\": 0,\n      \"type\": \"text\",\n      \"text\": \"Olá\",\n      \"color\": \"$fg\",\n      \"fontFamily\": \"Inter, system-ui, sans-serif\",\n      \"fontSize\": \"$size\",\n      \"fontWeight\": 400,\n      \"lineHeight\": 1.4,\n      \"letterSpacing\": 0,\n      \"textAlign\": \"left\"\n    },\n    \"t-dark-icon\": {\n      \"id\": \"t-dark-icon\",\n      \"name\": \"\",\n      \"parentId\": \"t-dark\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 10,\n      \"height\": 10,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"$accent\",\n      \"stroke\": {\n        \"color\": \"$fg\",\n        \"width\": 1\n      },\n      \"radius\": 0,\n      \"type\": \"path\",\n      \"d\": \"M0 0 L10 10\",\n      \"fillRule\": \"nonzero\",\n      \"strokeCap\": \"round\",\n      \"strokeJoin\": \"round\"\n    },\n    \"t-dark-inner\": {\n      \"id\": \"t-dark-inner\",\n      \"name\": \"\",\n      \"parentId\": \"t-dark\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 40,\n      \"height\": 20,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"$fg\",\n      \"radius\": 0,\n      \"type\": \"frame\",\n      \"children\": [],\n      \"clip\": true,\n      \"mode\": \"odd\"\n    },\n    \"t-ghost\": {\n      \"id\": \"t-ghost\",\n      \"name\": \"\",\n      \"parentId\": null,\n      \"x\": 700,\n      \"y\": 0,\n      \"width\": 20,\n      \"height\": 20,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"$bg\",\n      \"radius\": 0,\n      \"type\": \"frame\",\n      \"children\": [],\n      \"clip\": true,\n      \"mode\": \"ghost\"\n    },\n    \"dsA\": {\n      \"id\": \"dsA\",\n      \"name\": \"Save Button\",\n      \"parentId\": null,\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 120,\n      \"height\": 40,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"#EE4A35\",\n      \"stroke\": {\n        \"color\": \"#abc\",\n        \"width\": 3\n      },\n      \"radius\": [\n        4,\n        6,\n        0,\n        \"$space.4\"\n      ],\n      \"shadow\": {\n        \"x\": 0,\n        \"y\": 2,\n        \"blur\": 4,\n        \"spread\": 0,\n        \"color\": \"#00000033\"\n      },\n      \"type\": \"frame\",\n      \"children\": [\n        \"dsT\"\n      ],\n      \"clip\": true,\n      \"layout\": {\n        \"mode\": \"row\",\n        \"gap\": 7,\n        \"padding\": [\n          4,\n          8,\n          13,\n          0\n        ],\n        \"align\": \"start\",\n        \"justify\": \"start\",\n        \"wrap\": false\n      }\n    },\n    \"dsT\": {\n      \"id\": \"dsT\",\n      \"name\": \"\",\n      \"parentId\": \"dsA\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": \"hug\",\n      \"height\": \"hug\",\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"radius\": 0,\n      \"type\": \"text\",\n      \"text\": \"Go\",\n      \"color\": \"$ink\",\n      \"fontFamily\": \"'Comic Sans MS', cursive\",\n      \"fontSize\": 15,\n      \"fontWeight\": 400,\n      \"lineHeight\": 1.4,\n      \"letterSpacing\": 0,\n      \"textAlign\": \"left\",\n      \"runs\": [\n        {\n          \"start\": 0,\n          \"end\": 1,\n          \"color\": \"rgb(1,2,3)\",\n          \"fontSize\": 9\n        }\n      ]\n    },\n    \"dsB\": {\n      \"id\": \"dsB\",\n      \"name\": \"Hug\",\n      \"parentId\": null,\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 10,\n      \"height\": 10,\n      \"rotation\": 0,\n      \"opacity\": 1,\n      \"visible\": true,\n      \"locked\": false,\n      \"fill\": \"$ink\",\n      \"radius\": 0,\n      \"type\": \"frame\",\n      \"children\": [],\n      \"clip\": true,\n      \"layout\": {\n        \"mode\": \"column\",\n        \"gap\": \"$space.4\",\n        \"padding\": 12,\n        \"align\": \"start\",\n        \"justify\": \"start\",\n        \"wrap\": false\n      }\n    }\n  },\n  \"designSystem\": {\n    \"rules\": [\n      {\n        \"id\": \"r1\",\n        \"text\": \"Ações primárias usam o Botão.\",\n        \"check\": {\n          \"kind\": \"prefer-component\",\n          \"component\": \"btn\",\n          \"match\": \"button\"\n        }\n      },\n      {\n        \"id\": \"r2\",\n        \"text\": \"Cores vêm de tokens.\",\n        \"check\": {\n          \"kind\": \"token-only\",\n          \"props\": [\n            \"fill\",\n            \"stroke\",\n            \"color\"\n          ]\n        }\n      },\n      {\n        \"id\": \"r3\",\n        \"text\": \"Espaços na escala.\",\n        \"check\": {\n          \"kind\": \"scale\",\n          \"props\": [\n            \"gap\",\n            \"padding\"\n          ],\n          \"collection\": \"space\"\n        }\n      },\n      {\n        \"id\": \"r4\",\n        \"text\": \"Fonte do sistema.\",\n        \"check\": {\n          \"kind\": \"font\",\n          \"tokens\": [\n            \"font.body\",\n            \"brand\"\n          ]\n        }\n      },\n      {\n        \"id\": \"r7\",\n        \"text\": \"Raios e sombras de tokens.\",\n        \"check\": {\n          \"kind\": \"token-only\",\n          \"props\": [\n            \"radius\",\n            \"shadow\",\n            \"fontSize\",\n            \"fontWeight\",\n            \"lineHeight\",\n            \"letterSpacing\",\n            \"fontFamily\"\n          ]\n        }\n      },\n      {\n        \"id\": \"r8\",\n        \"text\": \"Escala por lista.\",\n        \"check\": {\n          \"kind\": \"scale\",\n          \"props\": [\n            \"strokeWidth\",\n            \"radius\",\n            \"fontSize\"\n          ],\n          \"tokens\": [\n            \"space.4\",\n            \"space.8\",\n            \"nope\"\n          ]\n        }\n      }\n    ]\n  }\n}",
    "outline": "frame#t-light \"Tema light\" 320×160 @0,0 fill=$bg column gap=8\n  text#t-light-title fill×hug @0,0 \"Olá\" $size/400 color=$fg\n  path#t-light-icon 10×10 @0,0 fill=$accent d=\"M0 0 L10 10\" stroke=$fg/1\n  frame#t-light-inner 40×20 @0,0 fill=$fg mode=odd\nframe#t-dark \"Tema dark\" 320×160 @340,0 fill=$bg column gap=8 mode=dark\n  text#t-dark-title fill×hug @0,0 \"Olá\" $size/400 color=$fg\n  path#t-dark-icon 10×10 @0,0 fill=$accent d=\"M0 0 L10 10\" stroke=$fg/1\n  frame#t-dark-inner 40×20 @0,0 fill=$fg mode=odd\nframe#t-ghost 20×20 @700,0 fill=$bg mode=ghost\nframe#dsA \"Save Button\" 120×40 @0,0 fill=#EE4A35 row gap=7\n  text#dsT hug×hug @0,0 \"Go\" 15/400 color=$ink runs=1\nframe#dsB \"Hug\" 10×10 @0,0 fill=$ink column gap=$space.4\ncontent: x=0 y=0 w=720 h=160\nnext: x=800 y=0",
    "outlineDepth0": "frame#t-light \"Tema light\" 320×160 @0,0 fill=$bg column gap=8\n  … 3 filho(s)\nframe#t-dark \"Tema dark\" 320×160 @340,0 fill=$bg column gap=8 mode=dark\n  … 3 filho(s)\nframe#t-ghost 20×20 @700,0 fill=$bg mode=ghost\nframe#dsA \"Save Button\" 120×40 @0,0 fill=#EE4A35 row gap=7\n  … 1 filho(s)\nframe#dsB \"Hug\" 10×10 @0,0 fill=$ink column gap=$space.4\ncontent: x=0 y=0 w=720 h=160\nnext: x=800 y=0",

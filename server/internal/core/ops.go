@@ -71,6 +71,7 @@ func init() {
 			z.Field{Name: "mode", Schema: z.Optional(ModeNameSchema)},
 			z.Field{Name: "type", Schema: z.Optional(z.Nullable(TokenTypeSchema))},
 			z.Field{Name: "collection", Schema: z.Optional(z.Nullable(CollectionNameSchema))},
+			z.Field{Name: "library", Schema: z.Optional(z.Nullable(LibraryTokenSourceSchema))},
 		)),
 		z.Option("rename_document", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("rename_document")},

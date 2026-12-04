@@ -335,6 +335,7 @@ func pageSchema() *z.ObjectSchema {
 		z.Field{Name: "mode", Schema: z.Optional(ModeNameSchema)},
 		baseField("notes"), baseField("lintIgnore"),
 		z.Field{Name: "children", Schema: z.Default(z.Array(z.String()), []any{})},
+		z.Field{Name: "system", Schema: z.Optional(z.Enum("libraries"))},
 	)
 }
 
@@ -804,10 +805,12 @@ var CollectionNameSchema = z.String().Regex(`^[A-Za-z0-9_-]{1,40}$`, `/^[A-Za-z0
 var TokenMetaSchema = z.Object(
 	z.Field{Name: "type", Schema: z.Optional(TokenTypeSchema)},
 	z.Field{Name: "collection", Schema: z.Optional(CollectionNameSchema)},
-	z.Field{Name: "library", Schema: z.Optional(z.Object(
-		z.Field{Name: "libraryId", Schema: z.String().Min(1).Max(64)},
-		z.Field{Name: "version", Schema: z.Int().Min(1)},
-	))},
+	z.Field{Name: "library", Schema: z.Optional(LibraryTokenSourceSchema)},
+)
+
+var LibraryTokenSourceSchema = z.Object(
+	z.Field{Name: "libraryId", Schema: z.String().Min(1).Max(64)},
+	z.Field{Name: "version", Schema: z.Int().Min(1)},
 )
 
 var LibraryRefSchema = z.Object(
