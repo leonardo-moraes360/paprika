@@ -17,6 +17,8 @@ import {
   ModeName,
   CollectionName,
   DesignSystem,
+  LibraryTokenSource,
+  type LibraryTokenSource as LibraryTokenSourceT,
   TokenName,
   TokenTypeName,
   TokenValue,
@@ -125,6 +127,7 @@ export const SetTokensOp = z.object({
   mode: ModeName.optional(),
   type: TokenTypeName.nullable().optional(),
   collection: CollectionName.nullable().optional(),
+  library: LibraryTokenSource.nullable().optional(),
 });
 
 export const RenameDocumentOp = z.object({ op: z.literal("rename_document"), name: z.string().min(1).max(200) });
@@ -752,11 +755,11 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
         if (v === null) delete target[k];
         else target[k] = v;
       }
-      const metaTouched = op.type !== undefined || op.collection !== undefined;
+      const metaTouched = op.type !== undefined || op.collection !== undefined || op.library !== undefined;
       if (metaTouched) {
         for (const [k, v] of entries) {
           if (v === null) continue;
-          writeTokenMeta(doc, k, op.type, op.collection);
+          writeTokenMeta(doc, k, op.type, op.collection, op.library);
         }
       }
       for (const [k] of entries) {
@@ -778,9 +781,14 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       return entries.map(([k]) => {
         const was = prevMeta[k];
         const died = !tokenAlive(doc, k);
-        const extra: { type?: NonNullable<DocumentT["tokenMeta"]>[string]["type"] | null; collection?: string | null } = {};
+        const extra: {
+          type?: NonNullable<DocumentT["tokenMeta"]>[string]["type"] | null;
+          collection?: string | null;
+          library?: LibraryTokenSourceT | null;
+        } = {};
         if (op.type !== undefined || (died && was?.type)) extra.type = was?.type ?? null;
         if (op.collection !== undefined || (died && was?.collection)) extra.collection = was?.collection ?? null;
+        if (op.library !== undefined || (died && was?.library)) extra.library = was?.library ?? null;
         return { op: "set_tokens" as const, tokens: { [k]: prev[k] ?? null }, ...(op.mode ? { mode: op.mode } : {}), ...extra };
       });
     }
@@ -919,8 +927,14 @@ function clearTokenMeta(doc: DocumentT, name: string) {
   if (Object.keys(doc.tokenMeta).length === 0) delete doc.tokenMeta;
 }
 
-function writeTokenMeta(doc: DocumentT, name: string, type: string | null | undefined, collection: string | null | undefined) {
-  const next: { type?: string; collection?: string } = { ...(doc.tokenMeta?.[name] ?? {}) };
+function writeTokenMeta(
+  doc: DocumentT,
+  name: string,
+  type: string | null | undefined,
+  collection: string | null | undefined,
+  library: LibraryTokenSourceT | null | undefined,
+) {
+  const next: { type?: string; collection?: string; library?: LibraryTokenSourceT } = { ...(doc.tokenMeta?.[name] ?? {}) };
   if (type !== undefined) {
     if (type === null) delete next.type;
     else next.type = type;
@@ -929,7 +943,11 @@ function writeTokenMeta(doc: DocumentT, name: string, type: string | null | unde
     if (collection === null) delete next.collection;
     else next.collection = collection;
   }
-  if (!next.type && !next.collection) clearTokenMeta(doc, name);
+  if (library !== undefined) {
+    if (library === null) delete next.library;
+    else next.library = { ...library };
+  }
+  if (!next.type && !next.collection && !next.library) clearTokenMeta(doc, name);
   else (doc.tokenMeta ??= {})[name] = next as NonNullable<DocumentT["tokenMeta"]>[string];
 }
 

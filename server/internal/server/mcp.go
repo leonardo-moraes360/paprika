@@ -1308,6 +1308,8 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "propValues", Schema: z.Optional(z.Record(propNameArg(), z.Union(z.String().Max(2000), z.Bool())))},
 		z.Field{Name: "slots", Schema: z.Optional(z.Record(propNameArg(), z.Array(z.String()).Max(40)))},
 		optStr("id"),
+		z.Field{Name: "libraryId", Schema: z.Optional(z.String().Min(1))},
+		z.Field{Name: "onConflict", Schema: z.Optional(z.Enum(ConflictPrefix, ConflictKeepLocal))},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
 		compID := a.Str("componentId")
@@ -1315,12 +1317,26 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if err != nil {
 			return nil, err
 		}
+		var bring BringResult
+		libID := a.Str("libraryId")
+		if libID != "" {
+			bring, err = store.bringComponents(a.Str("workspaceId"), libID, []string{compID}, a.Str("onConflict"))
+			if err != nil {
+				return nil, libraryMCPError(libID, err)
+			}
+			d = bring.Doc
+			compID = libCopyID(libID, compID)
+		}
 		comp := core.GetNode(d, compID)
+		inSystem := false
+		if sp := systemPage(d); sp != nil && comp != nil && underNode(d, compID, sp.Str("id")) {
+			inSystem = true
+		}
 		iid := a.Str("id")
 		if !a.Has("id") {
 			iid = core.NewID()
 		}
-		scene := comp != nil && comp.Str("type") != "page"
+		scene := comp != nil && comp.Str("type") != "page" && !inSystem
 		node := jsonv.NewObject("type", "frame", "id", iid, "instanceOf", compID)
 		switch {
 		case a.Has("name"):
@@ -1361,8 +1377,10 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		var parent any
 		if v, ok := a.Get("parentId"); ok {
 			parent = v
-		} else if comp != nil {
+		} else if comp != nil && !inSystem {
 			parent, _ = comp.Get("parentId")
+		} else if p := core.FirstPage(d); inSystem && p != nil {
+			parent = p.Str("id")
 		}
 		op := jsonv.NewObject("op", "create", "parentId", parent, "node", node)
 		copies := jsonv.NewObject()
@@ -1419,7 +1437,25 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 				}
 			}
 		}
-		return writeWith(a, []any{op}, labelOr(a, "create instance"), "instance", iid, "copies", copies)
+		if libID == "" {
+			return writeWith(a, []any{op}, labelOr(a, "create instance"), "instance", iid, "copies", copies)
+		}
+		ops := append(bring.Ops, op)
+		r, head, err := store.applyIn(a.Str("workspaceId"), ops, m.actorName(), labelOr(a, "create instance from library"), a.Str("batch"), len(bring.Ops) > 0)
+		if err != nil {
+			return nil, wsErr(a.Str("workspaceId"), err)
+		}
+		if bring.Loaded {
+			if err := store.markLoaded(head.ID, libID, bring.Version); err != nil {
+				return nil, err
+			}
+		}
+		out := jsonv.NewObject("instance", iid, "copies", copies, "component", compID,
+			"library", jsonv.NewObject("libraryId", libID, "version", float64(bring.Version), "loaded", bring.Loaded, "copied", jsonv.FromGo(append([]string{}, bring.Copies...)), "tokens", jsonv.FromGo(append([]string{}, bring.Tokens...))))
+		out.Set("created", jsonv.FromGo(r.Created))
+		out.Set("version", float64(head.Version))
+		stamp(out, head)
+		return jsonResult(out), nil
 	})
 
 	add("detach_instance", z.Object(z.Field{Name: "ids", Schema: z.Array(z.String()).Min(1).Max(500)}, label(), batch(), workspaceID()),
@@ -2705,6 +2741,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	})
 	m.addPinTools(add)
 	m.addLibraryTools(add)
+	m.addLibraryLoadTools(add)
 	registerSpriteTools(spriteToolKit{add: add, docOf: docOf, applyHere: applyHere, stamp: stamp, placeSchema: placeSchema, dbPath: store.Path})
 	return m
 }

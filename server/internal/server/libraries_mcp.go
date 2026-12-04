@@ -18,6 +18,18 @@ func libraryMCPError(id string, err error) error {
 		return fmt.Errorf(`"%s" is a workspace, not a library (see list_libraries)`, id)
 	case errors.Is(err, ErrNoSharedComponent):
 		return fmt.Errorf(`library "%s" has no shared component yet: draw a frame in it and mark it with create_component (workspaceId: "%s"); frames with libraryHidden: true stay private`, id, id)
+	case errors.Is(err, ErrNotLoaded):
+		return fmt.Errorf(`library "%s" is not loaded in this workspace: load_library or create_instance with libraryId load it`, id)
+	case errors.Is(err, ErrNeverPublished):
+		return fmt.Errorf(`library "%s" has no published version yet: publish_library first`, id)
+	case errors.Is(err, ErrLoadItself):
+		return fmt.Errorf(`"%s" is the library itself: its components are used directly (create_instance without libraryId)`, id)
+	case errors.Is(err, ErrNoLibraryUpdate):
+		return fmt.Errorf(`this workspace already uses that version of library "%s" (get_library_updates lists newer ones)`, id)
+	case errors.Is(err, ErrUnloadToken):
+		return fmt.Errorf(`%v: call unload_library without confirmToken to get a new one`, err)
+	case errors.Is(err, ErrNoComponent):
+		return fmt.Errorf(`%v: search_components lists the keys of library "%s"`, err, id)
 	case errors.Is(err, ErrNothingToPublish):
 		return fmt.Errorf(`library "%s": %v; publish_library with dryRun: true shows what would go out`, id, err)
 	}
@@ -113,6 +125,71 @@ func (m *MCP) addLibraryTools(add func(name string, schema *z.ObjectSchema, h fu
 			return nil, libraryMCPError(id, err)
 		}
 		return jsonResult(jsonv.FromGo(d)), nil
+	})
+}
+
+func (m *MCP) addLibraryLoadTools(add func(name string, schema *z.ObjectSchema, h func(ctx context.Context, args *jsonv.Object) (ToolResult, error))) {
+	store := m.store
+	add("load_library", z.Object(
+		z.Field{Name: "libraryId", Schema: z.String().Min(1)},
+		z.Field{Name: "version", Schema: z.Optional(z.Int().Min(1))},
+		workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		id := a.Str("libraryId")
+		res, err := store.LoadLibrary(a.Str("workspaceId"), id, int64(a.Num("version")))
+		if err != nil {
+			return nil, libraryMCPError(id, err)
+		}
+		if res.Conflicts == nil {
+			res.Conflicts = []TokenConflict{}
+		}
+		return jsonResult(jsonv.FromGo(res)), nil
+	})
+	add("unload_library", z.Object(
+		z.Field{Name: "libraryId", Schema: z.String().Min(1)},
+		z.Field{Name: "confirmToken", Schema: z.Optional(z.String().Min(1))},
+		workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		id := a.Str("libraryId")
+		res, err := store.UnloadLibrary(a.Str("workspaceId"), id, a.Str("confirmToken"), m.actorName())
+		if err != nil {
+			return nil, libraryMCPError(id, err)
+		}
+		out := jsonv.FromGo(res).(*jsonv.Object)
+		if !res.Unloaded {
+			out.Set("next", fmt.Sprintf("call unload_library again with confirmToken within %ds: %d instance(s) become plain frames and %d linked component(s) leave this workspace", res.ExpiresInMs/1000, res.Instances, res.Copies))
+		}
+		return jsonResult(out), nil
+	})
+	add("get_library_updates", z.Object(workspaceID()), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		ups, err := store.LibraryUpdates(a.Str("workspaceId"))
+		if err != nil {
+			if errors.Is(err, ErrNoWorkspace) {
+				return nil, store.WorkspaceChoiceError(a.Str("workspaceId"))
+			}
+			return nil, err
+		}
+		if ups == nil {
+			ups = []LibraryUpdate{}
+		}
+		return jsonResult(jsonv.NewObject("libraries", jsonv.FromGo(ups))), nil
+	})
+	add("update_library", z.Object(
+		z.Field{Name: "libraryId", Schema: z.String().Min(1)},
+		z.Field{Name: "version", Schema: z.Optional(z.Int().Min(1))},
+		z.Field{Name: "skip", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "onConflict", Schema: z.Optional(z.Enum(ConflictPrefix, ConflictKeepLocal))},
+		workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		id := a.Str("libraryId")
+		res, head, err := store.UpdateLibrary(a.Str("workspaceId"), id, int64(a.Num("version")), a.Bool("skip"), a.Str("onConflict"), m.actorName())
+		if err != nil {
+			return nil, libraryMCPError(id, err)
+		}
+		out := jsonv.FromGo(res).(*jsonv.Object)
+		out.Set("workspaceId", head.ID)
+		out.Set("workspaceVersion", float64(head.Version))
+		return jsonResult(out), nil
 	})
 }
 
