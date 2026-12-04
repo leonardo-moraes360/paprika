@@ -699,11 +699,11 @@ Os sete temas parados desde a leva 4 (PAP-B-053..060), retomados pelo mantenedor
 
 ## AJ. Comunidade e federação (2026-12-04)
 
-Planejada com o mantenedor em 2026-12-04 ([ADR 0020](adr/0020-comunidade-e-federacao.md), proposto). O gossip diz o que existe, o ActivityPub entrega as versões, e os dois carregam um único pacote assinado de biblioteca. Tudo aqui vem depois das bibliotecas de componentes (PAP-A-146..148). Os itens **Explorar** e **Federações** do overview e a origem de federação no Importar continuam "em breve" até o PAP-A-173 e o PAP-A-174. Toda fatia marcada (UI) é desenhada antes no Paprika local, pelo MCP.
+Planejada com o mantenedor em 2026-12-04 ([ADR 0020](adr/0020-comunidade-e-federacao.md), proposto). O gossip diz o que existe, o ActivityPub entrega as versões, e os dois carregam um único pacote assinado de biblioteca. Tudo aqui vem depois das bibliotecas de componentes (PAP-A-146..148). Os itens **Explorar** e **Federações** do overview e a origem de federação no Importar continuam "em breve" até o PAP-A-173 e o PAP-A-174. As duas funções são **opt-in**: vêm desligadas e uma pessoa liga cada uma depois de ler os riscos numa tela de consentimento (ADR 0020, seção 7; regra do mantenedor, 2026-12-04). Toda fatia marcada (UI) é desenhada antes no Paprika local, pelo MCP.
 
 | Id | Item | Escopo | Status | Pri. |
 |---|---|---|---|---|
-| PAP-A-165 | ADR 0020: comunidade e federação | [ADR 0020](adr/0020-comunidade-e-federacao.md) proposto (2026-12-04) com as escolhas do mantenedor: ActivityPub, descoberta por gossip, só bibliotecas, endereço público ou Iroh. Em aberto: o que "F2P" quer dizer (D4), quem mantém os nós de bootstrap | 🟡 | P2 |
+| PAP-A-165 | ADR 0020: comunidade e federação | [ADR 0020](adr/0020-comunidade-e-federacao.md) proposto (2026-12-04) com as escolhas do mantenedor: ActivityPub, descoberta por gossip, só bibliotecas, endereço público ou Iroh. "F2P" = federation to peer (D4). Em aberto: quem mantém os nós de bootstrap | 🟡 | P2 |
 | PAP-A-166 | Spike: assinaturas e gossip | HTTP Signatures (o formato que o Mastodon aceita e a RFC 9421) em Go contra Mastodon e GoToSocial locais; gossip do Iroh com o Iroh 1.5; o maior anexo viável; buscar um pacote por ticket Iroh | ⬜ | P2 |
 | PAP-A-167 | Pacote assinado de biblioteca | `paprika-lib/1`: exportar uma versão publicada, assinar, importar conferindo a assinatura e cada hash, saneando e com teto; `paprika lib export` e `paprika lib import` na CLI. Depois do PAP-A-146 e do PAP-A-147 | ⬜ | P2 |
 | PAP-A-168 | De onde veio a biblioteca, e confiança | `library_loads.source` e o fingerprint da chave; biblioteca de fora é somente leitura; versão nova só com a mesma chave ou rotação assinada | ⬜ | P2 |
@@ -711,7 +711,7 @@ Planejada com o mantenedor em 2026-12-04 ([ADR 0020](adr/0020-comunidade-e-feder
 | PAP-A-170 | Seguir e receber | Inbox com `Follow`, `Accept`, `Undo`, `Create`, `Update` e `Delete`; fila de entrega com novas tentativas; cache de chaves remotas; bloqueio por domínio e ator; leitura de outbox sem endereço público | ⬜ | P3 |
 | PAP-A-171 | Explorar no `paprika-sync` | Modo `--explore` sem modo time, tópico de gossip, entradas assinadas de até 4 KB, reanúncio, tetos por chave, ticket Iroh para quem publica sem endereço público | ⬜ | P3 |
 | PAP-A-172 | Índice local e listas de bloqueio | Entradas em SQLite com FTS5, listas de bloqueio assinadas para assinar (uma do projeto ligada por padrão), nós de bootstrap | ⬜ | P3 |
-| PAP-A-173 | Federações na interface (UI) | Seguir por handle, bibliotecas seguidas, publicar para fora, estado do listener, a origem no Importar. Prancha antes | ⬜ | P3 |
-| PAP-A-174 | Explorar na interface (UI) | Galeria, busca, detalhe, instalar, o aviso de privacidade antes de ligar. Prancha antes | ⬜ | P3 |
+| PAP-A-173 | Federações na interface (UI) | A tela de consentimento e o interruptor do F2P (desligado por padrão, só admin no modo time, consentimento registrado), seguir por handle, bibliotecas seguidas, publicar para fora, estado do listener, a origem no Importar. Prancha antes | ⬜ | P3 |
+| PAP-A-174 | Explorar na interface (UI) | A tela de consentimento e o interruptor da Comunidade (desligado por padrão, riscos lidos antes de ligar), galeria, busca, detalhe, instalar. Prancha antes | ⬜ | P3 |
 | PAP-A-175 | Federação no MCP | `source` nas ferramentas de biblioteca, `search_explore`, `follow_library`, `install_library`, `untrusted: true` e a regra no guia | ⬜ | P3 |
 | PAP-A-176 | Política de conteúdo e moderação | Licenças aceitas, fontes, marcas de terceiros, a lista de bloqueio do projeto, retirada; no CONTRIBUTING e no CODE_OF_CONDUCT | ⬜ | P3 |

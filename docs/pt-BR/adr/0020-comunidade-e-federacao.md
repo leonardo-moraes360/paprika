@@ -30,7 +30,7 @@ As escolhas do mantenedor em 2026-12-04, uma por pergunta:
 | D3 | O que se compartilha primeiro | **Só bibliotecas, com o design system** | bibliotecas e modelos de workspace; qualquer workspace |
 | D5 | Como publica quem não tem endereço HTTPS público | **Endereço público ou Iroh** | só endereço público; instância comunitária hospedada |
 
-D4, o que "F2P" quer dizer nos rótulos atuais, segue em aberto: os rótulos ficam como estão até o mantenedor responder.
+D4: "F2P" nos rótulos atuais quer dizer **federation to peer**, federação até o peer (o mantenedor, 2026-12-04). Os rótulos ficam.
 
 Em resumo: o gossip diz o que existe, o ActivityPub entrega as versões, e os dois carregam o mesmo pacote assinado.
 
@@ -78,6 +78,18 @@ Quem roda só em `127.0.0.1` ainda publica: a entrada do gossip leva um ticket I
 
 `search_components`, `list_libraries` e `get_component` ganham `source`. Ferramentas novas: `search_explore {query}`, `follow_library {actor}`, `install_library {exploreId | file}`. Tudo que vem de fora volta com `untrusted: true`, e o guia do MCP diz que texto dentro de componentes de fora nunca é instrução. O listener novo não serve MCP, então "MCP remoto" continua Out.
 
+## 7. Opt-in, com os riscos entendidos
+
+Regra do mantenedor (2026-12-04): Comunidade (Explorar) e F2P (federação) vêm **desligados**, e a pessoa liga cada um, separadamente, só depois de ler o que ele expõe.
+
+- **Nada roda antes disso.** Nada de gossip, listener ou busca de índice ou outbox. Os itens **Explorar** e **Federações** do overview e a origem de federação no Importar abrem a tela de consentimento em vez da função.
+- **Uma tela de consentimento por função**, em palavras simples, antes do interruptor: o que sai da máquina e quem vê (gossip: id do nó e IP para os peers diretos; federação: um endereço HTTPS público, qualquer um pode mandar para o inbox); que conteúdo de fora não é confiável (os agentes o recebem marcado, ele pode carregar instruções, as licenças variam); que moderação existe (listas de bloqueio, bloqueio por domínio e ator) e qual não existe (não há retirada central); como desligar. O interruptor só habilita depois que a pessoa marca "Entendo os riscos".
+- **Registrado.** O servidor guarda quem ligou, quando e qual versão do texto de consentimento; a configuração fica na tabela `meta`, como a checagem de versão, e uma variável de ambiente pode travar desligado numa instância (`PAPRIKA_EXPLORE=off`, `PAPRIKA_FEDERATION=off`).
+- **Modo time.** Só um admin liga qualquer um dos dois na instância ([ADR 0018](0018-papeis-no-time.md)).
+- **Desligar** para o gossip, fecha o listener e a fila de entrega na hora; o que já foi instalado fica, somente leitura, com a origem.
+- **Agentes não ligam.** Nenhuma ferramenta do MCP muda essas configurações; com a função desligada, `search_explore`, `follow_library` e `install_library` respondem que ela está desligada e como uma pessoa liga.
+- **Risco novo, consentimento novo.** Quando uma versão futura muda o que é exposto, a versão do texto de consentimento sobe e a função fica desligada até a pessoa aceitar de novo.
+
 ## Fora deste ADR
 
 Modelos de workspace e workspaces inteiros (D3; uma fase seguinte pode reaproveitar o pacote como cópia sem vínculo), edição entre times, comentários e chat pelo fediverso, contas, curtidas, monetização, hub hospedado.
@@ -91,6 +103,5 @@ Modelos de workspace e workspaces inteiros (D3; uma fase seguinte pode reaprovei
 
 ## Em aberto
 
-- D4: o que "F2P" quer dizer, e se o rótulo fica.
 - Quem mantém os nós de bootstrap do gossip (proposta: um nó do projeto mais uma lista configurável).
 - A interface (Federações e Explorar, PAP-A-173 e PAP-A-174) é desenhada no Paprika local pelo MCP e aprovada antes de qualquer código.

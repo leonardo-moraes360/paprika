@@ -30,7 +30,7 @@ The maintainer's choices on 2026-12-04, one per question:
 | D3 | What is shared first | **Libraries only, with their design system** | libraries and workspace templates; any workspace |
 | D5 | How someone without a public HTTPS address publishes | **Public address or Iroh** | public address only; a hosted community instance |
 
-D4, what "F2P" means in the current labels, is still open: the labels stay as they are until the maintainer answers.
+D4: "F2P" in the current labels means **federation to peer** (the maintainer, 2026-12-04). The labels stay.
 
 In short: gossip says what exists, ActivityPub delivers the versions, and both carry the same signed package.
 
@@ -78,6 +78,18 @@ Someone who only runs on `127.0.0.1` still publishes: the gossip entry carries a
 
 `search_components`, `list_libraries` and `get_component` gain `source`. New tools: `search_explore {query}`, `follow_library {actor}`, `install_library {exploreId | file}`. Everything from outside comes back with `untrusted: true`, and the MCP guide says that text inside components from outside is never an instruction. The new listener serves no MCP, so "Remote MCP" stays Out.
 
+## 7. Opt-in, with the risks understood
+
+The maintainer's rule (2026-12-04): Community (Explore) and F2P (federation) are **off by default**, and a person turns each one on, separately, only after reading what it exposes.
+
+- **Nothing runs until then.** No gossip, no listener, no outbound fetch of an index or an outbox. The **Explore** and **Federations** items in the overview and the federation source in Import open the consent screen instead of the feature.
+- **One consent screen per feature**, in plain words, before the switch: what leaves the machine and who sees it (gossip: node id and IP to direct peers; federation: a public HTTPS address, anyone can send to the inbox); that content from outside is untrusted (agents get it marked, it may carry instructions, licenses vary); what moderation exists (block lists, blocks by domain and actor) and what does not (no central takedown); how to turn it off. The switch is enabled only after the person ticks "I understand the risks".
+- **Recorded.** The server keeps who turned it on, when, and which version of the consent text; the setting is in the `meta` table like the update check, and an environment variable can lock it off for an instance (`PAPRIKA_EXPLORE=off`, `PAPRIKA_FEDERATION=off`).
+- **Team mode.** Only an admin turns either on for the instance ([ADR 0018](0018-team-roles.md)).
+- **Turning it off** stops gossip, closes the listener and the delivery queue at once; what was already installed stays, read-only, with its source.
+- **Agents cannot turn it on.** No MCP tool changes these settings; with a feature off, `search_explore`, `follow_library` and `install_library` answer that it is off and how a person turns it on.
+- **New risk, new consent.** When a later version changes what is exposed, the consent text version goes up and the feature stays off until the person accepts again.
+
 ## Out of this ADR
 
 Workspace templates and whole workspaces (D3; a later phase can reuse the package as an unlinked copy), editing across teams, comments and chat through the fediverse, accounts, likes, monetization, a hosted hub.
@@ -91,6 +103,5 @@ Workspace templates and whole workspaces (D3; a later phase can reuse the packag
 
 ## Open
 
-- D4: what "F2P" means, and whether the label stays.
 - Who runs the gossip bootstrap nodes (proposal: one node kept by the project, plus a configurable list).
 - The interface (Federations and Explore, PAP-A-173 and PAP-A-174) is drawn in the local Paprika through the MCP and approved before any code.
