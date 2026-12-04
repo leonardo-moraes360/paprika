@@ -294,3 +294,38 @@ func TestLibraryCannotBeTheLastWorkspaceStanding(t *testing.T) {
 		t.Fatalf("deleting the open library falls back to the workspace: %q %v", active, err)
 	}
 }
+
+func TestLibrariesHTTP(t *testing.T) {
+	s, _ := openTemp(t)
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	status, body, _ := httpDo(t, srv, "POST", "/api/libraries", nil, `{"name":"Marca","description":"Controles"}`)
+	if status != 201 || !strings.Contains(body, `"description":"Controles"`) {
+		t.Fatalf("create: %d %s", status, body)
+	}
+	created, err := jsonv.Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.(*jsonv.Object).Obj("library").Str("id")
+	status, body, _ = httpDo(t, srv, "GET", "/api/libraries", nil, "")
+	if status != 200 || !strings.Contains(body, id) || !strings.Contains(body, `"description":"Controles"`) {
+		t.Fatalf("list: %d %s", status, body)
+	}
+	status, body, _ = httpDo(t, srv, "GET", "/api/workspaces", nil, "")
+	if status != 200 || strings.Contains(body, id) {
+		t.Fatalf("workspaces must not list the library: %s", body)
+	}
+	if status, _, _ = httpDo(t, srv, "GET", "/api/libraries?workspaceId=missing", nil, ""); status != 404 {
+		t.Fatalf("missing workspace: %d", status)
+	}
+	if status, _, _ = httpDo(t, srv, "PUT", "/api/libraries", nil, ""); status != 405 {
+		t.Fatalf("method: %d", status)
+	}
+	if status, body, _ = httpDo(t, srv, "POST", "/api/workspaces/"+id+"/open", nil, ""); status != 200 {
+		t.Fatalf("open a library: %d %s", status, body)
+	}
+}

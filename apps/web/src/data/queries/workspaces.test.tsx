@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveProvider } from "@/data/live";
 import { createLiveRig, docMessage, makeDocument, nodeDelta } from "@/test/live-harness";
+import { librariesQuery } from "./libraries";
 import { createRefreshThrottle, createWorkspaceActions, refreshIntervalMs, useWorkspacesFollow, workspacesQuery, type WorkspaceList } from "./workspaces";
 
 afterEach(() => vi.useRealTimers());
@@ -149,5 +150,23 @@ describe("rename", () => {
     );
     await createWorkspaceActions(queries).rename("b", "Payments").catch(() => {});
     expect(nameOf(queries, "b")).toBe("Renamed by an agent");
+  });
+
+  it("renames with the libraries cached too, and refreshes them when it settles", async () => {
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queries.setQueryData(workspacesQuery().queryKey, list({ b: "Checkout" }));
+    queries.setQueryData(librariesQuery().queryKey, []);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "PATCH"
+          ? new Response(JSON.stringify({ workspace: { id: "b", name: "Payments" } }), { status: 200, headers: { "content-type": "application/json" } })
+          : new Response("down", { status: 503 }),
+      ),
+    );
+    await createWorkspaceActions(queries).rename("b", "Payments");
+    expect(nameOf(queries, "b")).toBe("Payments");
+    expect(queries.getQueryData(librariesQuery().queryKey)).toEqual([]);
+    expect(queries.getQueryState(librariesQuery().queryKey)?.isInvalidated).toBe(true);
   });
 });

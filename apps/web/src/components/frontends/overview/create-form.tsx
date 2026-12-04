@@ -6,9 +6,10 @@ import { TextField } from "@/components/ui/text-field";
 export type CreateFormProps = {
   onSubmit: (name: string) => Promise<unknown>;
   onCancel: () => void;
+  kind?: "workspace" | "library";
 };
 
-export function CreateForm({ onSubmit, onCancel }: CreateFormProps) {
+export function CreateForm({ onSubmit, onCancel, kind = "workspace" }: CreateFormProps) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
@@ -17,7 +18,7 @@ export function CreateForm({ onSubmit, onCancel }: CreateFormProps) {
     event.preventDefault();
     if (pending) return;
     setPending(true);
-    await onSubmit(name.trim() || t("frontends.overview.untitled"));
+    await onSubmit(name.trim() || (kind === "library" ? t("frontends.overview.libraries.untitled") : t("frontends.overview.untitled")));
     setPending(false);
   };
 
@@ -29,8 +30,8 @@ export function CreateForm({ onSubmit, onCancel }: CreateFormProps) {
     <form className="flex items-center gap-2" onSubmit={submit} onKeyDown={onKeyDown}>
       <TextField
         autoFocus
-        aria-label={t("frontends.overview.workspaceName")}
-        placeholder={t("frontends.overview.workspaceName")}
+        aria-label={kind === "library" ? t("frontends.overview.libraries.name") : t("frontends.overview.workspaceName")}
+        placeholder={kind === "library" ? t("frontends.overview.libraries.name") : t("frontends.overview.workspaceName")}
         value={name}
         onValueChange={setName}
         maxLength={120}

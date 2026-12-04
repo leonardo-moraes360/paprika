@@ -486,6 +486,7 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 		send(c.Writer, 200, jsonv.Stringify(store.Doc(), "  ")+"\n", "application/json")
 	})
 	registerPinRoutes(engine, store)
+	registerLibraryRoutes(engine, store)
 	engine.Any("/api/workspaces", func(c *gin.Context) {
 		switch c.Request.Method {
 		case http.MethodGet:
