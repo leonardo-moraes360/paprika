@@ -77,6 +77,7 @@ function OverviewView({
   newVersion,
   onOpenNewVersion,
   onOpenSuggestion,
+  onOpenSettings,
   className,
 }: OverviewProps) {
   const { t } = useTranslation();
@@ -294,6 +295,7 @@ function OverviewView({
         newVersion={newVersion}
         onOpenNewVersion={onOpenNewVersion}
         onOpenSuggestion={onOpenSuggestion}
+        onOpenSettings={onOpenSettings}
       />
       <main aria-labelledby={headingId} aria-busy={loading || undefined} className="flex min-w-0 flex-1 flex-col gap-6 overflow-auto px-10 py-7">
         <div className="flex flex-col gap-3">
