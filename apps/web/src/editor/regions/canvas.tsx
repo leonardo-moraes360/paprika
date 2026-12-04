@@ -13,6 +13,7 @@ import { useEditorStore } from "../editor-store";
 import { createWasmLoader } from "../wasm-module";
 import { writeRendererPreference } from "../renderer-preference";
 import { useApplyOps } from "../use-apply";
+import { useOpenInLibrary } from "../use-open-library";
 import { usePixelEdit } from "../use-pixel-edit";
 import { useSelectionActions } from "../use-selection-actions";
 import { useCopyLink } from "../use-node-link";
@@ -77,6 +78,8 @@ export function CanvasRegion() {
   const onCenterContent = useCallback((ids: readonly string[]) => void selection.center(ids), [selection]);
   const copyLink = useCopyLink();
   const onCopyLink = useCallback((ids: readonly string[]) => void copyLink.nodes(ids), [copyLink]);
+  const { openNode } = useOpenInLibrary();
+  const onOpenLibrary = useCallback((id: string) => void openNode(id), [openNode]);
   // The form for the pin opens (and, being the first field, takes the focus) before the pointer's own event ends. React would
   // render it a task later, and a key typed in that gap lands on the canvas, whose letters are shortcuts (r, i, h...).
   const onPinPoint = useCallback(
@@ -166,6 +169,7 @@ export function CanvasRegion() {
         onConvertToPath={onConvertToPath}
         onCenterContent={onCenterContent}
         onCopyLink={onCopyLink}
+        onOpenLibrary={onOpenLibrary}
         onToolDone={onToolDone}
         onError={onError}
         onInput={onInput}

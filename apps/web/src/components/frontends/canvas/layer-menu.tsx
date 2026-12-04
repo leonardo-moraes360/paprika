@@ -4,6 +4,7 @@ import { Circle, Component, Diamond, Frame, Group, Image, MoveUpRight, PenTool, 
 import { useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Kbd } from "@/components/ui/kbd";
+import { libraryComponentOf } from "../_shared";
 import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuSeparator, shortcutKeys } from "@/components/ui/menu";
 import type { CanvasProps, CanvasRuntime } from "./types";
 
@@ -19,6 +20,8 @@ type Payload = {
   /** The layers whose content can be centred, and whether it already is. */
   center: { ids: readonly string[]; centered: boolean } | null;
   link: readonly string[];
+  /** The instance of a library component (or node of its linked copy) to open in its library. */
+  library: string | null;
 };
 
 const icons: Record<string, LucideIcon> = { frame: Frame, rect: RectangleHorizontal, ellipse: Circle, text: Type, image: Image, path: PenTool, group: Group, shape: Square, connector: MoveUpRight };
@@ -55,6 +58,7 @@ function payloadFor(doc: Document, ids: readonly string[], selection: readonly s
     convert: convert ?? null,
     center: targets.length ? { ids: targets, centered: centerContentOps(doc, targets).centered } : null,
     link: selected.length ? selected : ids.slice(0, 1),
+    library: ids.find((id) => libraryComponentOf(doc, id)) ?? null,
   };
 }
 
@@ -85,6 +89,7 @@ export function useLayerMenu(rt: CanvasRuntime, props: RefObject<CanvasProps>): 
       props.current?.onConvertToPath?.([payload.convert]);
       rt.select([payload.convert]);
     } else if (key === "link" && payload.link.length) props.current?.onCopyLink?.(payload.link);
+    else if (key === "library" && payload.library) props.current?.onOpenLibrary?.(payload.library);
   };
   // A checkbox item reports through `onCheckedChange`, not through the menu's `onAction`.
   const onCenter = () => {
@@ -99,6 +104,7 @@ export function useLayerMenu(rt: CanvasRuntime, props: RefObject<CanvasProps>): 
           if (!payload) return null;
           const doc = rt.doc();
           const link = payload.link.length > 0 && !!props.current?.onCopyLink;
+          const library = payload.library !== null && !!props.current?.onOpenLibrary;
           return (
             <>
               {payload.ids.map((id) => {
@@ -110,7 +116,7 @@ export function useLayerMenu(rt: CanvasRuntime, props: RefObject<CanvasProps>): 
                   </MenuItem>
                 );
               })}
-              {payload.center || payload.convert || link ? <MenuSeparator /> : null}
+              {payload.center || payload.convert || link || library ? <MenuSeparator /> : null}
               {payload.center ? (
                 <MenuCheckboxItem value="center" checked={!payload.center.centered} onCheckedChange={onCenter} closeOnSelect aria-keyshortcuts={CENTER_KEY} data-testid="center-content">
                   <span className="flex items-center justify-between gap-3">
@@ -126,6 +132,11 @@ export function useLayerMenu(rt: CanvasRuntime, props: RefObject<CanvasProps>): 
               {payload.convert ? (
                 <MenuItem value="convert" data-testid="convert-to-path">
                   {t("frontends.canvas.select.menu.convert")}
+                </MenuItem>
+              ) : null}
+              {library ? (
+                <MenuItem value="library" data-testid="open-library">
+                  {t("frontends.canvas.select.menu.openLibrary")}
                 </MenuItem>
               ) : null}
               {link ? (

@@ -38,7 +38,7 @@ const Row = memo(function Row({ entry, onInsert }: { entry: ComponentEntry; onIn
 });
 
 /** "Bibliotecas" (ADR 0007, board 3): the components of the loaded libraries and of this workspace, searchable; click or drag one onto the canvas to place an instance. */
-export function LibrariesPanel({ open, onOpenChange, headingId, query, onQueryChange, groups, loading, error, noLibraries, onLoadLibrary, onInsert, className }: LibrariesPanelProps) {
+export function LibrariesPanel({ open, onOpenChange, headingId, query, onQueryChange, groups, loading, error, noLibraries, onLoadLibrary, onInsert, onReviewUpdate, className }: LibrariesPanelProps) {
   const { t } = useTranslation();
   const empty = groups.every((group) => group.items.length === 0);
   return (
@@ -82,7 +82,14 @@ export function LibrariesPanel({ open, onOpenChange, headingId, query, onQueryCh
             {groups.map((group) =>
               group.items.length === 0 ? null : (
                 <section key={group.id} aria-label={group.title}>
-                  <h3 className="px-2 pt-1.5 pb-1 text-xs font-bold tracking-[0.8px] text-muted uppercase">{group.title}</h3>
+                  <div className="flex items-center gap-2 px-2 pt-1.5 pb-1">
+                    <h3 className="min-w-0 flex-1 truncate text-xs font-bold tracking-[0.8px] text-muted uppercase">{group.title}</h3>
+                    {group.update !== undefined && onReviewUpdate ? (
+                      <Button variant="secondary" size="sm" pendingAnnouncement={t("common.working")} className="h-6 shrink-0 px-2 text-xs" onClick={() => onReviewUpdate(group.id)}>
+                        {t("frontends.librariesPanel.update", { version: group.update })}
+                      </Button>
+                    ) : null}
+                  </div>
                   <ul className="flex flex-col gap-0.5">
                     {group.items.map((entry) => (
                       <Row key={`${entry.libraryId ?? ""}:${entry.key}`} entry={entry} onInsert={onInsert} />

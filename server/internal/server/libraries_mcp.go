@@ -10,30 +10,42 @@ import (
 	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
 )
 
+// libraryError is the agent-facing text of a library error that still unwraps to its cause, so HTTP can map it to a status.
+type libraryError struct {
+	text  string
+	cause error
+}
+
+func (e *libraryError) Error() string { return e.text }
+func (e *libraryError) Unwrap() error { return e.cause }
+
 func libraryMCPError(id string, err error) error {
+	var text string
 	switch {
 	case errors.Is(err, ErrNoWorkspace):
-		return fmt.Errorf(`library "%s" does not exist (see list_libraries)`, id)
+		text = fmt.Sprintf(`library "%s" does not exist (see list_libraries)`, id)
 	case errors.Is(err, ErrNotLibrary):
-		return fmt.Errorf(`"%s" is a workspace, not a library (see list_libraries)`, id)
+		text = fmt.Sprintf(`"%s" is a workspace, not a library (see list_libraries)`, id)
 	case errors.Is(err, ErrNoSharedComponent):
-		return fmt.Errorf(`library "%s" has no shared component yet: draw a frame in it and mark it with create_component (workspaceId: "%s"); frames with libraryHidden: true stay private`, id, id)
+		text = fmt.Sprintf(`library "%s" has no shared component yet: draw a frame in it and mark it with create_component (workspaceId: "%s"); frames with libraryHidden: true stay private`, id, id)
 	case errors.Is(err, ErrNotLoaded):
-		return fmt.Errorf(`library "%s" is not loaded in this workspace: load_library or create_instance with libraryId load it`, id)
+		text = fmt.Sprintf(`library "%s" is not loaded in this workspace: load_library or create_instance with libraryId load it`, id)
 	case errors.Is(err, ErrNeverPublished):
-		return fmt.Errorf(`library "%s" has no published version yet: publish_library first`, id)
+		text = fmt.Sprintf(`library "%s" has no published version yet: publish_library first`, id)
 	case errors.Is(err, ErrLoadItself):
-		return fmt.Errorf(`"%s" is the library itself: its components are used directly (create_instance without libraryId)`, id)
+		text = fmt.Sprintf(`"%s" is the library itself: its components are used directly (create_instance without libraryId)`, id)
 	case errors.Is(err, ErrNoLibraryUpdate):
-		return fmt.Errorf(`this workspace already uses that version of library "%s" (get_library_updates lists newer ones)`, id)
+		text = fmt.Sprintf(`this workspace already uses that version of library "%s" (get_library_updates lists newer ones)`, id)
 	case errors.Is(err, ErrUnloadToken):
-		return fmt.Errorf(`%v: call unload_library without confirmToken to get a new one`, err)
+		text = fmt.Sprintf(`%v: call unload_library without confirmToken to get a new one`, err)
 	case errors.Is(err, ErrNoComponent):
-		return fmt.Errorf(`%v: search_components lists the keys of library "%s"`, err, id)
+		text = fmt.Sprintf(`%v: search_components lists the keys of library "%s"`, err, id)
 	case errors.Is(err, ErrNothingToPublish):
-		return fmt.Errorf(`library "%s": %v; publish_library with dryRun: true shows what would go out`, id, err)
+		text = fmt.Sprintf(`library "%s": %v; publish_library with dryRun: true shows what would go out`, id, err)
+	default:
+		return err
 	}
-	return err
+	return &libraryError{text: text, cause: err}
 }
 
 func (m *MCP) addLibraryTools(add func(name string, schema *z.ObjectSchema, h func(ctx context.Context, args *jsonv.Object) (ToolResult, error))) {

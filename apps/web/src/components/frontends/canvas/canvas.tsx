@@ -168,6 +168,7 @@ function CanvasBody(props: CanvasProps) {
     const viewport = viewportRef.current;
     if (viewport) viewport.dataset.tool = last.tool;
     if (viewport && last.pixel) viewport.dataset.pixel = last.pixel.tool;
+    if (viewport && last.library) viewport.dataset.library = "";
     const arm = (on: boolean) => {
       samplingRef.current = on;
       if (!viewport) return;
@@ -202,6 +203,10 @@ function CanvasBody(props: CanvasProps) {
         if (!latest.current.capture) camera.fit();
       }
       if ((next.sampling === true) !== samplingRef.current) arm(next.sampling === true);
+      if (viewport && next.library !== before.library) {
+        if (next.library) viewport.dataset.library = "";
+        else delete viewport.dataset.library;
+      }
       if ((next.picking === true) !== pickingRef.current) armPick(next.picking === true);
       if (next.renderer !== before.renderer) {
         store.actions.setRenderer(next.renderer);

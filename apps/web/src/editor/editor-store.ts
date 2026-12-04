@@ -32,6 +32,8 @@ export type EditorState = {
   pageId: string | null;
   /** The Design system page (ADR 0019) is in view instead of the canvas; opening any page closes it. */
   designSystemOpen: boolean;
+  /** The document is a library (ADR 0007): the canvas marks its components Shared or Hidden. */
+  library: boolean;
   tool: EditorTool;
   /** 1 is 100%. The canvas reads it; until there is one, only the zoom bar writes it. */
   zoom: number;
@@ -80,6 +82,7 @@ export type EditorActions = {
   setPage: (pageId: string | null) => void;
   openDesignSystem: () => void;
   closeDesignSystem: () => void;
+  setLibrary: (library: boolean) => void;
   setTool: (tool: EditorTool) => void;
   setZoom: (zoom: number) => void;
   zoomIn: () => void;
@@ -130,6 +133,7 @@ export function initialEditorState(overrides: Partial<EditorState> = {}): Editor
     selection: [],
     pageId: null,
     designSystemOpen: false,
+    library: false,
     tool: "select",
     zoom: 1,
     fitRequest: 0,
@@ -172,6 +176,7 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
     ),
   openDesignSystem: () => setState((s) => (s.designSystemOpen ? s : { ...s, designSystemOpen: true, selection: [], following: null, pixel: null, pixelUnlink: null, pixelPlaying: false, pinPoint: null })),
   closeDesignSystem: () => setState((s) => (s.designSystemOpen ? { ...s, designSystemOpen: false } : s)),
+  setLibrary: (library) => setState((s) => (s.library === library ? s : { ...s, library })),
   setTool: (tool) => setState((s) => (s.tool === tool ? s : { ...s, tool, pinPoint: tool === "pin" ? s.pinPoint : null })),
   setZoom: (zoom) => setState((s) => (s.zoom === clampZoom(zoom) ? s : { ...s, zoom: clampZoom(zoom) })),
   zoomIn: () => setState((s) => (s.zoom >= MAX_ZOOM ? s : { ...s, zoom: clampZoom(s.zoom * ZOOM_STEP), following: null })),

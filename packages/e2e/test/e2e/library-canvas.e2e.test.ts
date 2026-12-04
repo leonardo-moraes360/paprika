@@ -177,4 +177,47 @@ describe.skipIf(!existsSync(webRoot))("E2E: biblioteca aberta no canvas (ADR 000
     expect(await page.getByRole("region", { name: "Voltar" }).count()).toBe(0);
     await page.close();
   }, 60_000);
+  it("na biblioteca, os frames-componente mostram Compartilhado ou Oculto (rascunho); num workspace, não", async () => {
+    const page = await newPage();
+    await page.goto(`${external.url}/w/${lib}`);
+    const shared = page.locator('[data-library-badge="shared"]');
+    const hidden = page.locator('[data-library-badge="hidden"]');
+    await expect.poll(() => shared.first().isVisible(), POLL).toBe(true);
+    expect(await shared.first().textContent()).toBe("Compartilhado");
+    await expect.poll(() => hidden.first().isVisible(), POLL).toBe(true);
+    expect(await hidden.first().textContent()).toBe("Oculto (rascunho)");
+    await shot(page, "biblioteca-selos");
+    await page.close();
+  }, 60_000);
+
+  it("uma versão nova aparece no painel, o diálogo mostra o que muda aqui e Atualizar troca a versão", async () => {
+    const made = structured(await agent.callTool({ name: "create_workspace", arguments: { name: "Pedidos", page: true } }));
+    const ws = made.workspace.id as string;
+    await agent.callTool({ name: "load_library", arguments: { workspaceId: ws, libraryId: lib } });
+    const inst = await agent.callTool({ name: "create_instance", arguments: { workspaceId: ws, libraryId: lib, componentId: "botao", id: "pedir", x: 80, y: 80 } });
+    expect((inst as { isError?: boolean }).isError).toBeFalsy();
+    const published = await agent.callTool({ name: "publish_library", arguments: { libraryId: lib, notes: "Cantos mais redondos." } });
+    expect((published as { isError?: boolean }).isError).toBeFalsy();
+
+    const page = await newPage();
+    await page.goto(`${external.url}/w/${ws}`);
+    const panel = page.getByRole("heading", { name: "Bibliotecas", level: 2 });
+    await expect.poll(() => panel.count(), POLL).toBe(1);
+    if ((await panel.getByRole("button").getAttribute("aria-expanded")) !== "true") await panel.getByRole("button").click();
+    const group = page.getByRole("region", { name: "Marca Paprika · v1" });
+    await expect.poll(() => group.getByRole("button", { name: "v2 disponível" }).count(), POLL).toBe(1);
+    await group.getByRole("button", { name: "v2 disponível" }).click();
+    const dialog = page.getByRole("dialog", { name: "Atualização: Marca Paprika v2" });
+    await expect.poll(() => dialog.textContent(), POLL).toContain("1 componente mudou; 1 instância neste workspace.");
+    expect(await dialog.textContent()).toContain("Cantos mais redondos.");
+    await shot(page, "biblioteca-atualizar");
+
+    await dialog.getByRole("button", { name: "Atualizar" }).click();
+    await expect.poll(() => dialog.count(), POLL).toBe(0);
+    await expect.poll(() => page.getByText("Marca Paprika atualizada para a v2").count(), POLL).toBe(1);
+    await expect.poll(() => page.getByRole("region", { name: "Marca Paprika · v2" }).count(), POLL).toBe(1);
+    const ups = structured(await agent.callTool({ name: "get_library_updates", arguments: { workspaceId: ws } })).libraries;
+    expect(ups[0]).toMatchObject({ libraryId: lib, current: 2 });
+    await page.close();
+  }, 60_000);
 });

@@ -36,6 +36,7 @@ describe("editor store", () => {
       pixelPlaying: false,
       pixelLoop: true,
       designSystemOpen: false,
+      library: false,
     });
   });
 

@@ -8,7 +8,13 @@ export type ComponentEntry = {
   libraryId?: string;
 };
 
-export type ComponentGroup = { id: string; title: string; items: readonly ComponentEntry[] };
+export type ComponentGroup = {
+  id: string;
+  title: string;
+  items: readonly ComponentEntry[];
+  /** A newer version of this library is on offer (not skipped): its number. */
+  update?: number;
+};
 
 export type LibrariesPanelProps = {
   open: boolean;
@@ -24,5 +30,7 @@ export type LibrariesPanelProps = {
   onLoadLibrary: () => void;
   /** Puts an instance in the page in view (the keyboard way to what dragging does). */
   onInsert: (entry: ComponentEntry) => void;
+  /** Opens the update of a group's library (`ComponentGroup.update`). Absent, no button. */
+  onReviewUpdate?: (groupId: string) => void;
   className?: string;
 };

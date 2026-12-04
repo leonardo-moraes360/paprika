@@ -453,6 +453,38 @@ describe("the layers menu", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
+  it("in a library, a component's label says Shared, or Hidden for libraryHidden; the viewport says when it is a library", () => {
+    const doc = applyOps(everyKindDocument(), [{ op: "create", parentId: "page", node: { type: "frame", id: "draft", name: "Draft", x: 400, y: 500, width: 40, height: 40, component: true, libraryHidden: true } }] as Op[]).doc;
+    const { feed, viewport, container } = mount(doc, { library: true });
+    expect(viewport).toHaveAttribute("data-library");
+    expect(container.querySelector('[data-frame-label="btn"] [data-library-badge]')).toHaveTextContent("Shared");
+    expect(container.querySelector('[data-frame-label="draft"] [data-library-badge="hidden"]')).toHaveTextContent("Hidden (draft)");
+    act(() => feed.update({ library: false }));
+    expect(viewport).not.toHaveAttribute("data-library");
+  });
+
+  it("offers Open in library for an instance of a library component, and only then", async () => {
+    const doc = applyOps(everyKindDocument(), [
+      { op: "create", node: { type: "page", id: "sys", name: "Libraries", system: "libraries" } },
+      { op: "create", parentId: "sys", node: { type: "frame", id: "lc", name: "Button", width: 80, height: 30, component: true, libraryRef: { libraryId: "lib1", key: "btn", version: 2 } } },
+      { op: "create", parentId: "page", node: { type: "frame", id: "li", name: "Pay", instanceOf: "lc", x: 600, y: 600 } },
+    ] as Op[]).doc;
+    const feed = createCanvasFeed({ doc, pageId: "page" });
+    const onOpenLibrary = vi.fn();
+    const view = render(<Canvas feed={feed} defaults={testDefaults} onSelect={() => {}} onApply={() => Promise.resolve(true)} onOpenLibrary={onOpenLibrary} />);
+    const world = view.getByTestId("canvas-world");
+    under = [node(world, "li")];
+    fireEvent.contextMenu(view.getByTestId("viewport"), { clientX: 10, clientY: 10 });
+    let menu = await screen.findByRole("menu");
+    await user().click(within(menu).getByRole("menuitem", { name: "Open in library" }));
+    expect(onOpenLibrary).toHaveBeenCalledWith("li");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    under = [node(world, "home")];
+    fireEvent.contextMenu(view.getByTestId("viewport"), { clientX: 10, clientY: 10 });
+    menu = await screen.findByRole("menu");
+    expect(within(menu).queryByRole("menuitem", { name: "Open in library" })).toBeNull();
+  });
+
   it("copy link copies the selection, or the topmost layer under the pointer when nothing is selected", async () => {
     const { world, onCopyLink, viewport, feed } = mount();
     under = [node(world, "home")];

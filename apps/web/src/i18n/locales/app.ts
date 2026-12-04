@@ -6,6 +6,8 @@ export const appEn = {
     local: "In this workspace",
     loaded_one: "Library loaded",
     loaded_other: "{{count}} libraries loaded",
+    updated: "{{name}} updated to v{{version}}",
+    skipped: "v{{version}} of {{name}} skipped",
   },
   libraryPublished: "Version {{version}} of {{name}} published",
   libraryReadOnly: {
@@ -175,6 +177,7 @@ export const appEn = {
       toFrameCopy: "Edit the component",
       delete: "Delete",
       copyLink: "Copy link",
+      openLibrary: "Open in library",
     },
     tools: {
       select: "Select",
@@ -328,6 +331,8 @@ export const appPtBR: typeof appEn = {
     local: "Deste workspace",
     loaded_one: "Biblioteca carregada",
     loaded_other: "{{count}} bibliotecas carregadas",
+    updated: "{{name}} atualizada para a v{{version}}",
+    skipped: "v{{version}} de {{name}} pulada",
   },
   libraryPublished: "Versão {{version}} de {{name}} publicada",
   libraryReadOnly: {
@@ -497,6 +502,7 @@ export const appPtBR: typeof appEn = {
       toFrameCopy: "Edite o componente",
       delete: "Apagar",
       copyLink: "Copiar link",
+      openLibrary: "Abrir na biblioteca",
     },
     tools: {
       select: "Selecionar",

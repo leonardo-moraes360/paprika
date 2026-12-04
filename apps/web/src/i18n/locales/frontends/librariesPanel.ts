@@ -1,5 +1,6 @@
 export const librariesPanelEn = {
   title: "Libraries",
+  update: "v{{version}} available",
   load: "Load library",
   loadEllipsis: "Load library…",
   search: "Search components",
@@ -12,6 +13,7 @@ export const librariesPanelEn = {
 
 export const librariesPanelPtBR = {
   title: "Bibliotecas",
+  update: "v{{version}} disponível",
   load: "Carregar biblioteca",
   loadEllipsis: "Carregar biblioteca…",
   search: "Buscar componentes",

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { EditorHeaderLibrary } from "@/components/frontends/editor-header";
 import { LibraryPublishDialog } from "@/components/frontends/library-publish";
@@ -7,6 +7,7 @@ import { errorText } from "@/data/api";
 import { useLive } from "@/data/live";
 import { useLibrary, useLibraryActions, useLibraryFollow, useLibraryPublishPreview } from "@/data/queries/libraries";
 import { showStatusToast } from "@/lib/notify";
+import { useEditorActions } from "../editor-store";
 
 /**
  * For `header.tsx`: when the document in view is a library (ADR 0007), the badge, the changes since its last
@@ -18,6 +19,8 @@ export function useLibraryHeader() {
   const { data: info } = useLibrary(docId);
   const libraryId = info ? info.id : null;
   useLibraryFollow(libraryId);
+  const { setLibrary } = useEditorActions();
+  useEffect(() => setLibrary(libraryId !== null), [setLibrary, libraryId]);
   const preview = useLibraryPublishPreview(libraryId);
   const actions = useLibraryActions();
   const [open, setOpen] = useState(false);
