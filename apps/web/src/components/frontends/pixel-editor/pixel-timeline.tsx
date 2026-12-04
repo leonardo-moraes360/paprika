@@ -1,7 +1,9 @@
+import { spritePlayOrder } from "@paprika/core";
 import {
   Copy,
   Eye,
   EyeOff,
+  Film,
   Layers,
   Lock,
   LockOpen,
@@ -11,6 +13,7 @@ import {
   SkipBack,
   SkipForward,
   SlidersHorizontal,
+  Tag,
   Trash2,
 } from "lucide-react";
 import { useRef, type CSSProperties, type KeyboardEvent } from "react";
@@ -23,6 +26,7 @@ import { Select } from "@/components/ui/select";
 import { Toolbar, ToolbarSeparator } from "@/components/ui/toolbar-group";
 import { ToolbarButton } from "@/components/ui/toolbar-button";
 import { cn } from "@/lib/utils";
+import { TagEditorPopover } from "./tag-editor-popover";
 import {
   PIXEL_MAX_DURATION,
   PIXEL_PLAYBACK_SPEEDS,
@@ -30,6 +34,8 @@ import {
   type PixelTimelineProps,
   type PixelTimelineTag,
 } from "./types";
+
+const ALL_TAGS = "\u0000all";
 
 const ARROWS: Record<string, string> = {
   forward: "→",
@@ -49,6 +55,8 @@ export function PixelTimeline({
   onion,
   onionSettings,
   speed = 1,
+  activeTag = null,
+  previewOpen = false,
   onSelect,
   onFrameChange,
   onPlayingChange,
@@ -56,6 +64,9 @@ export function PixelTimeline({
   onOnionChange,
   onOnionSettingsChange,
   onSpeedChange,
+  onActiveTagChange,
+  onTagsChange,
+  onPreviewOpenChange,
   onAddFrame,
   onDuplicateFrame,
   onDeleteFrame,
@@ -67,11 +78,21 @@ export function PixelTimeline({
   const { t } = useTranslation();
   const grid = useRef<HTMLDivElement>(null);
   const count = durations.length;
-  const totalMs = durations.reduce((acc, d) => acc + d, 0);
+  const selectedTag =
+    activeTag !== null ? tags.find((tg) => tg.name === activeTag) : undefined;
+  const seq = (() => {
+    if (!selectedTag) return Array.from({ length: count }, (_, i) => i);
+    const lo = Math.max(0, Math.min(count - 1, Math.min(selectedTag.from, selectedTag.to)));
+    const hi = Math.max(0, Math.min(count - 1, Math.max(selectedTag.from, selectedTag.to)));
+    const base = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+    return spritePlayOrder(base, selectedTag.direction);
+  })();
+  const totalMs = seq.reduce((acc, f) => acc + (durations[f] ?? 100), 0);
   const fps =
     totalMs > 0
-      ? Math.round(((count * 1000 * speed) / totalMs) * 10) / 10
+      ? Math.round(((seq.length * 1000 * speed) / totalMs) * 10) / 10
       : 0;
+  const tagNames = tags.map((tg) => tg.name);
   const columns: CSSProperties = {
     gridTemplateColumns: `minmax(9rem, 11rem) repeat(${count}, 1.75rem)`,
   };
@@ -334,6 +355,58 @@ export function PixelTimeline({
             ) : null}
           </>
         ) : null}
+        {(onActiveTagChange && tags.length > 0) ||
+        onTagsChange ||
+        onPreviewOpenChange ? (
+          <>
+            <ToolbarSeparator />
+            {onActiveTagChange && tags.length > 0 ? (
+              <Select
+                aria-label={t("frontends.pixelEditor.timeline.tagFilter")}
+                options={[
+                  {
+                    value: ALL_TAGS,
+                    label: t("frontends.pixelEditor.timeline.allTags"),
+                  },
+                  ...tags.map((tg) => ({
+                    value: tg.name,
+                    label: `${tg.name} ${ARROWS[tg.direction]}${tg.repeat ? ` ×${tg.repeat}` : ""}`,
+                  })),
+                ]}
+                value={selectedTag ? selectedTag.name : ALL_TAGS}
+                onValueChange={(next) => {
+                  if (!next) return;
+                  onActiveTagChange(next === ALL_TAGS ? null : next);
+                }}
+                fieldClassName="w-32 shrink-0"
+              />
+            ) : null}
+            {onTagsChange ? (
+              <TagEditorPopover
+                existingNames={tagNames}
+                frameCount={count}
+                defaultFrame={frame}
+                onSave={(created) => onTagsChange([...tags, created])}
+                trigger={
+                  <ToolbarButton
+                    aria-label={t("frontends.pixelEditor.timeline.addTag")}
+                  >
+                    <Tag aria-hidden="true" />
+                  </ToolbarButton>
+                }
+              />
+            ) : null}
+            {onPreviewOpenChange ? (
+              <IconToggle
+                aria-label={t("frontends.pixelEditor.timeline.previewToggle")}
+                pressed={previewOpen}
+                onPressedChange={(on) => onPreviewOpenChange(on)}
+              >
+                <Film aria-hidden="true" />
+              </IconToggle>
+            ) : null}
+          </>
+        ) : null}
       </Toolbar>
       <div className="min-h-0 overflow-auto border-t border-line pt-2">
         <div
@@ -353,22 +426,74 @@ export function PixelTimeline({
                 className="relative h-5"
                 style={{ gridColumn: `2 / span ${count}` }}
               >
-                {tags.map((tag) => (
-                  <span
-                    key={`${tag.name}:${tag.from}`}
-                    title={tagLabel(tag)}
-                    aria-label={tagLabel(tag)}
-                    role="note"
-                    data-pixel-tag={tag.name}
-                    className="absolute top-0 flex h-5 items-center truncate rounded-xs border border-select bg-select-soft px-1.5 text-xs font-semibold text-select-soft-ink"
-                    style={{
-                      insetInlineStart: `calc(${Math.min(tag.from, tag.to)} * 1.75rem)`,
-                      width: `calc(${Math.abs(tag.to - tag.from) + 1} * 1.75rem)`,
-                    }}
-                  >
-                    {tag.name} {ARROWS[tag.direction]}
-                  </span>
-                ))}
+                {tags.map((tag, idx) => {
+                  const isActive = selectedTag?.name === tag.name;
+                  const pillText = `${tag.name} ${ARROWS[tag.direction]}${tag.repeat ? ` ×${tag.repeat}` : ""}`;
+                  const pillStyle: CSSProperties = {
+                    insetInlineStart: `calc(${Math.min(tag.from, tag.to)} * 1.75rem)`,
+                    width: `calc(${Math.abs(tag.to - tag.from) + 1} * 1.75rem)`,
+                  };
+                  const pillClass = cn(
+                    "absolute top-0 flex h-5 items-center truncate rounded-xs border px-1.5 text-xs font-semibold",
+                    isActive
+                      ? "border-select-brand bg-select-soft text-select-soft-ink"
+                      : "border-select bg-select-soft text-select-soft-ink",
+                  );
+                  if (!onTagsChange) {
+                    return (
+                      <span
+                        key={`${tag.name}:${tag.from}`}
+                        title={tagLabel(tag)}
+                        aria-label={tagLabel(tag)}
+                        role="note"
+                        data-pixel-tag={tag.name}
+                        className={pillClass}
+                        style={pillStyle}
+                      >
+                        {pillText}
+                      </span>
+                    );
+                  }
+                  return (
+                    <TagEditorPopover
+                      key={`${tag.name}:${tag.from}`}
+                      tag={tag}
+                      existingNames={tagNames}
+                      frameCount={count}
+                      defaultFrame={frame}
+                      onSave={(updated) => {
+                        const next = tags.map((cur, i) =>
+                          i === idx ? updated : cur,
+                        );
+                        onTagsChange(next);
+                        if (activeTag === tag.name && updated.name !== tag.name) {
+                          onActiveTagChange?.(updated.name);
+                        }
+                      }}
+                      onDelete={() => {
+                        onTagsChange(tags.filter((_, i) => i !== idx));
+                      }}
+                      trigger={
+                        <button
+                          type="button"
+                          title={tagLabel(tag)}
+                          aria-label={t(
+                            "frontends.pixelEditor.timeline.editTag",
+                            { name: tag.name },
+                          )}
+                          data-pixel-tag={tag.name}
+                          className={cn(
+                            pillClass,
+                            "cursor-pointer text-start focus-visible:outline-2 focus-visible:outline-select",
+                          )}
+                          style={pillStyle}
+                        >
+                          {pillText}
+                        </button>
+                      }
+                    />
+                  );
+                })}
               </div>
             </div>
           ) : null}

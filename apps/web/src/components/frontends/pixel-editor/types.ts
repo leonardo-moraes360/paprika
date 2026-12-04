@@ -48,7 +48,18 @@ export type PixelTimelineTag = {
   from: number;
   to: number;
   direction: "forward" | "reverse" | "pingpong" | "pingpong_reverse";
+  repeat?: number;
 };
+
+export const PIXEL_TAG_DIRECTIONS = [
+  "forward",
+  "reverse",
+  "pingpong",
+  "pingpong_reverse",
+] as const;
+
+export const PIXEL_PREVIEW_SCALES = [1, 2, 4] as const;
+export type PixelPreviewScale = (typeof PIXEL_PREVIEW_SCALES)[number];
 
 export type PixelOnionOptions = {
   before: number;
@@ -71,6 +82,8 @@ export type PixelTimelineProps = {
   onion: boolean;
   onionSettings?: PixelOnionOptions;
   speed?: number;
+  activeTag?: string | null;
+  previewOpen?: boolean;
   onSelect: (layerId: string, frame: number) => void;
   onFrameChange: (frame: number) => void;
   onPlayingChange: (playing: boolean) => void;
@@ -78,6 +91,9 @@ export type PixelTimelineProps = {
   onOnionChange: (onion: boolean) => void;
   onOnionSettingsChange?: (patch: Partial<PixelOnionOptions>) => void;
   onSpeedChange?: (speed: number) => void;
+  onActiveTagChange?: (tag: string | null) => void;
+  onTagsChange?: (tags: readonly PixelTimelineTag[]) => void;
+  onPreviewOpenChange?: (open: boolean) => void;
   onAddFrame?: () => void;
   onDuplicateFrame?: () => void;
   onDeleteFrame?: () => void;

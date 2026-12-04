@@ -119,6 +119,7 @@ export function pixelTimeline(
       from: t.from,
       to: t.to,
       direction: t.direction ?? "forward",
+      ...(t.repeat !== undefined ? { repeat: t.repeat } : {}),
     })),
   };
 }
@@ -140,7 +141,8 @@ export function samePixelTimeline(
         t.name === b.tags[i]!.name &&
         t.from === b.tags[i]!.from &&
         t.to === b.tags[i]!.to &&
-        t.direction === b.tags[i]!.direction,
+        t.direction === b.tags[i]!.direction &&
+        t.repeat === b.tags[i]!.repeat,
     ) &&
     a.layers.length === b.layers.length &&
     a.layers.every((l, i) => {
