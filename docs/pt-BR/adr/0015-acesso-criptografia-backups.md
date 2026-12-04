@@ -4,6 +4,7 @@
 
 - **Status:** Aceito (decisões do mantenedor, 2026-12-02; ainda não implementado, ver o plano revisado)
 - **Data:** 2026-12-02
+- **Seguido por:** [ADR 0021](0021-conta-chaves-backups.md) (2026-12-04): restaurar backup, chaveiro no desktop, escopo dos tokens por agente e os itens do backlog (seção AK).
 - **Código hoje:** `server/internal/server/http.go` (`AllowedRequest`, `/mcp`), `server/internal/server/mcp_token.go`, `server/cmd/paprika/serve.go`, `server/internal/team/team.go` (`/api/team/*`), `crates/sync/src/keys.rs`, `compose*.yaml`
 
 ## Contexto
