@@ -21,6 +21,7 @@ describe("editor store", () => {
       renderer: "dom",
       rendererStatus: { backend: "idle", detail: "" },
       rightTab: "properties",
+      pixelRightTab: "palette",
       dialogs: { history: false, pins: false, export: false, import: false, agents: false },
       hoveredId: null,
       pinId: null,
@@ -31,7 +32,7 @@ describe("editor store", () => {
       following: null,
       picker: null,
       pixel: null,
-      pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false },
+      pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false, rig: true },
       pixelUnlink: null,
       pixelPlaying: false,
       pixelLoop: true,
@@ -141,10 +142,18 @@ describe("editor store", () => {
       actions.setTool("rect");
       actions.setRenderer("gpu");
       actions.setRightTab("team");
+      actions.setPixelRightTab("rig");
       actions.setHovered("n1");
       actions.setPin("pin1");
     });
-    expect(store.state).toMatchObject({ tool: "rect", renderer: "gpu", rightTab: "team", hoveredId: "n1", pinId: "pin1" });
+    expect(store.state).toMatchObject({
+      tool: "rect",
+      renderer: "gpu",
+      rightTab: "team",
+      pixelRightTab: "rig",
+      hoveredId: "n1",
+      pinId: "pin1",
+    });
   });
 
   it("a component re-renders only for the slice it reads, and each editor has its own state", () => {

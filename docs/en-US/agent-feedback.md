@@ -1462,3 +1462,14 @@ Task: draw the full-page login screens (profile, recovery codes, agent, unlock, 
 | 339 | Read the board's lint | 25 `small-text` warnings for 11 px helper text that the board uses on purpose | Let a board script mark a subtree as documentation (`lintIgnore` on the root inherited by its children) | P3 |
 
 - Fine: `redrawBoardPage` redrew both themes in one run, and `render_screenshot` of each root gave the PNGs with no browser in the cloud.
+
+## 2026-12-04 · Pixel rigging UI board (ADR 0022, local Paprika over MCP)
+
+Task: draw the Pixel Rigging UI (dark and light 1440×860 frames showing the floating bar skeleton toggle, canvas FK overlay, right-panel Palette/Rig segmented control, bone tree, rest setup, per-frame pose, layer bindings, bake actions, and timeline pose diamond) on a new page `ADR-0022 · Pixel Rigging` of the `Paprika` workspace (`ybtt2h84fl`), then screenshot both frames into `docs/en-US/assets/boards/ADR-0022/`.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 340 | Add a new page and draw two frames in a 53k-node workspace | `create_page` and `create_nodes` on `ybtt2h84fl` took over two minutes each because full-workspace validation/serialization runs across all pages on every write | Validate and serialize only the dirty page(s) on single-page mutations (`create_page`, `create_nodes` scoped to one `parentId` page) | P2 |
+| 341 | Draw bone-tree connectors and icons in text labels | `render_screenshot` warned about missing glyphs for Unicode box-drawing / symbol characters (`└`, `🦴`) in Inter, which rendered as tofu boxes until replaced with ASCII/vector shapes | Have `lint_design` flag codepoints missing from the embedded fonts (same root as #327) | P3 |
+
+- Fine: passing `workspaceId: "ybtt2h84fl"` kept the maintainer's active workspace untouched, and `render_screenshot` produced crisp 1440×860 dark and light PNGs directly.

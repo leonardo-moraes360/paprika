@@ -35,6 +35,7 @@ export function PixelTimeline({
   layers,
   durations,
   tags,
+  posedFrames,
   frame,
   layerId,
   playing,
@@ -262,7 +263,17 @@ export function PixelTimeline({
                     : "font-medium text-fg",
                 )}
               >
-                <span>{f + 1}</span>
+                <span className="flex items-center gap-0.5">
+                  {f + 1}
+                  {posedFrames?.[f] ? (
+                    <span
+                      data-pixel-posed={f}
+                      title={t("frontends.pixelEditor.timeline.posed")}
+                      aria-hidden="true"
+                      className="inline-block size-1.5 rotate-45 bg-select"
+                    />
+                  ) : null}
+                </span>
                 <span className="text-[10px] font-normal text-muted">{ms}</span>
               </button>
             ))}

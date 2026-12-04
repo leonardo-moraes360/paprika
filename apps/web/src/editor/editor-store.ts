@@ -14,6 +14,9 @@ export type EditorTool = (typeof editorTools)[number];
 export const editorRightTabs = ["properties", "team"] as const;
 export type EditorRightTab = (typeof editorRightTabs)[number];
 
+export const editorPixelTabs = ["palette", "rig"] as const;
+export type EditorPixelTab = (typeof editorPixelTabs)[number];
+
 /** `cpu` and `gpu` are the WASM renderer with that backend forced; the old single `wasm` value is read by `renderer-preference`. */
 export type EditorRenderer = "dom" | "cpu" | "gpu";
 
@@ -62,6 +65,7 @@ export type EditorState = {
   picker: ((id: string | null) => boolean) | null;
   pixel: CanvasPixelEdit | null;
   pixelPrefs: PixelPrefs;
+  pixelRightTab: EditorPixelTab;
   pixelUnlink: PixelUnlinkAsk | null;
   pixelPlaying: boolean;
   pixelLoop: boolean;
@@ -69,7 +73,7 @@ export type EditorState = {
 
 export type PixelUnlinkAsk = { frame: number; link: number; answer: (ok: boolean) => void };
 
-export type PixelPrefs = Pick<CanvasPixelEdit, "tool" | "brush" | "grid" | "onion">;
+export type PixelPrefs = Pick<CanvasPixelEdit, "tool" | "brush" | "grid" | "onion"> & { rig: boolean };
 
 export type PinPoint = { nodeId: string | null; region: { x: number; y: number; width: number; height: number } };
 export type FocusRequest = { seq: number; nodes?: readonly string[]; box?: { x: number; y: number; width: number; height: number } };
@@ -114,6 +118,7 @@ export type EditorActions = {
   enterPixels: (edit: Pick<CanvasPixelEdit, "spriteId" | "layerId" | "frame" | "primary" | "secondary">) => void;
   exitPixels: () => void;
   setPixel: (patch: Partial<Omit<CanvasPixelEdit, "spriteId">>) => void;
+  setPixelRightTab: (tab: EditorPixelTab) => void;
   swapPixelColors: () => void;
   askUnlink: (ask: PixelUnlinkAsk) => void;
   closeUnlink: () => void;
@@ -150,7 +155,8 @@ export function initialEditorState(overrides: Partial<EditorState> = {}): Editor
     following: null,
     picker: null,
     pixel: null,
-    pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false },
+    pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false, rig: true },
+    pixelRightTab: "palette",
     pixelUnlink: null,
     pixelPlaying: false,
     pixelLoop: true,
@@ -204,14 +210,15 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
     })),
   beginPicking: (onNode) => setState((s) => ({ ...s, picker: onNode, sampler: null })),
   endPicking: () => setState((s) => (s.picker === null ? s : { ...s, picker: null })),
-  enterPixels: (edit) => setState((s) => ({ ...s, pixel: { ...s.pixelPrefs, ...edit }, selection: [edit.spriteId], tool: "select", sampler: null, picker: null, pinPoint: null })),
+  enterPixels: (edit) => setState((s) => ({ ...s, pixel: { ...s.pixelPrefs, boneId: null, ...edit }, selection: [edit.spriteId], tool: "select", sampler: null, picker: null, pinPoint: null })),
   exitPixels: () => setState((s) => (s.pixel === null ? s : { ...s, pixel: null, pixelUnlink: null, pixelPlaying: false })),
   setPixel: (patch) =>
     setState((s) => {
       if (!s.pixel || Object.entries(patch).every(([k, v]) => s.pixel![k as keyof CanvasPixelEdit] === v)) return s;
       const pixel = { ...s.pixel, ...patch };
-      return { ...s, pixel, pixelPrefs: { tool: pixel.tool, brush: pixel.brush, grid: pixel.grid, onion: pixel.onion } };
+      return { ...s, pixel, pixelPrefs: { tool: pixel.tool, brush: pixel.brush, grid: pixel.grid, onion: pixel.onion, rig: pixel.rig ?? true } };
     }),
+  setPixelRightTab: (pixelRightTab) => setState((s) => (s.pixelRightTab === pixelRightTab ? s : { ...s, pixelRightTab })),
   swapPixelColors: () => setState((s) => (s.pixel ? { ...s, pixel: { ...s.pixel, primary: s.pixel.secondary, secondary: s.pixel.primary } } : s)),
   askUnlink: (pixelUnlink) => setState((s) => (s.pixel ? { ...s, pixelUnlink } : s)),
   setPixelPlaying: (pixelPlaying) => setState((s) => (s.pixelPlaying === pixelPlaying || (pixelPlaying && !s.pixel) ? s : { ...s, pixelPlaying })),

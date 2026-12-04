@@ -25,6 +25,7 @@ import {
   PixelBarRegion,
   PixelGuard,
   PixelPaletteRegion,
+  PixelRigRegion,
   PixelTimelineRegion,
   PixelUnlinkRegion,
 } from "./pixel";
@@ -99,6 +100,7 @@ async function mount() {
         <PixelGuard />
         <PixelBarRegion />
         <PixelPaletteRegion />
+        <PixelRigRegion />
         <PixelTimelineRegion />
         <PixelUnlinkRegion />
       </>
@@ -342,6 +344,54 @@ describe("pixel edit mode in the editor", () => {
         },
       ],
       "change frame duration",
+    ]);
+    m.unmount();
+  });
+
+  it("adds a root bone from PixelRigRegion and toggles the skeleton overlay from PixelBarRegion", async () => {
+    const user = userEvent.setup();
+    const m = await mount();
+    act(() =>
+      m.actions().enterPixels({
+        spriteId: "s",
+        layerId: "l0",
+        frame: 0,
+        primary: 1,
+        secondary: 0,
+      }),
+    );
+
+    const skelToggle = screen.getByRole("checkbox", { name: "Skeleton" });
+    expect(skelToggle).toBeChecked();
+    await user.click(skelToggle);
+    expect(m.state().pixel?.rig).toBe(false);
+
+    const socket = m.rig.sockets.last;
+    await user.click(screen.getByRole("button", { name: "Add root bone" }));
+    const sent = socket.sentOf("ops");
+    const addCall = sent.find((o) => o.label === "add bone");
+    expect(addCall).toBeDefined();
+    expect(addCall?.ops).toEqual([
+      {
+        op: "update",
+        id: "s",
+        props: {
+          rig: {
+            bones: [
+              {
+                id: "bone-1",
+                name: "Root",
+                parentId: null,
+                x: 2,
+                y: 1,
+                rotation: -90,
+                length: 2,
+              },
+            ],
+            poses: {},
+          },
+        },
+      },
     ]);
     m.unmount();
   });

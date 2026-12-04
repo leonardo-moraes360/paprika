@@ -3,9 +3,16 @@ import { useTranslation } from "react-i18next";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { useLive } from "@/data/live";
 import { RegionProfiler } from "@/perf";
-import { editorRightTabs, useEditor, useEditorActions, type EditorRightTab } from "../editor-store";
+import {
+  editorPixelTabs,
+  editorRightTabs,
+  useEditor,
+  useEditorActions,
+  type EditorPixelTab,
+  type EditorRightTab,
+} from "../editor-store";
 import { Activity } from "./activity";
-import { PixelPaletteRegion } from "./pixel";
+import { PixelPaletteRegion, PixelRigRegion } from "./pixel";
 import { Properties, usePanelLibrary } from "./properties";
 import { TeamPanel } from "./team";
 
@@ -26,6 +33,22 @@ function RightTabs({ value }: { value: EditorRightTab }) {
   );
 }
 
+function PixelRightTabs({ value }: { value: EditorPixelTab }) {
+  const { t } = useTranslation();
+  const { setPixelRightTab } = useEditorActions();
+  return (
+    <div className="bg-panel px-2 pt-2 pb-1">
+      <SegmentedControl stretch aria-label={t("app.shell.pixelTabs.label")} value={value} onValueChange={(next) => setPixelRightTab(next as EditorPixelTab)}>
+        {editorPixelTabs.map((id) => (
+          <SegmentedControlItem key={id} value={id}>
+            {t(`app.shell.pixelTabs.${id}`)}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+    </div>
+  );
+}
+
 /**
  * The right panel: the properties panel, with the tabs in its `header` slot when there is a team, or the team panel
  * under the same tabs while the team tab is picked. Without a team there are no tabs and no team tab.
@@ -33,6 +56,7 @@ function RightTabs({ value }: { value: EditorRightTab }) {
 export function RightPanel() {
   const hasTeam = useLive((s) => s.team != null);
   const tab = useEditor((s) => s.rightTab);
+  const pixelTab = useEditor((s) => s.pixelRightTab);
   const library = usePanelLibrary();
   const pixel = useEditor((s) => s.pixel !== null);
   const showTeam = hasTeam && tab === "team";
@@ -48,10 +72,19 @@ export function RightPanel() {
   const tabs = useMemo(() => (hasTeam ? <RightTabs value={showTeam ? "team" : "properties"} /> : null), [hasTeam, showTeam]);
   if (pixel)
     return (
-      <div className="flex h-full min-h-0 flex-col">
-        <RegionProfiler id="pixel-palette">
-          <PixelPaletteRegion />
-        </RegionProfiler>
+      <div className="flex h-full min-h-0 flex-col bg-panel">
+        <PixelRightTabs value={pixelTab} />
+        <div className="min-h-0 flex-1">
+          {pixelTab === "rig" ? (
+            <RegionProfiler id="pixel-rig">
+              <PixelRigRegion />
+            </RegionProfiler>
+          ) : (
+            <RegionProfiler id="pixel-palette">
+              <PixelPaletteRegion />
+            </RegionProfiler>
+          )}
+        </div>
       </div>
     );
   return (
