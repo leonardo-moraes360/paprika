@@ -8,6 +8,7 @@ import { useThemePreference } from "@/lib/use-theme-preference";
 import { useAssignPresenceTones } from "../collab";
 import { useEditor } from "../editor-store";
 import { useAgentsHeader } from "./agents";
+import { useLibraryHeader } from "./library";
 import { usePinsHeader } from "./pins";
 import { useTeamHeader } from "./team";
 
@@ -22,7 +23,7 @@ function usePageName() {
 }
 
 /**
- * Path (workspaces, this workspace, this page), the pins and the team chip, the roster of the agents (its own region
+ * Path (workspaces, or libraries for a library, this document, this page), the library badge and "Publish version", the pins and the team chip, the roster of the agents (its own region
  * inside the header: it counts the active ones on a clock of its own), the connection, the language and the theme.
  * Each number has ONE source: the pins and the team come from the hooks of their regions, the agents from the roster.
  */
@@ -35,24 +36,35 @@ export function Header() {
   const { agents, renderAgents } = useAgentsHeader();
   const { pins, pinsForYou, onPinsClick } = usePinsHeader();
   const { team, onTeamClick } = useTeamHeader();
+  const { library, dialog } = useLibraryHeader();
+  const isLibrary = library !== null;
   const [theme, setTheme] = useThemePreference();
   useAssignPresenceTones();
 
   const path = useMemo<EditorHeaderCrumb[]>(() => {
     const crumbs: EditorHeaderCrumb[] = [
-      {
-        label: t("app.workspaces"),
-        href: "/",
-        onSelect: (event) => {
-          event.preventDefault();
-          void navigate({ to: "/" });
-        },
-      },
+      isLibrary
+        ? {
+            label: t("app.libraries"),
+            href: "/?view=libraries",
+            onSelect: (event) => {
+              event.preventDefault();
+              void navigate({ to: "/", search: { view: "libraries" } });
+            },
+          }
+        : {
+            label: t("app.workspaces"),
+            href: "/",
+            onSelect: (event) => {
+              event.preventDefault();
+              void navigate({ to: "/" });
+            },
+          },
       { label: name || t("app.untitled") },
     ];
     if (pageName) crumbs.push({ label: pageName });
     return crumbs;
-  }, [t, name, pageName, navigate]);
+  }, [t, name, pageName, navigate, isLibrary]);
 
   return (
     <>
@@ -65,6 +77,7 @@ export function Header() {
         onPinsClick={onPinsClick}
         agents={connected ? agents : 0}
         renderAgents={renderAgents}
+        library={library}
         team={team}
         onTeamClick={onTeamClick}
         connected={connected}
@@ -74,6 +87,7 @@ export function Header() {
         theme={theme}
         onThemeChange={setTheme}
       />
+      {dialog}
     </>
   );
 }

@@ -1,2 +1,2 @@
 export { EditorHeader } from "./editor-header";
-export type { EditorHeaderCrumb, EditorHeaderLanguage, EditorHeaderProps, EditorHeaderTeam, EditorHeaderTheme } from "./types";
+export type { EditorHeaderCrumb, EditorHeaderLanguage, EditorHeaderLibrary, EditorHeaderProps, EditorHeaderTeam, EditorHeaderTheme } from "./types";

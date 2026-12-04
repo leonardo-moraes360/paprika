@@ -162,4 +162,25 @@ describe("EditorHeader", () => {
     await user.click(screen.getByRole("button", { name: "Language: EN" }));
     expect(screen.getByRole("menuitemradio", { name: "English" })).toBeInTheDocument();
   });
+
+  it("a library shows its badge, its changes since the last version and Publish version", async () => {
+    const onPublish = vi.fn();
+    const { rerender } = setup({ library: { version: 3, changes: 4, onPublish } });
+    const header = screen.getByRole("banner", { name: "Editor header" });
+    expect(within(header).queryByRole("img", { name: "Paprika" })).not.toBeInTheDocument();
+    expect(within(header).getByTestId("library-badge")).toHaveTextContent("Library");
+    expect(within(header).getByTestId("library-status")).toHaveTextContent("4 changes since v3");
+    await userEvent.click(within(header).getByRole("button", { name: "Publish version" }));
+    expect(onPublish).toHaveBeenCalledTimes(1);
+    const base = { path, connected: true, language: "en", theme: "system" as const, onLanguageChange: vi.fn(), onThemeChange: vi.fn() };
+    rerender(<EditorHeader {...base} library={{ version: 3, changes: 0, onPublish }} />);
+    expect(screen.getByTestId("library-status")).toHaveTextContent("Up to date with v3");
+    rerender(<EditorHeader {...base} library={{ version: 0, changes: 2, onPublish }} />);
+    expect(screen.getByTestId("library-status")).toHaveTextContent("Not published yet");
+    rerender(<EditorHeader {...base} library={{ version: 3, changes: null, onPublish }} />);
+    expect(screen.queryByTestId("library-status")).not.toBeInTheDocument();
+    rerender(<EditorHeader {...base} library={null} />);
+    expect(screen.queryByTestId("library-badge")).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Paprika" })).toBeInTheDocument();
+  });
 });

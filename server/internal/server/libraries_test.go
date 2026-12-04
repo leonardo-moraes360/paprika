@@ -329,3 +329,47 @@ func TestLibrariesHTTP(t *testing.T) {
 		t.Fatalf("open a library: %d %s", status, body)
 	}
 }
+
+func TestPublishLibraryHTTP(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	lib, page := newLibrary(t, m, "Marca")
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	status, body, _ := httpDo(t, srv, "GET", "/api/libraries/"+lib+"/publish", nil, "")
+	if status != 200 || !strings.Contains(body, `"ready":false`) || !strings.Contains(body, `"added":[]`) {
+		t.Fatalf("preview of an empty library: %d %s", status, body)
+	}
+	if status, body, _ = httpDo(t, srv, "POST", "/api/libraries/"+lib+"/publish", nil, `{}`); status != 409 {
+		t.Fatalf("publish an empty library: %d %s", status, body)
+	}
+	drawLibrary(t, m, lib, page)
+	status, body, _ = httpDo(t, srv, "GET", "/api/libraries/"+lib+"/publish", nil, "")
+	if status != 200 || !strings.Contains(body, `"ready":true`) || !strings.Contains(body, `"version":1`) || !strings.Contains(body, `"Botão primário"`) {
+		t.Fatalf("preview: %d %s", status, body)
+	}
+	status, body, _ = httpDo(t, srv, "POST", "/api/libraries/"+lib+"/publish", nil, `{"notes":"Primeira"}`)
+	if status != 200 || !strings.Contains(body, `"version":1`) || !strings.Contains(body, `"dryRun":false`) {
+		t.Fatalf("publish: %d %s", status, body)
+	}
+	if status, body, _ = httpDo(t, srv, "POST", "/api/libraries/"+lib+"/publish", nil, `{}`); status != 409 || !strings.Contains(body, "nothing changed") {
+		t.Fatalf("publish again with no change: %d %s", status, body)
+	}
+	if status, body, _ = httpDo(t, srv, "POST", "/api/libraries/"+lib+"/publish", nil, `{"notes":`+strings.Repeat(`"x`, 1)+strings.Repeat("x", 600)+`"}`); status != 400 {
+		t.Fatalf("notes over 500: %d %s", status, body)
+	}
+	vs, err := s.LibraryVersions(lib, 5)
+	if err != nil || len(vs) != 1 || vs[0].Notes != "Primeira" {
+		t.Fatalf("versions: %v %+v", err, vs)
+	}
+	if status, _, _ = httpDo(t, srv, "GET", "/api/libraries/missing/publish", nil, ""); status != 404 {
+		t.Fatalf("missing library: %d", status)
+	}
+	ws := structured(t, m, "create_workspace", obj("name", "App")).Obj("workspace").Str("id")
+	if status, _, _ = httpDo(t, srv, "POST", "/api/libraries/"+ws+"/publish", nil, `{}`); status != 400 {
+		t.Fatalf("publish a workspace: %d", status)
+	}
+}

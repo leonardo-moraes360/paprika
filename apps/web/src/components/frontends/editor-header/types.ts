@@ -22,6 +22,15 @@ export type EditorHeaderTeam = {
   access?: "commenter" | "viewer";
 };
 
+/** A library open in the editor (ADR 0007): the badge, what changed since the last version and the button that publishes one. */
+export type EditorHeaderLibrary = {
+  /** Last published version, 0 before the first. */
+  version: number;
+  /** Changes since that version; `null` while they are being counted. */
+  changes: number | null;
+  onPublish?: () => void;
+};
+
 export type EditorHeaderProps = {
   path: readonly EditorHeaderCrumb[];
   pins?: number;
@@ -32,6 +41,7 @@ export type EditorHeaderProps = {
   agentsOpen?: boolean;
   onAgentsClick?: () => void;
   renderAgents?: (trigger: ReactElement) => ReactElement;
+  library?: EditorHeaderLibrary | null;
   team?: EditorHeaderTeam | null;
   onTeamClick?: () => void;
   connected: boolean;

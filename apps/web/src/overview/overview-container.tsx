@@ -25,6 +25,8 @@ import { OverviewNotice } from "./overview-notice";
 import { openWithTransition } from "./open-transition";
 import { hasHardwareGraphics, type OpenTransitionMode, readOpenTransitionFlag, resolveOpenTransitionMode } from "./open-transition-mode";
 
+const librariesView = { kind: "libraries" } as const;
+
 function openTransitionMode(): OpenTransitionMode {
   const flag = readOpenTransitionFlag();
   return resolveOpenTransitionMode(flag, flag === "auto" && hasHardwareGraphics());
@@ -69,7 +71,9 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * the folders as projects, and every action of the cards. It never reads the live document: the list follows the
  * server through `useWorkspacesFollow`, which renders nothing, so a stream of deltas does not touch the grid.
  */
-export function OverviewContainer() {
+export type OverviewContainerProps = { /** `/?view=libraries`: start on the libraries. */ initialView?: "libraries" };
+
+export function OverviewContainer({ initialView }: OverviewContainerProps = {}) {
   const { t, i18n } = useTranslation();
   const [theme, setTheme] = useThemePreference();
   const navigate = useNavigate();
@@ -196,6 +200,7 @@ export function OverviewContainer() {
           librariesError={librariesQuery.isError ? errorText(librariesQuery.error) || t("app.overview.loadFailed") : null}
           onCreateLibrary={onCreateLibrary}
           renderLibraryPreview={renderPreview}
+          defaultView={initialView === "libraries" ? librariesView : undefined}
           onRetry={onRetry}
           onOpen={onOpen}
           onCreate={onCreate}

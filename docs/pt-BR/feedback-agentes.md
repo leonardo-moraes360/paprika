@@ -1442,3 +1442,14 @@ Tarefa: desenhar "ADR 0019 · Página de design system" (`docs/en-US/design/draw
 | 333 | Redesenhar a prancha do design system com uma nota de lint mais longa (regra herdada) | Cenário 4 (coluna, altura hug) mediu 464 px enquanto `get_bounds` pôs os filhos em 481,4 px (19,6 + 52,2 + 385,6 mais dois gaps de 12 px), e o `paprika-render` cortou o bloco de código na caixa da coluna. O hug da coluna discorda das caixas que a mesma chamada devolve para os filhos. Contorno: um frame de folga de 8 px no fim da coluna | Mesma raiz do #331 e da PAP-A-133; até a correção, `get_bounds` ou `lint_design` darem a altura hug de que o pai precisaria, para o script distinguir um vazamento real deste | P2 |
 
 - Funcionou: toda ferramenta aceitou `workspaceId`, então as duas páginas foram desenhadas em ybtt2h84fl sem trocar o workspace ativo, e preenchimentos como `$docs.dark.bg` resolveram contra os tokens reais do workspace.
+
+## 2026-12-04 · Biblioteca no canvas (PAP-A-148 parte 2, nuvem, MCP por HTTP num teste E2E)
+
+Tarefa: semear uma biblioteca com dois componentes (um `libraryHidden`), usar um deles num workspace com `create_instance` + `libraryId` e conduzir o cabeçalho e o diálogo de publicar novos. Sem prancha nova: as seções 2 e 6a da prancha aprovada (página mb3i3r7xig) foram implementadas como desenhadas.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 336 | Arredondar os cantos de um componente | `create_nodes` com `cornerRadius` falhou o lote inteiro com "unknown fields for frame: cornerRadius"; o campo é `radius`. O erro nomeia o campo errado, mas não o certo | Num campo desconhecido, sugerir o conhecido mais próximo ("did you mean `radius`?"), como os erros de op já fazem com ids de nó | P2 |
+| 337 | Fazer um workspace mostrar a página de sistema da biblioteca | `load_library` sozinho carrega a biblioteca mas não traz cópia, então a página **Libraries** só aparece depois do primeiro `create_instance` com `libraryId`; o resultado não diz isso | Dizer no resultado de `load_library` que os componentes chegam no primeiro uso (ou com `update_library`) e quantos estão disponíveis | P3 |
+
+- Funcionou: `create_instance` com `libraryId` carregou e pôs o componente numa chamada só, na primeira página do workspace, nunca na página de sistema.

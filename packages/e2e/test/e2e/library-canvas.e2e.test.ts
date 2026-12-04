@@ -1,0 +1,117 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { existsSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { pinLocale } from "./locale.js";
+import { startServer, type ExternalServer } from "../harness.js";
+
+const root = resolve(import.meta.dirname, "../../../..");
+const webRoot = join(root, "apps/web/dist/client");
+const POLL = { timeout: 10_000 };
+
+describe.skipIf(!existsSync(webRoot))("E2E: biblioteca aberta no canvas (ADR 0007)", () => {
+  let external: ExternalServer;
+  let browser: Browser;
+  let context: BrowserContext;
+  let agent: Client;
+  let lib: string;
+  let libPage: string;
+
+  const structured = (r: unknown) => (r as { structuredContent: Record<string, any> }).structuredContent;
+  const newPage = async (): Promise<Page> => {
+    const p = await context.newPage();
+    await pinLocale(p, "pt-BR");
+    return p;
+  };
+  /** With PAPRIKA_E2E_SHOTS set, saves the page in the light and the dark theme there (for the PR), once its animations end. */
+  const shot = async (p: Page, name: string) => {
+    const dir = process.env.PAPRIKA_E2E_SHOTS;
+    if (!dir) return;
+    mkdirSync(dir, { recursive: true });
+    const settle = () => p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+    await settle();
+    await p.screenshot({ path: join(dir, `${name}-claro.png`) });
+    await p.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await settle();
+    await p.screenshot({ path: join(dir, `${name}-escuro.png`) });
+    await p.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+  };
+
+  beforeAll(async () => {
+    external = await startServer({ webRoot });
+    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    agent = new Client({ name: "library-agent", version: "0" });
+    await agent.connect(new StreamableHTTPClientTransport(new URL(`${external.url}/mcp`)));
+    const created = structured(await agent.callTool({ name: "create_library", arguments: { name: "Marca Paprika" } }));
+    lib = created.library.id;
+    libPage = created.pageId;
+    const drawn = await agent.callTool({
+      name: "create_nodes",
+      arguments: {
+        workspaceId: lib,
+        parentId: libPage,
+        nodes: [
+          { type: "frame", id: "botao", name: "Botão", width: 120, height: 40, fill: "#c8372d", radius: 8, component: true, children: [{ type: "text", id: "botao-rotulo", text: "Publicar", color: "#ffffff" }] },
+          { type: "frame", id: "rascunho", name: "Botão rascunho", x: 200, width: 120, height: 40, fill: "#c8372d", component: true, libraryHidden: true },
+        ],
+      },
+    });
+    expect((drawn as { isError?: boolean }).isError).toBeFalsy();
+  }, 60_000);
+
+  afterAll(async () => {
+    await agent?.close();
+    await browser?.close();
+    await external?.stop();
+  });
+
+  it("mostra o selo, publica a primeira versão com notas e reconta quando a biblioteca muda", async () => {
+    const page = await newPage();
+    await page.goto(`${external.url}/w/${lib}`);
+    const header = page.getByRole("banner", { name: "Cabeçalho do editor" });
+    await expect.poll(() => header.getByTestId("library-badge").textContent(), POLL).toBe("Biblioteca");
+    await expect.poll(() => header.getByTestId("library-status").textContent(), POLL).toBe("Ainda não publicada");
+    expect(await header.getByRole("navigation").getByRole("link", { name: "Bibliotecas" }).count()).toBe(1);
+
+    await header.getByRole("button", { name: "Publicar versão" }).click();
+    const dialog = page.getByRole("dialog", { name: "Publicar versão 1 de Marca Paprika" });
+    await expect.poll(() => dialog.getByRole("region", { name: "O que vai na primeira versão" }).getByRole("listitem").allTextContents(), POLL).toEqual(["Botãoadicionado"]);
+    await dialog.getByRole("textbox", { name: "Notas da versão" }).fill("Primeiro botão.");
+    await shot(page, "biblioteca-publicar");
+    await dialog.getByRole("button", { name: "Publicar v1" }).click();
+    await expect.poll(() => dialog.count(), POLL).toBe(0);
+    await expect.poll(() => page.getByText("Versão 1 de Marca Paprika publicada").count(), POLL).toBe(1);
+    await expect.poll(() => header.getByTestId("library-status").textContent(), POLL).toBe("Em dia com a v1");
+
+    await agent.callTool({ name: "update_nodes", arguments: { workspaceId: lib, updates: [{ id: "botao", props: { radius: 12 } }] } });
+    await expect.poll(() => header.getByTestId("library-status").textContent(), POLL).toBe("1 mudança desde a v1");
+    await shot(page, "biblioteca-cabecalho");
+    const versions = structured(await agent.callTool({ name: "list_libraries", arguments: {} })).libraries;
+    expect(versions[0]).toMatchObject({ id: lib, version: 1 });
+
+    await header.getByRole("navigation").getByRole("link", { name: "Bibliotecas" }).click();
+    await page.waitForURL(/\/\?view=libraries$/);
+    await expect.poll(() => page.getByRole("heading", { name: "Bibliotecas", level: 1 }).count(), POLL).toBe(1);
+    await page.close();
+  }, 60_000);
+
+  it("um workspace comum não tem selo e esconde a página de sistema das cópias vinculadas", async () => {
+    const ws = structured(await agent.callTool({ name: "create_workspace", arguments: { name: "Checkout", page: true } })).workspace.id;
+    await agent.callTool({ name: "load_library", arguments: { workspaceId: ws, libraryId: lib } });
+    const made = await agent.callTool({ name: "create_instance", arguments: { workspaceId: ws, libraryId: lib, componentId: "botao", id: "pagar" } });
+    expect((made as { isError?: boolean }).isError).toBeFalsy();
+    const outline = (await agent.callTool({ name: "get_document_outline", arguments: { workspaceId: ws, depth: 0 } })) as { content: { text: string }[] };
+    expect(outline.content.map((c) => c.text).join("\n")).toContain("Libraries");
+
+    const page = await newPage();
+    await page.goto(`${external.url}/w/${ws}`);
+    const pages = page.getByRole("list", { name: "Páginas" });
+    await expect.poll(() => pages.getByRole("listitem").allTextContents(), POLL).toEqual([expect.stringContaining("Page 1")]);
+    expect(await page.getByTestId("library-badge").count()).toBe(0);
+    expect(await page.getByRole("button", { name: "Publicar versão" }).count()).toBe(0);
+    await page.close();
+  }, 60_000);
+});

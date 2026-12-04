@@ -14,6 +14,17 @@ describe("pages adapter", () => {
     expect(resolvePageId({ ...doc, rootIds: ["n3"] } as Document, null)).toBeNull();
   });
 
+  it("leaves the system page that holds library copies out of the list, the numbering and the page in view", () => {
+    const page0 = doc.nodes["page-0"] as Extract<Document["nodes"][string], { type: "page" }>;
+    const withSystem = { ...doc, nodes: { ...doc.nodes, "page-0": { ...page0, name: "Libraries", system: "libraries" } } } as Document;
+    expect(pageBases(withSystem).map((p) => p.id)).toEqual(["page-1", "page-2"]);
+    expect(resolvePageId(withSystem, "page-0")).toBe("page-1");
+    expect(resolvePageId(withSystem, null)).toBe("page-1");
+    expect(addPageOp(withSystem, "x", "en")).toEqual({ op: "add_page", id: "x", name: "Page 3" });
+    const onlySystem = { ...withSystem, rootIds: ["page-0"] } as Document;
+    expect(resolvePageId(onlySystem, null)).toBeNull();
+  });
+
   it("lists the pages with their names and whether they hold anything", () => {
     const bases = pageBases(doc);
     expect(bases.map((p) => [p.id, p.name, p.hasContent])).toEqual([["page-0", "Page 1", true], ["page-1", "Page 2", true], ["page-2", "Page 3", true]]);

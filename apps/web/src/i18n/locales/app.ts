@@ -1,6 +1,8 @@
 /** Texts of the containers (routes, overview, editor): never inside `frontends.*`. */
 export const appEn = {
   workspaces: "Workspaces",
+  libraries: "Libraries",
+  libraryPublished: "Version {{version}} of {{name}} published",
   untitled: "Untitled",
   offline: "Offline. Reconnecting…",
   stage: "Canvas",
@@ -310,6 +312,8 @@ export const appEn = {
 
 export const appPtBR: typeof appEn = {
   workspaces: "Workspaces",
+  libraries: "Bibliotecas",
+  libraryPublished: "Versão {{version}} de {{name}} publicada",
   untitled: "Sem título",
   offline: "Sem conexão. Reconectando…",
   stage: "Canvas",

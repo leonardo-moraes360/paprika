@@ -21,6 +21,14 @@ export const editorHeaderEn = {
   connected: "Connected",
   disconnected: "Disconnected",
   languageCurrent: "Language: {{code}}",
+  library: {
+    badge: "Library",
+    publish: "Publish version",
+    never: "Not published yet",
+    upToDate: "Up to date with v{{version}}",
+    changes_one: "{{count}} change since v{{version}}",
+    changes_other: "{{count}} changes since v{{version}}",
+  },
 };
 
 export const editorHeaderPtBR = {
@@ -48,4 +56,12 @@ export const editorHeaderPtBR = {
   connected: "Conectado",
   disconnected: "desconectado",
   languageCurrent: "Idioma: {{code}}",
+  library: {
+    badge: "Biblioteca",
+    publish: "Publicar versão",
+    never: "Ainda não publicada",
+    upToDate: "Em dia com a v{{version}}",
+    changes_one: "{{count}} mudança desde a v{{version}}",
+    changes_other: "{{count}} mudanças desde a v{{version}}",
+  },
 };

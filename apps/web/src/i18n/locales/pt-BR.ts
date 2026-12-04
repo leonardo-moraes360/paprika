@@ -3,6 +3,7 @@ import { activityPtBR } from "./frontends/activity";
 import { workspaceNoticePtBR } from "./frontends/workspaceNotice";
 import { updateNoticePtBR } from "./frontends/updateNotice";
 import { suggestionPtBR } from "./frontends/suggestion";
+import { libraryPublishPtBR } from "./frontends/libraryPublish";
 import { historyPanelPtBR } from "./frontends/historyPanel";
 import { designSystemPtBR } from "./frontends/designSystem";
 import { teamPtBR } from "./frontends/team";
@@ -62,6 +63,7 @@ export const ptBR: Translation = {
     workspaceNotice: workspaceNoticePtBR,
     updateNotice: updateNoticePtBR,
     suggestion: suggestionPtBR,
+    libraryPublish: libraryPublishPtBR,
     activity: activityPtBR,
     editorLayout: {
       left: {

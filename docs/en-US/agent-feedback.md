@@ -1440,3 +1440,14 @@ Task: draw "ADR 0019 · Página de design system" (`docs/en-US/design/draw-desig
 | 333 | Redraw the design system board with a longer lint note (inherited rule) | Cenário 4 (column, hug height) measured 464 px while `get_bounds` put its children at 481.4 px (19.6 + 52.2 + 385.6 plus two 12 px gaps), and `paprika-render` cut the code block at the column's box. The column's own hug disagrees with the boxes the same call returns for its children. Workaround: an 8 px spacer frame at the end of the column | Same root as #331 and PAP-A-133; until it is fixed, have `get_bounds` or `lint_design` give the hug height the parent would need, so a script can tell a real overflow from this one | P2 |
 
 - Fine: every tool took `workspaceId`, so both pages were drawn in ybtt2h84fl without switching the active workspace, and fills like `$docs.dark.bg` resolved against the workspace's real tokens.
+
+## 2026-12-04 · A library on the canvas (PAP-A-148 part 2, cloud, MCP over HTTP from an E2E test)
+
+Task: seed a library with two components (one `libraryHidden`), use one in a workspace with `create_instance` + `libraryId`, and drive the new header and publish dialog. No new board: section 2 and 6a of the approved board (page mb3i3r7xig) were implemented as drawn.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 336 | Round a component's corners | `create_nodes` with `cornerRadius` failed the whole batch with "unknown fields for frame: cornerRadius"; the field is `radius`. The error names the bad field but not the right one | On an unknown field, suggest the closest known one ("did you mean `radius`?"), as the op errors already do for node ids | P2 |
+| 337 | Make a workspace show the library's system page | `load_library` alone loads the library but brings no copy, so the **Libraries** page only appears after the first `create_instance` with `libraryId`; the result does not say so | Say in the `load_library` result that components arrive on first use (or with `update_library`), and how many are available | P3 |
+
+- Fine: `create_instance` with `libraryId` loaded and placed the component in one call on the workspace's first page, never on the system page.
