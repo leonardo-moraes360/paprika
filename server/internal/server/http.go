@@ -229,11 +229,24 @@ var moveFolderBody = z.Object(z.Field{Name: "folderId", Schema: z.Nullable(z.Str
 var renameWorkspaceBody = z.Object(z.Field{Name: "name", Schema: z.String().Max(120)})
 
 type RunningServer struct {
-	URL    string
-	Port   int
-	server *http.Server
-	ln     net.Listener
-	close  func()
+	URL     string
+	Port    int
+	server  *http.Server
+	ln      net.Listener
+	env     *httpEnv
+	handler atomic.Pointer[http.Handler]
+	mu      sync.Mutex
+	closeFn func()
+}
+
+func (s *RunningServer) close() {
+	s.mu.Lock()
+	fn := s.closeFn
+	s.closeFn = func() {}
+	s.mu.Unlock()
+	if fn != nil {
+		fn()
+	}
 }
 
 func (s *RunningServer) Close() error {
@@ -309,6 +322,9 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 	if opts.Login != nil {
 		lg = newLogin(store, gate, *opts.Login, logf)
 		canvasCookie = lg.internal
+	} else if store == nil {
+		ln.Close()
+		return nil, errors.New("StartHTTP: sem banco só com login")
 	}
 	if ep, ok := opts.Shot.(canvasEndpoint); ok {
 		if webRoot != "" {
@@ -318,6 +334,73 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 		}
 	}
 
+	gin.SetMode(gin.ReleaseMode)
+	e := &httpEnv{opts: opts, logf: logf, port: port, webRoot: webRoot, gate: gate, lg: lg}
+	rs := &RunningServer{
+		URL:  (&url.URL{Scheme: "http", Host: net.JoinHostPort(opts.Host, strconv.Itoa(port))}).String(),
+		Port: port,
+		ln:   ln,
+		env:  e,
+	}
+	if store != nil {
+		rs.Attach(store, opts.Team)
+	} else {
+		shell := waitingEngine(e)
+		rs.handler.Store(&shell)
+		lg.attach = rs.Attach
+	}
+	if msg := chromiumStartup(opts.Shot); msg != "" {
+		logf(msg)
+	}
+	srv := &http.Server{Handler: rs}
+	rs.server = srv
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logf("erro HTTP: " + err.Error())
+		}
+	}()
+	return rs, nil
+}
+
+func (e *httpEnv) middleware() gin.HandlerFunc {
+	logf, opts, port, lg, gate := e.logf, e.opts, e.port, e.lg, e.gate
+	return func(c *gin.Context) {
+		defer func() {
+			if p := recover(); p != nil {
+				logf(fmt.Sprintf("erro HTTP: %v", p))
+				if !c.Writer.Written() {
+					send(c.Writer, 500, errBody(fmt.Sprint(p)), "")
+				}
+				c.Abort()
+			}
+		}()
+		if !AllowedRequest(c.Request, opts.Host, port) {
+			if c.Request.URL.Path == "/ws" && strings.EqualFold(c.Request.Header.Get("Upgrade"), "websocket") {
+				c.Status(http.StatusForbidden)
+				c.Abort()
+				return
+			}
+			send(c.Writer, 403, errBody("Host/Origin not allowed"), "")
+			c.Abort()
+			return
+		}
+		var allowed bool
+		if lg != nil {
+			allowed = lg.check(c.Writer, c.Request)
+		} else {
+			allowed = gate.check(c.Writer, c.Request)
+		}
+		if !allowed {
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func()) {
+	opts, logf, webRoot, lg, gate := e.opts, e.logf, e.webRoot, e.lg, e.gate
+	opts.Team = team
 	hub := &wsHub{conns: map[*websocket.Conn]*outbox{}, renderer: map[*websocket.Conn]string{}, view: map[*websocket.Conn]string{}}
 	renderers := &rendererSource{line: hub.rendererLine}
 	canvasRenderers.Store(renderers)
@@ -350,43 +433,11 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 		unsubscribeTeam = opts.Team.OnMessage(hub.broadcast)
 	}
 
-	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
 	engine.RedirectTrailingSlash = false
 	engine.RedirectFixedPath = false
 	_ = engine.SetTrustedProxies(nil)
-	engine.Use(func(c *gin.Context) {
-		defer func() {
-			if p := recover(); p != nil {
-				logf(fmt.Sprintf("erro HTTP: %v", p))
-				if !c.Writer.Written() {
-					send(c.Writer, 500, errBody(fmt.Sprint(p)), "")
-				}
-				c.Abort()
-			}
-		}()
-		if !AllowedRequest(c.Request, opts.Host, port) {
-			if c.Request.URL.Path == "/ws" && strings.EqualFold(c.Request.Header.Get("Upgrade"), "websocket") {
-				c.Status(http.StatusForbidden)
-				c.Abort()
-				return
-			}
-			send(c.Writer, 403, errBody("Host/Origin not allowed"), "")
-			c.Abort()
-			return
-		}
-		var allowed bool
-		if lg != nil {
-			allowed = lg.check(c.Writer, c.Request)
-		} else {
-			allowed = gate.check(c.Writer, c.Request)
-		}
-		if !allowed {
-			c.Abort()
-			return
-		}
-		c.Next()
-	})
+	engine.Use(e.middleware())
 
 	if lg != nil {
 		lg.routes(engine)
@@ -1016,36 +1067,77 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 		serveStatic(c.Writer, c.Request, webRoot)
 	})
 
-	if msg := chromiumStartup(opts.Shot); msg != "" {
-		logf(msg)
-	}
-	srv := &http.Server{Handler: engine}
-	go func() {
-		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logf("erro HTTP: " + err.Error())
+	return engine, func() {
+		stopUpdates()
+		canvasRenderers.CompareAndSwap(renderers, nil)
+		stopOps()
+		stopPins()
+		unsubscribe()
+		unsubscribeAside()
+		unsubscribePresence()
+		unsubscribeTeam()
+		hub.mu.Lock()
+		for c := range hub.conns {
+			c.CloseNow()
 		}
-	}()
-	return &RunningServer{
-		URL:    (&url.URL{Scheme: "http", Host: net.JoinHostPort(opts.Host, strconv.Itoa(port))}).String(),
-		Port:   port,
-		server: srv,
-		ln:     ln,
-		close: func() {
-			stopUpdates()
-			canvasRenderers.CompareAndSwap(renderers, nil)
-			stopOps()
-			stopPins()
-			unsubscribe()
-			unsubscribeAside()
-			unsubscribePresence()
-			unsubscribeTeam()
-			hub.mu.Lock()
-			for c := range hub.conns {
-				c.CloseNow()
+		hub.mu.Unlock()
+	}
+}
+
+type httpEnv struct {
+	opts    HTTPOptions
+	logf    func(string)
+	port    int
+	webRoot string
+	gate    *accessGate
+	lg      *login
+}
+
+const openingMessage = "This Paprika is opening its database: try again in a moment."
+
+func waitingEngine(e *httpEnv) http.Handler {
+	engine := gin.New()
+	engine.RedirectTrailingSlash = false
+	engine.RedirectFixedPath = false
+	_ = engine.SetTrustedProxies(nil)
+	engine.Use(e.middleware())
+	e.lg.routes(engine)
+	engine.Any("/api/health", func(c *gin.Context) { send(c.Writer, 200, jsonv.NewObject("ok", true), "") })
+	engine.NoRoute(func(c *gin.Context) {
+		p := c.Request.URL.Path
+		if isAPIPath(p) {
+			switch p {
+			case "/mcp":
+				jsonRPCHTTPError(c.Writer, http.StatusServiceUnavailable, lockedRPCCode, openingMessage, nil)
+			case "/ws":
+				c.Status(http.StatusServiceUnavailable)
+			default:
+				send(c.Writer, http.StatusServiceUnavailable, errBody(openingMessage), "")
 			}
-			hub.mu.Unlock()
-		},
-	}, nil
+			return
+		}
+		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		serveStatic(c.Writer, c.Request, e.webRoot)
+	})
+	return engine
+}
+
+func (s *RunningServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	(*s.handler.Load()).ServeHTTP(w, r)
+}
+
+func (s *RunningServer) Attach(store *Store, team TeamRoutes) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closeFn != nil {
+		return
+	}
+	h, closeFn := buildEngine(store, team, s.env)
+	s.closeFn = closeFn
+	s.handler.Store(&h)
 }
 
 const workspaceOpsPoll = 100 * time.Millisecond

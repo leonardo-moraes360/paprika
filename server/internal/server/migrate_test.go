@@ -64,7 +64,7 @@ func backups(t *testing.T, path string) []string {
 func TestMigrateFreshDatabase(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fresh.db")
 	db := rawDB(t, path)
-	run, err := migrateDB(context.Background(), db, path, migrationFiles, goMigrations)
+	run, err := migrateDB(context.Background(), db, path, nil, migrationFiles, goMigrations)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestMigrateFreshDatabase(t *testing.T) {
 	if got := backups(t, path); len(got) != 0 {
 		t.Fatalf("backup on a fresh database: %v", got)
 	}
-	again, err := migrateDB(context.Background(), db, path, migrationFiles, goMigrations)
+	again, err := migrateDB(context.Background(), db, path, nil, migrationFiles, goMigrations)
 	if err != nil || again.Applied != 0 || again.From != latest || again.To != latest {
 		t.Fatalf("second run = %+v, %v", again, err)
 	}
@@ -140,7 +140,7 @@ func TestMigrateRefusesNewerDatabase(t *testing.T) {
 func TestMigrateFailureRollsBackAndRetries(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fail.db")
 	db := rawDB(t, path)
-	if _, err := migrateDB(context.Background(), db, path, migrationFiles, goMigrations); err != nil {
+	if _, err := migrateDB(context.Background(), db, path, nil, migrationFiles, goMigrations); err != nil {
 		t.Fatal(err)
 	}
 	latest, _ := migrationCount(t)
@@ -151,7 +151,7 @@ func TestMigrateFailureRollsBackAndRetries(t *testing.T) {
 		_, err := tx.ExecContext(ctx, `ALTER TABLE nope ADD COLUMN x TEXT`)
 		return err
 	}}, nil))
-	run, err := migrateDB(context.Background(), db, path, migrationFiles, broken)
+	run, err := migrateDB(context.Background(), db, path, nil, migrationFiles, broken)
 	if err == nil || run.Applied != 0 {
 		t.Fatalf("run = %+v, %v", run, err)
 	}
@@ -169,7 +169,7 @@ func TestMigrateFailureRollsBackAndRetries(t *testing.T) {
 		_, err := tx.ExecContext(ctx, `ALTER TABLE documents ADD COLUMN extra TEXT NOT NULL DEFAULT ''`)
 		return err
 	}}, nil))
-	run, err = migrateDB(context.Background(), db, path, migrationFiles, fixed)
+	run, err = migrateDB(context.Background(), db, path, nil, migrationFiles, fixed)
 	if err != nil || run.From != latest || run.To != latest+1 || run.Applied != 1 {
 		t.Fatalf("retry = %+v, %v", run, err)
 	}
@@ -241,7 +241,7 @@ func TestMigrateBackupFailureStops(t *testing.T) {
 	if _, err := db.Exec(schemaV010); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := migrateDB(context.Background(), db, filepath.Join(dir, "missing", "ro.db"), migrationFiles, goMigrations); err == nil || !strings.Contains(err.Error(), "backup") {
+	if _, err := migrateDB(context.Background(), db, filepath.Join(dir, "missing", "ro.db"), nil, migrationFiles, goMigrations); err == nil || !strings.Contains(err.Error(), "backup") {
 		t.Fatalf("err = %v", err)
 	}
 	if ok, _ := tableExists(context.Background(), db, "doc_changes"); ok {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -85,13 +86,13 @@ func newListCmd(h handlers) *cobra.Command {
 	return cmd
 }
 
-func runImport(o importOptions) error {
+func runImport(o importOptions, stdin io.Reader, stderr io.Writer) error {
 	dbPath, _ := filepath.Abs(o.DB)
 	raw, err := os.ReadFile(o.File)
 	if err != nil {
 		return err
 	}
-	conn, err := server.OpenDB(dbPath)
+	conn, err := openKeyed(dbPath, stdin, stderr)
 	if err != nil {
 		return err
 	}
@@ -105,9 +106,9 @@ func runImport(o importOptions) error {
 	return nil
 }
 
-func runExport(o exportOptions) error {
+func runExport(o exportOptions, stdin io.Reader, stderr io.Writer) error {
 	dbPath, _ := filepath.Abs(o.DB)
-	conn, err := server.OpenDB(dbPath)
+	conn, err := openKeyed(dbPath, stdin, stderr)
 	if err != nil {
 		return err
 	}
@@ -147,9 +148,9 @@ func runExport(o exportOptions) error {
 	return os.Rename(tmp, o.Out)
 }
 
-func runList(o listOptions) error {
+func runList(o listOptions, stdin io.Reader, stderr io.Writer) error {
 	dbPath, _ := filepath.Abs(o.DB)
-	conn, err := server.OpenDB(dbPath)
+	conn, err := openKeyed(dbPath, stdin, stderr)
 	if err != nil {
 		return err
 	}
@@ -160,4 +161,12 @@ func runList(o listOptions) error {
 	}
 	fmt.Println(jsonv.Stringify(jsonv.FromGo(docs), "  "))
 	return nil
+}
+
+func openKeyed(dbPath string, stdin io.Reader, stderr io.Writer) (*sql.DB, error) {
+	key, err := databaseKey(dbPath, stdin, stderr)
+	if err != nil {
+		return nil, err
+	}
+	return server.OpenDBKey(dbPath, key)
 }

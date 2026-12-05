@@ -86,14 +86,14 @@ func TestRestoreKeyFromStdin(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved := "# public key: " + want.Recipient().String() + "\n" + want.String() + "\n"
-	id, _, err := restoreIdentity(restoreOptions{Key: "-"}, "/does/not/exist", backup.Header{}, strings.NewReader(saved), io.Discard)
+	keys, err := restoreIdentity(restoreOptions{Key: "-"}, "/does/not/exist", backup.Header{}, strings.NewReader(saved), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id.String() != want.String() {
+	if keys.id.String() != want.String() || keys.db != nil {
 		t.Error("stdin key differs")
 	}
-	if _, _, err := restoreIdentity(restoreOptions{Key: "-"}, "", backup.Header{}, strings.NewReader("nothing here"), io.Discard); err == nil {
+	if _, err := restoreIdentity(restoreOptions{Key: "-"}, "", backup.Header{}, strings.NewReader("nothing here"), io.Discard); err == nil {
 		t.Error("stdin without a key was accepted")
 	}
 }

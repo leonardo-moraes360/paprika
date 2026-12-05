@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -47,11 +49,14 @@ const (
 const lockedMessage = "This Paprika is locked: the owner must unlock it in the browser with the password."
 const setupMessage = "This Paprika has no owner profile yet: finish the first setup in the browser."
 
+const DBKey = "db"
+
 type LoginOptions struct {
 	KeysPath string
 	KDF      keystore.KDF
 	Now      func() time.Time
 	OnUnlock func(Vault)
+	Open     func(key []byte) (*Store, TeamRoutes, error)
 }
 
 type Vault interface {
@@ -119,7 +124,9 @@ type attempts struct {
 
 type login struct {
 	mu       sync.Mutex
-	store    *Store
+	store    atomic.Pointer[Store]
+	open     func(key []byte) (*Store, TeamRoutes, error)
+	attach   func(*Store, TeamRoutes)
 	path     string
 	kdf      keystore.KDF
 	now      func() time.Time
@@ -145,8 +152,8 @@ func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(str
 	if kdf.Alg == "" {
 		kdf = keystore.DefaultKDF
 	}
-	return &login{
-		store:    store,
+	l := &login{
+		open:     opts.Open,
 		path:     opts.KeysPath,
 		kdf:      kdf,
 		now:      now,
@@ -158,6 +165,44 @@ func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(str
 		tries:    map[string]*attempts{},
 		argon2:   make(chan struct{}, concurrentArgon2),
 	}
+	if store != nil {
+		l.store.Store(store)
+	}
+	return l
+}
+
+func (l *login) db() *sql.DB {
+	if s := l.store.Load(); s != nil {
+		return s.DB()
+	}
+	return nil
+}
+
+func randomKey() []byte {
+	k := make([]byte, 32)
+	if _, err := rand.Read(k); err != nil {
+		panic(err)
+	}
+	return k
+}
+
+func (l *login) needsDBKey(ks *keystore.Keystore) bool {
+	return l.open != nil && ks.Key(DBKey) == nil
+}
+
+func (l *login) openStoreLocked(ks *keystore.Keystore) error {
+	if l.open == nil || l.store.Load() != nil {
+		return nil
+	}
+	store, team, err := l.open(ks.Key(DBKey))
+	if err != nil {
+		return fmt.Errorf("opening the database: %w", err)
+	}
+	l.store.Store(store)
+	if l.attach != nil {
+		l.attach(store, team)
+	}
+	return nil
 }
 
 func randomToken() string {
@@ -476,15 +521,23 @@ func (l *login) stateBody(r *http.Request) *jsonv.Object {
 }
 
 func (l *login) profileName() (string, bool) {
+	db := l.db()
+	if db == nil {
+		return "", false
+	}
 	var name string
-	if err := l.store.DB().QueryRow(`SELECT name FROM profile WHERE id = 1`).Scan(&name); err != nil {
+	if err := db.QueryRow(`SELECT name FROM profile WHERE id = 1`).Scan(&name); err != nil {
 		return "", false
 	}
 	return name, true
 }
 
 func (l *login) saveProfile(name string) error {
-	_, err := l.store.DB().Exec(`INSERT INTO profile (id, name, created_at) VALUES (1, ?, ?)
+	db := l.db()
+	if db == nil {
+		return ErrLocked
+	}
+	_, err := db.Exec(`INSERT INTO profile (id, name, created_at) VALUES (1, ?, ?)
 ON CONFLICT(id) DO UPDATE SET name = excluded.name`, name, l.now().UnixMilli())
 	return err
 }
@@ -628,17 +681,33 @@ func (l *login) handleConfirm(c *gin.Context) {
 		send(c.Writer, http.StatusBadRequest, errBody("that is not one of the recovery codes shown"), "")
 		return
 	}
-	if err := l.saveProfile(p.name); err != nil {
-		send(c.Writer, http.StatusInternalServerError, errBody("saving the profile: "+err.Error()), "")
-		return
+	if l.needsDBKey(p.ks) {
+		p.ks.SetKey(DBKey, randomKey())
+	}
+	if l.open == nil {
+		if err := l.saveProfile(p.name); err != nil {
+			send(c.Writer, http.StatusInternalServerError, errBody("saving the profile: "+err.Error()), "")
+			return
+		}
 	}
 	if err := p.ks.Save(l.path); err != nil {
 		send(c.Writer, http.StatusInternalServerError, errBody("saving the keystore: "+err.Error()), "")
 		return
 	}
-	l.ks = p.ks
 	l.pending = nil
 	l.claim = nil
+	if err := l.openStoreLocked(p.ks); err != nil {
+		p.ks.Wipe()
+		l.logf("login: chaveiro gravado, mas o banco não abriu: " + err.Error())
+		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()+"; unlock with the password to try again"), "")
+		return
+	}
+	if l.open != nil {
+		if err := l.saveProfile(p.name); err != nil {
+			l.logf("login: perfil não gravado: " + err.Error())
+		}
+	}
+	l.ks = p.ks
 	l.unlocked()
 	clearCookie(c.Writer, SetupCookie)
 	l.issueSession(c.Writer, c.Request)
@@ -705,6 +774,11 @@ func (l *login) handleUnlock(c *gin.Context) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.ks == nil {
+		if err := l.prepareLocked(ks); err != nil {
+			ks.Wipe()
+			send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
+			return
+		}
 		l.ks = ks
 		l.logf("login: destravado com a senha (de " + host + ")")
 		l.unlocked()
@@ -740,6 +814,9 @@ func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
 		return
 	}
 	ks.DropSlot(id)
+	if l.needsDBKey(ks) {
+		ks.SetKey(DBKey, randomKey())
+	}
 	if kerr := l.slowKDF(c.Request.Context(), func() { err = ks.SetPassword(in.NewPassword) }); kerr != nil {
 		return
 	}
@@ -754,6 +831,11 @@ func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	wasLocked := l.ks == nil
+	if err := l.openStoreLocked(ks); err != nil {
+		ks.Wipe()
+		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
+		return
+	}
 	if l.ks != nil {
 		l.ks.Wipe()
 	}
@@ -765,6 +847,16 @@ func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
 	l.issueSession(c.Writer, c.Request)
 	l.logf(fmt.Sprintf("login: destravado com um código de recuperação, senha trocada (de %s; restam %d códigos)", host, ks.CodesLeft()))
 	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateUnlocked, "recoveryCodesLeft", float64(ks.CodesLeft())), "")
+}
+
+func (l *login) prepareLocked(ks *keystore.Keystore) error {
+	if l.needsDBKey(ks) {
+		ks.SetKey(DBKey, randomKey())
+		if err := ks.Save(l.path); err != nil {
+			return fmt.Errorf("saving the keystore: %w", err)
+		}
+	}
+	return l.openStoreLocked(ks)
 }
 
 func (l *login) handleLogout(c *gin.Context) {

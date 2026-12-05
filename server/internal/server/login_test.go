@@ -39,6 +39,7 @@ func (c *clock) add(d time.Duration) {
 type loginEnv struct {
 	srv   *RunningServer
 	store *Store
+	open  func(key []byte) (*Store, TeamRoutes, error)
 	keys  string
 	clock *clock
 	logs  []string
@@ -55,7 +56,7 @@ func startLogin(t *testing.T, token string) *loginEnv {
 func (e *loginEnv) start(t *testing.T, token string) *loginEnv {
 	t.Helper()
 	srv, err := StartHTTP(e.store, HTTPOptions{Host: "127.0.0.1", Port: 0, AccessToken: token,
-		Login: &LoginOptions{KeysPath: e.keys, KDF: testKDF, Now: e.clock.now},
+		Login: &LoginOptions{KeysPath: e.keys, KDF: testKDF, Now: e.clock.now, Open: e.open},
 		Log: func(s string) {
 			e.mu.Lock()
 			e.logs = append(e.logs, s)

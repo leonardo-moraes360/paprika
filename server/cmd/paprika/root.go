@@ -58,10 +58,10 @@ func defaultHandlers() handlers {
 	return handlers{
 		serve:      runServe,
 		mcp:        runMCP,
-		importFile: runImport,
-		export:     runExport,
-		list:       runList,
-		backup:     runBackup,
+		importFile: func(o importOptions) error { return runImport(o, os.Stdin, os.Stderr) },
+		export:     func(o exportOptions) error { return runExport(o, os.Stdin, os.Stderr) },
+		list:       func(o listOptions) error { return runList(o, os.Stdin, os.Stderr) },
+		backup:     func(o backupOptions) error { return runBackup(o, os.Stdin, os.Stderr) },
 		restore:    func(o restoreOptions) error { return runRestore(o, os.Stdin, os.Stderr) },
 		exportKey:  func(o exportKeyOptions) error { return runExportKey(o, os.Stdin, os.Stdout, os.Stderr) },
 	}

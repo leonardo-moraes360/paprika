@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/pressly/goose/v3"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
 )
 
 //go:embed migrations/*.sql
@@ -155,14 +157,22 @@ func addColumns(ctx context.Context, tx *sql.Tx, cols []columnAdd) error {
 	return nil
 }
 
-func OpenDB(path string) (*sql.DB, error) {
+func OpenDB(path string) (*sql.DB, error) { return OpenDBKey(path, nil) }
+
+func OpenDBKey(path string, key []byte) (*sql.DB, error) {
+	if err := sqlitedriver.CheckKey(key); err != nil {
+		return nil, err
+	}
 	if dir := filepath.Dir(path); dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err
 		}
 	}
-	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)&_txlock=immediate"
-	db, err := sql.Open("sqlite3", dsn)
+	params := []string{"_pragma=busy_timeout(5000)", "_pragma=journal_mode(WAL)", "_pragma=foreign_keys(1)", "_pragma=synchronous(NORMAL)", "_txlock=immediate"}
+	if key != nil {
+		params = append(params, "_pragma=temp_store(memory)")
+	}
+	db, err := sql.Open("sqlite3", sqlitedriver.URI(path, key, params...))
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +181,7 @@ func OpenDB(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("abrindo %s: %w", path, err)
 	}
-	if _, err := migrateDB(context.Background(), db, path, migrationFiles, goMigrations); err != nil {
+	if _, err := migrateDB(context.Background(), db, path, key, migrationFiles, goMigrations); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrando %s: %w", path, err)
 	}
@@ -223,7 +233,7 @@ func checkVersion(ctx context.Context, db *sql.DB, latest int64) (int64, error) 
 	return from, nil
 }
 
-func migrateDB(ctx context.Context, db *sql.DB, path string, files fs.FS, gm []*goose.Migration) (migrationRun, error) {
+func migrateDB(ctx context.Context, db *sql.DB, path string, key []byte, files fs.FS, gm []*goose.Migration) (migrationRun, error) {
 	var run migrationRun
 	latest, err := latestMigration(files, gm)
 	if err != nil {
@@ -250,7 +260,7 @@ func migrateDB(ctx context.Context, db *sql.DB, path string, files fs.FS, gm []*
 	}
 	if hadData && path != "" {
 		run.Backup = backupPath(path, run.From, latest)
-		if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, run.Backup); err != nil {
+		if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, sqlitedriver.URI(run.Backup, key)); err != nil {
 			return run, fmt.Errorf("backup antes de migrar (%s): %w", run.Backup, err)
 		}
 	}

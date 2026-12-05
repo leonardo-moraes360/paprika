@@ -200,7 +200,8 @@ func TestScopeRefusalFollowsTheContract(t *testing.T) {
 func TestAgentScopeFollowsTheActiveToken(t *testing.T) {
 	s, _ := openTemp(t)
 	now := time.Unix(1_800_000_000, 0)
-	l := &login{store: s, now: func() time.Time { return now }, logf: func(string) {}}
+	l := &login{now: func() time.Time { return now }, logf: func(string) {}}
+	l.store.Store(s)
 	a, _, err := l.createAgent("leitor", ScopeViewer, 1)
 	if err != nil {
 		t.Fatal(err)
