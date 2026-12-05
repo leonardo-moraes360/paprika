@@ -60,7 +60,7 @@ O Paprika é uma ferramenta **local**: um dono, uma instância, numa máquina qu
 
 ### Lacunas conhecidas
 
-- Bancos criados antes do login seguem em texto claro até a migração (PAP-A-187), assim como o arquivo `key` antigo da pasta do time, o `addrs.json`, o arquivo de permissão dos agentes e um `<db>.backup-key` antigo.
+- Bancos criados antes do login seguem em texto claro até o dono cifrar (`POST /api/auth/encrypt`, PAP-A-187), o que também apaga os arquivos `key` antigos em texto claro da pasta do time. A cópia em texto claro que fica (`<db>.plain-*.bak`) lê como o banco antigo: apague depois de conferir os workspaces. O `addrs.json`, o arquivo de permissão dos agentes e um `<db>.backup-key` antigo seguem em texto claro.
 - Enquanto destravado, as chaves e o banco aberto ficam na memória do servidor. Travar encerra as sessões, mas o banco segue aberto até o processo parar. Swap, core dumps e inspeção de memória pelo mesmo usuário ou pelo root não são tratados.
 - Clientes MCP (agentes) são confiáveis para editar dentro do escopo, mas a entrada deles é validada (schemas zod no TypeScript, checagens equivalentes no Go) e toda escrita é uma transação atômica.
 - O screenshot roda um Chromium headless que baixa as imagens `https://` referenciadas no documento.
