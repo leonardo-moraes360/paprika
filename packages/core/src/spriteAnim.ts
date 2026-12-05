@@ -88,7 +88,7 @@ function parseHexRGB(hex: string, field: string): RGB8 {
   const s = hex.trim().replace(/^#/, "");
   const full = s.length === 3 ? `${s[0]}${s[0]}${s[1]}${s[1]}${s[2]}${s[2]}` : s;
   if (!/^[0-9a-fA-F]{6}$/.test(full)) throw new Error(`${field} "${hex}" must be #rgb or #rrggbb`);
-  const n = parseInt(full, 16);
+  const n = Number.parseInt(full, 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
