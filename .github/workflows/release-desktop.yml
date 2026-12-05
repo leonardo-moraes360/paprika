@@ -1,4 +1,4 @@
-# Builds the desktop app (apps/desktop, ADR 0017 proposed) for Linux: .deb and AppImage.
+# Builds the desktop app (apps/desktop, ADR 0017) for Linux: .deb and AppImage.
 # Not a check: it gates nothing and publishes nothing. It runs only at a release:
 # - the cut: the release PR, the one that changes the root package.json version (docs/en-US/release.md);
 #   any other PR that touches package.json stops at the first job;

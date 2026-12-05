@@ -4,7 +4,7 @@
 
 Requested by the maintainer on 2026-12-03: evaluate a desktop app for Paprika built with [Tauri 2](https://v2.tauri.app/).
 This spike compares the ways to package the Go server, checks each system webview against the canvas (DOM, WASM on the CPU, WASM on WebGPU), looks at MCP for local agents, updates, signing, size and a multi-platform CI build, and ships a minimal prototype in `apps/desktop/`.
-The decision it proposes is [ADR 0017](../adr/0017-desktop-app-tauri.md) (Proposed).
+The decision it proposes is [ADR 0017](../adr/0017-desktop-app-tauri.md) (Accepted).
 
 Baseline: `main` at 78b712d, Tauri CLI 2.13.0 (released 2026-11-28), WebKitGTK 2.52.6 on Ubuntu 24.04.
 

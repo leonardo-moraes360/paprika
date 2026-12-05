@@ -2,7 +2,7 @@
 
 # ADR 0017: Desktop app: a Tauri shell around the Go server as a sidecar
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-05, PAP-A-135)
 - **Date:** 2026-12-03
 - **Spike:** [desktop app with Tauri](../research/desktop-tauri.md)
 - **Code today:** `apps/desktop/` (prototype), `server/cmd/paprika/main.go` (`webRoot`), `server/internal/render/render.go` (finds `paprika-render`), `server/internal/server/updatecheck.go` (`detectInstall`)

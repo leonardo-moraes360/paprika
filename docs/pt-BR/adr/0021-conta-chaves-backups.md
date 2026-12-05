@@ -19,7 +19,7 @@ Três ADRs vieram depois e tocam nele:
 
 | ADR | O que muda aqui |
 | --- | --- |
-| [0017](0017-app-desktop-tauri.md) App desktop (proposto) | O shell sobe o `paprika serve` sozinho, na pasta de dados do app, na 4777 ou numa porta livre. Com a instância sempre trancada, cada abertura do app pede a senha. Outros usuários do SO alcançam `127.0.0.1`. |
+| [0017](0017-app-desktop-tauri.md) App desktop (aceito) | O shell sobe o `paprika serve` sozinho, na pasta de dados do app, na 4777 ou numa porta livre. Com a instância sempre trancada, cada abertura do app pede a senha. Outros usuários do SO alcançam `127.0.0.1`. |
 | [0018](0018-papeis-no-time.md) Papéis (aceito) | Cada instância é um membro com papel. Agentes ficam limitados pelo papel do membro e por um limite por instância. O `/api/team/*` ganhou mudar papel, passar a fundação e limite de agentes, então a brecha aberta custa mais. |
 | [0020](0020-comunidade-e-federacao.md) Comunidade e F2P (proposto) | Uma chave de publicador (ed25519) "guardada no volume de dados, 0600", chaves de HTTP Signatures, lista de seguidores e fila de entrega. O listener de federação espera o passo 1 do ADR 0015. |
 

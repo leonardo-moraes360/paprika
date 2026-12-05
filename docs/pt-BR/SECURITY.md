@@ -57,6 +57,7 @@ O Paprika é uma ferramenta **local**: um dono, uma instância, numa máquina qu
 - **Pasta do time em repouso.** No modo cifrado o sidecar sela o log de operações, o `team.json` e o `invites.json` com XChaCha20-Poly1305 sob a chave `team.data`, amarrada ao nome do arquivo. Uma linha alterada é recusada.
 - **Backups.** Os arquivos são cifrados com `age` para a chave pública de backup e levam o chaveiro selado, então abrem com a senha ou com um código de recuperação. O `age` não prova quem fez o arquivo: quem tem a chave pública (`<db>.backup-pub`) consegue gerar um, então restaure só backups que você fez.
 - **Arquivo de chave** (`paprika key-file`, `serve --key-file`). Guarda a chave do cofre, para o servidor subir destravado sem ninguém no teclado (o navegador ainda pede a senha). Só é aceito numa instância já configurada com banco cifrado, e só com modo `0600` (ou mais restrito). Quem lê o arquivo abre tudo o que o chaveiro protege: ele troca a proteção em repouso por reinícios sem ninguém. Deixe-o fora dos backups e longe da pasta do banco. Trocar a senha não o revoga; apague o arquivo.
+- **Lembrar neste computador** (só no app desktop, desligado por padrão). A mesma chave do cofre, guardada no chaveiro do SO (Chaveiro, Gerenciador de Credenciais, Secret Service) em vez de um arquivo, para a janela do app abrir sem a senha. Quem usa a sua sessão do SO abre os dados; outros navegadores no computador continuam pedindo a senha, porque só a janela do app tem o segredo da abertura que deixa o servidor entrar com ela. A chave passa entre o shell e o servidor pelos pipes do processo, nunca pelo disco nem pelos logs. **Esquecer neste computador** apaga a entrada; trocar a senha não.
 
 ### Lacunas conhecidas
 
@@ -80,7 +81,7 @@ O Paprika é uma ferramenta **local**: um dono, uma instância, numa máquina qu
 
 - qualquer coisa que exija rodar com `--insecure-no-auth`, ou publicar a porta do Docker fora do loopback sem `PAPRIKA_TOKEN`, em rede não confiável: isso está documentado como inseguro;
 - num computador com `PAPRIKA_TOKEN` definido, o primeiro navegador local (loopback) que abre o app depois da subida recebe o cookie de acesso: outro usuário local da mesma máquina que abra antes fica com esse acesso;
-- um atacante que controla sua conta de usuário ou o root enquanto o Paprika roda ou está destravado, ou que consegue ler o arquivo de chave, a configuração do cliente MCP ou um banco em texto claro;
+- um atacante que controla sua conta de usuário ou o root enquanto o Paprika roda ou está destravado, ou que consegue ler o arquivo de chave, uma chave lembrada no chaveiro do SO, a configuração do cliente MCP ou um banco em texto claro;
 - as lacunas listadas acima (quais blocos mudaram num banco cifrado, adulteração que só embaralha dados, backups forjados com a chave pública);
 - negação de serviço por documentos enormes enviados por um cliente local confiável;
 - vulnerabilidades em dependências de terceiros sem impacto demonstrado no Paprika: reporte essas no projeto de origem.

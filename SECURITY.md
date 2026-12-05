@@ -57,6 +57,7 @@ Paprika is a **local** tool: one owner, one instance, on a machine the owner con
 - **Team folder at rest.** In encrypted mode the sidecar seals the operation log, `team.json` and `invites.json` with XChaCha20-Poly1305 under the `team.data` key, bound to the file name. A changed line is rejected.
 - **Backups.** Archives are encrypted with `age` to the backup public key and carry the sealed keystore, so they open with the password or a recovery code. `age` does not prove who made an archive: anyone with the public key (`<db>.backup-pub`) can write one, so restore only archives you made.
 - **Key file** (`paprika key-file`, `serve --key-file`). It holds the vault key, so the server can start unlocked with no one at the keyboard (the browser still asks for the password). It is accepted only for an instance already set up with an encrypted database, and only with mode `0600` (or stricter). Whoever reads it opens everything the keystore protects: it trades protection at rest for unattended restarts. Keep it off the backups and away from the database folder. Changing the password does not revoke it; delete the file instead.
+- **Remember on this computer** (desktop app only, off by default). The same vault key, kept in the OS keychain (Keychain, Credential Manager, Secret Service) instead of a file, so the app window opens without the password. Anyone who can use your OS session opens the data; other browsers on the computer still ask for the password, because only the app window holds the per-launch secret that lets the server sign it in. The key travels between the shell and the server over the process pipes, never to disk or the logs. **Forget on this computer** deletes the entry; changing the password does not.
 
 ### Known gaps
 
@@ -80,7 +81,7 @@ Paprika is a **local** tool: one owner, one instance, on a machine the owner con
 
 - anything that requires running with `--insecure-no-auth`, or publishing the Docker port beyond loopback without `PAPRIKA_TOKEN`, on an untrusted network: this is documented as unsafe;
 - on a host where `PAPRIKA_TOKEN` is set, the first local browser (loopback) to open the app after a start receives the access cookie: another local user of the same machine who opens it first gets that access;
-- an attacker who controls your user account or root while Paprika runs or is unlocked, or who can read the key file, the MCP client configuration or a plain-text database;
+- an attacker who controls your user account or root while Paprika runs or is unlocked, or who can read the key file, a remembered key in the OS keychain, the MCP client configuration or a plain-text database;
 - the gaps listed above (which blocks changed in an encrypted database, tampering that only garbles data, forged backups made with the public key);
 - denial of service through huge documents sent by a trusted local client;
 - vulnerabilities in third-party dependencies with no demonstrated impact on Paprika: please report those upstream.

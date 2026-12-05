@@ -19,7 +19,7 @@ Three ADRs came after it and touch it:
 
 | ADR | What it changes here |
 | --- | --- |
-| [0017](0017-desktop-app-tauri.md) Desktop app (proposed) | The shell starts `paprika serve` itself, in the app data folder, on 4777 or a free port. With an instance that always starts locked, every app launch asks for the password. Other OS users can reach `127.0.0.1`. |
+| [0017](0017-desktop-app-tauri.md) Desktop app (accepted) | The shell starts `paprika serve` itself, in the app data folder, on 4777 or a free port. With an instance that always starts locked, every app launch asks for the password. Other OS users can reach `127.0.0.1`. |
 | [0018](0018-team-roles.md) Roles (accepted) | Each instance is a member with a role. Agents are capped by their member's role and by one cap per instance. `/api/team/*` gained role changes, founder handover and agent caps, so the open gap now costs more. |
 | [0020](0020-community-federation.md) Community and F2P (proposed) | A publisher key (ed25519) "kept in the data volume, 0600", HTTP Signatures keys, follower lists and a delivery queue. The federation listener waits for step 1 of ADR 0015. |
 
