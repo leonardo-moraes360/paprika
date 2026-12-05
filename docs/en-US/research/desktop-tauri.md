@@ -21,7 +21,7 @@ Baseline: `main` at 78b712d, Tauri CLI 2.13.0 (released 2026-11-28), WebKitGTK 2
 
 | Piece | What it does |
 | --- | --- |
-| `scripts/prepare.mjs` | Cross-compiles `server/cmd/paprika` (`CGO_ENABLED=0`, `-s -w`, `-trimpath`) to `src-tauri/binaries/paprika-<target-triple>`, the name Tauri's `externalBin` expects. Go builds every OS/arch from one machine because SQLite is pure Go (modernc). |
+| `scripts/prepare.mjs` | Cross-compiles `server/cmd/paprika` (`CGO_ENABLED=0`, `-s -w`, `-trimpath`) to `src-tauri/binaries/paprika-<target-triple>`, the name Tauri's `externalBin` expects. Go builds every OS/arch from one machine because SQLite is pure Go (ncruces/go-sqlite3). |
 | `src-tauri/tauri.conf.json` | One window; `externalBin: binaries/paprika`; `apps/web/dist/client` bundled as the `web/` resource; `.deb` and AppImage targets. The window starts on `splash/index.html`. |
 | `src-tauri/src/main.rs` | Picks port 4777 when free, else `0`; runs `paprika serve --exit-on-stdin-close --db <app data>/paprika.db --port … --web <resources>/web` with a stdin pipe; reads stderr until `[paprika] canvas: <url>`; writes `<app data>/mcp-url.txt`; navigates the window there with `?transition=simple` when it detects software rendering (Linux without a `/dev/dri/renderD*` node, or `LIBGL_ALWAYS_SOFTWARE=1`) and `?transition=auto` otherwise; on exit closes the pipe, waits up to 7 s and only then kills. `PAPRIKA_DESKTOP_PATH=/w/<id>` opens a workspace directly. |
 

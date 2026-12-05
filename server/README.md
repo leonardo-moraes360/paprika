@@ -82,7 +82,7 @@ To change the schema, add the next version to `internal/server/migrations/`, nev
 - SQL: `00003_short_name.sql` starting with `-- +goose Up`.
 - Go (for data, e.g. rewriting the JSON in `nodes.data`): append `goose.NewGoMigration(3, &goose.GoFunc{RunTx: fn}, nil)` to `goMigrations` in `migrate.go`.
 
-There are no down migrations; going back is restoring the backup. Add a test in `migrate_test.go` that opens a database at the previous version. Before bumping goose, check that `modernc.org/libc` stays at the version `modernc.org/sqlite` names.
+There are no down migrations; going back is restoring the backup. Add a test in `migrate_test.go` that opens a database at the previous version. The SQLite driver is `github.com/ncruces/go-sqlite3` (SQLite translated from WASM to pure Go, no cgo), registered with FTS5 in `internal/sqlitedriver`; open databases with `sql.Open("sqlite3", …)` after importing that package.
 
 ## Layout
 

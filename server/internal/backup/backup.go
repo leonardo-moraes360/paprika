@@ -25,7 +25,7 @@ import (
 
 	"filippo.io/age"
 
-	_ "modernc.org/sqlite"
+	_ "github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
 )
 
 const (
@@ -349,7 +349,7 @@ func snapshot(ctx context.Context, src Source, stage string) ([]staged, error) {
 }
 
 func vacuumInto(ctx context.Context, db, dst string) error {
-	conn, err := sql.Open("sqlite", "file:"+db+"?mode=ro&_pragma=busy_timeout(5000)")
+	conn, err := sql.Open("sqlite3", "file:"+db+"?mode=ro&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return err
 	}
@@ -629,7 +629,7 @@ func validName(name string) bool {
 }
 
 func checkDB(p string) error {
-	conn, err := sql.Open("sqlite", "file:"+p+"?mode=ro")
+	conn, err := sql.Open("sqlite3", "file:"+p+"?mode=ro")
 	if err != nil {
 		return err
 	}
