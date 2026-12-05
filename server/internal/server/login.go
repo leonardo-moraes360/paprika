@@ -57,6 +57,7 @@ type LoginOptions struct {
 	Now      func() time.Time
 	OnUnlock func(Vault)
 	Open     func(key []byte) (*Store, TeamRoutes, error)
+	VaultKey []byte
 }
 
 type Vault interface {
@@ -857,6 +858,31 @@ func (l *login) prepareLocked(ks *keystore.Keystore) error {
 		}
 	}
 	return l.openStoreLocked(ks)
+}
+
+func (l *login) unlockWithKeyFile(key []byte) error {
+	sealed, err := keystore.Load(l.path)
+	if err != nil {
+		return err
+	}
+	ks, err := sealed.UnlockKeyFile(key)
+	if err != nil {
+		return err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.needsDBKey(ks) {
+		ks.Wipe()
+		return errors.New("the keystore has no database key: unlock once with the password before using a key file")
+	}
+	if err := l.openStoreLocked(ks); err != nil {
+		ks.Wipe()
+		return err
+	}
+	l.ks = ks
+	l.logf("login: destravado pelo arquivo de chave; o navegador ainda pede a senha")
+	l.unlocked()
+	return nil
 }
 
 func (l *login) handleLogout(c *gin.Context) {

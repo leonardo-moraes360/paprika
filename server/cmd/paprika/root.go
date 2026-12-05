@@ -52,6 +52,7 @@ type handlers struct {
 	backup     func(backupOptions) error
 	restore    func(restoreOptions) error
 	exportKey  func(exportKeyOptions) error
+	keyFile    func(keyFileOptions) error
 }
 
 func defaultHandlers() handlers {
@@ -64,6 +65,7 @@ func defaultHandlers() handlers {
 		backup:     func(o backupOptions) error { return runBackup(o, os.Stdin, os.Stderr) },
 		restore:    func(o restoreOptions) error { return runRestore(o, os.Stdin, os.Stderr) },
 		exportKey:  func(o exportKeyOptions) error { return runExportKey(o, os.Stdin, os.Stdout, os.Stderr) },
+		keyFile:    func(o keyFileOptions) error { return runKeyFile(o, os.Stdin, os.Stderr) },
 	}
 }
 
@@ -143,6 +145,7 @@ func newRootCmd(h handlers) *cobra.Command {
 		newListCmd(h),
 		newBackupCmd(h),
 		newRestoreCmd(h),
+		newKeyFileCmd(h),
 		newVersionCmd(),
 	)
 	root.InitDefaultCompletionCmd()

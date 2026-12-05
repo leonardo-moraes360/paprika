@@ -70,7 +70,8 @@ laptop and Docker on a server).
   It stores the database key in the OS keychain: Keychain on macOS, Credential Manager on Windows, Secret Service on
   Linux. The screen says that anyone with the OS session can then open the data. Turning it off removes the entry.
 - Docker and `paprika serve` keep ADR 0015's rule: always locked, `--key-file` only for an instance already set up. No
-  keychain there.
+  keychain there. The key file holds the vault key, not only the database key, so the team and the backups also start
+  without a person (PAP-A-186).
 - If the keychain is missing (Linux without a Secret Service), the option is shown disabled with the reason.
 
 ## 4. Roles, agents and keys (ADR 0018 and 0020)

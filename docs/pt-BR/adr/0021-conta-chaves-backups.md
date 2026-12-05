@@ -70,7 +70,8 @@ O app desktop também traz uma pergunta que o ADR 0015 não precisava responder:
   banco no chaveiro do SO: Keychain no macOS, Credential Manager no Windows, Secret Service no Linux. A tela diz que
   qualquer pessoa com a sessão do SO passa a abrir os dados. Desligar apaga a entrada.
 - Docker e `paprika serve` seguem a regra do ADR 0015: sempre trancado, `--key-file` só para instância já configurada.
-  Sem chaveiro ali.
+  Sem chaveiro ali. O arquivo de chave guarda a chave do cofre, não só a do banco, então o time e os backups também
+  sobem sem ninguém (PAP-A-186).
 - Sem chaveiro disponível (Linux sem Secret Service), a opção aparece desabilitada com o motivo.
 
 ## 4. Papéis, agentes e chaves (ADR 0018 e 0020)

@@ -13,6 +13,7 @@ Opções:
   -h, --help                    Mostra a ajuda
       --host string             Interface de bind. Fora do loopback exige $PAPRIKA_TOKEN (ou --insecure-no-auth) (default "127.0.0.1")
       --insecure-no-auth        Aceita --host fora do loopback sem credencial de acesso (qualquer um na rede abre e altera os dados)
+      --key-file string         Sobe destravado com o arquivo de chave de paprika key-file (0600; só instância configurada, com --login); o navegador ainda pede a senha ($PAPRIKA_KEY_FILE)
       --login                   Experimental: exige o perfil do dono com senha (chaveiro <db>.keys); a API fica travada (423) até destravar ($PAPRIKA_LOGIN=1)
   -p, --port int                Porta HTTP (0 = aleatória) (default 4777)
       --team                    Entra no modo time: Iroh + CRDT via sidecar paprika-sync ($PAPRIKA_SYNC ou ao lado do binário)

@@ -131,6 +131,21 @@ curl -s http://127.0.0.1:4777/api/backup/status
 
 Format, retention, the S3 variables and the checks are in [the server README](../../server/README.md#backups).
 
+### Unattended start with login
+
+With login on, a restarted container comes up locked until someone types the password. For a server that must come back alone, write a key file once, after the first setup in the browser, into a folder outside the volume that belongs to the container's user, and mount it read-only:
+
+```bash
+mkdir paprika-key && sudo chown 65532:65532 paprika-key
+docker run --rm -it --no-healthcheck -v paprika-data:/data -v "$PWD/paprika-key:/out" paprika key-file --out /out/paprika.key
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data \
+  -e PAPRIKA_LOGIN=1 -e PAPRIKA_KEY_FILE=/run/paprika.key \
+  -v "$PWD/paprika-key/paprika.key:/run/paprika.key:ro" \
+  paprika
+```
+
+The server refuses the file if other users can read it or if the instance was never set up. Whoever reads it opens the data, so keep it out of the backups; to revoke it, delete it and restart. See [SECURITY.md](../../SECURITY.md#threat-model-and-scope) and [the server README](../../server/README.md#login-experimental).
+
 ## Screenshots without a browser
 
 `render_screenshot` (both renderers), `/api/screenshot`, `export_image` in PNG, JPEG, WebP and AVIF, `compare_reference` and `fit_to_reference` are drawn by `paprika-render` from a display list the Go core builds ([ADR 0012](adr/0012-server-render-without-chromium.md)). The result has `painter: "paprika-render"`. It matches Chrome at 0.997 or more on every fixture board. What it does not draw, `warnings` names, grouped by rule:
