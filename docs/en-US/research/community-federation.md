@@ -62,7 +62,7 @@ Each container trusts the lab's Caddy CA through `SSL_CERT_FILE`. Mastodon needs
 | What they send us | draft-cavage, `rsa-sha256`, `(request-target) host date digest content-type` | draft-cavage, same headers |
 | Unsigned GETs they send us | media downloads | none |
 
-`rsa-sha256` is RSASSA-PKCS1-v1_5 by definition, and it is the only RSA scheme Mastodon and GoToSocial verify, so `httpsig` cannot use PSS for it. Sonar flags that as S5542; the maintainer chose (2026-12-05) an exception for that rule scoped to `httpsig.go`, in `.sonarcloud.properties`.
+`rsa-sha256` is RSASSA-PKCS1-v1_5 by definition, and it is the only RSA scheme Mastodon and GoToSocial verify, so `httpsig` cannot use PSS for it. Sonar flags that as S5542; the maintainer accepted it (2026-12-05) as an exception for that rule scoped to `httpsig.go`. Sonar's automatic analysis ignores `sonar.issue.ignore.multicriteria` in `.sonarcloud.properties`, so the exception lives in the SonarCloud project settings.
 
 Every inbound POST verified with `httpsig` (draft-cavage, keys fetched from the sender's actor with a signed GET).
 
