@@ -138,16 +138,26 @@ impl Disk {
 mod tests {
     use super::*;
 
+    fn random_key() -> [u8; 32] {
+        let mut k = [0u8; 32];
+        getrandom::fill(&mut k).unwrap();
+        k
+    }
+
     #[test]
     fn seals_and_opens_with_the_context() {
-        let s = Sealer::new(&[7u8; 32]);
+        let s = Sealer::new(&random_key());
         let text = s.seal("docs/a.log", b"segredo do canvas");
         assert!(text.starts_with(PREFIX));
         assert!(!text.contains("segredo"));
         assert_eq!(s.open("docs/a.log", &text).unwrap(), b"segredo do canvas");
         assert_ne!(s.seal("docs/a.log", b"x"), s.seal("docs/a.log", b"x"));
         assert!(s.open("docs/b.log", &text).is_err());
-        assert!(Sealer::new(&[8u8; 32]).open("docs/a.log", &text).is_err());
+        assert!(
+            Sealer::new(&random_key())
+                .open("docs/a.log", &text)
+                .is_err()
+        );
         assert!(s.open("docs/a.log", "plain").is_err());
     }
 
@@ -156,7 +166,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let plain = Disk::plain(dir.path());
         plain.write("team.json", b"{\"a\":1}").unwrap();
-        let sealed = Disk::sealed(dir.path(), &[1u8; 32]);
+        let sealed = Disk::sealed(dir.path(), &random_key());
         assert_eq!(sealed.read("team.json").unwrap().unwrap(), b"{\"a\":1}");
         sealed.write("team.json", b"{\"a\":2}").unwrap();
         let raw = fs::read(dir.path().join("team.json")).unwrap();
