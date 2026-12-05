@@ -110,8 +110,6 @@ func fromMillis(v sql.NullInt64) *time.Time {
 	return &t
 }
 
-const agentColumns = `id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at`
-
 func scanAgent(row interface{ Scan(...any) error }) (AgentToken, error) {
 	var (
 		a                        AgentToken
@@ -127,7 +125,7 @@ func scanAgent(row interface{ Scan(...any) error }) (AgentToken, error) {
 }
 
 func (l *login) listAgents() ([]AgentToken, error) {
-	rows, err := l.store.DB().Query(`SELECT ` + agentColumns + ` FROM agent_tokens ORDER BY created_at DESC, id`)
+	rows, err := l.store.DB().Query(`SELECT id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at FROM agent_tokens ORDER BY created_at DESC, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +180,7 @@ func (l *login) revokeAgent(id string) (AgentToken, error) {
 	if err != nil {
 		return AgentToken{}, err
 	}
-	a, err := scanAgent(l.store.DB().QueryRow(`SELECT `+agentColumns+` FROM agent_tokens WHERE id = ?`, id))
+	a, err := scanAgent(l.store.DB().QueryRow(`SELECT id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at FROM agent_tokens WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return AgentToken{}, errAgentNotFound
 	}
@@ -209,7 +207,7 @@ func (l *login) agentFor(r *http.Request) (AgentToken, bool) {
 	if !ok {
 		return AgentToken{}, false
 	}
-	a, err := scanAgent(l.store.DB().QueryRow(`SELECT `+agentColumns+` FROM agent_tokens WHERE hash = ?`, agentHash(secret)))
+	a, err := scanAgent(l.store.DB().QueryRow(`SELECT id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at FROM agent_tokens WHERE hash = ?`, agentHash(secret)))
 	if err != nil {
 		return AgentToken{}, false
 	}
@@ -351,7 +349,7 @@ func (l *login) agentScope(actor string) string {
 	if !ok || name == "" {
 		return ""
 	}
-	rows, err := l.store.DB().Query(`SELECT `+agentColumns+` FROM agent_tokens WHERE name = ? AND revoked_at IS NULL`, name)
+	rows, err := l.store.DB().Query(`SELECT id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at FROM agent_tokens WHERE name = ? AND revoked_at IS NULL`, name)
 	if err != nil {
 		return ""
 	}
