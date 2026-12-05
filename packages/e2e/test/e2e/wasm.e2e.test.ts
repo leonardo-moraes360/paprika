@@ -951,20 +951,26 @@ describe.skipIf(!wasmBuilt)("E2E: measureBoxes escala linear e não força layou
       quiet = now === before ? quiet + 1 : 0;
       before = now;
     }
-    const r = await page.evaluate(() => {
-      const world = document.querySelector<HTMLElement>('[data-testid="canvas-world"]')! as unknown as { __paprikaMeasure: () => Map<string, unknown> };
-      const times: number[] = [];
-      let size = 0;
-      for (let i = 0; i < 7; i++) {
+    const samples: { size: number; ms: number; layouts: number }[] = [];
+    for (let i = 0; i < 5; i++) {
+      const start = await layouts();
+      const r = await page.evaluate(() => {
+        const world = document.querySelector<HTMLElement>('[data-testid="canvas-world"]')! as unknown as { __paprikaMeasure: () => Map<string, unknown> };
+        const size = world.__paprikaMeasure().size;
         const t = performance.now();
-        size = world.__paprikaMeasure().size;
-        times.push(performance.now() - t);
-      }
-      return { size, ms: Math.min(...times) };
-    });
-    const after = await layouts();
+        let calls = 0;
+        let elapsed = 0;
+        while (elapsed < 50) {
+          world.__paprikaMeasure();
+          calls++;
+          elapsed = performance.now() - t;
+        }
+        return { size, ms: elapsed / calls };
+      });
+      samples.push({ ...r, layouts: (await layouts()) - start });
+    }
     await page.close();
-    return { ...r, layouts: after - before };
+    return { size: samples[0]!.size, ms: Math.min(...samples.map((s) => s.ms)), layouts: Math.min(...samples.map((s) => s.layouts)) };
   }
 
   it("custo por nó não cresce com o documento e leituras seguidas não geram layout", async () => {

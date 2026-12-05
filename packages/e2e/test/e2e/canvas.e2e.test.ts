@@ -38,6 +38,11 @@ describe("E2E: canvas + agente via MCP", () => {
   const layer = (id: string) => page.locator(`[data-layer-id="${id}"]`);
   const selectedIds = () => page.locator('[data-layer-id][aria-selected="true"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-layer-id")));
   const clickEmpty = () => viewport().click({ position: { x: 5, y: 5 } });
+  const selectLayer = async (id: string) => {
+    await layer(id).click();
+    const { name } = (await doc()).nodes[id]!;
+    await expect.poll(() => page.getByLabel("Nome", { exact: true }).inputValue(), { timeout: 10_000 }).toBe(name);
+  };
   const openSection = async (name: string) => {
     const trigger = page.getByRole("button", { name, exact: true });
     if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
@@ -221,7 +226,7 @@ describe("E2E: canvas + agente via MCP", () => {
   });
 
   it("inspector altera propriedades e Ctrl+Z desfaz", async () => {
-    await page.locator('[data-layer-id="plano"]').click();
+    await selectLayer("plano");
     const nameInput = page.getByLabel("Nome", { exact: true });
     await nameInput.fill("Card · plano Pro (revisado)");
     await nameInput.press("Enter");
@@ -266,12 +271,12 @@ describe("E2E: canvas + agente via MCP", () => {
   });
 
   it("inspector: Opacidade (em %) recusa letras, cola inválida e limita ao intervalo 0–100", async () => {
-    await page.locator('[data-layer-id="plano"]').click();
+    await selectLayer("plano");
     const opacity = page.getByLabel("Opacidade", { exact: true });
     const notice = page.getByRole("alert").filter({ hasText: "Use um número entre 0 e 100." });
     await expect.poll(() => opacity.inputValue()).toBe("100");
 
-    await opacity.click({ clickCount: 3 });
+    await opacity.selectText();
     await page.keyboard.press("Backspace");
     await opacity.pressSequentially("1aaaaa");
     await expect.poll(() => opacity.inputValue()).toBe("1");
@@ -285,13 +290,13 @@ describe("E2E: canvas + agente via MCP", () => {
     await expect.poll(() => notice.count()).toBeGreaterThan(0);
     await expect.poll(async () => ((await doc()).nodes.plano as FrameNode | undefined)?.opacity).toBe(1);
 
-    await opacity.click({ clickCount: 3 });
+    await opacity.selectText();
     await opacity.pressSequentially("50");
     await opacity.press("Enter");
     await expect.poll(async () => ((await doc()).nodes.plano as FrameNode | undefined)?.opacity).toBe(0.5);
     await expect.poll(() => opacity.inputValue()).toBe("50");
 
-    await opacity.click({ clickCount: 3 });
+    await opacity.selectText();
     await opacity.pressSequentially("200");
     await opacity.press("Enter");
     await expect.poll(async () => ((await doc()).nodes.plano as FrameNode | undefined)?.opacity).toBe(1);
@@ -300,7 +305,7 @@ describe("E2E: canvas + agente via MCP", () => {
   });
 
   it("inspector: steppers ± em Opacidade (1 %, Shift×10) existem nos campos numéricos e não nos de token", async () => {
-    await page.locator('[data-layer-id="plano"]').click();
+    await selectLayer("plano");
     const opacity = page.getByLabel("Opacidade", { exact: true });
     const value = async () => ((await doc()).nodes.plano as FrameNode | undefined)?.opacity;
     // O painel mostra mudanças do documento no máximo a cada 100 ms: espera o campo assentar entre um passo e o próximo.
@@ -308,7 +313,7 @@ describe("E2E: canvas + agente via MCP", () => {
       await expect.poll(() => opacity.inputValue()).toBe(text);
       await page.waitForTimeout(150);
     };
-    await opacity.click({ clickCount: 3 });
+    await opacity.selectText();
     await opacity.pressSequentially("50");
     await opacity.press("Enter");
     await expect.poll(value).toBe(0.5);
@@ -340,9 +345,9 @@ describe("E2E: canvas + agente via MCP", () => {
   });
 
   it("inspector: três setas seguidas no campo de Opacidade dão três passos e o campo mostra o valor do documento", async () => {
-    await page.locator('[data-layer-id="plano"]').click();
+    await selectLayer("plano");
     const opacity = page.getByLabel("Opacidade", { exact: true });
-    await opacity.click({ clickCount: 3 });
+    await opacity.selectText();
     await opacity.pressSequentially("50");
     await opacity.press("Enter");
     await expect.poll(() => opacity.inputValue()).toBe("50");
@@ -355,7 +360,7 @@ describe("E2E: canvas + agente via MCP", () => {
 
   it("inspector: color picker grava $token, hex, rgba e devolve o foco no Esc", async () => {
     const POLL = { timeout: 10_000 };
-    await page.locator('[data-layer-id="plano"]').click();
+    await selectLayer("plano");
     const fillTrigger = page.getByRole("button", { name: /^Preenchimento (?!e traço)/ });
     await expect.poll(() => fillTrigger.count(), POLL).toBe(1);
     await fillTrigger.click();
@@ -370,7 +375,7 @@ describe("E2E: canvas + agente via MCP", () => {
     await expect.poll(() => value.inputValue(), POLL).toBe("$brand");
 
     const hex = picker.getByLabel("Valor hexadecimal");
-    await hex.click({ clickCount: 3 });
+    await hex.selectText();
     await hex.fill("#112233");
     await hex.press("Enter");
     await expect.poll(fillOf, POLL).toBe("#112233");
@@ -421,7 +426,7 @@ describe("E2E: canvas + agente via MCP", () => {
 
   it("inspector: FontPicker troca a família e aceita fonte digitada", async () => {
     const POLL = { timeout: 10_000 };
-    await page.locator('[data-layer-id="8succ2i53s"]').click();
+    await selectLayer("8succ2i53s");
     const family = async () => {
       const n = (await doc()).nodes["8succ2i53s"];
       return n?.type === "text" ? n.fontFamily : undefined;
@@ -645,7 +650,7 @@ describe("E2E: canvas + agente via MCP", () => {
     const plano = page.locator('[data-paprika-id="plano"]');
     await expect.poll(() => login.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("dashed");
     await expect.poll(() => plano.evaluate((el) => [getComputedStyle(el).outlineStyle, getComputedStyle(el).outlineOffset])).toEqual(["solid", "0px"]);
-    await page.locator('[data-layer-id="login"]').click();
+    await selectLayer("login");
     await expect.poll(() => page.getByTestId("selection").getAttribute("data-count")).toBe("1");
     const appearance = page.getByRole("button", { name: "Preenchimento e traço" });
     if ((await appearance.getAttribute("aria-expanded")) !== "true") await appearance.click();
@@ -833,7 +838,7 @@ describe("E2E: canvas + agente via MCP", () => {
 
   it("componentes: tornar componente, nova instância, mudança propaga, override na cópia, desanexar", async () => {
     await page.keyboard.press("Escape");
-    await page.locator('[data-layer-id="plano"]').click();
+    await selectLayer("plano");
     await openSection("Componente");
     await page.getByRole("button", { name: "Tornar componente", exact: true }).click();
     await expect.poll(async () => ((await doc()).nodes.plano as { component?: boolean }).component).toBe(true);
@@ -1037,7 +1042,7 @@ describe("E2E: canvas + agente via MCP", () => {
     await expect.poll(() => fg("tema1t")).toBe("rgb(242, 242, 242)");
 
     await revealLayer(page, "tema0");
-    await page.locator('[data-layer-id="tema0"]').click();
+    await selectLayer("tema0");
     await openSection("Modo de tema");
     await page.getByRole("combobox", { name: "Modo de tema" }).click();
     await page.getByRole("option", { name: "escuro", exact: true }).click();
