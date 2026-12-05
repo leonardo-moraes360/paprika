@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { backupEvery, backupSize, deviceLabel, httpConfig, initialsOf, nearDay, stdioConfig, validAgentName } from "./model";
@@ -41,6 +41,8 @@ function setup(overrides: Partial<SettingsProps> = {}) {
     onDisableTwoFactor: vi.fn(fine),
     onEncrypt: vi.fn(fine),
     onDeletePlainCopy: vi.fn(fine),
+    onRememberHere: vi.fn(fine),
+    onForgetHere: vi.fn(fine),
     agents,
     onCreateAgent: vi.fn((name: string, scope: AgentTokenEntry["scope"]) =>
       ok({ token: "ppk_SECRETSECRETSECRETSECRET", agent: { id: "a3", name, hint: "ppk_SECR…CRET", scope, createdAt: "2026-12-04T20:00:00Z", active: true } }),
@@ -205,6 +207,28 @@ describe("Settings", () => {
     await user.click(screen.getByRole("button", { name: "Delete the plain copy" }));
     expect(props.onDeletePlainCopy).toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Encrypt now" })).not.toBeInTheDocument();
+  });
+
+  it("shows This computer only in the desktop app, remembers with the password and forgets", async () => {
+    const user = userEvent.setup();
+    setup({ section: "security" });
+    expect(screen.queryByRole("heading", { name: "This computer" })).not.toBeInTheDocument();
+    cleanup();
+    const off = setup({ section: "security", computer: { keychain: "windows", remembered: false } });
+    expect(screen.getByText(/Windows Credential Manager/)).toBeInTheDocument();
+    const card = screen.getByRole("region", { name: "This computer" });
+    await user.type(within(card).getByLabelText("Current password"), "a long owner password");
+    await user.click(within(card).getByRole("button", { name: "Remember on this computer" }));
+    expect(off.onRememberHere).toHaveBeenCalledWith("a long owner password");
+    cleanup();
+    const on = setup({ section: "security", computer: { keychain: "macos", remembered: true } });
+    expect(screen.getByText("Remembered")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Forget on this computer" }));
+    expect(on.onForgetHere).toHaveBeenCalled();
+    cleanup();
+    setup({ section: "security", computer: { keychain: "none", remembered: false } });
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remember on this computer" })).toBeDisabled();
   });
 
   it("lists the sessions, ends one and locks after confirming", async () => {

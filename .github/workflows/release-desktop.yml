@@ -1,4 +1,4 @@
-# Builds the desktop app (apps/desktop, ADR 0017 proposed) for Linux: .deb and AppImage.
+# Builds the desktop app (apps/desktop, ADR 0017) for Linux: .deb and AppImage.
 # Not a check: it gates nothing and publishes nothing. It runs only at a release:
 # - the cut: the release PR, the one that changes the root package.json version (docs/en-US/release.md);
 #   any other PR that touches package.json stops at the first job;
@@ -108,7 +108,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
-            libxdo-dev libssl-dev libfuse2 file xvfb
+            libxdo-dev libssl-dev libdbus-1-dev libfuse2 file xvfb
 
       # No caches anywhere: a release bundle is built only from the tag's sources, never from a cache
       # another run (a PR, a dispatch) could have written.
@@ -143,7 +143,7 @@ jobs:
           pnpm dlx "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --bundles deb,appimage \
             --config "$(jq -nc --arg v "$VERSION" '{version: $v}')"
 
-      # The same check as the spike: install, start under Xvfb, MCP answers with the release version (with the shell's access token),
+      # Install, start under Xvfb, a fresh install waits for the first setup (login is on in the app) with the release version,
       # and killing the shell leaves no server behind (paprika serve --exit-on-stdin-close).
       - name: Smoke test
         env:
@@ -158,11 +158,10 @@ jobs:
           shell=$!
           for _ in $(seq 1 60); do [ -s "$data/mcp-url.txt" ] && break; sleep 0.5; done
           url=$(cat "$data/mcp-url.txt")
-          token=$(tr -d '\n' < "$data/access-token")
-          answer=$(curl -sS -X POST "$url" -H "authorization: Bearer $token" -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
-            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"release-smoke","version":"0"}}}')
-          got=$(printf '%s' "$answer" | jq -r .result.serverInfo.version)
-          if [ "$got" != "$VERSION" ]; then echo "::error::MCP reports '$got', expected $VERSION"; cat "$RUNNER_TEMP/desktop.log"; exit 1; fi
+          state=$(curl -sS "${url%/mcp}/api/auth/state" | jq -r .state)
+          if [ "$state" != "setup" ]; then echo "::error::a fresh install reports '$state', expected the first setup"; cat "$RUNNER_TEMP/desktop.log"; exit 1; fi
+          got=$("$(dirname "$(command -v paprika-desktop)")/paprika" --version)
+          if [ "$got" != "$VERSION" ]; then echo "::error::the bundled server reports '$got', expected $VERSION"; cat "$RUNNER_TEMP/desktop.log"; exit 1; fi
           kill -9 "$shell"
           for _ in $(seq 1 20); do pgrep -x paprika > /dev/null || break; sleep 0.5; done
           if pgrep -x paprika > /dev/null; then echo "::error::the server outlived the shell"; exit 1; fi

@@ -107,6 +107,30 @@ describe("UnlockScreen", () => {
     expect(await screen.findByText("Wrong password.")).toBeInTheDocument();
   });
 
+  it("offers Remember on this computer only in the desktop app and sends the choice", async () => {
+    const user = userEvent.setup();
+    const onUnlock = vi.fn(() => Promise.resolve(undefined));
+    const { rerender } = render(<UnlockScreen variant="locked" remember={{ keychain: "macos", checked: false, failed: false }} onUnlock={onUnlock} onUseCode={vi.fn()} />);
+    const box = screen.getByRole("checkbox", { name: "Remember on this computer" });
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/macOS Keychain/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Password"), "a long owner password");
+    await user.click(box);
+    expect(box).toBeChecked();
+    expect(box).toHaveAttribute("data-checked");
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    expect(onUnlock).toHaveBeenCalledWith("a long owner password", true);
+    rerender(<UnlockScreen variant="locked" remember={{ keychain: "none", checked: false, failed: true }} onUnlock={onUnlock} onUseCode={vi.fn()} />);
+    expect(screen.getByRole("checkbox", { name: "Remember on this computer" })).toBeDisabled();
+    expect(screen.getByText("The remembered key did not work")).toBeInTheDocument();
+    expect(screen.getByText(/no Secret Service running/)).toBeInTheDocument();
+  });
+
+  it("has no Remember box in a browser", () => {
+    render(<UnlockScreen variant="signin" onUnlock={vi.fn()} onUseCode={vi.fn()} />);
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
   it("counts down a 429 and gives the button back at zero", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

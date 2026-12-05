@@ -2,7 +2,7 @@
 
 # Paprika desktop (protótipo)
 
-Um shell Tauri 2 que inicia o servidor Go `paprika` como sidecar e abre o app web numa janela. É o protótipo do [spike de desktop](../../docs/pt-BR/research/desktop-tauri.md); a decisão é o [ADR 0017](../../docs/pt-BR/adr/0017-app-desktop-tauri.md) (Proposto). Não faz parte do workspace pnpm nem do `pnpm build`; a CI só o monta num release.
+Um shell Tauri 2 que inicia o servidor Go `paprika` como sidecar e abre o app web numa janela. É o protótipo do [spike de desktop](../../docs/pt-BR/research/desktop-tauri.md); a decisão é o [ADR 0017](../../docs/pt-BR/adr/0017-app-desktop-tauri.md) (Aceito). Não faz parte do workspace pnpm nem do `pnpm build`; a CI só o monta num release.
 
 ## Build (Linux)
 
@@ -26,7 +26,10 @@ pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage
 - `PAPRIKA_DESKTOP_PATH=/w/<id>` abre um workspace direto.
 
 - O servidor roda com `--exit-on-stdin-close`: encerra de forma limpa quando o shell sai ou cai.
-- Token de acesso (PAP-A-178): o shell guarda um token aleatório em `access-token` (modo 0600) na pasta de dados do app, entrega ao servidor na primeira linha do stdin (`--token-stdin`) e abre a janela com `?token=`, então `/api`, `/ws`, `/mcp` e o app passam a exigi-lo. Agentes mandam `Authorization: Bearer <conteúdo de access-token>`.
+- Login (ADR 0021, D3): o servidor roda com `--login`. A primeira abertura mostra a primeira configuração na janela; as seguintes, a tela de destravar. Um banco antigo em texto claro passa pelo passo de cifrar no fim da configuração (PAP-A-187).
+- Token de acesso (PAP-A-178): o shell guarda um token aleatório em `access-token` (modo 0600) na pasta de dados do app e entrega ao servidor na primeira linha do stdin (`--token-stdin`). Agentes podem mandar `Authorization: Bearer <conteúdo de access-token>` depois que o dono destrava; os tokens por agente de Configurações › Agentes são a melhor escolha.
+- A janela (PAP-A-189): a segunda linha do stdin (`--desktop-stdin`) leva um segredo novo a cada abertura, o chaveiro que o SO oferece e a chave lembrada, se houver. A janela abre com `?desktop=<segredo>`, que o servidor troca por um cookie, então só a janela do app reserva a primeira configuração e usa **Lembrar neste computador**. Outros navegadores no mesmo computador continuam pedindo a senha.
+- Lembrar neste computador (PAP-A-189): desligado por padrão. Ligado, a chave do cofre fica no chaveiro do SO (Chaveiro no macOS, Gerenciador de Credenciais no Windows, Secret Service no Linux) em `org.paprikaspice.desktop` / `vault-key`. O servidor pede ao shell para guardar ou apagar pela saída padrão (linhas `paprika-desktop/1 {…}`) e o shell responde pelo stdin; a chave nunca vai para o disco, os logs ou a página. Uma chave lembrada que não abre mais o chaveiro é apagada e a janela pede a senha. No Linux sem Secret Service a opção aparece desabilitada.
 - No Linux sem nó de render DRM (ou com `LIBGL_ALWAYS_SOFTWARE=1`) a janela abre com `?transition=simple`, a transição de abertura sem View Transitions (F1 no spike).
 
 Lacunas conhecidas (F3–F5 no spike): sem `paprika-render` embutido, sem atualizador, sem interface para a URL do MCP.

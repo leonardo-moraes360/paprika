@@ -43,6 +43,8 @@ func (ks *Keystore) WriteKeyFile(path string) (err error) {
 	return f.Sync()
 }
 
+func (ks *Keystore) VaultKey() []byte { return bytes.Clone(ks.vaultKey) }
+
 func ReadKeyFile(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {

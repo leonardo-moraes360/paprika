@@ -60,6 +60,7 @@
 --backup-every	-	duration	"24h0m0s"
 --backup-to	-	string	""
 --db	-	string	"paprika.db"
+--desktop-stdin	-	bool	"false"
 --doc	-	string	""
 --exit-on-stdin-close	-	bool	"false"
 --help	-h	bool	"false"
