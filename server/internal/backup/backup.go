@@ -87,7 +87,7 @@ func TeamDir(db string) string { return strings.TrimSuffix(db, filepath.Ext(db))
 
 func ArchiveName(at time.Time) string { return "paprika-" + at.UTC().Format(nameLayout) + Ext }
 
-func LoadIdentity(p string) (*age.X25519Identity, error) {
+func LoadIdentity(p string) (*age.HybridIdentity, error) {
 	info, err := os.Stat(p)
 	if err != nil {
 		return nil, err
@@ -106,18 +106,18 @@ func LoadIdentity(p string) (*age.X25519Identity, error) {
 	return id, nil
 }
 
-func ParseIdentity(raw []byte) (*age.X25519Identity, error) {
+func ParseIdentity(raw []byte) (*age.HybridIdentity, error) {
 	for line := range strings.SplitSeq(string(raw), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		return age.ParseX25519Identity(line)
+		return age.ParseHybridIdentity(line)
 	}
 	return nil, errors.New("nenhuma chave age encontrada")
 }
 
-func LoadOrCreateIdentity(p string) (*age.X25519Identity, bool, error) {
+func LoadOrCreateIdentity(p string) (*age.HybridIdentity, bool, error) {
 	id, err := LoadIdentity(p)
 	if err == nil {
 		return id, false, nil
@@ -125,7 +125,7 @@ func LoadOrCreateIdentity(p string) (*age.X25519Identity, bool, error) {
 	if !errors.Is(err, fs.ErrNotExist) {
 		return nil, false, err
 	}
-	id, err = age.GenerateX25519Identity()
+	id, err = age.GenerateHybridIdentity()
 	if err != nil {
 		return nil, false, err
 	}
@@ -151,7 +151,7 @@ func LoadOrCreateIdentity(p string) (*age.X25519Identity, bool, error) {
 	return id, true, nil
 }
 
-func Create(ctx context.Context, src Source, recipient *age.X25519Recipient, dir string, now time.Time) (Result, error) {
+func Create(ctx context.Context, src Source, recipient *age.HybridRecipient, dir string, now time.Time) (Result, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Result{}, err
 	}
@@ -320,7 +320,7 @@ func describe(name, p string) (Entry, error) {
 	return Entry{Name: name, Size: n, Mode: uint32(info.Mode().Perm()), SHA256: hex.EncodeToString(h.Sum(nil))}, nil
 }
 
-func write(out io.Writer, m Manifest, files []staged, recipient *age.X25519Recipient) error {
+func write(out io.Writer, m Manifest, files []staged, recipient *age.HybridRecipient) error {
 	h, err := json.Marshal(Header{Format: Format, CreatedAt: m.CreatedAt, Recipient: recipient.String()})
 	if err != nil {
 		return err
@@ -408,7 +408,7 @@ type Target struct {
 	TeamDir string
 }
 
-func Restore(archive string, id *age.X25519Identity, dst Target) (Manifest, error) {
+func Restore(archive string, id *age.HybridIdentity, dst Target) (Manifest, error) {
 	for _, p := range []string{dst.DB, dst.DB + "-wal", dst.Keys, dst.TeamDir} {
 		if p == "" {
 			continue

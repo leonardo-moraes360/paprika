@@ -47,7 +47,7 @@ func TestBackupThenRestoreOnANewComputer(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := printed.String()
-	if !strings.Contains(key, "AGE-SECRET-KEY-1") || !strings.Contains(key, "# public key: age1") {
+	if !strings.Contains(key, "AGE-SECRET-KEY-PQ-1") || !strings.Contains(key, "# public key: age1") {
 		t.Fatalf("export-key printed %q", key)
 	}
 	copied := filepath.Join(other, "saved.key")
@@ -77,7 +77,7 @@ func TestBackupThenRestoreOnANewComputer(t *testing.T) {
 }
 
 func TestRestoreKeyFromStdin(t *testing.T) {
-	want, err := age.GenerateX25519Identity()
+	want, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}

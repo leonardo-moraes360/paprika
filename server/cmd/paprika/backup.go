@@ -169,7 +169,7 @@ func runExportKey(o exportKeyOptions, out io.Writer) error {
 	return err
 }
 
-func restoreIdentity(key, keyPath string, stdin io.Reader) (*age.X25519Identity, error) {
+func restoreIdentity(key, keyPath string, stdin io.Reader) (*age.HybridIdentity, error) {
 	if key != "-" {
 		return backup.LoadIdentity(keyPath)
 	}

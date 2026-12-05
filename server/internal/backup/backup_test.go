@@ -17,7 +17,7 @@ import (
 
 type fixture struct {
 	dir, db, keys, team string
-	id                  *age.X25519Identity
+	id                  *age.HybridIdentity
 }
 
 func newFixture(t *testing.T) fixture {
@@ -42,7 +42,7 @@ func newFixture(t *testing.T) fixture {
 	must(t, os.WriteFile(filepath.Join(f.team, "key"), []byte("member-secret"), 0o600))
 	must(t, os.WriteFile(filepath.Join(f.team, "team.json"), []byte(`{"members":[]}`), 0o644))
 	must(t, os.WriteFile(filepath.Join(f.team, "ops", "0001.log"), []byte("op"), 0o600))
-	f.id, err = age.GenerateX25519Identity()
+	f.id, err = age.GenerateHybridIdentity()
 	must(t, err)
 	return f
 }
@@ -161,7 +161,7 @@ func TestBackupWithoutTeamOrKeystore(t *testing.T) {
 func TestRestoreRefusesWrongKeyAndLeavesNothing(t *testing.T) {
 	f := newFixture(t)
 	res := f.backup(t, time.Now())
-	other, err := age.GenerateX25519Identity()
+	other, err := age.GenerateHybridIdentity()
 	must(t, err)
 	dir := t.TempDir()
 	if _, err := Restore(res.Path, other, target(dir)); err == nil || !strings.Contains(err.Error(), "chave") {
@@ -211,7 +211,7 @@ func TestRestoreRefusesATamperedArchive(t *testing.T) {
 
 func TestRestoreRefusesOtherFiles(t *testing.T) {
 	dir := t.TempDir()
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateHybridIdentity()
 	must(t, err)
 	cases := map[string]string{
 		"empty":  "",
