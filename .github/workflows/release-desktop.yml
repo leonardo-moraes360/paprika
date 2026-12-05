@@ -143,7 +143,7 @@ jobs:
           pnpm dlx "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --bundles deb,appimage \
             --config "$(jq -nc --arg v "$VERSION" '{version: $v}')"
 
-      # The same check as the spike: install, start under Xvfb, MCP answers with the release version,
+      # The same check as the spike: install, start under Xvfb, MCP answers with the release version (with the shell's access token),
       # and killing the shell leaves no server behind (paprika serve --exit-on-stdin-close).
       - name: Smoke test
         env:
@@ -158,7 +158,8 @@ jobs:
           shell=$!
           for _ in $(seq 1 60); do [ -s "$data/mcp-url.txt" ] && break; sleep 0.5; done
           url=$(cat "$data/mcp-url.txt")
-          answer=$(curl -sS -X POST "$url" -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+          token=$(tr -d '\n' < "$data/access-token")
+          answer=$(curl -sS -X POST "$url" -H "authorization: Bearer $token" -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
             -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"release-smoke","version":"0"}}}')
           got=$(printf '%s' "$answer" | jq -r .result.serverInfo.version)
           if [ "$got" != "$VERSION" ]; then echo "::error::MCP reports '$got', expected $VERSION"; cat "$RUNNER_TEMP/desktop.log"; exit 1; fi
