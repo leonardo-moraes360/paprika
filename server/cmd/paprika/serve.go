@@ -12,8 +12,10 @@ import (
 	"syscall"
 	"time"
 
+	"filippo.io/age"
 	"github.com/spf13/cobra"
 
+	"github.com/leonardo-moraes360/paprika/server/internal/backup"
 	"github.com/leonardo-moraes360/paprika/server/internal/fonts"
 	"github.com/leonardo-moraes360/paprika/server/internal/render"
 	"github.com/leonardo-moraes360/paprika/server/internal/server"
@@ -35,6 +37,8 @@ type serveOptions struct {
 	TokenStdin  bool
 	Insecure    bool
 	Login       bool
+	BackupTo    string
+	BackupEvery time.Duration
 }
 
 type mcpOptions struct {
@@ -59,6 +63,9 @@ func newServeCmd(h handlers) *cobra.Command {
 			if err := validPort(o.Port); err != nil {
 				return err
 			}
+			if o.BackupEvery < 0 || (o.BackupEvery > 0 && o.BackupEvery < time.Minute) {
+				return usageError{message: "--backup-every precisa ser 0 (desliga) ou pelo menos 1m"}
+			}
 			return h.serve(o)
 		},
 	}
@@ -74,6 +81,8 @@ func newServeCmd(h handlers) *cobra.Command {
 	cmd.Flags().BoolVar(&o.TokenStdin, "token-stdin", false, "Lê a credencial de acesso da primeira linha do stdin (no lugar de $PAPRIKA_TOKEN): para o app desktop")
 	addInsecureFlag(cmd, &o.Insecure)
 	cmd.Flags().BoolVar(&o.Login, "login", os.Getenv("PAPRIKA_LOGIN") == "1", "Experimental: exige o perfil do dono com senha (chaveiro <db>.keys); a API fica travada (423) até destravar ($PAPRIKA_LOGIN=1)")
+	cmd.Flags().StringVar(&o.BackupTo, "backup-to", defaultBackupDir(), "Backup automático para uma pasta ou s3://bucket/pasta; o padrão vem de $PAPRIKA_BACKUP_TO ($PAPRIKA_BACKUP_DIR)")
+	cmd.Flags().DurationVar(&o.BackupEvery, "backup-every", 24*time.Hour, "Intervalo do backup automático (0 desliga)")
 	return cmd
 }
 
@@ -110,12 +119,17 @@ type serverRun struct {
 	web      string
 	token    string
 	login    *server.LoginOptions
+	backup   *backup.Schedule
 }
 
 func (r *serverRun) startUI() error {
 	var err error
 	web := webRoot(r.web)
-	r.http, err = server.StartHTTP(r.store, server.HTTPOptions{Host: r.host, Port: r.port, WebRoot: web, Log: logf, Shot: r.shot, Team: r.teamHTTP, AccessToken: r.token, Login: r.login})
+	opts := server.HTTPOptions{Host: r.host, Port: r.port, WebRoot: web, Log: logf, Shot: r.shot, Team: r.teamHTTP, AccessToken: r.token, Login: r.login}
+	if r.backup != nil {
+		opts.Backup = r.backup
+	}
+	r.http, err = server.StartHTTP(r.store, opts)
 	if err != nil {
 		return err
 	}
@@ -187,7 +201,7 @@ func runServe(o serveOptions) error {
 	}
 	r.token = token
 	if o.Login {
-		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { ensureBackupKey(v, dbPath) }}
+		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { r.unlocked(v, dbPath) }}
 	}
 	if o.Team {
 		dir := o.TeamDir
@@ -200,7 +214,7 @@ func runServe(o serveOptions) error {
 			topts.Keys = keys.source()
 			svc := team.NewDeferred(r.store, topts, logf)
 			r.login.OnUnlock = func(v server.Vault) {
-				ensureBackupKey(v, dbPath)
+				r.unlocked(v, dbPath)
 				keys.begin(svc, v)
 			}
 			r.teamSvc = svc
@@ -215,8 +229,15 @@ func runServe(o serveOptions) error {
 		}
 		r.teamHTTP = r.teamSvc
 	}
+	if err := r.scheduleBackup(o, dbPath); err != nil {
+		r.shutdown()
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if r.backup != nil {
+		go r.backup.Run(ctx)
+	}
 	if o.ExitOnStdin {
 		signal.Ignore(syscall.SIGPIPE)
 		go stopOnEOF(stdin, stop)
@@ -230,6 +251,37 @@ func runServe(o serveOptions) error {
 	logf("encerrando…")
 	r.shutdown()
 	logf("encerrado")
+	return nil
+}
+
+func (r *serverRun) unlocked(v server.Vault, dbPath string) {
+	ensureBackupKey(v, dbPath)
+	if r.backup != nil {
+		r.backup.Wake()
+	}
+}
+
+func (r *serverRun) scheduleBackup(o serveOptions, dbPath string) error {
+	if o.BackupTo == "" || o.BackupEvery == 0 {
+		return nil
+	}
+	dest, err := backup.ParseDestination(o.BackupTo, backup.S3ConfigFromEnv())
+	if err != nil {
+		return fmt.Errorf("backup: %w", err)
+	}
+	teamDir := o.TeamDir
+	if teamDir == "" {
+		teamDir = backup.TeamDir(dbPath)
+	}
+	r.backup = &backup.Schedule{
+		Destination: dest,
+		Every:       o.BackupEvery,
+		Retention:   backup.DefaultRetention,
+		Source:      backup.Source{DB: dbPath, Keys: dbPath + ".keys", TeamDir: teamDir, Version: server.Version},
+		Recipient:   func() (*age.HybridRecipient, error) { return backupRecipient(dbPath, backup.KeyPath(dbPath)) },
+		Log:         logf,
+	}
+	logf(fmt.Sprintf("backup: automático para %s a cada %s", dest, o.BackupEvery))
 	return nil
 }
 

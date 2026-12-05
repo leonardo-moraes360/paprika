@@ -666,6 +666,7 @@ func place(stage string, m Manifest, dst Target) error {
 type Archive struct {
 	Path string
 	At   time.Time
+	Size int64
 }
 
 func List(dir string) ([]Archive, error) {
@@ -686,15 +687,19 @@ func List(dir string) ([]Archive, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, Archive{Path: filepath.Join(dir, e.Name()), At: at})
+		var size int64
+		if info, err := e.Info(); err == nil {
+			size = info.Size()
+		}
+		out = append(out, Archive{Path: filepath.Join(dir, e.Name()), At: at, Size: size})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].At.After(out[j].At) })
 	return out, nil
 }
 
 type Retention struct {
-	Daily  int
-	Weekly int
+	Daily  int `json:"daily"`
+	Weekly int `json:"weekly"`
 }
 
 var DefaultRetention = Retention{Daily: 7, Weekly: 4}

@@ -168,7 +168,7 @@ func setupOwner(t *testing.T, e *loginEnv) (*browser, []string) {
 func TestLoginSetupFlowWritesKeystoreAndProfile(t *testing.T) {
 	e := startLogin(t, "")
 	anon := e.browser(t)
-	for _, p := range []string{"/api/document", "/api/workspaces", "/api/team"} {
+	for _, p := range []string{"/api/document", "/api/workspaces", "/api/team", "/api/backup/status"} {
 		if r := anon.do("GET", p, nil); r.status != http.StatusLocked || r.body["state"] != StateSetup {
 			t.Fatalf("%s before setup: %d %s", p, r.status, r.raw)
 		}

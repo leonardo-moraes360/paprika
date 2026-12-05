@@ -53,6 +53,8 @@
 --key	-	string	""
 --team-dir	-	string	""
 [paprika serve]
+--backup-every	-	duration	"24h0m0s"
+--backup-to	-	string	""
 --db	-	string	"paprika.db"
 --doc	-	string	""
 --exit-on-stdin-close	-	bool	"false"

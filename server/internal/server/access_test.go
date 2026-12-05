@@ -52,7 +52,7 @@ func startGuarded(t *testing.T) *RunningServer {
 
 func TestAccessTokenGuardsEveryAPISurface(t *testing.T) {
 	srv := startGuarded(t)
-	for _, path := range []string{"/api/document", "/api/workspaces", "/api/team", "/api/version", "/ws"} {
+	for _, path := range []string{"/api/document", "/api/workspaces", "/api/team", "/api/version", "/api/backup/status", "/ws"} {
 		res, _ := request(t, "GET", srv.URL+path, nil)
 		if res.StatusCode != 401 || res.Header.Get("WWW-Authenticate") == "" {
 			t.Errorf("%s without credential: %d", path, res.StatusCode)

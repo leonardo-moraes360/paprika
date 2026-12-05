@@ -39,6 +39,11 @@ type HTTPOptions struct {
 	AccessToken string
 	Login       *LoginOptions
 	Updates     *UpdateChecker
+	Backup      BackupStatus
+}
+
+type BackupStatus interface {
+	BackupStatus() any
 }
 
 type TeamRoutes interface {
@@ -461,6 +466,17 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			return
 		}
 		send(c.Writer, 200, updates.Status(), "")
+	})
+	engine.Any("/api/backup/status", func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		if opts.Backup == nil {
+			send(c.Writer, 200, jsonv.NewObject("configured", false), "")
+			return
+		}
+		send(c.Writer, 200, opts.Backup.BackupStatus(), "")
 	})
 	engine.Any("/api/document", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {
