@@ -1,0 +1,19 @@
+{
+	local_certs
+	skip_install_trust
+}
+
+masto.test {
+	tls internal
+	reverse_proxy mastodon-web:3000
+}
+
+gts.test {
+	tls internal
+	reverse_proxy gotosocial:8080
+}
+
+paprika.test {
+	tls internal
+	reverse_proxy host.docker.internal:4778
+}

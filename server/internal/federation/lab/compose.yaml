@@ -1,0 +1,78 @@
+name: paprika-fedlab
+
+x-mastodon: &mastodon
+  image: tootsuite/mastodon:v4.5
+  env_file: mastodon.env
+  volumes:
+    - certs:/certs:ro
+  depends_on: [db, redis]
+  networks: [lab]
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    networks:
+      lab:
+        ipv4_address: 172.30.0.10
+        aliases: [masto.test, gts.test, paprika.test]
+
+  certs:
+    image: caddy:2-alpine
+    depends_on: [caddy]
+    volumes:
+      - caddy:/caddy:ro
+      - certs:/certs
+    entrypoint: ["/bin/sh", "-c", "until [ -f /caddy/caddy/pki/authorities/local/root.crt ]; do sleep 1; done; cat /etc/ssl/certs/ca-certificates.crt /caddy/caddy/pki/authorities/local/root.crt > /certs/bundle.pem; cp /caddy/caddy/pki/authorities/local/root.crt /certs/root.crt"]
+    networks: [lab]
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: lab
+      POSTGRES_USER: mastodon
+      POSTGRES_DB: mastodon
+    networks: [lab]
+
+  redis:
+    image: redis:7-alpine
+    networks: [lab]
+
+  mastodon-web:
+    <<: *mastodon
+    command: ["bundle", "exec", "puma", "-C", "config/puma.rb"]
+
+  mastodon-sidekiq:
+    <<: *mastodon
+    command: ["bundle", "exec", "sidekiq"]
+
+  gotosocial:
+    image: superseriousbusiness/gotosocial:latest
+    environment:
+      GTS_HOST: gts.test
+      GTS_PROTOCOL: https
+      GTS_DB_TYPE: sqlite
+      GTS_DB_ADDRESS: /gotosocial/storage/sqlite.db
+      GTS_LETSENCRYPT_ENABLED: "false"
+      GTS_TRUSTED_PROXIES: 172.30.0.0/16
+      GTS_HTTP_CLIENT_ALLOW_IPS: 172.30.0.0/16,172.17.0.0/16
+      GTS_ADVANCED_RATE_LIMIT_REQUESTS: "0"
+      GTS_ADVANCED_THROTTLING_MULTIPLIER: "0"
+      SSL_CERT_FILE: /certs/bundle.pem
+    volumes:
+      - certs:/certs:ro
+    networks: [lab]
+
+networks:
+  lab:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16
+
+volumes:
+  caddy:
+  certs:

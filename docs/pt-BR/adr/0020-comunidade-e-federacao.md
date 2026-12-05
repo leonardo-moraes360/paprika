@@ -2,7 +2,7 @@
 
 # ADR 0020: Comunidade e federação (pacotes assinados de biblioteca, ActivityPub e descoberta por gossip)
 
-- **Status:** Proposto (o mantenedor escolheu a direção em 2026-12-04, ver Decisões; os detalhes abaixo esperam revisão e o spike, PAP-A-166)
+- **Status:** Proposto (o mantenedor escolheu a direção em 2026-12-04, ver Decisões; os detalhes abaixo esperam revisão; o spike, PAP-A-166, está feito: [resultados](../research/comunidade-e-federacao.md))
 - **Data:** 2026-12-04
 - **Backlog:** PAP-A-165 (este ADR) a PAP-A-176, seção AJ
 - **Código hoje:** `apps/web/src/components/frontends/overview/sidebar.tsx` (seção Comunidade: **Explorar** e **Federações (F2P)** desabilitados, "em breve"), `apps/web/src/components/frontends/import-dialog/source-tab.tsx` (origem "De outro time pela federação (F2P)", "em breve"), `crates/sync` (Iroh 1.5, chaves ed25519, envelopes assinados), `server/internal/team`
@@ -52,17 +52,17 @@ A chave é a chave de membro no modo time ou, sem time, uma chave de publicador 
 ## 3. Federação por ActivityPub (D1)
 
 - **Exposição.** Um segundo listener, desligado por padrão: `--federation-listen 127.0.0.1:4778` mais `PAPRIKA_FEDERATION_URL=https://…`, a URL pública. Ele serve só rotas de federação: `/.well-known/webfinger`, `/.well-known/nodeinfo`, atores, inboxes, outboxes e pacotes. Canvas, `/api`, `/ws` e `/mcp` não existem nele. A pessoa põe na frente um proxy reverso com TLS (um serviço Caddy opcional no Compose) ou um túnel. O servidor continua ligando em `127.0.0.1`, então o invariante vale; o passo 1 do ADR 0015 entra antes deste listener.
-- **Atores.** Cada biblioteca publicada para fora é um ator do tipo `Service`, handle `@<biblioteca>@<domínio>`. A instância tem um ator próprio para assinar buscas.
-- **Objetos.** Uma versão é um objeto `LibraryVersion` no contexto JSON-LD do Paprika (`https://paprikaspice.org/ns/v1`, servido pelo site), com o `.paprika-lib` como anexo e o hash dele. Junto vai uma `Note` com a miniatura e as notas da versão, para quem segue pelo Mastodon ver algo legível.
+- **Atores.** Cada biblioteca publicada para fora é um ator do tipo `Service`, handle `@<biblioteca>@<domínio>`, com uma chave RSA-2048 para HTTP Signatures (Mastodon e GoToSocial recusam chave ed25519 no ator, segundo o spike) e uma coleção `featured` vazia. A instância tem um ator próprio para assinar buscas.
+- **Objetos.** Uma versão é um objeto `LibraryVersion` no contexto JSON-LD do Paprika (`https://paprikaspice.org/ns/v1`, servido pelo site), com o `.paprika-lib` como anexo e o hash dele. Junto vai uma `Note` com a miniatura, as notas da versão e um link, para quem segue pelo Mastodon ver algo legível; a `Note` nunca leva o pacote (o GoToSocial baixa todo anexo). `Create(LibraryVersion)` vai só para inboxes cujo NodeInfo diz `paprika` (o GoToSocial responde 500 a ele); os outros recebem a `Note`. Toda atividade fica abaixo de 1 MiB (o Mastodon recusa mais), e um objeto retirado responde 410 Gone.
 - **Atividades.** `Follow`, `Accept`, `Undo` para seguir; `Create(LibraryVersion)` a cada versão publicada; `Update` para nome e descrição; `Delete` para retirar (o consumidor marca "retirada pelo autor"; nada é apagado lá).
-- **Assinaturas.** HTTP Signatures no formato que o Mastodon aceita hoje e na RFC 9421, uma tentada depois da outra; o spike mede quais servidores pedem qual. A integridade do pacote nunca depende delas: ele leva a assinatura ed25519 do publicador (seção 1).
-- **Entrega.** Fila com novas tentativas e espera crescente, cache de chaves remotas, limite de taxa e teto de corpo no inbox, bloqueio por domínio e por ator.
+- **Assinaturas.** O que sai é assinado com HTTP Signatures no formato draft-cavage (`rsa-sha256`), que o Mastodon 4.5 e o GoToSocial 0.22 aceitam; o que entra é aceito em draft-cavage e em RFC 9421 (o Mastodon 4.5 já aceita RFC 9421, o GoToSocial 0.22 não). A integridade do pacote nunca depende delas: ele leva a assinatura ed25519 do publicador (seção 1).
+- **Entrega.** Fila com novas tentativas e espera crescente, cache de chaves remotas, limite de taxa e teto de 1 MiB no corpo do inbox, bloqueio por domínio e por ator.
 - **Sem endereço público.** A instância ainda segue lendo o outbox do ator de tempos em tempos, sem mandar `Follow`.
 - **Papéis.** No modo time, só admins ligam o listener e publicam para fora ([ADR 0018](0018-papeis-no-time.md)); editores e admins seguem e instalam.
 
 ## 4. Explorar por gossip (D2)
 
-- **Onde roda.** No `paprika-sync`, com o protocolo de gossip do Iroh (compatibilidade com o Iroh 1.5 conferida no spike). O sidecar ganha um modo `--explore` que funciona sem modo time. Desligado por padrão, ligado nas preferências como o aviso de versão; antes de ligar, a opção diz que os peers veem o id do nó e o IP (um relay esconde o IP).
+- **Onde roda.** No `paprika-sync`, com o protocolo de gossip do Iroh (`iroh-gossip` 0.103 e `iroh-blobs` 0.105 compilam com o Iroh 1.5, conferido no spike). O sidecar ganha um modo `--explore` que funciona sem modo time. Desligado por padrão, ligado nas preferências como o aviso de versão; antes de ligar, a opção diz que os peers veem o id do nó e o IP (um relay esconde o IP).
 - **Entrada.** No máximo 4 KB, assinada em ed25519 pelo publicador: biblioteca, versão, nome, descrição, tags, licença SPDX, número de componentes, hash da miniatura, onde buscar (URI do ator, ticket Iroh ou os dois, seção 5), data e validade (no máximo 30 dias). Só metadados, nunca o pacote.
 - **Índice local.** Cada instância guarda as entradas válidas em SQLite com FTS5 e busca nele, offline também. A miniatura só é baixada quando aparece na tela.
 - **Persistência.** O autor reanuncia a cada 24 horas; os peers reanunciam uma amostra do que guardam até a validade, para a entrada sobreviver ao autor fora do ar.

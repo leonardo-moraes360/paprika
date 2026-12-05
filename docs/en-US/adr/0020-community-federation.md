@@ -2,7 +2,7 @@
 
 # ADR 0020: Community and federation (signed library packages, ActivityPub, discovery by gossip)
 
-- **Status:** Proposed (the maintainer chose the direction on 2026-12-04, see Decisions; the details below wait for review and for the spike, PAP-A-166)
+- **Status:** Proposed (the maintainer chose the direction on 2026-12-04, see Decisions; the details below wait for review; the spike, PAP-A-166, is done: [results](../research/community-federation.md))
 - **Date:** 2026-12-04
 - **Backlog:** PAP-A-165 (this ADR) to PAP-A-176, section AJ
 - **Code today:** `apps/web/src/components/frontends/overview/sidebar.tsx` (Community section: **Explore** and **Federations (F2P)** disabled, "soon"), `apps/web/src/components/frontends/import-dialog/source-tab.tsx` (source "From another team through federation (F2P)", "soon"), `crates/sync` (Iroh 1.5, ed25519 keys, signed envelopes), `server/internal/team`
@@ -52,17 +52,17 @@ The key is the member key in team mode or, without a team, a publisher key made 
 ## 3. Federation over ActivityPub (D1)
 
 - **Exposure.** A second listener, off by default: `--federation-listen 127.0.0.1:4778` plus `PAPRIKA_FEDERATION_URL=https://…`, the public base URL. It serves only federation routes: `/.well-known/webfinger`, `/.well-known/nodeinfo`, actors, inboxes, outboxes and packages. The canvas, `/api`, `/ws` and `/mcp` do not exist on it. The person puts a TLS reverse proxy (an optional Caddy service in Compose) or a tunnel in front. The server still binds to `127.0.0.1`, so the invariant holds; step 1 of ADR 0015 lands before this listener.
-- **Actors.** Each library published outside is an actor of type `Service`, handle `@<library>@<domain>`. The instance has its own actor to sign fetches.
-- **Objects.** A version is a `LibraryVersion` object in Paprika's JSON-LD context (`https://paprikaspice.org/ns/v1`, served by the site), with the `.paprika-lib` as an attachment and its hash. A `Note` with the thumbnail and the version notes goes with it, so people who follow from Mastodon see something readable.
+- **Actors.** Each library published outside is an actor of type `Service`, handle `@<library>@<domain>`, with an RSA-2048 key for HTTP Signatures (Mastodon and GoToSocial reject ed25519 actor keys, per the spike) and an empty `featured` collection. The instance has its own actor to sign fetches.
+- **Objects.** A version is a `LibraryVersion` object in Paprika's JSON-LD context (`https://paprikaspice.org/ns/v1`, served by the site), with the `.paprika-lib` as an attachment and its hash. A `Note` with the thumbnail, the version notes and a link goes with it, so people who follow from Mastodon see something readable; the `Note` never carries the package (GoToSocial downloads every attachment). `Create(LibraryVersion)` goes only to inboxes whose NodeInfo says `paprika` (GoToSocial answers 500 to it); the others get the `Note`. Every activity stays under 1 MiB (Mastodon refuses more), and a withdrawn object answers 410 Gone.
 - **Activities.** `Follow`, `Accept`, `Undo` to follow; `Create(LibraryVersion)` for each published version; `Update` for name and description; `Delete` to withdraw it (consumers mark it "withdrawn by the author"; nothing is deleted there).
-- **Signatures.** HTTP Signatures in the format Mastodon accepts today and in RFC 9421, one tried after the other; which servers need which is measured in the spike. The package's integrity never depends on them: it carries the publisher's ed25519 signature (section 1).
-- **Delivery.** A queue with retries and backoff, a cache of remote keys, a rate limit and a body cap on the inbox, blocks by domain and by actor.
+- **Signatures.** Outgoing requests are signed with draft-cavage HTTP Signatures (`rsa-sha256`), which both Mastodon 4.5 and GoToSocial 0.22 accept; incoming requests are accepted in draft-cavage and in RFC 9421 (Mastodon 4.5 already takes RFC 9421, GoToSocial 0.22 does not). The package's integrity never depends on them: it carries the publisher's ed25519 signature (section 1).
+- **Delivery.** A queue with retries and backoff, a cache of remote keys, a rate limit and a 1 MiB body cap on the inbox, blocks by domain and by actor.
 - **No public address.** An instance still follows by reading the actor's outbox from time to time, without sending `Follow`.
 - **Roles.** In team mode only admins turn the listener on and publish outside ([ADR 0018](0018-team-roles.md)); editors and admins follow and install.
 
 ## 4. Explore by gossip (D2)
 
-- **Where it runs.** In `paprika-sync`, with Iroh's gossip protocol (compatibility with Iroh 1.5 checked in the spike). The sidecar gains an `--explore` mode that works without team mode. Off by default, turned on in the preferences like the version notice; the switch says, before it is turned on, that peers see the node id and IP address (a relay hides the IP).
+- **Where it runs.** In `paprika-sync`, with Iroh's gossip protocol (`iroh-gossip` 0.103 and `iroh-blobs` 0.105 build against Iroh 1.5, checked in the spike). The sidecar gains an `--explore` mode that works without team mode. Off by default, turned on in the preferences like the version notice; the switch says, before it is turned on, that peers see the node id and IP address (a relay hides the IP).
 - **Entry.** At most 4 KB, signed with ed25519 by the publisher: library, version, name, description, tags, SPDX license, component count, thumbnail hash, where to get it (actor URI, an Iroh ticket, or both, section 5), time and expiry (at most 30 days). Metadata only, never the package.
 - **Local index.** Each instance keeps valid entries in SQLite with FTS5 and searches there, offline too. A thumbnail is fetched only when it is on screen.
 - **Persistence.** The author announces again every 24 hours; peers announce a sample of what they hold until it expires, so an entry outlives its author's downtime.
