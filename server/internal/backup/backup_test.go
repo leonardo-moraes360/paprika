@@ -380,3 +380,48 @@ func TestInsideRefusesEscapes(t *testing.T) {
 		t.Errorf("inside = %q, %v", p, err)
 	}
 }
+
+type memVault map[string][]byte
+
+func (m memVault) Key(name string) []byte { return bytes.Clone(m[name]) }
+
+func (m memVault) SetKeys(set map[string][]byte, drop ...string) error {
+	for k, v := range set {
+		m[k] = bytes.Clone(v)
+	}
+	for _, k := range drop {
+		delete(m, k)
+	}
+	return nil
+}
+
+func TestEnsureVaultIdentityCreatesOnceAndPublishesTheRecipient(t *testing.T) {
+	dir := t.TempDir()
+	v := memVault{}
+	pub := filepath.Join(dir, "p.db.backup-pub")
+	first, err := EnsureVaultIdentity(v, filepath.Join(dir, "missing"), pub)
+	must(t, err)
+	if !first.Created || first.Imported || len(v[VaultKey]) == 0 {
+		t.Fatalf("first = %+v", first)
+	}
+	r, err := LoadRecipient(pub)
+	must(t, err)
+	if r.String() != first.Identity.Recipient().String() {
+		t.Error("published recipient differs from the vault key")
+	}
+	second, err := EnsureVaultIdentity(v, filepath.Join(dir, "missing"), pub)
+	must(t, err)
+	if second.Created || second.Identity.String() != first.Identity.String() {
+		t.Fatalf("second = %+v", second)
+	}
+	must(t, os.WriteFile(pub, []byte("stale\n"), 0o644))
+	_, err = EnsureVaultIdentity(v, filepath.Join(dir, "missing"), pub)
+	must(t, err)
+	if r, err := LoadRecipient(pub); err != nil || r.String() != first.Identity.Recipient().String() {
+		t.Error("a stale public key file was not rewritten")
+	}
+	v[VaultKey] = []byte("garbage")
+	if _, err := EnsureVaultIdentity(v, filepath.Join(dir, "missing"), pub); err == nil {
+		t.Error("a broken vault key was accepted")
+	}
+}

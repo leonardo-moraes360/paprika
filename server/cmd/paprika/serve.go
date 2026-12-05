@@ -187,7 +187,7 @@ func runServe(o serveOptions) error {
 	}
 	r.token = token
 	if o.Login {
-		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys"}
+		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { ensureBackupKey(v, dbPath) }}
 	}
 	if o.Team {
 		dir := o.TeamDir
@@ -199,7 +199,10 @@ func runServe(o serveOptions) error {
 			keys := &teamKeys{dir: dir, log: logf}
 			topts.Keys = keys.source()
 			svc := team.NewDeferred(r.store, topts, logf)
-			r.login.OnUnlock = func(v server.Vault) { keys.begin(svc, v) }
+			r.login.OnUnlock = func(v server.Vault) {
+				ensureBackupKey(v, dbPath)
+				keys.begin(svc, v)
+			}
 			r.teamSvc = svc
 			logf("time: sobe quando o dono destravar (a chave do membro fica no chaveiro)")
 		} else {

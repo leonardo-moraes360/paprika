@@ -1,18 +1,23 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"filippo.io/age"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/leonardo-moraes360/paprika/server/internal/backup"
+	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
 	"github.com/leonardo-moraes360/paprika/server/internal/server"
 )
 
@@ -130,20 +135,39 @@ func backupPaths(db, key, teamDir string) (string, string, string) {
 	return dbPath, key, teamDir
 }
 
+func backupRecipient(dbPath, keyPath string) (*age.HybridRecipient, error) {
+	if !keystore.Exists(dbPath + ".keys") {
+		id, created, err := backup.LoadOrCreateIdentity(keyPath)
+		if err != nil {
+			return nil, fmt.Errorf("chave de backup %s: %w", keyPath, err)
+		}
+		if created {
+			logf(fmt.Sprintf("chave de backup criada em %s: guarde uma cópia fora deste computador (paprika backup export-key), sem ela o backup não abre", keyPath))
+		}
+		return id.Recipient(), nil
+	}
+	pub := backup.PubPath(dbPath)
+	r, err := backup.LoadRecipient(pub)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("este banco tem login e a chave de backup ainda não está no chaveiro: destrave o Paprika uma vez (paprika serve --login) e rode de novo")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("chave pública de backup %s: %w", pub, err)
+	}
+	return r, nil
+}
+
 func runBackup(o backupOptions) error {
 	dbPath, keyPath, teamDir := backupPaths(o.DB, o.Key, o.TeamDir)
 	if _, err := os.Stat(dbPath); err != nil {
 		return fmt.Errorf("banco %s: %w", dbPath, err)
 	}
-	id, created, err := backup.LoadOrCreateIdentity(keyPath)
+	recipient, err := backupRecipient(dbPath, keyPath)
 	if err != nil {
-		return fmt.Errorf("chave de backup %s: %w", keyPath, err)
-	}
-	if created {
-		logf(fmt.Sprintf("chave de backup criada em %s: guarde uma cópia fora deste computador (paprika backup export-key), sem ela o backup não abre", keyPath))
+		return err
 	}
 	src := backup.Source{DB: dbPath, Keys: dbPath + ".keys", TeamDir: teamDir, Version: server.Version}
-	res, err := backup.Create(context.Background(), src, id.Recipient(), o.To, time.Now())
+	res, err := backup.Create(context.Background(), src, recipient, o.To, time.Now())
 	if err != nil {
 		return err
 	}
@@ -159,39 +183,127 @@ func runBackup(o backupOptions) error {
 	return nil
 }
 
-func runExportKey(o exportKeyOptions, out io.Writer) error {
-	_, keyPath, _ := backupPaths(o.DB, o.Key, "")
-	id, err := backup.LoadIdentity(keyPath)
-	if err != nil {
-		return fmt.Errorf("chave de backup %s: %w", keyPath, err)
+func readSecret(stdin io.Reader, stderr io.Writer, prompt string) (string, error) {
+	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		fmt.Fprint(stderr, prompt)
+		raw, err := term.ReadPassword(int(f.Fd()))
+		fmt.Fprintln(stderr)
+		return strings.TrimSpace(string(raw)), err
 	}
-	_, err = fmt.Fprintf(out, "# public key: %s\n%s\n", id.Recipient(), id)
+	line, err := bufio.NewReader(io.LimitReader(stdin, keystore.MaxPassword+2)).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	return strings.TrimRight(line, "\r\n"), nil
+}
+
+func unlockSealed(sealed *keystore.Sealed, secret string) (*keystore.Keystore, bool, error) {
+	if len(keystore.NormalizeCode(secret)) == 20 {
+		if ks, _, err := sealed.UnlockCode(secret); err == nil {
+			return ks, true, nil
+		}
+	}
+	ks, err := sealed.UnlockPassword(secret)
+	return ks, false, err
+}
+
+func vaultIdentity(sealed *keystore.Sealed, stdin io.Reader, stderr io.Writer) (*age.HybridIdentity, bool, error) {
+	secret, err := readSecret(stdin, stderr, "Senha ou código de recuperação: ")
+	if err != nil {
+		return nil, false, err
+	}
+	if secret == "" {
+		return nil, false, errors.New("nenhuma senha ou código de recuperação no stdin")
+	}
+	ks, byCode, err := unlockSealed(sealed, secret)
+	if err != nil {
+		return nil, false, fmt.Errorf("a senha ou o código não abre este chaveiro: %w", err)
+	}
+	defer ks.Wipe()
+	raw := ks.Key(backup.VaultKey)
+	if len(raw) == 0 {
+		return nil, false, errors.New("o chaveiro não tem chave de backup: destrave o Paprika uma vez (paprika serve --login) para criá-la")
+	}
+	defer clear(raw)
+	id, err := backup.ParseIdentity(raw)
+	return id, byCode, err
+}
+
+func runExportKey(o exportKeyOptions, stdin io.Reader, out, stderr io.Writer) error {
+	dbPath, keyPath, _ := backupPaths(o.DB, o.Key, "")
+	var id *age.HybridIdentity
+	if o.Key == "" && keystore.Exists(dbPath+".keys") {
+		sealed, err := keystore.Load(dbPath + ".keys")
+		if err != nil {
+			return err
+		}
+		if id, _, err = vaultIdentity(sealed, stdin, stderr); err != nil {
+			return err
+		}
+	} else {
+		var err error
+		if id, err = backup.LoadIdentity(keyPath); err != nil {
+			return fmt.Errorf("chave de backup %s: %w", keyPath, err)
+		}
+	}
+	_, err := fmt.Fprintf(out, "# public key: %s\n%s\n", id.Recipient(), id)
 	return err
 }
 
-func restoreIdentity(key, keyPath string, stdin io.Reader) (*age.HybridIdentity, error) {
-	if key != "-" {
-		return backup.LoadIdentity(keyPath)
+func restoreIdentity(o restoreOptions, keyPath string, h backup.Header, stdin io.Reader, stderr io.Writer) (*age.HybridIdentity, bool, error) {
+	switch {
+	case o.Key == "-":
+		raw, err := io.ReadAll(io.LimitReader(stdin, 64*1024))
+		if err != nil {
+			return nil, false, err
+		}
+		id, err := backup.ParseIdentity(raw)
+		return id, false, err
+	case o.Key != "" || len(h.Keystore) == 0:
+		id, err := backup.LoadIdentity(keyPath)
+		if err != nil {
+			return nil, false, fmt.Errorf("chave de backup %s: %w (passe --key com a cópia que você guardou)", keyPath, err)
+		}
+		return id, false, nil
 	}
-	raw, err := io.ReadAll(io.LimitReader(stdin, 64*1024))
+	sealed, err := keystore.Parse(h.Keystore)
 	if err != nil {
-		return nil, err
+		return nil, false, fmt.Errorf("chaveiro no cabeçalho do backup: %w", err)
 	}
-	return backup.ParseIdentity(raw)
+	return vaultIdentity(sealed, stdin, stderr)
 }
 
-func runRestore(o restoreOptions) error {
+func runRestore(o restoreOptions, stdin io.Reader, stderr io.Writer) error {
 	dbPath, keyPath, teamDir := backupPaths(o.DB, o.Key, o.TeamDir)
-	id, err := restoreIdentity(o.Key, keyPath, os.Stdin)
+	h, err := backup.Inspect(o.File)
 	if err != nil {
-		return fmt.Errorf("chave de backup %s: %w (passe --key com a cópia que você guardou)", keyPath, err)
+		return err
+	}
+	id, byCode, err := restoreIdentity(o, keyPath, h, stdin, stderr)
+	if err != nil {
+		return err
 	}
 	m, err := backup.Restore(o.File, id, backup.Target{DB: dbPath, Keys: dbPath + ".keys", TeamDir: teamDir})
 	if err != nil {
 		return err
 	}
 	logf(fmt.Sprintf("restaurado em %s: backup de %s (paprika %s, %d arquivos)", dbPath, m.CreatedAt.Local().Format("2006-01-02 15:04"), m.Version, len(m.Files)))
+	if byCode {
+		logf("aberto com um código de recuperação: destrave o Paprika com esse mesmo código e escolha uma senha nova; o código deixa de valer")
+	}
 	return nil
+}
+
+func ensureBackupKey(v backup.KeyVault, dbPath string) {
+	res, err := backup.EnsureVaultIdentity(v, backup.KeyPath(dbPath), backup.PubPath(dbPath))
+	switch {
+	case err != nil:
+		logf("backup: não deu para guardar a chave de backup no chaveiro: " + err.Error())
+	case res.Imported:
+		logf(fmt.Sprintf("backup: a chave de %s foi para o chaveiro; os próximos backups abrem com a senha ou um código de recuperação. Os antigos ainda precisam desse arquivo: apague-o só se não precisar mais deles", backup.KeyPath(dbPath)))
+	case res.Created:
+		logf("backup: chave de backup criada no chaveiro; um backup abre com a senha ou um código de recuperação")
+	}
 }
 
 func humanSize(n int64) string {

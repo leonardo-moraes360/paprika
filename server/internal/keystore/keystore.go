@@ -364,15 +364,30 @@ func Load(path string) (*Sealed, error) {
 	if err != nil {
 		return nil, err
 	}
-	var f file
-	if err := json.Unmarshal(data, &f); err != nil {
+	s, err := Parse(data)
+	if err != nil {
 		return nil, fmt.Errorf("keystore %s: %w", path, err)
 	}
-	if f.Format != Format {
-		return nil, fmt.Errorf("keystore %s: unknown format %q", path, f.Format)
+	return s, nil
+}
+
+const (
+	maxKDFTime      = 64
+	maxKDFMemoryKiB = 4 * 1024 * 1024
+	maxKDFThreads   = 64
+)
+
+func Parse(data []byte) (*Sealed, error) {
+	var f file
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, err
 	}
-	if f.KDF.Alg != "argon2id" || f.KDF.Time == 0 || f.KDF.MemoryKiB == 0 || f.KDF.Threads == 0 {
-		return nil, fmt.Errorf("keystore %s: bad kdf", path)
+	if f.Format != Format {
+		return nil, fmt.Errorf("unknown format %q", f.Format)
+	}
+	k := f.KDF
+	if k.Alg != "argon2id" || k.Time == 0 || k.MemoryKiB == 0 || k.Threads == 0 || k.Time > maxKDFTime || k.MemoryKiB > maxKDFMemoryKiB || k.Threads > maxKDFThreads {
+		return nil, errors.New("bad kdf")
 	}
 	return &Sealed{f: f}, nil
 }

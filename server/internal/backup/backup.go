@@ -32,6 +32,8 @@ const (
 	Format       = "paprika-backup/1"
 	Ext          = ".paprika-backup"
 	KeySuffix    = ".backup-key"
+	PubSuffix    = ".backup-pub"
+	VaultKey     = "backup"
 	manifestName = "manifest.json"
 	dbName       = "paprika.db"
 	keysName     = "paprika.db.keys"
@@ -66,6 +68,7 @@ type Header struct {
 	Format    string    `json:"format"`
 	CreatedAt time.Time `json:"createdAt"`
 	Recipient string    `json:"recipient"`
+	Keystore  []byte    `json:"keystore,omitempty"`
 }
 
 type Source struct {
@@ -82,6 +85,85 @@ type Result struct {
 }
 
 func KeyPath(db string) string { return db + KeySuffix }
+
+func PubPath(db string) string { return db + PubSuffix }
+
+type KeyVault interface {
+	Key(name string) []byte
+	SetKeys(set map[string][]byte, drop ...string) error
+}
+
+type VaultResult struct {
+	Identity *age.HybridIdentity
+	Created  bool
+	Imported bool
+}
+
+func EnsureVaultIdentity(v KeyVault, legacy, pub string) (VaultResult, error) {
+	var res VaultResult
+	if raw := v.Key(VaultKey); len(raw) > 0 {
+		id, err := ParseIdentity(raw)
+		clear(raw)
+		if err != nil {
+			return res, fmt.Errorf("chave de backup no chaveiro: %w", err)
+		}
+		res.Identity = id
+	} else {
+		id, err := LoadIdentity(legacy)
+		switch {
+		case err == nil:
+			res.Identity, res.Imported = id, true
+		case errors.Is(err, fs.ErrNotExist):
+			if id, err = age.GenerateHybridIdentity(); err != nil {
+				return res, err
+			}
+			res.Identity, res.Created = id, true
+		default:
+			return res, fmt.Errorf("chave de backup %s: %w", legacy, err)
+		}
+		if err := v.SetKeys(map[string][]byte{VaultKey: []byte(res.Identity.String())}); err != nil {
+			return res, err
+		}
+	}
+	return res, WriteRecipient(pub, res.Identity.Recipient())
+}
+
+func WriteRecipient(p string, r *age.HybridRecipient) error {
+	want := r.String() + "\n"
+	if got, err := os.ReadFile(p); err == nil && string(got) == want {
+		return nil
+	}
+	tmp := p + ".partial"
+	os.Remove(tmp)
+	if err := writeNew(tmp, 0o644, func(w io.Writer) error {
+		_, err := io.WriteString(w, want)
+		return err
+	}); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+func LoadRecipient(p string) (*age.HybridRecipient, error) {
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	return age.ParseHybridRecipient(strings.TrimSpace(string(raw)))
+}
+
+func Inspect(archive string) (Header, error) {
+	in, err := os.Open(archive)
+	if err != nil {
+		return Header{}, err
+	}
+	defer in.Close()
+	return ReadHeader(bufio.NewReader(in))
+}
 
 func TeamDir(db string) string { return strings.TrimSuffix(db, filepath.Ext(db)) + ".team" }
 
@@ -169,7 +251,13 @@ func Create(ctx context.Context, src Source, recipient *age.HybridRecipient, dir
 	if err != nil {
 		return Result{}, err
 	}
-	werr := write(out, m, files, recipient)
+	var sealed []byte
+	if src.Keys != "" {
+		if raw, err := os.ReadFile(src.Keys); err == nil {
+			sealed = raw
+		}
+	}
+	werr := write(out, m, files, recipient, sealed)
 	if werr == nil {
 		werr = out.Sync()
 	}
@@ -321,8 +409,8 @@ func describe(name, p string) (Entry, error) {
 	return Entry{Name: name, Size: n, Mode: uint32(info.Mode().Perm()), SHA256: hex.EncodeToString(h.Sum(nil))}, nil
 }
 
-func write(out io.Writer, m Manifest, files []staged, recipient *age.HybridRecipient) error {
-	h, err := json.Marshal(Header{Format: Format, CreatedAt: m.CreatedAt, Recipient: recipient.String()})
+func write(out io.Writer, m Manifest, files []staged, recipient *age.HybridRecipient, sealed []byte) error {
+	h, err := json.Marshal(Header{Format: Format, CreatedAt: m.CreatedAt, Recipient: recipient.String(), Keystore: sealed})
 	if err != nil {
 		return err
 	}

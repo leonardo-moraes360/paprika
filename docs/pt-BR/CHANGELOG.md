@@ -6,6 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Backups abrem com a senha** (PAP-A-179, parte 2): com `serve --login`, a chave de backup vai para o chaveiro no primeiro destravamento (um `<db>.backup-key` existente é importado) e cada backup leva o chaveiro selado, então `paprika restore` abre com a senha ou um código de recuperação: não é preciso guardar mais nada. `paprika backup` segue rodando sem a senha.
 - **Backups criptografados** (PAP-A-179, parte 1): `paprika backup --to <pasta>` grava um arquivo `paprika-backup/1` com o servidor ligado: uma cópia consistente do banco (`VACUUM INTO`), o chaveiro do login e a pasta do time, cifrados com age para a chave de backup da instância, que o primeiro backup cria em `<db>.backup-key` (guarde uma cópia em outro lugar; `paprika backup export-key` a imprime). A pasta guarda 7 backups diários e 4 semanais. `paprika restore <arquivo> --db <caminho novo>` confere cada arquivo e o banco antes de colocar qualquer coisa no lugar, e nunca sobrescreve. No Docker: `docker exec <container> /app/paprika backup --to /data/backups`.
 
 ## 0.5.0 - 2026-12-04
