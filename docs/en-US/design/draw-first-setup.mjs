@@ -1,48 +1,12 @@
 #!/usr/bin/env node
 import { boardArgs, col, connectBoard, redrawBoardPage, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
 import { card, note, STATUS, THEMES } from "./board-kit.mjs";
+import { button, claimLine, field, h2, mark, screen, steps, toast } from "./auth-kit.mjs";
 
 const args = boardArgs("draw-first-setup.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
 const { call, close } = await connectBoard("first-setup", args.url, args.workspace);
 
-const ACTION = { dark: "#CC3A27", light: "#C4321F" };
 const CODES = ["7KQ2M-X9D4F-R8T1V-H3NCP", "B5W8Z-0QJ6K-M2R7X-T4YVA", "N3F9C-K1P5H-W7D2Q-G8ZXM", "Q6T4V-R2M8B-Y5K1J-C9WHD", "H8X1Z-D4N7Q-P3V6F-K2BTR", "M2C5Y-W9G3T-J7R4K-X1QNE"];
-
-const toast = (c, name, status, title, text) =>
-  row(name, { w: "fill", gap: 10, pad: 12, radius: 10, fill: c.panel, stroke: { color: c.line, width: 1 }, align: "start", shadow: { x: 0, y: 6, blur: 18, color: c.shadow } }, [
-    { type: "rect", name: `${name} · barra`, width: 4, height: 40, radius: 2, fill: STATUS[status] },
-    col(`${name} · textos`, { w: "fill", gap: 4 }, [
-      T(`${name} · título`, title, { width: "fill", fontSize: 13, fontWeight: 700, color: c.ink }),
-      T(`${name} · descrição`, text, { width: "fill", height: Math.ceil(text.length / 40) * 17, fontSize: 12, lineHeight: 1.4, color: c.muted }),
-    ]),
-  ]);
-
-const h2 = (c, name, text) => T(name, text, { fontSize: 16, fontWeight: 700, color: c.ink });
-const spacer = (name) => ({ type: "rect", name, width: "fill", height: 1, fill: "rgba(0,0,0,0)" });
-
-const button = (c, name, label, kind = "primary", w = "fill") => {
-  const style =
-    kind === "primary"
-      ? { fill: c.accent, color: "#FFFFFF" }
-      : kind === "off"
-        ? { fill: c.surface, color: c.muted, stroke: c.line }
-        : kind === "link"
-          ? { fill: "rgba(0,0,0,0)", color: c.link }
-          : { fill: c.surface, color: c.ink, stroke: c.line };
-  return row(name, { w, h: 36, pad: [0, 14, 0, 14], radius: 8, fill: style.fill, align: "center", ...(style.stroke ? { stroke: { color: style.stroke, width: 1 } } : {}) }, [
-    T(`${name} · rótulo`, label, { fontSize: 13, fontWeight: 700, color: style.color, ...(w === "fill" ? { width: "fill", textAlign: "center" } : {}) }),
-  ]);
-};
-
-const field = (c, name, label, value, opts = {}) =>
-  col(name, { w: "fill", gap: 6 }, [
-    T(`${name} · rótulo`, label, { fontSize: 12, fontWeight: 600, color: c.ink }),
-    row(`${name} · caixa`, { w: "fill", h: 38, gap: 8, pad: [0, 12, 0, 12], radius: 8, fill: c.surface, stroke: { color: opts.error ? STATUS.perigo : opts.focus ? c.select : c.line, width: opts.focus || opts.error ? 1.5 : 1 } }, [
-      T(`${name} · valor`, value, { width: "fill", fontSize: 13, color: opts.placeholder ? c.muted : c.ink, ...(opts.mono ? { fontFamily: "JetBrains Mono" } : {}) }),
-      ...(opts.eye ? [T(`${name} · mostrar`, "Mostrar", { fontSize: 12, fontWeight: 600, color: c.link })] : []),
-    ]),
-    ...(opts.hint ? [T(`${name} · dica`, opts.hint, { width: "fill", fontSize: 11, lineHeight: 1.4, color: opts.error ? c.danger : c.muted })] : []),
-  ]);
 
 const meter = (c, name, filled, label, tone) =>
   col(name, { w: "fill", gap: 6 }, [
@@ -50,44 +14,12 @@ const meter = (c, name, filled, label, tone) =>
     T(`${name} · texto`, label, { fontSize: 11, color: c.muted }),
   ]);
 
-const mark = (c, name) =>
-  row(name, { gap: 8 }, [
-    row(`${name} · ícone`, { w: 26, h: 26, radius: 7, fill: c.accent, align: "center" }, [
-      T(`${name} · letra`, "p", { width: "fill", textAlign: "center", fontSize: 16, fontWeight: 800, color: "#FFFFFF" }),
-    ]),
-    T(`${name} · nome`, "paprika", { fontSize: 17, fontWeight: 800, color: c.ink }),
-  ]);
-
-function steps(c, name, current) {
-  const list = ["Perfil", "Códigos", "Agente"];
-  return row(name, { w: "fill", gap: 8 }, list.map((label, i) => {
-    const done = i < current;
-    const here = i === current;
-    return row(`${name} · ${label}`, { gap: 6 }, [
-      row(`${name} · ${label} · bolinha`, { w: 20, h: 20, radius: 999, align: "center", fill: done || here ? c.accent : c.surface, ...(done || here ? {} : { stroke: { color: c.line, width: 1 } }) }, [
-        T(`${name} · ${label} · número`, done ? "✓" : String(i + 1), { width: "fill", textAlign: "center", fontSize: 11, fontWeight: 700, color: done || here ? "#FFFFFF" : c.muted }),
-      ]),
-      T(`${name} · ${label} · rótulo`, label, { fontSize: 12, fontWeight: here ? 700 : 500, color: here ? c.ink : c.muted }),
-    ]);
-  }));
-}
-
-function screen(c, name, kids, w = 400) {
-  return col(name, { w: w + 80, gap: 0, pad: 40, fill: c.canvas, radius: 14, align: "center" }, [
-    col(`${name} · cartão`, { w, gap: 18, pad: 28, fill: c.panel, radius: 14, stroke: { color: c.line, width: 1 }, shadow: { x: 0, y: 12, blur: 32, color: c.shadow } }, kids),
-  ]);
-}
-
-const claimLine = (c, name, text) =>
-  row(name, { w: "fill", gap: 8, pad: [8, 10, 8, 10], radius: 8, fill: c.selectSoft }, [
-    { type: "ellipse", name: `${name} · ponto`, width: 7, height: 7, fill: c.select },
-    T(`${name} · texto`, text, { width: "fill", fontSize: 11, lineHeight: 1.4, color: c.ink }),
-  ]);
+const LIST = ["Perfil", "Códigos", "Agente"];
 
 function profileStep(c) {
   return screen(c, "Configuração · perfil", [
     mark(c, "Perfil · marca"),
-    steps(c, "Perfil · passos", 0),
+    steps(c, "Perfil · passos", LIST, 0),
     col("Perfil · textos", { w: "fill", gap: 6 }, [
       T("Perfil · título", "Crie o perfil do dono", { fontSize: 20, fontWeight: 700, color: c.ink }),
       note(c, "Perfil · texto", "Este Paprika ainda não tem dono. A senha abre os seus dados sempre que ele reinicia; ninguém consegue recuperá-la por você."),
@@ -114,7 +46,7 @@ function codeGrid(c, name) {
 function codesStep(c) {
   return screen(c, "Configuração · códigos", [
     mark(c, "Códigos · marca"),
-    steps(c, "Códigos · passos", 1),
+    steps(c, "Códigos · passos", LIST, 1),
     col("Códigos · textos", { w: "fill", gap: 6 }, [
       T("Códigos · título", "Guarde os códigos de recuperação", { fontSize: 20, fontWeight: 700, color: c.ink }),
       note(c, "Códigos · texto", "Cada código abre o Paprika uma vez se você esquecer a senha, e pede uma senha nova. Eles aparecem só agora."),
@@ -134,7 +66,7 @@ function codesStep(c) {
 function agentStep(c) {
   return screen(c, "Configuração · agente", [
     mark(c, "Agente · marca"),
-    steps(c, "Agente · passos", 2),
+    steps(c, "Agente · passos", LIST, 2),
     col("Agente · textos", { w: "fill", gap: 6 }, [
       T("Agente · título", "Conecte um agente (opcional)", { fontSize: 20, fontWeight: 700, color: c.ink }),
       note(c, "Agente · texto", "Crie a credencial do primeiro agente. Ela aparece uma vez; depois você cria, troca ou revoga em Configurações › Agentes."),
@@ -250,13 +182,6 @@ function board(c) {
     ]),
   ]);
 }
-
-THEMES.dark.accent = ACTION.dark;
-THEMES.light.accent = ACTION.light;
-THEMES.dark.link = "#4CC7D8";
-THEMES.light.link = "#0B6F7C";
-THEMES.dark.danger = "#F27D72";
-THEMES.light.danger = "#B3342A";
 
 const { pageId, roots } = await redrawBoardPage(
   call,
