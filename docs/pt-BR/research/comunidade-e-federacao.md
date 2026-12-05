@@ -62,6 +62,8 @@ Cada contêiner confia na CA do Caddy do laboratório por `SSL_CERT_FILE`. O Mas
 | O que eles nos mandam | draft-cavage, `rsa-sha256`, `(request-target) host date digest content-type` | draft-cavage, os mesmos cabeçalhos |
 | GETs sem assinatura que eles nos mandam | download de mídia | nenhum |
 
+`rsa-sha256` é RSASSA-PKCS1-v1_5 por definição, e é o único esquema RSA que o Mastodon e o GoToSocial verificam, então o `httpsig` não pode usar PSS ali. O Sonar acusa isso como S5542; o mantenedor escolheu (2026-12-05) uma exceção dessa regra restrita ao `httpsig.go`, no `.sonarcloud.properties`.
+
 Todo POST recebido foi verificado pelo `httpsig` (draft-cavage, com a chave buscada no ator de quem enviou por um GET assinado).
 
 ### Seguir e publicar

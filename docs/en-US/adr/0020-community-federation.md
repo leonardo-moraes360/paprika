@@ -32,6 +32,8 @@ The maintainer's choices on 2026-12-04, one per question:
 
 D4: "F2P" in the current labels means **federation to peer** (the maintainer, 2026-12-04). The labels stay.
 
+D6: the gossip bootstrap nodes are **one node kept by the project plus a configurable list** (the maintainer, 2026-12-05).
+
 In short: gossip says what exists, ActivityPub delivers the versions, and both carry the same signed package.
 
 ## 1. The signed library package
@@ -67,7 +69,7 @@ The key is the member key in team mode or, without a team, a publisher key made 
 - **Local index.** Each instance keeps valid entries in SQLite with FTS5 and searches there, offline too. A thumbnail is fetched only when it is on screen.
 - **Persistence.** The author announces again every 24 hours; peers announce a sample of what they hold until it expires, so an entry outlives its author's downtime.
 - **Spam and moderation.** Entries without a valid signature are dropped; a cap per key (for example 10 entries a day); dedup by (key, library, version); signed block lists that a person subscribes to, with one list kept by the project on by default and removable.
-- **Joining.** A built-in, configurable list of bootstrap nodes.
+- **Joining.** A built-in, configurable list of bootstrap nodes: one node kept by the project is the default, and a person can add or replace nodes (the maintainer, 2026-12-05).
 - **Installing.** From an entry: follow the actor (ActivityPub), or fetch the package (section 5), always checked as in section 1.
 
 ## 5. Publishing without a public address (D5)
@@ -103,5 +105,4 @@ Workspace templates and whole workspaces (D3; a later phase can reuse the packag
 
 ## Open
 
-- Who runs the gossip bootstrap nodes (proposal: one node kept by the project, plus a configurable list).
 - The interface (Federations and Explore, PAP-A-173 and PAP-A-174) is drawn in the local Paprika through the MCP and approved before any code.

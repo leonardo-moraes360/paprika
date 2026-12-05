@@ -32,6 +32,8 @@ As escolhas do mantenedor em 2026-12-04, uma por pergunta:
 
 D4: "F2P" nos rótulos atuais quer dizer **federation to peer**, federação até o peer (o mantenedor, 2026-12-04). Os rótulos ficam.
 
+D6: os nós de bootstrap do gossip são **um nó mantido pelo projeto mais uma lista configurável** (o mantenedor, 2026-12-05).
+
 Em resumo: o gossip diz o que existe, o ActivityPub entrega as versões, e os dois carregam o mesmo pacote assinado.
 
 ## 1. O pacote assinado de biblioteca
@@ -67,7 +69,7 @@ A chave é a chave de membro no modo time ou, sem time, uma chave de publicador 
 - **Índice local.** Cada instância guarda as entradas válidas em SQLite com FTS5 e busca nele, offline também. A miniatura só é baixada quando aparece na tela.
 - **Persistência.** O autor reanuncia a cada 24 horas; os peers reanunciam uma amostra do que guardam até a validade, para a entrada sobreviver ao autor fora do ar.
 - **Spam e moderação.** Entrada sem assinatura válida é descartada; teto por chave (por exemplo, 10 entradas por dia); deduplicação por (chave, biblioteca, versão); listas de bloqueio assinadas que a pessoa assina para receber, com uma lista do projeto ligada por padrão e removível.
-- **Entrada na rede.** Uma lista de nós de bootstrap embutida e configurável.
+- **Entrada na rede.** Uma lista de nós de bootstrap embutida e configurável: um nó mantido pelo projeto é o padrão, e a pessoa pode acrescentar ou trocar nós (o mantenedor, 2026-12-05).
 - **Instalar.** A partir de uma entrada: seguir o ator (ActivityPub) ou buscar o pacote (seção 5), sempre conferido como na seção 1.
 
 ## 5. Publicar sem endereço público (D5)
@@ -103,5 +105,4 @@ Modelos de workspace e workspaces inteiros (D3; uma fase seguinte pode reaprovei
 
 ## Em aberto
 
-- Quem mantém os nós de bootstrap do gossip (proposta: um nó do projeto mais uma lista configurável).
 - A interface (Federações e Explorar, PAP-A-173 e PAP-A-174) é desenhada no Paprika local pelo MCP e aprovada antes de qualquer código.
