@@ -34,6 +34,10 @@
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
 --replace	-	bool	"false"
+[paprika key-file]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--out	-	string	""
 [paprika list]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
@@ -61,6 +65,7 @@
 --help	-h	bool	"false"
 --host	-	string	"127.0.0.1"
 --insecure-no-auth	-	bool	"false"
+--key-file	-	string	""
 --login	-	bool	"false"
 --port	-p	int	"4777"
 --team	-	bool	"false"

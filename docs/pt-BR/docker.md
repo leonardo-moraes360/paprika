@@ -131,6 +131,22 @@ curl -s http://127.0.0.1:4777/api/backup/status
 
 Formato, retenção, as variáveis do S3 e as conferências estão no [README do servidor](../../server/README.pt-BR.md#backups).
 
+### Subir sozinho com login
+
+Com o login ligado, um contêiner reiniciado sobe travado até alguém digitar a senha. Para um servidor que precisa voltar sozinho, grave um arquivo de chave uma vez, depois da primeira configuração no navegador, numa pasta fora do volume que pertença ao usuário do contêiner, e monte-o só para leitura:
+
+```bash
+mkdir paprika-key && sudo chown 65532:65532 paprika-key
+docker run --rm -it --no-healthcheck -v paprika-data:/data -v "$PWD/paprika-key:/out" paprika key-file --out /out/paprika.key
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data \
+  -e PAPRIKA_LOGIN=1 -e PAPRIKA_KEY_FILE=/run/paprika.key \
+  -v "$PWD/paprika-key/paprika.key:/run/paprika.key:ro" \
+  paprika
+```
+
+O servidor recusa o arquivo se outros usuários puderem lê-lo ou se a instância nunca foi configurada. Quem lê o arquivo abre os dados, então deixe-o fora dos backups; para revogar, apague-o e reinicie. Veja o [SECURITY.md](../SECURITY.md#modelo-de-ameaça-e-escopo) e o [README do servidor](../../server/README.pt-BR.md#login-experimental).
+
+## Screenshots sem navegador
 
 O `render_screenshot` (os dois renderizadores), o `/api/screenshot`, o `export_image` em PNG, JPEG, WebP e AVIF, o `compare_reference` e o `fit_to_reference` são desenhados pelo `paprika-render` a partir de uma display list montada pelo core Go ([ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)). O resultado traz `painter: "paprika-render"`. Ele bate com o Chrome em 0,997 ou mais em toda prancha de fixture. O que ele não desenha, `warnings` cita, agrupado por regra:
 

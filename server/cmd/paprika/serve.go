@@ -43,6 +43,7 @@ type serveOptions struct {
 	Login       bool
 	BackupTo    string
 	BackupEvery time.Duration
+	KeyFile     string
 }
 
 type mcpOptions struct {
@@ -87,6 +88,7 @@ func newServeCmd(h handlers) *cobra.Command {
 	cmd.Flags().BoolVar(&o.Login, "login", os.Getenv("PAPRIKA_LOGIN") == "1", "Experimental: exige o perfil do dono com senha (chaveiro <db>.keys); a API fica travada (423) até destravar ($PAPRIKA_LOGIN=1)")
 	cmd.Flags().StringVar(&o.BackupTo, "backup-to", defaultBackupDir(), "Backup automático para uma pasta ou s3://bucket/pasta; o padrão vem de $PAPRIKA_BACKUP_TO ($PAPRIKA_BACKUP_DIR)")
 	cmd.Flags().DurationVar(&o.BackupEvery, "backup-every", 24*time.Hour, "Intervalo do backup automático (0 desliga)")
+	cmd.Flags().StringVar(&o.KeyFile, "key-file", os.Getenv("PAPRIKA_KEY_FILE"), "Sobe destravado com o arquivo de chave de paprika key-file (0600; só instância configurada, com --login); o navegador ainda pede a senha ($PAPRIKA_KEY_FILE)")
 	return cmd
 }
 
@@ -151,7 +153,9 @@ func (r *serverRun) startUI() error {
 	}
 	logf(accessLine(r.token, r.host, r.teamHTTP != nil))
 	if r.login != nil {
-		logf(loginLine(r.login.KeysPath))
+		logf(loginLine(r.login.KeysPath, r.login.VaultKey != nil))
+		clear(r.login.VaultKey)
+		r.login.VaultKey = nil
 	}
 	served := web
 	if served == "" {
@@ -282,8 +286,12 @@ func runServe(o serveOptions) error {
 		}
 	}
 	r.token = token
+	vaultKey, err := serveVaultKey(o, dbPath)
+	if err != nil {
+		return err
+	}
 	if o.Login {
-		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { r.unlocked(v, dbPath) }}
+		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { r.unlocked(v, dbPath) }, VaultKey: vaultKey}
 	}
 	if o.Team {
 		if err := r.setupTeam(o, dbPath, encrypted); err != nil {
@@ -523,7 +531,10 @@ func checkExposure(host, token string, insecure bool) error {
 	return fmt.Errorf("--host %s expõe o Paprika fora do loopback sem credencial: defina PAPRIKA_TOKEN (ou use --insecure-no-auth, que deixa qualquer um na rede abrir e alterar os dados)", host)
 }
 
-func loginLine(keys string) string {
+func loginLine(keys string, keyFile bool) string {
+	if keyFile {
+		return "login: ligado (experimental) · destravado pelo arquivo de chave; o navegador ainda pede a senha · chaveiro " + keys
+	}
 	if _, err := os.Stat(keys); err == nil {
 		return "login: ligado (experimental) · travado até o dono entrar com a senha · chaveiro " + keys
 	}

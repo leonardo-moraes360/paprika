@@ -349,6 +349,12 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 		rs.handler.Store(&shell)
 		lg.attach = rs.Attach
 	}
+	if lg != nil && opts.Login.VaultKey != nil {
+		if err := lg.unlockWithKeyFile(opts.Login.VaultKey); err != nil {
+			ln.Close()
+			return nil, fmt.Errorf("arquivo de chave: %w", err)
+		}
+	}
 	if msg := chromiumStartup(opts.Shot); msg != "" {
 		logf(msg)
 	}

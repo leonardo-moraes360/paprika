@@ -41,6 +41,7 @@ type loginEnv struct {
 	store *Store
 	open  func(key []byte) (*Store, TeamRoutes, error)
 	keys  string
+	vault []byte
 	clock *clock
 	logs  []string
 	mu    sync.Mutex
@@ -56,7 +57,7 @@ func startLogin(t *testing.T, token string) *loginEnv {
 func (e *loginEnv) start(t *testing.T, token string) *loginEnv {
 	t.Helper()
 	srv, err := StartHTTP(e.store, HTTPOptions{Host: "127.0.0.1", Port: 0, AccessToken: token,
-		Login: &LoginOptions{KeysPath: e.keys, KDF: testKDF, Now: e.clock.now, Open: e.open},
+		Login: &LoginOptions{KeysPath: e.keys, KDF: testKDF, Now: e.clock.now, Open: e.open, VaultKey: e.vault},
 		Log: func(s string) {
 			e.mu.Lock()
 			e.logs = append(e.logs, s)

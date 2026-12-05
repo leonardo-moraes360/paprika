@@ -10,6 +10,7 @@ Comandos:
   export      Exporta o documento como .paprika.json
   help        Mostra a ajuda de um comando
   import      Importa um documento .paprika.json para o banco
+  key-file    Grava o arquivo de chave para o servidor subir destravado (serve --key-file)
   list        Lista os documentos do banco
   mcp         Serve o MCP via stdio (para agentes que só falam stdio)
   restore     Restaura um backup num banco novo

@@ -14,14 +14,17 @@ import (
 func TestLoginLine(t *testing.T) {
 	dir := t.TempDir()
 	keys := filepath.Join(dir, "p.db.keys")
-	if got := loginLine(keys); !strings.Contains(got, "primeira configuração") {
+	if got := loginLine(keys, false); !strings.Contains(got, "primeira configuração") {
 		t.Fatalf("without keystore: %q", got)
 	}
 	if err := os.WriteFile(keys, []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := loginLine(keys); !strings.Contains(got, "travado") {
+	if got := loginLine(keys, false); !strings.Contains(got, "travado") {
 		t.Fatalf("with keystore: %q", got)
+	}
+	if got := loginLine(keys, true); !strings.Contains(got, "arquivo de chave") {
+		t.Fatalf("with a key file: %q", got)
 	}
 }
 

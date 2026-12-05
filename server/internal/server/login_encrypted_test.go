@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
 	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
 )
 
@@ -147,5 +148,78 @@ func TestEncryptedOpenFailureKeepsTheInstanceLocked(t *testing.T) {
 	}
 	if !bytes.Equal(o.keys[0], o.keys[len(o.keys)-1]) {
 		t.Fatal("the key changed between attempts")
+	}
+}
+
+func vaultKeyOf(t *testing.T, e *loginEnv) []byte {
+	t.Helper()
+	sealed, err := keystore.Load(e.keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ks, err := sealed.UnlockPassword(ownerPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "paprika.key")
+	if err := ks.WriteKeyFile(path); err != nil {
+		t.Fatal(err)
+	}
+	key, err := keystore.ReadKeyFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+func TestKeyFileOpensTheDataButNotTheBrowser(t *testing.T) {
+	e, o := startEncrypted(t)
+	owner, _ := setupOwner(t, e)
+	token, _ := createAgent(t, owner, "robo", "editor", 30)
+	e.vault = vaultKeyOf(t, e)
+
+	e.restartEncrypted(t, o)
+	if o.calls() != 2 || !bytes.Equal(o.keys[0], o.keys[1]) {
+		t.Fatalf("the key file must open the database at start (%d calls)", o.calls())
+	}
+	if r := e.agent(t, token).tool("get_document_outline", nil); r.status != 200 || toolError(r) != "" {
+		t.Fatalf("agent after a key-file start: %d %s", r.status, r.raw)
+	}
+	anon := e.browser(t)
+	anon.open()
+	if r := anon.do("GET", "/api/document", nil); r.status != http.StatusUnauthorized {
+		t.Fatalf("browser without the password: %d %s", r.status, r.raw)
+	}
+	if r := anon.do("GET", "/api/auth/state", nil); r.body["state"] != StateUnlocked {
+		t.Fatalf("state: %s", r.raw)
+	}
+	if r := anon.do("POST", "/api/auth/unlock", map[string]string{"password": ownerPassword}); r.status != 200 {
+		t.Fatalf("password after a key-file start: %d %s", r.status, r.raw)
+	}
+	if r := anon.do("GET", "/api/document", nil); r.status != 200 {
+		t.Fatalf("document with a session: %d", r.status)
+	}
+	if o.calls() != 2 {
+		t.Fatalf("the password reopened the database: %d", o.calls())
+	}
+	if r := anon.do("POST", "/api/auth/lock", nil); r.status != 200 {
+		t.Fatalf("lock: %d", r.status)
+	}
+	if r := e.agent(t, token).tool("get_document_outline", nil); r.status != http.StatusLocked {
+		t.Fatalf("agent after the owner locks: %d", r.status)
+	}
+}
+
+func TestWrongKeyFileStopsTheStart(t *testing.T) {
+	e, o := startEncrypted(t)
+	setupOwner(t, e)
+	e.srv.Close()
+	e.vault = bytes.Repeat([]byte{1}, 32)
+	_, err := StartHTTP(nil, HTTPOptions{Host: "127.0.0.1", Port: 0, Login: &LoginOptions{KeysPath: e.keys, KDF: testKDF, Open: o.open, VaultKey: e.vault}})
+	if !errors.Is(err, keystore.ErrWrongKeyFile) {
+		t.Fatalf("err = %v", err)
+	}
+	if o.calls() != 1 {
+		t.Fatalf("a wrong key file opened the database: %d", o.calls())
 	}
 }
