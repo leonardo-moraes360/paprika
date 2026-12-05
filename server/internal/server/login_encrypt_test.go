@@ -66,6 +66,9 @@ func encryptionOf(t *testing.T, r reply) map[string]any {
 
 func TestEncryptingAPlainInstanceLive(t *testing.T) {
 	e, c := startPlainLogin(t, "tok-antigo-0123456789")
+	if setup, _ := e.browser(t).do("GET", "/api/auth/state", nil).body["setup"].(map[string]any); setup == nil || setup["plainDatabase"] != true {
+		t.Fatalf("setup should announce a plain database: %v", setup)
+	}
 	owner, _ := setupOwner(t, e)
 	if r := owner.do("POST", "/api/workspaces", map[string]string{"name": "Segredo Gama"}); r.status != 200 && r.status != 201 {
 		t.Fatalf("workspace: %d %s", r.status, r.raw)

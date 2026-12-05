@@ -49,7 +49,7 @@ describe("AuthGate", () => {
     expect(await screen.findByText("the app")).toBeInTheDocument();
   });
 
-  it("walks the first setup: profile, codes, then the app", async () => {
+  it("walks the first setup: profile, codes, the optional steps, then the app", async () => {
     const user = userEvent.setup();
     let state: unknown = {
       login: true,
@@ -64,6 +64,8 @@ describe("AuthGate", () => {
         state = { login: true, state: "unlocked", authenticated: true, recoveryCodesLeft: 6 };
         return { body: { state: "unlocked", recoveryCodesLeft: 6 } };
       },
+      "/api/auth/2fa/setup": () => ({ body: { secret: "AAAABBBBCCCCDDDD", uri: "otpauth://totp/Paprika:Leo" } }),
+      "/api/backup/status": () => ({ body: { configured: false } }),
     });
     mount();
     expect(await screen.findByRole("heading", { name: "Create the owner profile" })).toBeInTheDocument();
@@ -75,9 +77,85 @@ describe("AuthGate", () => {
     expect(await screen.findByRole("heading", { name: "Save the recovery codes" })).toBeInTheDocument();
     await user.type(screen.getByLabelText("Type one of the codes to continue"), codes[2] as string);
     await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Two-step verification" })).toBeInTheDocument();
+    expect(screen.queryByText("the app")).not.toBeInTheDocument();
+    expect(await screen.findByText("AAAA BBBB CCCC DDDD")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(await screen.findByRole("heading", { name: "Automatic backup" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Connect an agent (optional)" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Skip" }));
     expect(await screen.findByText("the app")).toBeInTheDocument();
     expect(calls.find((call) => call.path === "/api/auth/setup")?.body).toEqual({ name: "Leo", password: "correct horse battery" });
     expect(calls.find((call) => call.path === "/api/auth/setup/confirm")?.body).toEqual({ code: codes[2] });
+  });
+
+  it("encrypts an old plain database at the end of the setup with the password typed in the profile", async () => {
+    const user = userEvent.setup();
+    let state: unknown = {
+      login: true,
+      state: "setup",
+      authenticated: false,
+      setup: { claimed: true, expired: false, mine: true, from: "127.0.0.1", expiresAt: "2026-12-04T21:34:00Z", pending: false, minPassword: 12, plainDatabase: true },
+    };
+    const calls = serve({
+      "/api/auth/state": () => ({ body: state }),
+      "/api/auth/setup": () => ({ body: { codes } }),
+      "/api/auth/setup/confirm": () => {
+        state = { login: true, state: "unlocked", authenticated: true, recoveryCodesLeft: 6, encryption: { state: "plain", canEncrypt: true, plainCopy: null } };
+        return { body: { state: "unlocked", recoveryCodesLeft: 6 } };
+      },
+      "/api/auth/2fa/setup": () => ({ body: { secret: "AAAABBBBCCCCDDDD", uri: "otpauth://totp/Paprika:Leo" } }),
+      "/api/backup/status": () => ({ body: { configured: false } }),
+      "/api/auth/encrypt": () => ({ body: { encryption: { state: "encrypted", canEncrypt: false, plainCopy: "paprika.db.plain-20261205T140200Z.bak" }, importedAgent: true } }),
+      "/api/auth/plain-copy/delete": () => ({ body: { removed: ["paprika.db.plain-20261205T140200Z.bak"] } }),
+    });
+    mount();
+    expect(await screen.findByRole("heading", { name: "Protect this Paprika" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Your name"), "Leo");
+    await user.type(screen.getByLabelText("Password"), "correct horse battery");
+    await user.type(screen.getByLabelText("Repeat the password"), "correct horse battery");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.type(await screen.findByLabelText("Type one of the codes to continue"), codes[0] as string);
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(await screen.findByRole("button", { name: "Skip" }));
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await user.click(await screen.findByRole("button", { name: "Skip" }));
+    expect(await screen.findByRole("heading", { name: "Encrypt the data" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Encrypt now" }));
+    expect(await screen.findByRole("heading", { name: "Data encrypted" })).toBeInTheDocument();
+    expect(calls.find((call) => call.path === "/api/auth/encrypt")?.body).toEqual({ password: "correct horse battery" });
+    await user.click(screen.getByRole("button", { name: "Delete the plain copy" }));
+    expect(await screen.findByText("Deleted")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open the workspaces" }));
+    expect(await screen.findByText("the app")).toBeInTheDocument();
+  });
+
+  it("asks for the authenticator code after the right password", async () => {
+    const user = userEvent.setup();
+    let state: unknown = { login: true, state: "locked", authenticated: false };
+    const calls = serve({
+      "/api/auth/state": () => ({ body: state }),
+      "/api/auth/unlock": (init) => {
+        const body = JSON.parse(String(init?.body)) as { totp?: string };
+        if (!body.totp) return { status: 401, body: { error: "two-factor code required", twoFactor: true } };
+        if (body.totp !== "123456") return { status: 401, body: { error: "wrong two-factor code" } };
+        state = { login: true, state: "unlocked", authenticated: true, recoveryCodesLeft: 6 };
+        return { body: { state: "unlocked", recoveryCodesLeft: 6 } };
+      },
+    });
+    mount();
+    await user.type(await screen.findByLabelText("Password"), "correct horse battery");
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    expect(await screen.findByRole("heading", { name: "Authenticator app code" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("6-digit code"), "000000");
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    expect(await screen.findByText(/Wrong or expired code/)).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("6-digit code"));
+    await user.type(screen.getByLabelText("6-digit code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    expect(await screen.findByText("the app")).toBeInTheDocument();
+    expect(calls.filter((call) => call.path === "/api/auth/unlock").at(-1)?.body).toEqual({ password: "correct horse battery", totp: "123456" });
   });
 
   it("shows the busy screen to a browser that did not claim the setup", async () => {

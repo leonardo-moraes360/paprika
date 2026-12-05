@@ -35,6 +35,12 @@ function setup(overrides: Partial<SettingsProps> = {}) {
     onEndSession: vi.fn(fine),
     onEndOtherSessions: vi.fn(fine),
     onLockNow: vi.fn(fine),
+    twoFactor: false,
+    onStartTwoFactor: vi.fn(() => ok({ secret: "AAAABBBBCCCCDDDD", uri: "otpauth://totp/Paprika:Leonardo?issuer=Paprika" })),
+    onEnableTwoFactor: vi.fn(fine),
+    onDisableTwoFactor: vi.fn(fine),
+    onEncrypt: vi.fn(fine),
+    onDeletePlainCopy: vi.fn(fine),
     agents,
     onCreateAgent: vi.fn((name: string, scope: AgentTokenEntry["scope"]) =>
       ok({ token: "ppk_SECRETSECRETSECRETSECRET", agent: { id: "a3", name, hint: "ppk_SECR…CRET", scope, createdAt: "2026-12-04T20:00:00Z", active: true } }),
@@ -143,6 +149,62 @@ describe("Settings", () => {
     expect(within(shown).getByText("AAAAA-BBBBB-CCCCC-DDDDD")).toBeInTheDocument();
     await user.click(within(shown).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("turns two-step verification on after a code from the app", async () => {
+    const user = userEvent.setup();
+    const props = setup({ section: "security" });
+    expect(screen.getByText("Off")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(await screen.findByText("AAAA BBBB CCCC DDDD")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "QR code to add Paprika to the authenticator app" })).toBeInTheDocument();
+    const enable = screen.getByRole("button", { name: "Turn on" });
+    expect(enable).toBeDisabled();
+    await user.type(screen.getByLabelText("6-digit code"), "12a3456");
+    expect(screen.getByLabelText("6-digit code")).toHaveValue("123456");
+    await user.click(enable);
+    expect(props.onEnableTwoFactor).toHaveBeenCalledWith("123456");
+    await waitFor(() => expect(screen.queryByLabelText("6-digit code")).not.toBeInTheDocument());
+  });
+
+  it("shows a wrong code on the field and turns it off only with the password", async () => {
+    const user = userEvent.setup();
+    const onEnableTwoFactor = vi.fn(() => Promise.resolve<Outcome>({ ok: false, failure: { kind: "wrong-code" } }));
+    setup({ section: "security", onEnableTwoFactor });
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    await user.type(await screen.findByLabelText("6-digit code"), "000000");
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(screen.getByLabelText("6-digit code")).toHaveAccessibleDescription(/Wrong or expired code/);
+  });
+
+  it("turns two-step verification off with the password", async () => {
+    const user = userEvent.setup();
+    const props = setup({ section: "security", twoFactor: true });
+    expect(screen.getByText("On")).toBeInTheDocument();
+    const off = screen.getByRole("button", { name: "Turn off" });
+    expect(off).toBeDisabled();
+    await user.type(screen.getByLabelText("Current password, to turn it off"), "owner password!");
+    await user.click(off);
+    expect(props.onDisableTwoFactor).toHaveBeenCalledWith("owner password!");
+  });
+
+  it("encrypts a plain database with the password and deletes the plain copy afterwards", async () => {
+    const user = userEvent.setup();
+    const props = setup({ section: "security", encryption: { state: "plain", canEncrypt: true } });
+    expect(screen.getByText("Plain text")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Password, to encrypt"), "owner password!");
+    await user.click(screen.getByRole("button", { name: "Encrypt now" }));
+    expect(props.onEncrypt).toHaveBeenCalledWith("owner password!");
+  });
+
+  it("offers to delete the plain copy once the database is encrypted", async () => {
+    const user = userEvent.setup();
+    const props = setup({ section: "security", encryption: { state: "encrypted", canEncrypt: false, plainCopy: "paprika.db.plain-20261205T140200Z.bak" } });
+    expect(screen.getByText("Encrypted")).toBeInTheDocument();
+    expect(screen.getByText(/paprika\.db\.plain-20261205T140200Z\.bak/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete the plain copy" }));
+    expect(props.onDeletePlainCopy).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Encrypt now" })).not.toBeInTheDocument();
   });
 
   it("lists the sessions, ends one and locks after confirming", async () => {
