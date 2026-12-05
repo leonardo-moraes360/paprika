@@ -12,7 +12,10 @@ import (
 	"filippo.io/age"
 )
 
-var ErrNotReady = errors.New("backup ainda não está pronto")
+var (
+	ErrNotReady = errors.New("backup ainda não está pronto")
+	ErrRunning  = errors.New("um backup já está em andamento")
+)
 
 type Sent struct {
 	Result
@@ -131,6 +134,22 @@ func (s *Schedule) Wake() {
 	}
 }
 
+func (s *Schedule) RunNow() error {
+	s.init()
+	s.mu.Lock()
+	if s.running {
+		s.mu.Unlock()
+		return ErrRunning
+	}
+	s.running = true
+	s.mu.Unlock()
+	select {
+	case s.kick <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
 func (s *Schedule) Status() Status {
 	if s == nil {
 		return Status{}
@@ -151,6 +170,13 @@ func (s *Schedule) Status() Status {
 }
 
 func (s *Schedule) BackupStatus() any { return s.Status() }
+
+func (s *Schedule) BackupNow() (any, error) {
+	if err := s.RunNow(); err != nil {
+		return nil, err
+	}
+	return s.Status(), nil
+}
 
 func (s *Schedule) Run(ctx context.Context) {
 	s.init()
@@ -211,6 +237,7 @@ func (s *Schedule) once(ctx context.Context) bool {
 	if errors.Is(err, ErrNotReady) {
 		s.mu.Lock()
 		s.waiting = err.Error()
+		s.running = false
 		s.mu.Unlock()
 		return false
 	}

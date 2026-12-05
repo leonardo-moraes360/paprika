@@ -93,6 +93,45 @@ export const settingsTeamQuery = () =>
     staleTime: 30 * 1000,
   });
 
+/** `GET /api/backup/status` (`backup.Status` in `server/internal/backup/schedule.go`). */
+export type BackupStatusRow = {
+  configured: boolean;
+  destination?: string;
+  everySeconds?: number;
+  retention?: { daily: number; weekly: number };
+  running?: boolean;
+  waiting?: string;
+  next?: string;
+  last?: { at: string; ok: boolean; file?: string; size?: number; error?: string };
+};
+
+export const backupStatusKey = ["backup", "status"] as const;
+
+/** Every 30 s, and every 2 s while a backup runs. */
+export const backupStatusQuery = () =>
+  queryOptions({
+    queryKey: backupStatusKey,
+    queryFn: ({ signal }) => api<BackupStatusRow>("/api/backup/status", { signal }),
+    staleTime: 10 * 1000,
+    refetchInterval: (query) => (query.state.data?.running ? 2 * 1000 : 30 * 1000),
+  });
+
+/** `POST /api/backup/run`: moves the next scheduled backup to now. */
+export function useBackupActions() {
+  const client = useQueryClient();
+  return useMemo(
+    () => ({
+      runNow: async () => {
+        const status = await api<BackupStatusRow>("/api/backup/run", jsonRequest("POST", {}));
+        client.setQueryData(backupStatusKey, status);
+      },
+    }),
+    [client],
+  );
+}
+
+export const backupDocsUrl = "https://github.com/leonardo-moraes360/paprika/blob/main/server/README.md#backups";
+
 export type AuthRefusal = { kind: "wrong-password" | "weak-password" | "rate-limited" | "conflict" | "other"; message?: string; retryAfter?: number };
 
 /** What a refused settings request means for the page; a 401 on a step that asked for the password is a wrong password. */

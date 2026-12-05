@@ -1,4 +1,5 @@
-import type { TeamSummary } from "@/components/frontends/settings";
+import type { BackupStatus, TeamSummary } from "@/components/frontends/settings";
+import type { BackupStatusRow } from "@/data/queries/auth";
 import type { RawTeamStatus } from "@/data/live/protocol";
 import { toTeamStatus } from "./team";
 
@@ -19,5 +20,19 @@ export function toTeamSummary(raw: RawTeamStatus | null | undefined): { team: Te
       online: info.members.filter((member) => member.connection === "local" || member.connection === "direct" || member.connection === "relay").length,
       agentCap: info.agentCap,
     },
+  };
+}
+
+/** The backup status as the page shows it; `waiting` (before the first unlock) never reaches a signed-in owner. */
+export function toBackupStatus(raw: BackupStatusRow | undefined): BackupStatus | undefined {
+  if (!raw) return undefined;
+  return {
+    configured: raw.configured,
+    destination: raw.destination,
+    everySeconds: raw.everySeconds,
+    retention: raw.retention,
+    running: raw.running === true,
+    next: raw.next,
+    last: raw.last,
   };
 }

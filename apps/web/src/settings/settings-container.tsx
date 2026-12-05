@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Settings, type AgentScope, type Outcome, type SettingsSection } from "@/components/frontends/settings";
-import { toTeamSummary } from "@/adapters/settings";
+import { toBackupStatus, toTeamSummary } from "@/adapters/settings";
 import { errorText } from "@/data/api";
-import { agentsQuery, authRefusal, mcpEndpoint, sessionsQuery, settingsTeamQuery, useAuthState, useSettingsActions } from "@/data/queries/auth";
+import { agentsQuery, authRefusal, backupDocsUrl, backupStatusQuery, mcpEndpoint, sessionsQuery, settingsTeamQuery, useAuthState, useBackupActions, useSettingsActions } from "@/data/queries/auth";
 import { RegionProfiler } from "@/perf";
 
 const recoveryCodesTotal = 6;
@@ -37,7 +37,10 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const agents = useQuery({ ...agentsQuery(), enabled: signedIn });
   const sessions = useQuery({ ...sessionsQuery(), enabled: signedIn && section === "security" });
   const team = useQuery({ ...settingsTeamQuery(), enabled: signedIn });
+  const backup = useQuery({ ...backupStatusQuery(), enabled: signedIn });
   const actions = useSettingsActions();
+  const backupActions = useBackupActions();
+  const backupStatus = useMemo(() => toBackupStatus(backup.data), [backup.data]);
   const teamSummary = useMemo(() => (team.isSuccess ? toTeamSummary(team.data) : undefined), [team.isSuccess, team.data]);
   const fingerprint = team.data && typeof team.data.fingerprint === "string" && team.data.fingerprint ? team.data.fingerprint : undefined;
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
@@ -50,6 +53,7 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const onLockNow = useCallback(() => done(() => actions.lock()), [actions]);
   const onCreateAgent = useCallback((name: string, scope: AgentScope, days: number) => outcome(() => actions.createAgent(name, scope, days)), [actions]);
   const onRevokeAgent = useCallback((id: string) => done(() => actions.revokeAgent(id)), [actions]);
+  const onBackupNow = useCallback(() => done(() => backupActions.runNow()), [backupActions]);
 
   const data = auth.data;
   if (!data || !data.login || !signedIn) {
@@ -92,6 +96,10 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
           mcpUrl={mcpUrl}
           team={teamSummary}
           onOpenWorkspaces={onOpenWorkspaces}
+          backup={backupStatus}
+          backupError={backup.isError ? errorText(backup.error) : null}
+          onBackupNow={onBackupNow}
+          backupDocsUrl={backupDocsUrl}
         />
       </RegionProfiler>
     </div>

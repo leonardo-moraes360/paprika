@@ -8,6 +8,7 @@ import { useNow } from "@/lib/use-now";
 import { cn, focusRing } from "@/lib/utils";
 import { ProfileSection, SecuritySection } from "./account-sections";
 import { AgentsSection } from "./agents-section";
+import { BackupsSection } from "./backups-section";
 import { Card } from "./parts";
 import { settingsSections, type SettingsProps, type SettingsSection } from "./types";
 
@@ -25,6 +26,7 @@ export function Settings(props: SettingsProps) {
   const headingId = useId();
   const now = useNow(props.now, Date.now, 30 * 1000);
   const { section } = props;
+  const backupFailed = props.backup?.last?.ok === false;
   return (
     <div className="flex h-full min-h-0 bg-bg text-fg">
       <aside className="flex w-56 shrink-0 flex-col gap-3 border-e border-line bg-panel px-2.5 py-4">
@@ -46,7 +48,7 @@ export function Settings(props: SettingsProps) {
               icon={icons[value]}
               label={t(`frontends.settings.sections.${value}`)}
               active={section === value}
-              trailing={value === "backups" ? <Tag className="h-5 px-2 text-[11px]">{t("frontends.settings.soon")}</Tag> : undefined}
+              trailing={value === "backups" && backupFailed ? <BackupAlert label={t("frontends.settings.backups.failed")} /> : undefined}
               onClick={() => props.onSectionChange(value)}
             />
           ))}
@@ -63,7 +65,7 @@ export function Settings(props: SettingsProps) {
           {section === "profile" ? <ProfileSection profileName={props.profileName} onRenameProfile={props.onRenameProfile} deviceFingerprint={props.deviceFingerprint} /> : null}
           {section === "security" ? <SecuritySection {...props} now={now} /> : null}
           {section === "agents" ? <AgentsSection agents={props.agents} agentsError={props.agentsError} onCreateAgent={props.onCreateAgent} onRevokeAgent={props.onRevokeAgent} mcpUrl={props.mcpUrl} now={now} /> : null}
-          {section === "backups" ? <BackupsSection /> : null}
+          {section === "backups" ? <BackupsSection backup={props.backup} backupError={props.backupError} onBackupNow={props.onBackupNow} backupDocsUrl={props.backupDocsUrl} now={now} /> : null}
           {section === "team" ? <TeamSection team={props.team} onOpenWorkspaces={props.onOpenWorkspaces} /> : null}
         </div>
       </main>
@@ -71,18 +73,12 @@ export function Settings(props: SettingsProps) {
   );
 }
 
-function BackupsSection() {
-  const { t } = useTranslation();
-  const id = useId();
+function BackupAlert({ label }: { label: string }) {
   return (
-    <Card labelledBy={id} title={t("frontends.settings.backups.card")} description={t("frontends.settings.backups.text")}>
-      <div className="flex flex-wrap items-center gap-3">
-        <Tag>{t("frontends.settings.soon")}</Tag>
-        <Button size="sm" variant="secondary" disabled>
-          {t("frontends.settings.backups.now")}
-        </Button>
-      </div>
-    </Card>
+    <span className="inline-flex items-center">
+      <span aria-hidden="true" className="size-2 rounded-full bg-yellow-soft-ink" />
+      <span className="sr-only">{label}</span>
+    </span>
   );
 }
 

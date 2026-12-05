@@ -42,3 +42,34 @@ export function deviceLabel(agent: string): string {
   if (!browser && !system) return agent.trim();
   return [browser, system].filter(Boolean).join(" · ");
 }
+
+/** Sizes as `paprika backup` prints them (binary units, one decimal). */
+export function backupSize(bytes: number, locale?: string) {
+  const units = [
+    [1 << 30, "GiB"],
+    [1 << 20, "MiB"],
+    [1 << 10, "KiB"],
+  ] as const;
+  for (const [size, unit] of units) {
+    if (bytes >= size) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(bytes / size)} ${unit}`;
+  }
+  return `${bytes} B`;
+}
+
+/** The interval split into the largest whole unit: 86400 → 24 h, 1800 → 30 min. */
+export function backupEvery(seconds: number): { unit: "hours" | "minutes"; count: number } {
+  if (seconds >= 3600 && seconds % 3600 === 0) return { unit: "hours", count: seconds / 3600 };
+  return { unit: "minutes", count: Math.max(1, Math.round(seconds / 60)) };
+}
+
+/** "today", "tomorrow" or "yesterday" for a moment relative to `now` in local time; `null` for any other day. */
+export function nearDay(at: number, now: number): "today" | "tomorrow" | "yesterday" | null {
+  const day = (ms: number) => {
+    const d = new Date(ms);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+  };
+  const diff = day(at) - day(now);
+  return diff === 0 ? "today" : diff === 1 ? "tomorrow" : diff === -1 ? "yesterday" : null;
+}
+
+export const restoreCommand = (file: string) => `paprika restore ${file} --db ~/paprika/paprika.db`;

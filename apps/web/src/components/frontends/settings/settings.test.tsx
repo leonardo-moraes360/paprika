@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { deviceLabel, httpConfig, initialsOf, stdioConfig, validAgentName } from "./model";
+import { backupEvery, backupSize, deviceLabel, httpConfig, initialsOf, nearDay, stdioConfig, validAgentName } from "./model";
 import { Settings } from "./settings";
 import type { AgentTokenEntry, Outcome, SessionEntry, SettingsProps } from "./types";
 
@@ -43,6 +43,9 @@ function setup(overrides: Partial<SettingsProps> = {}) {
     mcpUrl: "http://127.0.0.1:4777/mcp",
     team: null,
     onOpenWorkspaces: vi.fn(),
+    backup: { configured: false, running: false },
+    onBackupNow: vi.fn(fine),
+    backupDocsUrl: "https://example.test/backups",
     now,
     ...overrides,
   };
@@ -67,6 +70,21 @@ describe("settings model", () => {
     expect(deviceLabel(sessions[0]!.agent)).toBe("Firefox · Linux");
     expect(deviceLabel(sessions[1]!.agent)).toBe("Chrome · Windows");
     expect(deviceLabel("curl/8")).toBe("curl/8");
+  });
+});
+
+describe("backup model", () => {
+  it("formats sizes, intervals and nearby days", () => {
+    expect(backupSize(512, "en")).toBe("512 B");
+    expect(backupSize(9900, "en")).toBe("9.7 KiB");
+    expect(backupSize(3 * 1024 * 1024, "en")).toBe("3.0 MiB");
+    expect(backupEvery(86_400)).toEqual({ unit: "hours", count: 24 });
+    expect(backupEvery(1800)).toEqual({ unit: "minutes", count: 30 });
+    const noon = new Date(2026, 11, 5, 12).getTime();
+    expect(nearDay(new Date(2026, 11, 5, 3).getTime(), noon)).toBe("today");
+    expect(nearDay(new Date(2026, 11, 6, 3).getTime(), noon)).toBe("tomorrow");
+    expect(nearDay(new Date(2026, 11, 4, 23).getTime(), noon)).toBe("yesterday");
+    expect(nearDay(new Date(2026, 11, 1, 3).getTime(), noon)).toBeNull();
   });
 });
 
@@ -198,12 +216,9 @@ describe("Settings", () => {
     expect(props.onRevokeAgent).toHaveBeenCalledWith("a1");
   });
 
-  it("shows backups as coming and the team summary", async () => {
+  it("shows the team summary", async () => {
     const user = userEvent.setup();
-    const props = setup({ section: "backups" });
-    expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
-    document.body.innerHTML = "";
-    setup({ section: "team", team: { team: { name: "Estúdio Leo", founder: true, role: "admin", members: 4, online: 2, agentCap: null } }, onOpenWorkspaces: props.onOpenWorkspaces });
+    const props = setup({ section: "team", team: { team: { name: "Estúdio Leo", founder: true, role: "admin", members: 4, online: 2, agentCap: null } } });
     expect(screen.getByRole("heading", { name: "Estúdio Leo" })).toBeInTheDocument();
     expect(screen.getByText("Admin · Founder")).toBeInTheDocument();
     expect(screen.getByText("4 people · 2 connected")).toBeInTheDocument();
@@ -215,5 +230,58 @@ describe("Settings", () => {
   it("tells when there is no team mode", () => {
     setup({ section: "team", team: null });
     expect(screen.getByRole("heading", { name: "This Paprika runs without team mode" })).toBeInTheDocument();
+  });
+
+  it("explains how to turn backups on when there is no schedule", () => {
+    setup({ section: "backups" });
+    expect(screen.getByRole("heading", { name: "Automatic backup is off" })).toBeInTheDocument();
+    expect(screen.getByText(/PAPRIKA_BACKUP_TO=/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /How to set it up/ })).toHaveAttribute("href", "https://example.test/backups");
+    expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
+    expect(screen.getByText(/paprika restore <file>\.paprika-backup/)).toBeInTheDocument();
+  });
+
+  it("shows the schedule and runs a backup now", async () => {
+    const user = userEvent.setup();
+    const props = setup({
+      section: "backups",
+      backup: {
+        configured: true,
+        destination: "s3://estudio/paprika (r2.example.com)",
+        everySeconds: 86_400,
+        retention: { daily: 7, weekly: 4 },
+        running: false,
+        next: "2026-12-05T20:00:00Z",
+        last: { at: "2026-12-04T19:00:00Z", ok: true, file: "paprika-20261204T190000Z.paprika-backup", size: 9900 },
+      },
+    });
+    expect(screen.getByText("Up to date")).toBeInTheDocument();
+    expect(screen.getByText("s3://estudio/paprika (r2.example.com)")).toBeInTheDocument();
+    expect(screen.getByText(/9\.7 KiB/)).toBeInTheDocument();
+    expect(screen.getByText("every 24 h")).toBeInTheDocument();
+    expect(screen.getByText("The newest, 1 a day for 7 days and 1 a week for 4 weeks")).toBeInTheDocument();
+    expect(screen.getByText(/paprika restore paprika-20261204T190000Z\.paprika-backup/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back up now" }));
+    expect(props.onBackupNow).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a failed backup with its error and marks the menu", () => {
+    setup({
+      section: "backups",
+      backup: { configured: true, destination: "s3://b/p (h)", everySeconds: 86_400, running: false, next: "2026-12-04T20:15:00Z", last: { at: "2026-12-04T20:00:00Z", ok: false, error: "Access Denied" } },
+    });
+    expect(screen.getAllByText("Failed").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("alert")).toHaveTextContent("The backup failed: Access Denied.");
+    expect(screen.getByText("retried 15 min after a failure")).toBeInTheDocument();
+  });
+
+  it("disables the button while a backup runs and shows a refusal", async () => {
+    const user = userEvent.setup();
+    setup({ section: "backups", backup: { configured: true, running: true } });
+    expect(screen.getByRole("button", { name: "Backing up…" })).toBeDisabled();
+    document.body.innerHTML = "";
+    setup({ section: "backups", backup: { configured: true, running: false }, onBackupNow: vi.fn(() => Promise.resolve<Outcome>({ ok: false, failure: { kind: "other", message: "busy" } })) });
+    await user.click(screen.getByRole("button", { name: "Back up now" }));
+    expect(await screen.findByText("busy")).toBeInTheDocument();
   });
 });
