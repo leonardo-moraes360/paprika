@@ -1,2 +1,4 @@
 # A dummy token in the Docker smoke test of PR #446 (commit 07a60d5), replaced by a random one in bd6918d. Not a real credential.
 07a60d564cd7420afd070342d83e4b791b83b765:.github/scripts/docker-smoke.sh:curl-auth-header:179
+# The RFC 6238 test seed ("12345678901234567890" in base32) in the TOTP test of PR #472 (commit cd5ea05), replaced by a round trip in c77d2b9. Not a real credential.
+cd5ea058f18f30a334a2a0698d8a773243a2fb71:server/internal/totp/totp_test.go:generic-api-key:47

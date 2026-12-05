@@ -351,6 +351,7 @@ impl Node {
             tokio::task::spawn_blocking(move || -> Result<Loaded> {
                 std::fs::create_dir_all(&data)
                     .with_context(|| format!("creating {}", data.display()))?;
+                crate::store::reseal(&disk)?;
                 let mut team = TeamFile::load(&disk)?;
                 let is_member = |k: &PublicKey| team.as_ref().is_some_and(|t| t.is_member(k));
                 let mirrored = data.join("key").exists();

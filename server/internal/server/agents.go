@@ -199,7 +199,7 @@ func bearerSecret(r *http.Request) (string, bool) {
 		return "", false
 	}
 	secret := strings.TrimSpace(h[7:])
-	return secret, strings.HasPrefix(secret, AgentTokenPrefix)
+	return secret, secret != ""
 }
 
 func (l *login) agentFor(r *http.Request) (AgentToken, bool) {
