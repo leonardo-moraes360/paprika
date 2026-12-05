@@ -367,3 +367,16 @@ func TestPruneOnlyTouchesArchives(t *testing.T) {
 		t.Errorf("prune touched other files: %s", names.String())
 	}
 }
+
+func TestInsideRefusesEscapes(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"../x", "team/../../x", "/etc/passwd", ""} {
+		if _, err := inside(root, name); err == nil {
+			t.Errorf("inside(%q) accepted", name)
+		}
+	}
+	p, err := inside(root, "team/ops/1.log")
+	if err != nil || p != filepath.Join(root, "team", "ops", "1.log") {
+		t.Errorf("inside = %q, %v", p, err)
+	}
+}

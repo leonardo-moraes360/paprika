@@ -485,7 +485,10 @@ func extract(tr *tar.Reader, stage string) (Manifest, error) {
 			return Manifest{}, fmt.Errorf("backup corrompido: entrada inesperada %q", hdr.Name)
 		}
 		seen[hdr.Name] = true
-		p := filepath.Join(stage, filepath.FromSlash(hdr.Name))
+		p, err := inside(stage, e.Name)
+		if err != nil {
+			return Manifest{}, err
+		}
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			return Manifest{}, err
 		}
@@ -511,6 +514,18 @@ func extract(tr *tar.Reader, stage string) (Manifest, error) {
 		}
 	}
 	return m, nil
+}
+
+func inside(root, name string) (string, error) {
+	rel := filepath.FromSlash(name)
+	if !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("backup corrompido: caminho inválido %q", name)
+	}
+	p := filepath.Join(root, rel)
+	if !strings.HasPrefix(p, filepath.Clean(root)+string(filepath.Separator)) {
+		return "", fmt.Errorf("backup corrompido: caminho inválido %q", name)
+	}
+	return p, nil
 }
 
 func validName(name string) bool {
