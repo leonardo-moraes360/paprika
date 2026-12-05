@@ -62,8 +62,8 @@ func defaultHandlers() handlers {
 		export:     runExport,
 		list:       runList,
 		backup:     runBackup,
-		restore:    runRestore,
-		exportKey:  func(o exportKeyOptions) error { return runExportKey(o, os.Stdout) },
+		restore:    func(o restoreOptions) error { return runRestore(o, os.Stdin, os.Stderr) },
+		exportKey:  func(o exportKeyOptions) error { return runExportKey(o, os.Stdin, os.Stdout, os.Stderr) },
 	}
 }
 

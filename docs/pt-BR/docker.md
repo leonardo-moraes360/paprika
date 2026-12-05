@@ -106,12 +106,12 @@ mkdir -p import && cp ~/art/hero.aseprite import/
 
 ```bash
 docker exec paprika /app/paprika backup --to /data/backups
-# guarde a chave em outro lugar: sem ela os backups não abrem
+# sem login, guarde a chave em outro lugar: sem ela os backups não abrem
 docker exec paprika /app/paprika backup export-key > paprika-backup-key.txt
 docker cp paprika:/data/backups ./paprika-backups
 ```
 
-Restaure num volume novo passando a chave pelo stdin (`--key -`), já que o usuário do container não lê um arquivo 0600 seu:
+Com login ligado (`PAPRIKA_LOGIN=1`), dispense o arquivo da chave: o backup abre com a senha ou um código de recuperação, e `docker run --rm -it --no-healthcheck -v paprika-new:/data -v "$PWD/paprika-backups:/in:ro" paprika restore /in/<arquivo>.paprika-backup` pede um dos dois. Sem login, restaure num volume novo passando a chave pelo stdin (`--key -`), já que o usuário do container não lê um arquivo 0600 seu:
 
 ```bash
 docker run --rm -i --no-healthcheck -v paprika-new:/data -v "$PWD/paprika-backups:/in:ro" \
