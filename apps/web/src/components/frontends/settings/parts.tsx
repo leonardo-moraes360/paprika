@@ -4,13 +4,16 @@ import { relativeParts } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 import type { SettingsFailure } from "./types";
 
-export function Card({ title, description, children, className, labelledBy }: { title: ReactNode; description?: ReactNode; children?: ReactNode; className?: string; labelledBy: string }) {
+export function Card({ title, description, children, className, labelledBy, aside }: { title: ReactNode; description?: ReactNode; children?: ReactNode; className?: string; labelledBy: string; aside?: ReactNode }) {
   return (
     <section aria-labelledby={labelledBy} className={cn("flex min-w-0 flex-col gap-3.5 rounded-xl border border-line bg-panel p-5", className)}>
       <div className="flex flex-col gap-1">
-        <h3 id={labelledBy} className="text-[15px] font-bold text-fg">
-          {title}
-        </h3>
+        <div className="flex items-start justify-between gap-3">
+          <h3 id={labelledBy} className="text-[15px] font-bold text-fg">
+            {title}
+          </h3>
+          {aside}
+        </div>
         {description ? <p className="text-sm leading-[1.45] text-muted">{description}</p> : null}
       </div>
       {children}

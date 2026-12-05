@@ -9,10 +9,20 @@ export type AuthState =
       login: true;
       state: "setup" | "locked" | "unlocked";
       authenticated: boolean;
-      setup?: { claimed: boolean; expired: boolean; mine?: boolean; from?: string; expiresAt?: string; pending: boolean; minPassword: number };
+      setup?: { claimed: boolean; expired: boolean; mine?: boolean; from?: string; expiresAt?: string; pending: boolean; minPassword: number; plainDatabase?: boolean };
       recoveryCodesLeft?: number;
       profile?: { name: string };
+      encryption?: EncryptionState;
+      twoFactor?: boolean;
     };
+
+/** `encryptionBody` in `server/internal/server/login_encrypt.go`. */
+export type EncryptionState = { state: "plain" | "encrypted" | "migrating"; canEncrypt: boolean; plainCopy: string | null };
+
+/** The 401 the unlock answers after the right password while two-step verification is on (`checkTwoFactor`, `login_totp.go`). */
+export const twoFactorRequired = "two-factor code required";
+
+export const isTwoFactorRequired = (error: unknown) => error instanceof ApiError && error.status === 401 && error.message === twoFactorRequired;
 
 export type UnlockResult = { state: "unlocked"; recoveryCodesLeft: number };
 
@@ -42,10 +52,40 @@ export function useAuthActions() {
     return {
       setup: (name: string, password: string) => api<{ codes: string[] }>("/api/auth/setup", jsonRequest("POST", { name, password })),
       confirm: async (code: string) => opened(await api<UnlockResult>("/api/auth/setup/confirm", jsonRequest("POST", { code }))),
-      unlock: async (password: string) => opened(await api<UnlockResult>("/api/auth/unlock", jsonRequest("POST", { password }))),
+      unlock: async (password: string, totp?: string) => opened(await api<UnlockResult>("/api/auth/unlock", jsonRequest("POST", totp ? { password, totp } : { password }))),
       unlockWithCode: async (code: string, newPassword: string) =>
         opened(await api<UnlockResult>("/api/auth/unlock", jsonRequest("POST", { code, newPassword }))),
       refresh: () => client.invalidateQueries({ queryKey: authKey }),
+    };
+  }, [client]);
+}
+
+/** Two-step verification (PAP-A-188) and encryption of an old plain database (PAP-A-187); both the first setup and Settings › Security use them. */
+export function useSecurityActions() {
+  const client = useQueryClient();
+  return useMemo(() => {
+    const refresh = () => client.invalidateQueries({ queryKey: authKey });
+    return {
+      startTwoFactor: () => api<{ secret: string; uri: string }>("/api/auth/2fa/setup", jsonRequest("POST", {})),
+      enableTwoFactor: async (code: string) => {
+        await api("/api/auth/2fa/enable", jsonRequest("POST", { code }));
+        await refresh();
+      },
+      disableTwoFactor: async (password: string) => {
+        await api("/api/auth/2fa/disable", jsonRequest("POST", { password }));
+        await refresh();
+      },
+      encrypt: async (password: string) => {
+        try {
+          return await api<{ encryption: EncryptionState; importedAgent: boolean }>("/api/auth/encrypt", jsonRequest("POST", { password }));
+        } finally {
+          await client.invalidateQueries();
+        }
+      },
+      deletePlainCopy: async () => {
+        await api("/api/auth/plain-copy/delete", jsonRequest("POST", {}));
+        await refresh();
+      },
     };
   }, [client]);
 }

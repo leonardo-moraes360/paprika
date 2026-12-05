@@ -519,6 +519,7 @@ func (l *login) stateBody(r *http.Request) *jsonv.Object {
 		}
 		setup.Set("pending", l.pending != nil && mine && l.pending.owner == owner)
 		setup.Set("minPassword", float64(keystore.MinPassword))
+		setup.Set("plainDatabase", l.encrypt != nil && !l.encrypted)
 		body.Set("setup", setup)
 	}
 	if st == StateUnlocked && l.personLocked(r) {
