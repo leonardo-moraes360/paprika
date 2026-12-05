@@ -13,7 +13,7 @@ use crate::{
     crdt::{Change, Crdt},
     envelope::{Cert, Envelope},
     keys,
-    seal::Disk,
+    seal::{Disk, is_sealed},
     team::{PINS_SUFFIX, VERSIONS_SUFFIX, is_subdoc},
 };
 
@@ -107,6 +107,49 @@ impl SharedDoc {
             .and_then(|s| s.last())
             .map_or(1, |m| m + 1)
     }
+}
+
+pub fn reseal(disk: &Disk) -> Result<usize> {
+    if disk.seal.is_none() {
+        return Ok(0);
+    }
+    let mut changed = 0;
+    for name in ["team.json", "invites.json"] {
+        let Ok(bytes) = fs::read(disk.path(name)) else {
+            continue;
+        };
+        if !is_sealed(&bytes) {
+            disk.write(name, &bytes)?;
+            changed += 1;
+        }
+    }
+    let Ok(entries) = fs::read_dir(disk.path("docs")) else {
+        return Ok(changed);
+    };
+    for entry in entries {
+        let path = entry?.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("log") {
+            continue;
+        }
+        let text =
+            fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+        let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+        if lines.iter().all(|l| is_sealed(l.as_bytes())) {
+            continue;
+        }
+        let context = log_context(&path);
+        let mut out = Vec::with_capacity(text.len() * 2);
+        for line in lines {
+            let plain = disk.decode(&context, line.as_bytes())?;
+            out.extend(disk.encode(&context, &plain));
+            out.push(b'\n');
+        }
+        let tmp = path.with_extension("log.tmp");
+        fs::write(&tmp, out)?;
+        fs::rename(&tmp, &path)?;
+        changed += 1;
+    }
+    Ok(changed)
 }
 
 fn log_context(path: &Path) -> String {

@@ -57,6 +57,7 @@ type LoginOptions struct {
 	Now      func() time.Time
 	OnUnlock func(Vault)
 	Open     func(key []byte) (*Store, TeamRoutes, error)
+	Encrypt  func(ctx context.Context, key []byte) (*Store, TeamRoutes, string, error)
 	VaultKey []byte
 }
 
@@ -128,6 +129,8 @@ type login struct {
 	store    atomic.Pointer[Store]
 	open     func(key []byte) (*Store, TeamRoutes, error)
 	attach   func(*Store, TeamRoutes)
+	detach   func()
+	encrypt  func(ctx context.Context, key []byte) (*Store, TeamRoutes, string, error)
 	path     string
 	kdf      keystore.KDF
 	now      func() time.Time
@@ -136,12 +139,16 @@ type login struct {
 	access   *accessGate
 	internal string
 
-	ks       *keystore.Keystore
-	claim    *setupClaim
-	pending  *pendingSetup
-	sessions map[[32]byte]*session
-	tries    map[string]*attempts
-	argon2   chan struct{}
+	ks        *keystore.Keystore
+	encrypted bool
+	migrating bool
+	claim     *setupClaim
+	pending   *pendingSetup
+	sessions  map[[32]byte]*session
+	tries     map[string]*attempts
+	totpLast  int64
+	totpDraft []byte
+	argon2    chan struct{}
 }
 
 func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(string)) *login {
@@ -155,6 +162,7 @@ func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(str
 	}
 	l := &login{
 		open:     opts.Open,
+		encrypt:  opts.Encrypt,
 		path:     opts.KeysPath,
 		kdf:      kdf,
 		now:      now,
@@ -169,6 +177,7 @@ func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(str
 	if store != nil {
 		l.store.Store(store)
 	}
+	l.encrypted = opts.Open != nil
 	return l
 }
 
@@ -517,6 +526,8 @@ func (l *login) stateBody(r *http.Request) *jsonv.Object {
 		if name, ok := l.profileName(); ok {
 			body.Set("profile", jsonv.NewObject("name", name))
 		}
+		body.Set("encryption", l.encryptionBody())
+		body.Set("twoFactor", l.ks.Key(TOTPKey) != nil)
 	}
 	return body
 }
@@ -572,6 +583,9 @@ func (l *login) routes(r gin.IRoutes) {
 	r.Any("/api/auth/lock", l.handleLock)
 	r.Any("/api/auth/password", l.handlePassword)
 	r.Any("/api/auth/recovery-codes", l.handleRecoveryCodes)
+	r.Any("/api/auth/encrypt", l.handleEncrypt)
+	l.twoFactorRoutes(r)
+	r.Any("/api/auth/plain-copy/delete", l.handleDeletePlainCopy)
 	l.agentRoutes(r)
 	l.sessionRoutes(r)
 }
@@ -720,6 +734,7 @@ type unlockInput struct {
 	Password    string `json:"password"`
 	Code        string `json:"code"`
 	NewPassword string `json:"newPassword"`
+	TOTP        string `json:"totp"`
 }
 
 func (l *login) sealed() (*keystore.Sealed, error) {
@@ -769,6 +784,10 @@ func (l *login) handleUnlock(c *gin.Context) {
 	}
 	if err != nil {
 		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
+		return
+	}
+	if !l.checkTwoFactor(c, host, ks, in.TOTP) {
+		ks.Wipe()
 		return
 	}
 	l.succeeded(host)
@@ -922,6 +941,7 @@ func (l *login) handleLock(c *gin.Context) {
 		l.ks.Wipe()
 		l.ks = nil
 	}
+	l.totpDraft = nil
 	clear(l.sessions)
 	l.mu.Unlock()
 	clearCookie(c.Writer, SessionCookie)

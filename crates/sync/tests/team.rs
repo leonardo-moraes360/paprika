@@ -595,3 +595,57 @@ fn key_lines_parse_and_reject_bad_input() {
         "Debug must not print the key"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_data_key_seals_a_plain_team_folder_on_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = KeyInput {
+        key: [3u8; 32],
+        next: None,
+        data: None,
+    };
+    let (a, _ea) = start_keyed(dir.path(), "Ana", plain.clone()).await;
+    a.command(&json!({"t": "team.create", "name": "Estúdio Antigo"}))
+        .await
+        .unwrap();
+    a.command(&json!({"t": "invite.create", "ttlSecs": 600}))
+        .await
+        .unwrap();
+    a.command(&json!({"t": "share", "doc": "w1", "author": "user", "state": doc()}))
+        .await
+        .unwrap();
+    a.command(&set_text("texto antigo")).await.unwrap();
+    a.shutdown().await;
+    drop(a);
+    assert!(
+        files_under(dir.path())
+            .iter()
+            .any(|p| String::from_utf8_lossy(&std::fs::read(p).unwrap()).contains("Antigo")),
+        "the plain run should leave plain files"
+    );
+
+    let sealed = KeyInput {
+        data: Some([4u8; 32]),
+        ..plain
+    };
+    let (a, _ea) = start_keyed(dir.path(), "Ana", sealed.clone()).await;
+    assert_eq!(text(&a), "texto antigo");
+    assert_eq!(a.status()["team"]["name"], "Estúdio Antigo");
+    a.shutdown().await;
+    drop(a);
+    for p in files_under(dir.path()) {
+        let name = p.file_name().unwrap().to_string_lossy().to_string();
+        if !(name.ends_with(".log") || name == "team.json" || name == "invites.json") {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).to_string();
+        assert!(
+            !text.contains("ntigo") && !text.contains("Ana"),
+            "plain text in {}",
+            p.display()
+        );
+    }
+    let (a, _ea) = start_keyed(dir.path(), "Ana", sealed).await;
+    assert_eq!(text(&a), "texto antigo");
+    a.shutdown().await;
+}

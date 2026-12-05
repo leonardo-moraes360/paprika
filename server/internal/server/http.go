@@ -347,7 +347,9 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 	} else {
 		shell := waitingEngine(e)
 		rs.handler.Store(&shell)
-		lg.attach = rs.Attach
+	}
+	if lg != nil {
+		lg.attach, lg.detach = rs.Attach, rs.Detach
 	}
 	if lg != nil && opts.Login.VaultKey != nil {
 		if err := lg.unlockWithKeyFile(opts.Login.VaultKey); err != nil {
@@ -1144,6 +1146,17 @@ func (s *RunningServer) Attach(store *Store, team TeamRoutes) {
 	h, closeFn := buildEngine(store, team, s.env)
 	s.closeFn = closeFn
 	s.handler.Store(&h)
+}
+
+func (s *RunningServer) Detach() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	shell := waitingEngine(s.env)
+	s.handler.Store(&shell)
+	if s.closeFn != nil {
+		s.closeFn()
+		s.closeFn = nil
+	}
 }
 
 const workspaceOpsPoll = 100 * time.Millisecond

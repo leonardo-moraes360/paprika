@@ -130,6 +130,9 @@ type serverRun struct {
 	dbPath   string
 	doc      string
 
+	teamKeys *teamKeys
+	vault    server.Vault
+
 	keyMu sync.Mutex
 	dbKey []byte
 }
@@ -301,6 +304,10 @@ func runServe(o serveOptions) error {
 	if encrypted {
 		r.login.Open = func(key []byte) (*server.Store, server.TeamRoutes, error) { return r.openEncrypted(o, dbPath, key) }
 		logf(fmt.Sprintf("banco: %s · cifrado; abre quando o dono destravar", dbPath))
+	} else if o.Login {
+		r.login.Encrypt = func(ctx context.Context, key []byte) (*server.Store, server.TeamRoutes, string, error) {
+			return r.encryptLive(ctx, o, dbPath, key)
+		}
 	}
 	if err := r.scheduleBackup(o, dbPath, encrypted); err != nil {
 		r.shutdown()
@@ -348,6 +355,7 @@ func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted bool) err
 		return nil
 	}
 	keys := &teamKeys{dir: dir, log: logf, encrypt: encrypted}
+	r.teamKeys = keys
 	topts.Keys = keys.source()
 	r.teamOpts = topts
 	if !encrypted {
@@ -378,6 +386,9 @@ func (r *serverRun) openEncrypted(o serveOptions, dbPath string, key []byte) (*s
 }
 
 func (r *serverRun) unlocked(v server.Vault, dbPath string) {
+	r.keyMu.Lock()
+	r.vault = v
+	r.keyMu.Unlock()
 	ensureBackupKey(v, dbPath)
 	if r.backup != nil {
 		r.backup.Wake()
