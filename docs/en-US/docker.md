@@ -118,7 +118,18 @@ docker run --rm -i --no-healthcheck -v paprika-new:/data -v "$PWD/paprika-backup
   paprika restore /in/<file>.paprika-backup --key - < paprika-backup-key.txt
 ```
 
-Format, retention and the checks are in [the server README](../../server/README.md#backups); an S3-compatible target and a schedule come with PAP-A-180.
+For a scheduled backup out of the machine, give the container a destination and the bucket's credentials; the server backs up once a day (`serve --backup-every` changes it):
+
+```bash
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data \
+  -e PAPRIKA_BACKUP_TO=s3://my-bucket/paprika \
+  -e PAPRIKA_BACKUP_S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com \
+  -e PAPRIKA_BACKUP_S3_ACCESS_KEY_ID=<id> -e PAPRIKA_BACKUP_S3_SECRET_ACCESS_KEY=<secret> \
+  paprika
+curl -s http://127.0.0.1:4777/api/backup/status
+```
+
+Format, retention, the S3 variables and the checks are in [the server README](../../server/README.md#backups).
 
 ## Screenshots without a browser
 

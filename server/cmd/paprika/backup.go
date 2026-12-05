@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -42,7 +43,12 @@ type exportKeyOptions struct {
 	Key string
 }
 
-func defaultBackupDir() string { return os.Getenv("PAPRIKA_BACKUP_DIR") }
+func defaultBackupDir() string {
+	if v := strings.TrimSpace(os.Getenv("PAPRIKA_BACKUP_TO")); v != "" {
+		return v
+	}
+	return strings.TrimSpace(os.Getenv("PAPRIKA_BACKUP_DIR"))
+}
 
 func addKeyFlag(cmd *cobra.Command, key *string) {
 	cmd.Flags().StringVar(key, "key", "", "Arquivo da chave de backup (age); sem ele, <db>.backup-key")
@@ -64,7 +70,7 @@ func newBackupCmd(h handlers) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if o.To == "" {
-				return usageError{message: "uso: paprika backup --to PASTA (ou $PAPRIKA_BACKUP_DIR)"}
+				return usageError{message: "uso: paprika backup --to PASTA|s3://bucket/pasta (ou $PAPRIKA_BACKUP_TO)"}
 			}
 			if o.KeepDaily < 0 || o.KeepWeekly < 0 {
 				return usageError{message: "--keep-daily e --keep-weekly não podem ser negativos"}
@@ -73,7 +79,7 @@ func newBackupCmd(h handlers) *cobra.Command {
 		},
 	}
 	addDBFlag(cmd, &o.DB)
-	cmd.Flags().StringVar(&o.To, "to", defaultBackupDir(), "Pasta de destino; o padrão vem de $PAPRIKA_BACKUP_DIR")
+	cmd.Flags().StringVar(&o.To, "to", defaultBackupDir(), "Destino: uma pasta ou s3://bucket/pasta (S3 compatível); o padrão vem de $PAPRIKA_BACKUP_TO ($PAPRIKA_BACKUP_DIR)")
 	addTeamDirFlag(cmd, &o.TeamDir)
 	addKeyFlag(cmd, &o.Key)
 	cmd.Flags().IntVar(&o.KeepDaily, "keep-daily", backup.DefaultRetention.Daily, "Quantos dias guardar (o backup mais recente de cada dia)")
@@ -149,7 +155,7 @@ func backupRecipient(dbPath, keyPath string) (*age.HybridRecipient, error) {
 	pub := backup.PubPath(dbPath)
 	r, err := backup.LoadRecipient(pub)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("este banco tem login e a chave de backup ainda não está no chaveiro: destrave o Paprika uma vez (paprika serve --login) e rode de novo")
+		return nil, fmt.Errorf("%w: este banco tem login e a chave de backup ainda não está no chaveiro; destrave o Paprika uma vez (paprika serve --login)", backup.ErrNotReady)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("chave pública de backup %s: %w", pub, err)
@@ -166,20 +172,22 @@ func runBackup(o backupOptions) error {
 	if err != nil {
 		return err
 	}
-	src := backup.Source{DB: dbPath, Keys: dbPath + ".keys", TeamDir: teamDir, Version: server.Version}
-	res, err := backup.Create(context.Background(), src, recipient, o.To, time.Now())
+	dest, err := backup.ParseDestination(o.To, backup.S3ConfigFromEnv())
 	if err != nil {
 		return err
 	}
-	logf(fmt.Sprintf("backup: %s (%s, %d arquivos)", res.Path, humanSize(res.Size), len(res.Manifest.Files)))
-	removed, err := backup.Prune(o.To, backup.Retention{Daily: o.KeepDaily, Weekly: o.KeepWeekly})
-	for _, a := range removed {
-		logf("retenção: apagado " + filepath.Base(a.Path))
+	src := backup.Source{DB: dbPath, Keys: dbPath + ".keys", TeamDir: teamDir, Version: server.Version}
+	sent, err := backup.Send(context.Background(), src, recipient, dest, backup.Retention{Daily: o.KeepDaily, Weekly: o.KeepWeekly}, time.Now())
+	if sent.Location != "" {
+		logf(fmt.Sprintf("backup: %s (%s, %d arquivos)", sent.Location, humanSize(sent.Size), len(sent.Manifest.Files)))
+	}
+	for _, a := range sent.Removed {
+		logf("retenção: apagado " + path.Base(filepath.ToSlash(a.Path)))
 	}
 	if err != nil {
-		return fmt.Errorf("retenção: %w", err)
+		return err
 	}
-	fmt.Println(res.Path)
+	fmt.Println(sent.Location)
 	return nil
 }
 

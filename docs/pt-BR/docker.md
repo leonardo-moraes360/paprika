@@ -118,7 +118,18 @@ docker run --rm -i --no-healthcheck -v paprika-new:/data -v "$PWD/paprika-backup
   paprika restore /in/<arquivo>.paprika-backup --key - < paprika-backup-key.txt
 ```
 
-Formato, retenção e as conferências estão no [README do servidor](../../server/README.pt-BR.md#backups); destino compatível com S3 e agenda vêm com o PAP-A-180.
+Para um backup agendado fora da máquina, dê ao container um destino e as credenciais do bucket; o servidor faz backup uma vez por dia (`serve --backup-every` muda isso):
+
+```bash
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data \
+  -e PAPRIKA_BACKUP_TO=s3://meu-bucket/paprika \
+  -e PAPRIKA_BACKUP_S3_ENDPOINT=https://<conta>.r2.cloudflarestorage.com \
+  -e PAPRIKA_BACKUP_S3_ACCESS_KEY_ID=<id> -e PAPRIKA_BACKUP_S3_SECRET_ACCESS_KEY=<segredo> \
+  paprika
+curl -s http://127.0.0.1:4777/api/backup/status
+```
+
+Formato, retenção, as variáveis do S3 e as conferências estão no [README do servidor](../../server/README.pt-BR.md#backups).
 
 
 O `render_screenshot` (os dois renderizadores), o `/api/screenshot`, o `export_image` em PNG, JPEG, WebP e AVIF, o `compare_reference` e o `fit_to_reference` são desenhados pelo `paprika-render` a partir de uma display list montada pelo core Go ([ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)). O resultado traz `painter: "paprika-render"`. Ele bate com o Chrome em 0,997 ou mais em toda prancha de fixture. O que ele não desenha, `warnings` cita, agrupado por regra:

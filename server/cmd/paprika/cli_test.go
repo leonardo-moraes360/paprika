@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -20,6 +21,7 @@ var update = flag.Bool("update", false, "rewrite the golden files")
 func fixedEnv(t *testing.T) {
 	t.Helper()
 	t.Setenv("PAPRIKA_DB", "")
+	t.Setenv("PAPRIKA_BACKUP_TO", "")
 	t.Setenv("PAPRIKA_BACKUP_DIR", "")
 	t.Setenv("USER", "tester")
 }
@@ -139,17 +141,17 @@ func TestExistingInvocationsParseToTheSameOptions(t *testing.T) {
 		{
 			name: "Dockerfile CMD",
 			args: []string{"serve", "--host", "0.0.0.0", "--port", "4777"},
-			want: recorded{"serve", serveOptions{DB: "paprika.db", Port: 4777, Host: "0.0.0.0", TeamName: "tester"}},
+			want: recorded{"serve", serveOptions{DB: "paprika.db", Port: 4777, Host: "0.0.0.0", TeamName: "tester", BackupEvery: 24 * time.Hour}},
 		},
 		{
 			name: "compose.team.yaml command",
 			args: []string{"serve", "--host", "0.0.0.0", "--port", "4777", "--team", "--team-name", "paprika", "--team-bind", "0.0.0.0:4778"},
-			want: recorded{"serve", serveOptions{DB: "paprika.db", Port: 4777, Host: "0.0.0.0", Team: true, TeamName: "paprika", TeamBind: "0.0.0.0:4778"}},
+			want: recorded{"serve", serveOptions{DB: "paprika.db", Port: 4777, Host: "0.0.0.0", Team: true, TeamName: "paprika", TeamBind: "0.0.0.0:4778", BackupEvery: 24 * time.Hour}},
 		},
 		{
 			name: "e2e harness serve",
 			args: []string{"serve", "--db", "/tmp/x.db", "--port", "0", "--web", "/tmp/web"},
-			want: recorded{"serve", serveOptions{DB: "/tmp/x.db", Port: 0, Host: "127.0.0.1", Web: "/tmp/web", TeamName: "tester"}},
+			want: recorded{"serve", serveOptions{DB: "/tmp/x.db", Port: 0, Host: "127.0.0.1", Web: "/tmp/web", TeamName: "tester", BackupEvery: 24 * time.Hour}},
 		},
 		{
 			name: "e2e harness mcp",
@@ -169,12 +171,12 @@ func TestExistingInvocationsParseToTheSameOptions(t *testing.T) {
 		{
 			name: "package.json dev serve",
 			args: []string{"serve", "--db", "dev.db"},
-			want: recorded{"serve", serveOptions{DB: "dev.db", Port: 4777, Host: "127.0.0.1", TeamName: "tester"}},
+			want: recorded{"serve", serveOptions{DB: "dev.db", Port: 4777, Host: "127.0.0.1", TeamName: "tester", BackupEvery: 24 * time.Hour}},
 		},
 		{
 			name: "package.json start",
 			args: []string{"serve"},
-			want: recorded{"serve", serveOptions{DB: "paprika.db", Port: 4777, Host: "127.0.0.1", TeamName: "tester"}},
+			want: recorded{"serve", serveOptions{DB: "paprika.db", Port: 4777, Host: "127.0.0.1", TeamName: "tester", BackupEvery: 24 * time.Hour}},
 		},
 		{
 			name: "flags before the positional",
@@ -189,7 +191,7 @@ func TestExistingInvocationsParseToTheSameOptions(t *testing.T) {
 		{
 			name: "short port",
 			args: []string{"serve", "-p", "9000"},
-			want: recorded{"serve", serveOptions{DB: "paprika.db", Port: 9000, Host: "127.0.0.1", TeamName: "tester"}},
+			want: recorded{"serve", serveOptions{DB: "paprika.db", Port: 9000, Host: "127.0.0.1", TeamName: "tester", BackupEvery: 24 * time.Hour}},
 		},
 		{
 			name: "export with root and short out",
@@ -205,6 +207,11 @@ func TestExistingInvocationsParseToTheSameOptions(t *testing.T) {
 			name: "list",
 			args: []string{"list", "--db", "x.db"},
 			want: recorded{"list", listOptions{DB: "x.db"}},
+		},
+		{
+			name: "serve with automatic backup",
+			args: []string{"serve", "--backup-to", "s3://bucket/paprika", "--backup-every", "6h"},
+			want: recorded{"serve", serveOptions{DB: "paprika.db", Port: 4777, Host: "127.0.0.1", TeamName: "tester", BackupTo: "s3://bucket/paprika", BackupEvery: 6 * time.Hour}},
 		},
 		{
 			name: "backup with defaults",
@@ -275,6 +282,7 @@ func TestExitCodes(t *testing.T) {
 		{name: "flag of another command", args: []string{"list", "--port", "1"}, code: 1, stdoutZero: true, stderrHas: "veja paprika --help"},
 		{name: "flag without value", args: []string{"serve", "--port"}, code: 1, stdoutZero: true, stderrHas: "veja paprika --help"},
 		{name: "invalid port", args: []string{"serve", "--port", "70000"}, code: 1, stdoutZero: true, stderrHas: "porta inválida: 70000"},
+		{name: "backup interval too short", args: []string{"serve", "--backup-every", "10s"}, code: 2, stdoutZero: true, stderrHas: "--backup-every"},
 		{name: "negative port", args: []string{"mcp", "--port=-1", "--no-ui"}, code: 1, stdoutZero: true, stderrHas: "porta inválida: -1"},
 		{name: "import without file", args: []string{"import"}, code: 1, stdoutZero: true, stderrHas: "uso: paprika import"},
 		{name: "import with two files", args: []string{"import", "a", "b"}, code: 1, stdoutZero: true, stderrHas: "uso: paprika import"},
