@@ -200,8 +200,13 @@ async fn init_gpu(canvas: &HtmlCanvasElement, allow_software: bool) -> Result<Gp
 }
 
 fn init_cpu(canvas: &HtmlCanvasElement) -> Result<Cpu, JsValue> {
+    // `willReadFrequently` keeps the context in software. Chrome with its Vulkan backend (Linux) drops what `putImageData`
+    // writes on a GPU-accelerated 2D canvas the size of the viewport: the frame never shows, while the DOM has already
+    // handed every node over to this layer, so the whole canvas reads as empty.
+    let opts = js_sys::Object::new();
+    js_sys::Reflect::set(&opts, &"willReadFrequently".into(), &JsValue::TRUE)?;
     let ctx = canvas
-        .get_context("2d")?
+        .get_context_with_context_options("2d", &opts)?
         .ok_or("canvas already has a non-2d context")?
         .dyn_into::<CanvasRenderingContext2d>()?;
     Ok(Cpu {
