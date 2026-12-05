@@ -68,6 +68,7 @@ type Schedule struct {
 	Retry       time.Duration
 	Retention   Retention
 	Source      Source
+	Key         func() []byte
 	Recipient   func() (*age.HybridRecipient, error)
 	Log         func(string)
 	Now         func() time.Time
@@ -248,7 +249,11 @@ func (s *Schedule) once(ctx context.Context) bool {
 	at := s.now()
 	var sent Sent
 	if err == nil {
-		sent, err = Send(ctx, s.Source, recipient, s.Destination, s.Retention, at)
+		src := s.Source
+		if s.Key != nil {
+			src.Key = s.Key()
+		}
+		sent, err = Send(ctx, src, recipient, s.Destination, s.Retention, at)
 	}
 	var pruneErr *PruneError
 	ok := err == nil || errors.As(err, &pruneErr)

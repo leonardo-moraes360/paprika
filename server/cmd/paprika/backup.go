@@ -20,6 +20,7 @@ import (
 	"github.com/leonardo-moraes360/paprika/server/internal/backup"
 	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
 	"github.com/leonardo-moraes360/paprika/server/internal/server"
+	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
 )
 
 type backupOptions struct {
@@ -163,7 +164,7 @@ func backupRecipient(dbPath, keyPath string) (*age.HybridRecipient, error) {
 	return r, nil
 }
 
-func runBackup(o backupOptions) error {
+func runBackup(o backupOptions, stdin io.Reader, stderr io.Writer) error {
 	dbPath, keyPath, teamDir := backupPaths(o.DB, o.Key, o.TeamDir)
 	if _, err := os.Stat(dbPath); err != nil {
 		return fmt.Errorf("banco %s: %w", dbPath, err)
@@ -176,7 +177,11 @@ func runBackup(o backupOptions) error {
 	if err != nil {
 		return err
 	}
-	src := backup.Source{DB: dbPath, Keys: dbPath + ".keys", TeamDir: teamDir, Version: server.Version}
+	key, err := databaseKey(dbPath, stdin, stderr)
+	if err != nil {
+		return err
+	}
+	src := backup.Source{DB: dbPath, Key: key, Keys: dbPath + ".keys", TeamDir: teamDir, Version: server.Version}
 	sent, err := backup.Send(context.Background(), src, recipient, dest, backup.Retention{Daily: o.KeepDaily, Weekly: o.KeepWeekly}, time.Now())
 	if sent.Location != "" {
 		logf(fmt.Sprintf("backup: %s (%s, %d arquivos)", sent.Location, humanSize(sent.Size), len(sent.Manifest.Files)))
@@ -215,7 +220,7 @@ func unlockSealed(sealed *keystore.Sealed, secret string) (*keystore.Keystore, b
 	return ks, false, err
 }
 
-func vaultIdentity(sealed *keystore.Sealed, stdin io.Reader, stderr io.Writer) (*age.HybridIdentity, bool, error) {
+func openSealed(sealed *keystore.Sealed, stdin io.Reader, stderr io.Writer) (*keystore.Keystore, bool, error) {
 	secret, err := readSecret(stdin, stderr, "Senha ou código de recuperação: ")
 	if err != nil {
 		return nil, false, err
@@ -227,14 +232,53 @@ func vaultIdentity(sealed *keystore.Sealed, stdin io.Reader, stderr io.Writer) (
 	if err != nil {
 		return nil, false, fmt.Errorf("a senha ou o código não abre este chaveiro: %w", err)
 	}
+	return ks, byCode, nil
+}
+
+type vaultKeys struct {
+	id     *age.HybridIdentity
+	db     []byte
+	byCode bool
+}
+
+func vaultIdentity(sealed *keystore.Sealed, stdin io.Reader, stderr io.Writer) (vaultKeys, error) {
+	ks, byCode, err := openSealed(sealed, stdin, stderr)
+	if err != nil {
+		return vaultKeys{}, err
+	}
 	defer ks.Wipe()
 	raw := ks.Key(backup.VaultKey)
 	if len(raw) == 0 {
-		return nil, false, errors.New("o chaveiro não tem chave de backup: destrave o Paprika uma vez (paprika serve --login) para criá-la")
+		return vaultKeys{}, errors.New("o chaveiro não tem chave de backup: destrave o Paprika uma vez (paprika serve --login) para criá-la")
 	}
 	defer clear(raw)
 	id, err := backup.ParseIdentity(raw)
-	return id, byCode, err
+	if err != nil {
+		return vaultKeys{}, err
+	}
+	return vaultKeys{id: id, db: ks.Key(server.DBKey), byCode: byCode}, nil
+}
+
+func databaseKey(dbPath string, stdin io.Reader, stderr io.Writer) ([]byte, error) {
+	enc, err := sqlitedriver.Encrypted(dbPath)
+	if err != nil || !enc {
+		return nil, err
+	}
+	sealed, err := keystore.Load(dbPath + ".keys")
+	if err != nil {
+		return nil, fmt.Errorf("o banco %s é cifrado e o chaveiro não abriu: %w", dbPath, err)
+	}
+	fmt.Fprintf(stderr, "o banco %s é cifrado\n", dbPath)
+	ks, _, err := openSealed(sealed, stdin, stderr)
+	if err != nil {
+		return nil, err
+	}
+	defer ks.Wipe()
+	key := ks.Key(server.DBKey)
+	if key == nil {
+		return nil, fmt.Errorf("o chaveiro %s.keys não tem a chave do banco", dbPath)
+	}
+	return key, nil
 }
 
 func runExportKey(o exportKeyOptions, stdin io.Reader, out, stderr io.Writer) error {
@@ -245,9 +289,11 @@ func runExportKey(o exportKeyOptions, stdin io.Reader, out, stderr io.Writer) er
 		if err != nil {
 			return err
 		}
-		if id, _, err = vaultIdentity(sealed, stdin, stderr); err != nil {
+		keys, err := vaultIdentity(sealed, stdin, stderr)
+		if err != nil {
 			return err
 		}
+		id = keys.id
 	} else {
 		var err error
 		if id, err = backup.LoadIdentity(keyPath); err != nil {
@@ -258,25 +304,25 @@ func runExportKey(o exportKeyOptions, stdin io.Reader, out, stderr io.Writer) er
 	return err
 }
 
-func restoreIdentity(o restoreOptions, keyPath string, h backup.Header, stdin io.Reader, stderr io.Writer) (*age.HybridIdentity, bool, error) {
+func restoreIdentity(o restoreOptions, keyPath string, h backup.Header, stdin io.Reader, stderr io.Writer) (vaultKeys, error) {
 	switch {
 	case o.Key == "-":
 		raw, err := io.ReadAll(io.LimitReader(stdin, 64*1024))
 		if err != nil {
-			return nil, false, err
+			return vaultKeys{}, err
 		}
 		id, err := backup.ParseIdentity(raw)
-		return id, false, err
+		return vaultKeys{id: id}, err
 	case o.Key != "" || len(h.Keystore) == 0:
 		id, err := backup.LoadIdentity(keyPath)
 		if err != nil {
-			return nil, false, fmt.Errorf("chave de backup %s: %w (passe --key com a cópia que você guardou)", keyPath, err)
+			return vaultKeys{}, fmt.Errorf("chave de backup %s: %w (passe --key com a cópia que você guardou)", keyPath, err)
 		}
-		return id, false, nil
+		return vaultKeys{id: id}, nil
 	}
 	sealed, err := keystore.Parse(h.Keystore)
 	if err != nil {
-		return nil, false, fmt.Errorf("chaveiro no cabeçalho do backup: %w", err)
+		return vaultKeys{}, fmt.Errorf("chaveiro no cabeçalho do backup: %w", err)
 	}
 	return vaultIdentity(sealed, stdin, stderr)
 }
@@ -287,11 +333,12 @@ func runRestore(o restoreOptions, stdin io.Reader, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	id, byCode, err := restoreIdentity(o, keyPath, h, stdin, stderr)
+	keys, err := restoreIdentity(o, keyPath, h, stdin, stderr)
 	if err != nil {
 		return err
 	}
-	m, err := backup.Restore(o.File, id, backup.Target{DB: dbPath, Keys: dbPath + ".keys", TeamDir: teamDir})
+	byCode := keys.byCode
+	m, err := backup.Restore(o.File, keys.id, backup.Target{DB: dbPath, Key: keys.db, Keys: dbPath + ".keys", TeamDir: teamDir})
 	if err != nil {
 		return err
 	}

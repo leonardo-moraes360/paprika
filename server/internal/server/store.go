@@ -21,7 +21,6 @@ import (
 
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	_ "github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
 )
 
 type ChangeEvent struct {
@@ -1017,6 +1016,7 @@ type Store struct {
 }
 
 type OpenOptions struct {
+	Key   []byte
 	DocID string
 	Name  string
 	Poll  time.Duration
@@ -1024,7 +1024,7 @@ type OpenOptions struct {
 }
 
 func OpenStore(path string, opts OpenOptions) (*Store, error) {
-	db, err := OpenDB(path)
+	db, err := OpenDBKey(path, opts.Key)
 	if err != nil {
 		return nil, err
 	}

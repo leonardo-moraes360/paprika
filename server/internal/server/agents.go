@@ -125,7 +125,7 @@ func scanAgent(row interface{ Scan(...any) error }) (AgentToken, error) {
 }
 
 func (l *login) listAgents() ([]AgentToken, error) {
-	rows, err := l.store.DB().Query(`SELECT id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at FROM agent_tokens ORDER BY created_at DESC, id`)
+	rows, err := l.db().Query(`SELECT id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at FROM agent_tokens ORDER BY created_at DESC, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +166,7 @@ func (l *login) createAgent(name, scope string, days int) (AgentToken, string, e
 		t := now.Add(time.Duration(days) * 24 * time.Hour)
 		a.ExpiresAt = &t
 	}
-	_, err = l.store.DB().Exec(`INSERT INTO agent_tokens (id, name, hash, hint, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	_, err = l.db().Exec(`INSERT INTO agent_tokens (id, name, hash, hint, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		a.ID, a.Name, agentHash(secret), a.Hint, a.Scope, a.CreatedAt.UnixMilli(), millis(a.ExpiresAt))
 	if err != nil {
 		return AgentToken{}, "", err
@@ -176,11 +176,11 @@ func (l *login) createAgent(name, scope string, days int) (AgentToken, string, e
 
 func (l *login) revokeAgent(id string) (AgentToken, error) {
 	now := l.now()
-	res, err := l.store.DB().Exec(`UPDATE agent_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`, now.UnixMilli(), id)
+	res, err := l.db().Exec(`UPDATE agent_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`, now.UnixMilli(), id)
 	if err != nil {
 		return AgentToken{}, err
 	}
-	a, err := scanAgent(l.store.DB().QueryRow(`SELECT id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at FROM agent_tokens WHERE id = ?`, id))
+	a, err := scanAgent(l.db().QueryRow(`SELECT id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at FROM agent_tokens WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return AgentToken{}, errAgentNotFound
 	}
@@ -207,7 +207,11 @@ func (l *login) agentFor(r *http.Request) (AgentToken, bool) {
 	if !ok {
 		return AgentToken{}, false
 	}
-	a, err := scanAgent(l.store.DB().QueryRow(`SELECT id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at FROM agent_tokens WHERE hash = ?`, agentHash(secret)))
+	db := l.db()
+	if db == nil {
+		return AgentToken{}, false
+	}
+	a, err := scanAgent(db.QueryRow(`SELECT id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at FROM agent_tokens WHERE hash = ?`, agentHash(secret)))
 	if err != nil {
 		return AgentToken{}, false
 	}
@@ -216,7 +220,7 @@ func (l *login) agentFor(r *http.Request) (AgentToken, bool) {
 		return AgentToken{}, false
 	}
 	if a.LastUsedAt == nil || now.Sub(*a.LastUsedAt) >= agentTouchEvery {
-		_, _ = l.store.DB().Exec(`UPDATE agent_tokens SET last_used_at = ? WHERE id = ?`, now.UnixMilli(), a.ID)
+		_, _ = l.db().Exec(`UPDATE agent_tokens SET last_used_at = ? WHERE id = ?`, now.UnixMilli(), a.ID)
 		a.LastUsedAt = &now
 	}
 	return a, true
@@ -349,7 +353,7 @@ func (l *login) agentScope(actor string) string {
 	if !ok || name == "" {
 		return ""
 	}
-	rows, err := l.store.DB().Query(`SELECT id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at FROM agent_tokens WHERE name = ? AND revoked_at IS NULL`, name)
+	rows, err := l.db().Query(`SELECT id, name, hint, scope, created_at, expires_at, last_used_at, revoked_at FROM agent_tokens WHERE name = ? AND revoked_at IS NULL`, name)
 	if err != nil {
 		return ""
 	}

@@ -3,12 +3,14 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
 	"github.com/leonardo-moraes360/paprika/server/internal/render"
 	"github.com/leonardo-moraes360/paprika/server/internal/server"
+	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
 	"github.com/leonardo-moraes360/paprika/server/internal/team"
 )
 
@@ -114,6 +117,7 @@ type serverRun struct {
 	shot     *server.Chrome
 	teamSvc  *team.Service
 	teamHTTP server.TeamRoutes
+	teamOpts team.Options
 	http     *server.RunningServer
 	host     string
 	port     int
@@ -121,6 +125,17 @@ type serverRun struct {
 	token    string
 	login    *server.LoginOptions
 	backup   *backup.Schedule
+	dbPath   string
+	doc      string
+
+	keyMu sync.Mutex
+	dbKey []byte
+}
+
+func (r *serverRun) key() []byte {
+	r.keyMu.Lock()
+	defer r.keyMu.Unlock()
+	return r.dbKey
 }
 
 func (r *serverRun) startUI() error {
@@ -160,24 +175,84 @@ func (r *serverRun) shutdown() {
 		r.teamSvc.Close()
 	}
 	r.shot.Close()
-	r.store.Close()
+	r.keyMu.Lock()
+	store := r.store
+	r.keyMu.Unlock()
+	if store != nil {
+		store.Close()
+	}
 }
 
 func openRun(db, doc, host, web string, port int) (*serverRun, string, error) {
-	dbPath, _ := filepath.Abs(db)
-	store, err := server.OpenStore(dbPath, server.OpenOptions{DocID: doc, Log: logf})
-	if err != nil {
+	r, dbPath := newRun(db, doc, host, web, port)
+	if err := refuseEncrypted(dbPath); err != nil {
 		return nil, dbPath, err
 	}
-	store.OnError(func(e error) { logf(e.Error()) })
-	logf(fmt.Sprintf("banco: %s · documento %q (%s)", dbPath, store.Doc().Str("name"), store.DocID()))
+	if _, err := r.openStore(nil); err != nil {
+		return nil, dbPath, err
+	}
+	return r, dbPath, nil
+}
+
+func newRun(db, doc, host, web string, port int) (*serverRun, string) {
+	dbPath, _ := filepath.Abs(db)
 	shot := &server.Chrome{Fonts: server.NewWebFonts(filepath.Join(filepath.Dir(dbPath), "font-cache")), Shapes: fonts.FromEnv(filepath.Dir(dbPath)), Log: logf}
 	if bin, err := render.FindBinary(); err == nil {
 		shot.Render = render.New(bin)
 		shot.Render.Stderr = os.Stderr
 		shot.Render.FontData = shot.FontData
 	}
-	return &serverRun{store: store, shot: shot, host: host, port: port, web: web}, dbPath, nil
+	return &serverRun{shot: shot, host: host, port: port, web: web, dbPath: dbPath, doc: doc}, dbPath
+}
+
+func refuseEncrypted(dbPath string) error {
+	enc, err := sqlitedriver.Encrypted(dbPath)
+	if err != nil {
+		return err
+	}
+	if enc {
+		return fmt.Errorf("o banco %s é cifrado: suba com --login e destrave com a senha do dono", dbPath)
+	}
+	return nil
+}
+
+func (r *serverRun) openStore(key []byte) (*server.Store, error) {
+	store, err := server.OpenStore(r.dbPath, server.OpenOptions{Key: key, DocID: r.doc, Log: logf})
+	if err != nil {
+		return nil, err
+	}
+	store.OnError(func(e error) { logf(e.Error()) })
+	mode := ""
+	if key != nil {
+		mode = " · cifrado"
+	}
+	logf(fmt.Sprintf("banco: %s%s · documento %q (%s)", r.dbPath, mode, store.Doc().Str("name"), store.DocID()))
+	r.keyMu.Lock()
+	r.store = store
+	r.dbKey = key
+	r.keyMu.Unlock()
+	return store, nil
+}
+
+func encryptedMode(dbPath string, login bool) (bool, error) {
+	enc, err := sqlitedriver.Encrypted(dbPath)
+	if err != nil {
+		return false, err
+	}
+	if !login {
+		return false, refuseEncrypted(dbPath)
+	}
+	if enc {
+		if !keystore.Exists(dbPath + ".keys") {
+			return false, fmt.Errorf("o banco %s é cifrado e o chaveiro %s.keys não existe: sem ele não há como abrir; restaure um backup (paprika restore)", dbPath, dbPath)
+		}
+		return true, nil
+	}
+	_, err = os.Stat(dbPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+	return false, err
 }
 
 func runServe(o serveOptions) error {
@@ -196,41 +271,30 @@ func runServe(o serveOptions) error {
 	if err := checkExposure(o.Host, token, o.Insecure); err != nil {
 		return err
 	}
-	r, dbPath, err := openRun(o.DB, o.Doc, o.Host, o.Web, o.Port)
+	r, dbPath := newRun(o.DB, o.Doc, o.Host, o.Web, o.Port)
+	encrypted, err := encryptedMode(dbPath, o.Login)
 	if err != nil {
 		return err
+	}
+	if !encrypted {
+		if _, err := r.openStore(nil); err != nil {
+			return err
+		}
 	}
 	r.token = token
 	if o.Login {
 		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { r.unlocked(v, dbPath) }}
 	}
 	if o.Team {
-		dir := o.TeamDir
-		if dir == "" {
-			dir = strings.TrimSuffix(dbPath, filepath.Ext(dbPath)) + ".team"
+		if err := r.setupTeam(o, dbPath, encrypted); err != nil {
+			return err
 		}
-		topts := team.Options{DataDir: dir, Name: o.TeamName, NoRelay: o.TeamNoRelay, Bind: o.TeamBind, Stderr: os.Stderr}
-		if r.login != nil {
-			keys := &teamKeys{dir: dir, log: logf}
-			topts.Keys = keys.source()
-			svc := team.NewDeferred(r.store, topts, logf)
-			r.login.OnUnlock = func(v server.Vault) {
-				r.unlocked(v, dbPath)
-				keys.begin(svc, v)
-			}
-			r.teamSvc = svc
-			logf("time: sobe quando o dono destravar (a chave do membro fica no chaveiro)")
-		} else {
-			r.teamSvc, err = team.New(context.Background(), r.store, topts, logf)
-			if err != nil {
-				r.store.Close()
-				return fmt.Errorf("time: %w", err)
-			}
-			logf(fmt.Sprintf("time: chave %s · dados em %s", r.teamSvc.Sidecar().ID, dir))
-		}
-		r.teamHTTP = r.teamSvc
 	}
-	if err := r.scheduleBackup(o, dbPath); err != nil {
+	if encrypted {
+		r.login.Open = func(key []byte) (*server.Store, server.TeamRoutes, error) { return r.openEncrypted(o, dbPath, key) }
+		logf(fmt.Sprintf("banco: %s · cifrado; abre quando o dono destravar", dbPath))
+	}
+	if err := r.scheduleBackup(o, dbPath, encrypted); err != nil {
 		r.shutdown()
 		return err
 	}
@@ -255,6 +319,56 @@ func runServe(o serveOptions) error {
 	return nil
 }
 
+func teamDirFor(o serveOptions, dbPath string) string {
+	if o.TeamDir != "" {
+		return o.TeamDir
+	}
+	return strings.TrimSuffix(dbPath, filepath.Ext(dbPath)) + ".team"
+}
+
+func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted bool) error {
+	dir := teamDirFor(o, dbPath)
+	topts := team.Options{DataDir: dir, Name: o.TeamName, NoRelay: o.TeamNoRelay, Bind: o.TeamBind, Stderr: os.Stderr}
+	if r.login == nil {
+		svc, err := team.New(context.Background(), r.store, topts, logf)
+		if err != nil {
+			r.store.Close()
+			return fmt.Errorf("time: %w", err)
+		}
+		logf(fmt.Sprintf("time: chave %s · dados em %s", svc.Sidecar().ID, dir))
+		r.teamSvc, r.teamHTTP = svc, svc
+		return nil
+	}
+	keys := &teamKeys{dir: dir, log: logf}
+	topts.Keys = keys.source()
+	r.teamOpts = topts
+	if !encrypted {
+		r.teamSvc = team.NewDeferred(r.store, topts, logf)
+		r.teamHTTP = r.teamSvc
+	}
+	r.login.OnUnlock = func(v server.Vault) {
+		r.unlocked(v, dbPath)
+		if r.teamSvc != nil {
+			keys.begin(r.teamSvc, v)
+		}
+	}
+	logf("time: sobe quando o dono destravar (a chave do membro fica no chaveiro)")
+	return nil
+}
+
+func (r *serverRun) openEncrypted(o serveOptions, dbPath string, key []byte) (*server.Store, server.TeamRoutes, error) {
+	store, err := r.openStore(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !o.Team {
+		return store, nil, nil
+	}
+	r.teamSvc = team.NewDeferred(store, r.teamOpts, logf)
+	r.teamHTTP = r.teamSvc
+	return store, r.teamSvc, nil
+}
+
 func (r *serverRun) unlocked(v server.Vault, dbPath string) {
 	ensureBackupKey(v, dbPath)
 	if r.backup != nil {
@@ -262,7 +376,7 @@ func (r *serverRun) unlocked(v server.Vault, dbPath string) {
 	}
 }
 
-func (r *serverRun) scheduleBackup(o serveOptions, dbPath string) error {
+func (r *serverRun) scheduleBackup(o serveOptions, dbPath string, encrypted bool) error {
 	if o.BackupTo == "" || o.BackupEvery == 0 {
 		return nil
 	}
@@ -279,9 +393,13 @@ func (r *serverRun) scheduleBackup(o serveOptions, dbPath string) error {
 		Every:       o.BackupEvery,
 		Retention:   backup.DefaultRetention,
 		Source:      backup.Source{DB: dbPath, Keys: dbPath + ".keys", TeamDir: teamDir, Version: server.Version},
+		Key:         r.key,
 		Recipient: func() (*age.HybridRecipient, error) {
 			if o.Login && !keystore.Exists(dbPath+".keys") {
 				return nil, fmt.Errorf("%w: o Paprika ainda não tem dono; o primeiro backup sai depois da primeira configuração", backup.ErrNotReady)
+			}
+			if encrypted && r.key() == nil {
+				return nil, fmt.Errorf("%w: o banco é cifrado e abre quando o dono destravar", backup.ErrNotReady)
 			}
 			return backupRecipient(dbPath, backup.KeyPath(dbPath))
 		},

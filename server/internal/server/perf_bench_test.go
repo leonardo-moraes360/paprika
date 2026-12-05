@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -169,9 +170,13 @@ func buildWorstCase(totalNodes, heavyNodes, pages, instanceTarget int) worstCase
 	return worstCase{raw: []byte(jsonv.Stringify(doc, "")), heavyPage: heavy, textID: textID, masterText: masterText, instance: firstInstance, pages: pageIDs, nodeCount: nodes.Len()}
 }
 
-func openWorst(b testing.TB, wc worstCase) *Store {
+func openWorst(b testing.TB, wc worstCase) *Store { return openWorstKey(b, wc, nil) }
+
+var benchKey = bytes.Repeat([]byte{0x5a}, 32)
+
+func openWorstKey(b testing.TB, wc worstCase, key []byte) *Store {
 	path := filepath.Join(b.TempDir(), "w.db")
-	db, err := OpenDB(path)
+	db, err := OpenDBKey(path, key)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -179,7 +184,7 @@ func openWorst(b testing.TB, wc worstCase) *Store {
 		b.Fatal(err)
 	}
 	db.Close()
-	s, err := OpenStore(path, OpenOptions{Poll: -1})
+	s, err := OpenStore(path, OpenOptions{Key: key, Poll: -1})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -214,10 +219,14 @@ func frameOps(b testing.TB, parent, prefix string, n int) []any {
 	return ops
 }
 
-func BenchmarkWorstCase(b *testing.B) {
+func BenchmarkWorstCase(b *testing.B) { benchWorstCase(b, nil) }
+
+func BenchmarkWorstCaseEncrypted(b *testing.B) { benchWorstCase(b, benchKey) }
+
+func benchWorstCase(b *testing.B, key []byte) {
 	wc := buildWorstCase(15000, 3500, 7, 1000)
 	b.Run("update_one_prop", func(b *testing.B) {
-		s := openWorst(b, wc)
+		s := openWorstKey(b, wc, key)
 		defer s.Close()
 		b.ReportAllocs()
 		b.ResetTimer()
@@ -229,7 +238,7 @@ func BenchmarkWorstCase(b *testing.B) {
 		}
 	})
 	b.Run("create_200", func(b *testing.B) {
-		s := openWorst(b, wc)
+		s := openWorstKey(b, wc, key)
 		defer s.Close()
 		b.ReportAllocs()
 		b.ResetTimer()
@@ -248,7 +257,7 @@ func BenchmarkWorstCase(b *testing.B) {
 		}
 	})
 	b.Run("delete_200_frame", func(b *testing.B) {
-		s := openWorst(b, wc)
+		s := openWorstKey(b, wc, key)
 		defer s.Close()
 		b.ReportAllocs()
 		b.ResetTimer()
@@ -267,7 +276,7 @@ func BenchmarkWorstCase(b *testing.B) {
 		}
 	})
 	b.Run("update_instance_master", func(b *testing.B) {
-		s := openWorst(b, wc)
+		s := openWorstKey(b, wc, key)
 		defer s.Close()
 		b.ReportAllocs()
 		b.ResetTimer()
@@ -280,10 +289,14 @@ func BenchmarkWorstCase(b *testing.B) {
 	})
 }
 
-func BenchmarkColdOpen(b *testing.B) {
+func BenchmarkColdOpen(b *testing.B) { benchColdOpen(b, nil) }
+
+func BenchmarkColdOpenEncrypted(b *testing.B) { benchColdOpen(b, benchKey) }
+
+func benchColdOpen(b *testing.B, key []byte) {
 	wc := buildWorstCase(51000, 3500, 7, 1000)
 	path := filepath.Join(b.TempDir(), "w.db")
-	db, err := OpenDB(path)
+	db, err := OpenDBKey(path, key)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -294,7 +307,7 @@ func BenchmarkColdOpen(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		s, err := OpenStore(path, OpenOptions{Poll: -1})
+		s, err := OpenStore(path, OpenOptions{Key: key, Poll: -1})
 		if err != nil {
 			b.Fatal(err)
 		}

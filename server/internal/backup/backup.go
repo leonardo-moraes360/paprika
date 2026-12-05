@@ -25,7 +25,7 @@ import (
 
 	"filippo.io/age"
 
-	_ "github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
+	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
 )
 
 const (
@@ -73,6 +73,7 @@ type Header struct {
 
 type Source struct {
 	DB      string
+	Key     []byte
 	Keys    string
 	TeamDir string
 	Version string
@@ -296,7 +297,7 @@ func snapshot(ctx context.Context, src Source, stage string) ([]staged, error) {
 		return nil, fmt.Errorf("banco %s: %w", src.DB, err)
 	}
 	dbCopy := filepath.Join(stage, dbName)
-	if err := vacuumInto(ctx, src.DB, dbCopy); err != nil {
+	if err := vacuumInto(ctx, src.DB, dbCopy, src.Key); err != nil {
 		return nil, err
 	}
 	files := []staged{{dbName, dbCopy}}
@@ -348,14 +349,14 @@ func snapshot(ctx context.Context, src Source, stage string) ([]staged, error) {
 	return append(files, team...), nil
 }
 
-func vacuumInto(ctx context.Context, db, dst string) error {
-	conn, err := sql.Open("sqlite3", "file:"+db+"?mode=ro&_pragma=busy_timeout(5000)")
+func vacuumInto(ctx context.Context, db, dst string, key []byte) error {
+	conn, err := sql.Open("sqlite3", sqlitedriver.URI(db, key, "mode=ro", "_pragma=busy_timeout(5000)"))
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
 	conn.SetMaxOpenConns(1)
-	if _, err := conn.ExecContext(ctx, `VACUUM INTO ?`, dst); err != nil {
+	if _, err := conn.ExecContext(ctx, `VACUUM INTO ?`, sqlitedriver.URI(dst, key)); err != nil {
 		return fmt.Errorf("cópia do banco (VACUUM INTO): %w", err)
 	}
 	return nil
@@ -493,6 +494,7 @@ func readLine(r *bufio.Reader) (string, error) {
 
 type Target struct {
 	DB      string
+	Key     []byte
 	Keys    string
 	TeamDir string
 }
@@ -535,7 +537,7 @@ func Restore(archive string, id *age.HybridIdentity, dst Target) (Manifest, erro
 	if err != nil {
 		return Manifest{}, err
 	}
-	if err := checkDB(filepath.Join(stage, dbName)); err != nil {
+	if err := checkDB(filepath.Join(stage, dbName), dst.Key); err != nil {
 		return Manifest{}, err
 	}
 	return m, place(stage, m, dst)
@@ -628,8 +630,17 @@ func validName(name string) bool {
 	return path.Clean(name) == name && !strings.HasPrefix(path.Clean(rest), "..") && !path.IsAbs(rest)
 }
 
-func checkDB(p string) error {
-	conn, err := sql.Open("sqlite3", "file:"+p+"?mode=ro")
+func checkDB(p string, key []byte) error {
+	encrypted, err := sqlitedriver.Encrypted(p)
+	if err != nil {
+		return err
+	}
+	if !encrypted {
+		key = nil
+	} else if key == nil {
+		return nil
+	}
+	conn, err := sql.Open("sqlite3", sqlitedriver.URI(p, key, "mode=ro"))
 	if err != nil {
 		return err
 	}
