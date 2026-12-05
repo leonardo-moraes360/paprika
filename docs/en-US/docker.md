@@ -100,6 +100,26 @@ mkdir -p import && cp ~/art/hero.aseprite import/
 
 `PAPRIKA_IMPORT_HOST=/some/folder docker compose up -d` mounts another host folder there instead, and `PAPRIKA_IMPORT_DIRS` (a `:`-separated list of container paths) replaces the allowed folders. A path that does not exist, or one outside those folders, is refused with an error that lists them. With `docker run`, add `-v "$PWD/import:/import:ro" -e PAPRIKA_IMPORT_DIRS=/import:/data`. A data URL works without any of this, up to 3,500,000 bytes.
 
+### Backups
+
+`paprika backup` runs next to the server, in the same container, and writes into the volume (with Compose, `docker compose exec paprika /app/paprika backup …`):
+
+```bash
+docker exec paprika /app/paprika backup --to /data/backups
+# keep the key somewhere else: without it the backups do not open
+docker exec paprika /app/paprika backup export-key > paprika-backup-key.txt
+docker cp paprika:/data/backups ./paprika-backups
+```
+
+Restore into a fresh volume, passing the key on stdin (`--key -`), since the container's user cannot read a 0600 file of yours:
+
+```bash
+docker run --rm -i --no-healthcheck -v paprika-new:/data -v "$PWD/paprika-backups:/in:ro" \
+  paprika restore /in/<file>.paprika-backup --key - < paprika-backup-key.txt
+```
+
+Format, retention and the checks are in [the server README](../../server/README.md#backups); an S3-compatible target and a schedule come with PAP-A-180.
+
 ## Screenshots without a browser
 
 `render_screenshot` (both renderers), `/api/screenshot`, `export_image` in PNG, JPEG, WebP and AVIF, `compare_reference` and `fit_to_reference` are drawn by `paprika-render` from a display list the Go core builds ([ADR 0012](adr/0012-server-render-without-chromium.md)). The result has `painter: "paprika-render"`. It matches Chrome at 0.997 or more on every fixture board. What it does not draw, `warnings` names, grouped by rule:

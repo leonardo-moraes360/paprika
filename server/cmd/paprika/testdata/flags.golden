@@ -1,6 +1,18 @@
 [paprika ]
 --help	-h	bool	"false"
 --version	-v	bool	"false"
+[paprika backup]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--keep-daily	-	int	"7"
+--keep-weekly	-	int	"4"
+--key	-	string	""
+--team-dir	-	string	""
+--to	-	string	""
+[paprika backup export-key]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--key	-	string	""
 [paprika completion]
 --help	-h	bool	"false"
 [paprika completion bash]
@@ -35,6 +47,11 @@
 --port	-p	int	"4777"
 --url	-	string	""
 --web	-	string	""
+[paprika restore]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--key	-	string	""
+--team-dir	-	string	""
 [paprika serve]
 --db	-	string	"paprika.db"
 --doc	-	string	""

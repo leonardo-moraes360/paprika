@@ -49,10 +49,22 @@ type handlers struct {
 	importFile func(importOptions) error
 	export     func(exportOptions) error
 	list       func(listOptions) error
+	backup     func(backupOptions) error
+	restore    func(restoreOptions) error
+	exportKey  func(exportKeyOptions) error
 }
 
 func defaultHandlers() handlers {
-	return handlers{serve: runServe, mcp: runMCP, importFile: runImport, export: runExport, list: runList}
+	return handlers{
+		serve:      runServe,
+		mcp:        runMCP,
+		importFile: runImport,
+		export:     runExport,
+		list:       runList,
+		backup:     runBackup,
+		restore:    runRestore,
+		exportKey:  func(o exportKeyOptions) error { return runExportKey(o, os.Stdout) },
+	}
 }
 
 func defaultDB() string {
@@ -129,6 +141,8 @@ func newRootCmd(h handlers) *cobra.Command {
 		newImportCmd(h),
 		newExportCmd(h),
 		newListCmd(h),
+		newBackupCmd(h),
+		newRestoreCmd(h),
 		newVersionCmd(),
 	)
 	root.InitDefaultCompletionCmd()

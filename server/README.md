@@ -40,6 +40,8 @@ or over stdio:
 | `paprika import FILE.paprika.json [--db F] [--replace]` | Validates and stores a document (history starts empty) |
 | `paprika export [--db F] [--doc ID] [--root ID] [-o FILE]` | Writes the document as `.paprika.json` (stdout without `-o`) |
 | `paprika list [--db F]` | Lists the documents in the database |
+| `paprika backup --to DIR [--db F] [--keep-daily 7] [--keep-weekly 4]` | Writes an encrypted backup into a folder ([Backups](#backups)); `paprika backup export-key` prints the key |
+| `paprika restore FILE.paprika-backup [--db F] [--key K]` | Restores a backup into a database that does not exist yet |
 
 Every command has its own `--help` (`paprika serve --help`, `paprika help export`). Flags may come before or after positionals. `paprika version` and `-v`/`--version` print the version. Help text is in Portuguese for now.
 
@@ -120,6 +122,17 @@ After changing `packages/core`: `pnpm build && pnpm go:golden`, then make `pnpm 
 - No file watching: edit a `.paprika.json` and `import --replace` it, or go through the server.
 - `GET /mcp` answers 405 (stateless server without a standalone SSE stream; MCP clients handle it).
 - A failing undo keeps its entry in the history instead of dropping it.
+
+## Backups
+
+`paprika backup --to <folder>` (or `$PAPRIKA_BACKUP_DIR`) writes one encrypted archive, `paprika-<UTC time>.paprika-backup`, while the server keeps running ([ADR 0015](../docs/en-US/adr/0015-access-encryption-backups.md), [ADR 0021](../docs/en-US/adr/0021-account-keys-backups.md), PAP-A-179):
+
+- **What goes in:** a consistent copy of the database (`VACUUM INTO`, the WAL included), the login keystore `<db>.keys` when there is one, and the team folder (`<db>.team/` or `--team-dir`). A `manifest.json` inside lists each file with its size and SHA-256.
+- **Format `paprika-backup/1`:** a text line with the format, a JSON line with the public header (format, time, recipient), then a tar.gz encrypted with [age](https://age-encryption.org) to a hybrid post-quantum public key (ML-KEM-768 + X25519, age's `age1pq1…` recipients; plain X25519 is deprecated in age 1.4). Without the private key nothing in it can be read. The file is written as `.partial` and renamed when complete, with mode 0600.
+- **The key:** the first backup creates `<db>.backup-key` (mode 0600; a looser mode is refused) and says so. **Keep a copy somewhere else** (`paprika backup export-key` prints it): without it the backups do not open. `--key` picks another file, and `paprika restore --key -` reads the key from stdin. Moving the key into the keystore, so the password or a recovery code opens a backup (ADR 0021, D1), is PAP-A-179 part 2.
+- **Retention:** after each backup, the folder keeps the newest one, the newest of each of the last `--keep-daily` days (7) and the newest of each of the last `--keep-weekly` ISO weeks (4). Only files named like an archive are ever deleted.
+- **Restore:** `paprika restore <file> --db <new path> [--key <saved key>]` refuses if the database, `<db>-wal`, `<db>.keys` or the team folder already exist. It checks every file against the manifest and runs `PRAGMA integrity_check` on the database before anything is put in place, so a wrong key or a damaged file leaves nothing behind. A database from an older version is migrated on the next `serve`, with the usual pre-migration copy.
+- **Docker:** `docker exec <container> /app/paprika backup --to /data/backups` (the image already sets `PAPRIKA_DB`), then copy the folder out; a target outside the volume (S3-compatible) and a schedule in `serve` come with PAP-A-180.
 
 ## Login (experimental)
 

@@ -6,6 +6,8 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **Encrypted backups** (PAP-A-179, part 1): `paprika backup --to <folder>` writes a `paprika-backup/1` archive while the server runs: a consistent copy of the database (`VACUUM INTO`), the login keystore and the team folder, encrypted with age to the instance's backup key, which the first backup creates in `<db>.backup-key` (keep a copy elsewhere; `paprika backup export-key` prints it). The folder keeps 7 daily and 4 weekly backups. `paprika restore <file> --db <new path>` checks every file and the database before putting anything in place, and never overwrites. In Docker: `docker exec <container> /app/paprika backup --to /data/backups`.
+
 ## 0.5.0 - 2026-12-04
 
 The fifth release. What it brings:

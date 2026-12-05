@@ -1,0 +1,13 @@
+Restaura um backup (paprika-backup/1) no caminho de --db. Recusa se o banco, o chaveiro ou a pasta do
+time já existirem: mova-os antes. Confere o manifesto e o integrity_check do banco antes de
+colocar os arquivos no lugar. Precisa da chave de backup (--key ARQUIVO, --key - para ler do stdin,
+ou <db>.backup-key).
+
+Uso:
+  paprika restore ARQUIVO.paprika-backup [flags]
+
+Opções:
+      --db string         Onde o banco restaurado fica (não pode existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help              Mostra a ajuda
+      --key string        Arquivo da chave de backup (age); sem ele, <db>.backup-key
+      --team-dir string   Pasta do time; sem ela, <db>.team/

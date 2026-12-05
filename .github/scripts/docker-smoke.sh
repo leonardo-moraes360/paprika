@@ -174,6 +174,14 @@ outline=$(tool 5 get_document_outline '{}')
 grep -q 'Docker smoke' <<<"$outline" || fail "node lost after restart: $(head -c 400 <<<"$outline")"
 echo "ok   SQLite on the volume survives a restart"
 
+backup_err=$(mktemp)
+archive=$(docker exec "$name" /app/paprika backup --to /data/backups 2>"$backup_err") || fail "paprika backup: $(cat "$backup_err")"
+rm -f "$backup_err"
+[[ "$archive" == /data/backups/paprika-*.paprika-backup ]] || fail "paprika backup printed '$archive'"
+docker exec "$name" /app/paprika restore "$archive" --db /data/restored/paprika.db --key /data/paprika.db.backup-key >/dev/null 2>&1 || fail "paprika restore of $archive"
+docker exec "$name" /app/paprika export --db /data/restored/paprika.db 2>/dev/null | grep -q 'Docker smoke' || fail "the restored database lost the node"
+echo "ok   paprika backup + restore inside the running container ($(basename "$archive"))"
+
 smoke_token=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
 extra_env=(-e "PAPRIKA_TOKEN=$smoke_token")
 start

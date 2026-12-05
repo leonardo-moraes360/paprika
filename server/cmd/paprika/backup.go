@@ -1,0 +1,207 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	"filippo.io/age"
+	"github.com/spf13/cobra"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/backup"
+	"github.com/leonardo-moraes360/paprika/server/internal/server"
+)
+
+type backupOptions struct {
+	DB         string
+	To         string
+	TeamDir    string
+	Key        string
+	KeepDaily  int
+	KeepWeekly int
+}
+
+type restoreOptions struct {
+	DB      string
+	TeamDir string
+	Key     string
+	File    string
+}
+
+type exportKeyOptions struct {
+	DB  string
+	Key string
+}
+
+func defaultBackupDir() string { return os.Getenv("PAPRIKA_BACKUP_DIR") }
+
+func addKeyFlag(cmd *cobra.Command, key *string) {
+	cmd.Flags().StringVar(key, "key", "", "Arquivo da chave de backup (age); sem ele, <db>.backup-key")
+}
+
+func addTeamDirFlag(cmd *cobra.Command, dir *string) {
+	cmd.Flags().StringVar(dir, "team-dir", "", "Pasta do time; sem ela, <db>.team/")
+}
+
+func newBackupCmd(h handlers) *cobra.Command {
+	var o backupOptions
+	cmd := &cobra.Command{
+		Use:   "backup",
+		Short: "Faz um backup criptografado do banco e do time",
+		Long: "Faz um backup criptografado (" + backup.Format + ") numa pasta: cópia consistente do banco (VACUUM INTO),\n" +
+			"o chaveiro do login e a pasta do time, cifrados com age para a chave pública de backup.\n" +
+			"Roda com o servidor ligado. Na primeira vez cria a chave em <db>.backup-key (0600): guarde uma\n" +
+			"cópia fora deste computador, sem ela o backup não abre. Depois aplica a retenção na pasta.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if o.To == "" {
+				return usageError{message: "uso: paprika backup --to PASTA (ou $PAPRIKA_BACKUP_DIR)"}
+			}
+			if o.KeepDaily < 0 || o.KeepWeekly < 0 {
+				return usageError{message: "--keep-daily e --keep-weekly não podem ser negativos"}
+			}
+			return h.backup(o)
+		},
+	}
+	addDBFlag(cmd, &o.DB)
+	cmd.Flags().StringVar(&o.To, "to", defaultBackupDir(), "Pasta de destino; o padrão vem de $PAPRIKA_BACKUP_DIR")
+	addTeamDirFlag(cmd, &o.TeamDir)
+	addKeyFlag(cmd, &o.Key)
+	cmd.Flags().IntVar(&o.KeepDaily, "keep-daily", backup.DefaultRetention.Daily, "Quantos dias guardar (o backup mais recente de cada dia)")
+	cmd.Flags().IntVar(&o.KeepWeekly, "keep-weekly", backup.DefaultRetention.Weekly, "Quantas semanas guardar (o backup mais recente de cada semana)")
+	cmd.AddCommand(newExportKeyCmd(h))
+	return cmd
+}
+
+func newExportKeyCmd(h handlers) *cobra.Command {
+	var o exportKeyOptions
+	cmd := &cobra.Command{
+		Use:   "export-key",
+		Short: "Imprime a chave de backup (age) para guardar fora do computador",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return h.exportKey(o)
+		},
+	}
+	addDBFlag(cmd, &o.DB)
+	addKeyFlag(cmd, &o.Key)
+	return cmd
+}
+
+func newRestoreCmd(h handlers) *cobra.Command {
+	var o restoreOptions
+	cmd := &cobra.Command{
+		Use:   "restore ARQUIVO" + backup.Ext,
+		Short: "Restaura um backup num banco novo",
+		Long: "Restaura um backup (" + backup.Format + ") no caminho de --db. Recusa se o banco, o chaveiro ou a pasta do\n" +
+			"time já existirem: mova-os antes. Confere o manifesto e o integrity_check do banco antes de\n" +
+			"colocar os arquivos no lugar. Precisa da chave de backup (--key ARQUIVO, --key - para ler do stdin,\n" +
+			"ou <db>.backup-key).",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 1 {
+				return errors.New("uso: paprika restore ARQUIVO" + backup.Ext + " [--db paprika.db] [--key ARQUIVO]")
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			o.File = args[0]
+			return h.restore(o)
+		},
+	}
+	addDBFlag(cmd, &o.DB)
+	cmd.Flags().Lookup("db").Usage = "Onde o banco restaurado fica (não pode existir); o padrão vem de $PAPRIKA_DB"
+	addTeamDirFlag(cmd, &o.TeamDir)
+	addKeyFlag(cmd, &o.Key)
+	return cmd
+}
+
+func backupPaths(db, key, teamDir string) (string, string, string) {
+	dbPath, _ := filepath.Abs(db)
+	if key == "" {
+		key = backup.KeyPath(dbPath)
+	}
+	if teamDir == "" {
+		teamDir = backup.TeamDir(dbPath)
+	}
+	return dbPath, key, teamDir
+}
+
+func runBackup(o backupOptions) error {
+	dbPath, keyPath, teamDir := backupPaths(o.DB, o.Key, o.TeamDir)
+	if _, err := os.Stat(dbPath); err != nil {
+		return fmt.Errorf("banco %s: %w", dbPath, err)
+	}
+	id, created, err := backup.LoadOrCreateIdentity(keyPath)
+	if err != nil {
+		return fmt.Errorf("chave de backup %s: %w", keyPath, err)
+	}
+	if created {
+		logf(fmt.Sprintf("chave de backup criada em %s: guarde uma cópia fora deste computador (paprika backup export-key), sem ela o backup não abre", keyPath))
+	}
+	src := backup.Source{DB: dbPath, Keys: dbPath + ".keys", TeamDir: teamDir, Version: server.Version}
+	res, err := backup.Create(context.Background(), src, id.Recipient(), o.To, time.Now())
+	if err != nil {
+		return err
+	}
+	logf(fmt.Sprintf("backup: %s (%s, %d arquivos)", res.Path, humanSize(res.Size), len(res.Manifest.Files)))
+	removed, err := backup.Prune(o.To, backup.Retention{Daily: o.KeepDaily, Weekly: o.KeepWeekly})
+	for _, a := range removed {
+		logf("retenção: apagado " + filepath.Base(a.Path))
+	}
+	if err != nil {
+		return fmt.Errorf("retenção: %w", err)
+	}
+	fmt.Println(res.Path)
+	return nil
+}
+
+func runExportKey(o exportKeyOptions, out io.Writer) error {
+	_, keyPath, _ := backupPaths(o.DB, o.Key, "")
+	id, err := backup.LoadIdentity(keyPath)
+	if err != nil {
+		return fmt.Errorf("chave de backup %s: %w", keyPath, err)
+	}
+	_, err = fmt.Fprintf(out, "# public key: %s\n%s\n", id.Recipient(), id)
+	return err
+}
+
+func restoreIdentity(key, keyPath string, stdin io.Reader) (*age.HybridIdentity, error) {
+	if key != "-" {
+		return backup.LoadIdentity(keyPath)
+	}
+	raw, err := io.ReadAll(io.LimitReader(stdin, 64*1024))
+	if err != nil {
+		return nil, err
+	}
+	return backup.ParseIdentity(raw)
+}
+
+func runRestore(o restoreOptions) error {
+	dbPath, keyPath, teamDir := backupPaths(o.DB, o.Key, o.TeamDir)
+	id, err := restoreIdentity(o.Key, keyPath, os.Stdin)
+	if err != nil {
+		return fmt.Errorf("chave de backup %s: %w (passe --key com a cópia que você guardou)", keyPath, err)
+	}
+	m, err := backup.Restore(o.File, id, backup.Target{DB: dbPath, Keys: dbPath + ".keys", TeamDir: teamDir})
+	if err != nil {
+		return err
+	}
+	logf(fmt.Sprintf("restaurado em %s: backup de %s (paprika %s, %d arquivos)", dbPath, m.CreatedAt.Local().Format("2006-01-02 15:04"), m.Version, len(m.Files)))
+	return nil
+}
+
+func humanSize(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d B", n)
+}

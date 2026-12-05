@@ -5,12 +5,14 @@ Uso:
   paprika [comando]
 
 Comandos:
+  backup      Faz um backup criptografado do banco e do time
   completion  Gera o script de autocompletar para o shell
   export      Exporta o documento como .paprika.json
   help        Mostra a ajuda de um comando
   import      Importa um documento .paprika.json para o banco
   list        Lista os documentos do banco
   mcp         Serve o MCP via stdio (para agentes que só falam stdio)
+  restore     Restaura um backup num banco novo
   serve       Sobe o canvas, a API HTTP, o MCP via HTTP e o sync ao vivo
   version     Mostra a versão
 
