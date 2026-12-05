@@ -264,6 +264,12 @@ as they are):
   server only (`nextSecret`, stripped from the HTTP reply), which keeps it as `iroh.next`; the next start passes both,
   the sidecar adopts the next one only when the team file has that rotation and says so in `ready` (`adopted`), and
   the server promotes or drops it. Locking the instance does not stop a sidecar that is already running.
+- **Encrypted team folder** (PAP-A-186, part 2): when the database is encrypted, the key line also carries
+  `"data": "<hex>"`, a random key kept in the keystore as `team.data`. The sidecar then seals each line of
+  `docs/*.log`, `team.json` and `invites.json` with XChaCha20-Poly1305 (`paprika-sealed/1:` + base64 of nonce and
+  ciphertext, the file name as associated data). Plain lines and files written before are still read and are sealed
+  on their next write; a sealed folder does not start without that key or with another one. `addrs.json`, the agent
+  cap and the old `key` files are not sealed (addresses, a role name and what PAP-A-187 removes).
 
 ## HTTP and WebSocket
 

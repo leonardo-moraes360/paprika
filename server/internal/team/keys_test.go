@@ -18,10 +18,19 @@ type memKeys struct {
 	mu      sync.Mutex
 	key     []byte
 	next    []byte
+	data    []byte
 	adopted []bool
 }
 
 func (m *memKeys) source() *KeySource {
+	src := m.keySource()
+	if m.data != nil {
+		src.Data = func() ([]byte, error) { return bytes.Clone(m.data), nil }
+	}
+	return src
+}
+
+func (m *memKeys) keySource() *KeySource {
 	return &KeySource{
 		Load: func() ([]byte, []byte, error) {
 			m.mu.Lock()
@@ -134,5 +143,22 @@ func TestRotationWithKeysFromTheKeystore(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, f)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("%s reached the disk", f)
 		}
+	}
+}
+
+func TestADataKeySealsTheTeamFolder(t *testing.T) {
+	keys := &memKeys{key: bytes.Repeat([]byte{6}, 32), data: bytes.Repeat([]byte{7}, 32)}
+	i, dir := newKeyedInstance(t, "Ana", keys, false)
+	call(t, i, map[string]any{"t": "team.create", "name": "Estúdio Sigiloso"})
+	call(t, i, map[string]any{"t": "invite.create", "ttlSecs": 600})
+	raw, err := os.ReadFile(filepath.Join(dir, "team.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(raw, []byte("paprika-sealed/1:")) || bytes.Contains(raw, []byte("Sigiloso")) {
+		t.Fatalf("team.json is not sealed: %.60s", raw)
+	}
+	if raw, err := os.ReadFile(filepath.Join(dir, "invites.json")); err != nil || !bytes.HasPrefix(raw, []byte("paprika-sealed/1:")) {
+		t.Fatalf("invites.json is not sealed: %v", err)
 	}
 }

@@ -117,3 +117,29 @@ func TestTeamKeysKeepARotatedKey(t *testing.T) {
 		t.Fatal("a refused next key must be dropped")
 	}
 }
+
+func TestTeamDataKeyOnlyWhenEncrypted(t *testing.T) {
+	plain, _ := newTeamKeys(t)
+	if plain.source().Data != nil {
+		t.Fatal("a plain instance must not send a data key")
+	}
+	k, _ := newTeamKeys(t)
+	k.encrypt = true
+	src := k.source()
+	if _, err := src.Data(); !errors.Is(err, server.ErrLocked) {
+		t.Fatalf("data key before unlock: %v", err)
+	}
+	v := &fakeVault{keys: map[string][]byte{}}
+	if err := k.attach(v); err != nil {
+		t.Fatal(err)
+	}
+	first, err := src.Data()
+	if err != nil || len(first) != 32 || !bytes.Equal(v.keys[teamDataKey], first) {
+		t.Fatalf("data key = %x, %v", first, err)
+	}
+	saves := v.saves
+	again, err := src.Data()
+	if err != nil || !bytes.Equal(again, first) || v.saves != saves {
+		t.Fatal("the data key must be created once and reused")
+	}
+}

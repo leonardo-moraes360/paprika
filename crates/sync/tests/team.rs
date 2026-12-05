@@ -3,7 +3,7 @@ mod common;
 use std::time::Duration;
 
 use common::{start, start_keyed, wait_for};
-use paprika_sync::node::{KeyInput, Node};
+use paprika_sync::node::{Config, KeyInput, Node};
 use serde_json::{Value, json};
 
 fn members(n: &Node) -> Vec<String> {
@@ -419,6 +419,7 @@ async fn a_key_from_stdin_never_touches_the_disk_and_rotates_through_the_reply()
         KeyInput {
             key: first,
             next: None,
+            data: None,
         },
     )
     .await;
@@ -456,6 +457,7 @@ async fn a_key_from_stdin_never_touches_the_disk_and_rotates_through_the_reply()
         KeyInput {
             key: first,
             next: Some(next),
+            data: None,
         },
     )
     .await;
@@ -471,6 +473,7 @@ async fn a_key_from_stdin_never_touches_the_disk_and_rotates_through_the_reply()
         KeyInput {
             key: next,
             next: Some(stranger),
+            data: None,
         },
     )
     .await;
@@ -480,6 +483,87 @@ async fn a_key_from_stdin_never_touches_the_disk_and_rotates_through_the_reply()
         "a next key outside the team is dropped"
     );
     assert_eq!(c.id().to_string(), r["new"]);
+}
+
+fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let p = entry.unwrap().path();
+        if p.is_dir() {
+            out.extend(files_under(&p));
+        } else {
+            out.push(p);
+        }
+    }
+    out
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_data_key_keeps_the_team_folder_encrypted() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = KeyInput {
+        key: [3u8; 32],
+        next: None,
+        data: Some([4u8; 32]),
+    };
+    let (a, _ea) = start_keyed(dir.path(), "Ana", keys.clone()).await;
+    a.command(&json!({"t": "team.create", "name": "Estúdio Sigiloso"}))
+        .await
+        .unwrap();
+    a.command(&json!({"t": "invite.create", "ttlSecs": 600}))
+        .await
+        .unwrap();
+    a.command(&json!({"t": "share", "doc": "w1", "author": "user", "state": doc()}))
+        .await
+        .unwrap();
+    a.command(&set_text("texto sigiloso")).await.unwrap();
+    a.shutdown().await;
+    drop(a);
+
+    let files = files_under(dir.path());
+    for name in ["team.json", "invites.json", "w1.log"] {
+        assert!(
+            files.iter().any(|p| p.file_name().unwrap() == name),
+            "{name} missing: {files:?}"
+        );
+    }
+    for p in &files {
+        let raw = std::fs::read(p).unwrap();
+        let text = String::from_utf8_lossy(&raw);
+        assert!(
+            !text.contains("igiloso") && !text.contains("Ana"),
+            "plain text in {}",
+            p.display()
+        );
+    }
+
+    let (a, _ea) = start_keyed(dir.path(), "Ana", keys.clone()).await;
+    assert_eq!(text(&a), "texto sigiloso");
+    assert_eq!(a.status()["team"]["name"], "Estúdio Sigiloso");
+    a.shutdown().await;
+    drop(a);
+
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut cfg = Config::test(dir.path().to_path_buf(), "Ana");
+    cfg.keys = Some(KeyInput {
+        data: None,
+        ..keys.clone()
+    });
+    let err = Node::start(cfg, tx)
+        .await
+        .err()
+        .expect("started without the data key");
+    assert!(err.to_string().contains("team data key"), "{err}");
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut cfg = Config::test(dir.path().to_path_buf(), "Ana");
+    cfg.keys = Some(KeyInput {
+        data: Some([5u8; 32]),
+        ..keys
+    });
+    assert!(
+        Node::start(cfg, tx).await.is_err(),
+        "a wrong data key opened the folder"
+    );
 }
 
 #[test]
@@ -494,6 +578,14 @@ fn key_lines_parse_and_reject_bad_input() {
     ))
     .unwrap();
     assert_eq!(k.next, Some([2; 32]));
+    assert!(k.data.is_none());
+    let k = KeyInput::parse(&format!(
+        r#"{{"key":"{}","data":"{}"}}"#,
+        "01".repeat(32),
+        "03".repeat(32)
+    ))
+    .unwrap();
+    assert_eq!(k.data, Some([3; 32]));
     assert!(KeyInput::parse("{}").is_err());
     assert!(KeyInput::parse(r#"{"key":"zz"}"#).is_err());
     assert!(KeyInput::parse(r#"{"key":"abcd"}"#).is_err());

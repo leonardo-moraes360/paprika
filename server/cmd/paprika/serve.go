@@ -339,7 +339,7 @@ func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted bool) err
 		r.teamSvc, r.teamHTTP = svc, svc
 		return nil
 	}
-	keys := &teamKeys{dir: dir, log: logf}
+	keys := &teamKeys{dir: dir, log: logf, encrypt: encrypted}
 	topts.Keys = keys.source()
 	r.teamOpts = topts
 	if !encrypted {

@@ -271,6 +271,13 @@ carregam como estão):
   ao servidor Go (`nextSecret`, tirado da resposta HTTP), que o guarda como `iroh.next`; a partida seguinte passa os
   dois, o sidecar só adota o próximo se o arquivo de time tiver essa troca e avisa no `ready` (`adopted`), e o servidor
   promove ou descarta. Travar a instância não para um sidecar que já está rodando.
+- **Pasta do time cifrada** (PAP-A-186, parte 2): quando o banco é cifrado, a linha da chave também leva
+  `"data": "<hex>"`, uma chave aleatória guardada no keystore como `team.data`. O sidecar então sela cada linha de
+  `docs/*.log`, o `team.json` e o `invites.json` com XChaCha20-Poly1305 (`paprika-sealed/1:` + base64 do nonce e do
+  texto cifrado, com o nome do arquivo como dado associado). Linhas e arquivos em texto claro gravados antes continuam
+  sendo lidos e passam a ser selados na próxima gravação; uma pasta selada não sobe sem essa chave nem com outra. O
+  `addrs.json`, o teto dos agentes e os arquivos `key` antigos não são selados (endereços, um nome de papel e o que o
+  PAP-A-187 remove).
 
 ## HTTP e WebSocket
 
