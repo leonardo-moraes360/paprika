@@ -4,7 +4,19 @@ import { useTranslation } from "react-i18next";
 import { Settings, type AgentScope, type Outcome, type SettingsSection } from "@/components/frontends/settings";
 import { toBackupStatus, toTeamSummary } from "@/adapters/settings";
 import { errorText } from "@/data/api";
-import { agentsQuery, authRefusal, backupDocsUrl, backupStatusQuery, mcpEndpoint, sessionsQuery, settingsTeamQuery, useAuthState, useBackupActions, useSettingsActions } from "@/data/queries/auth";
+import {
+  agentsQuery,
+  authRefusal,
+  backupDocsUrl,
+  backupStatusQuery,
+  mcpEndpoint,
+  sessionsQuery,
+  settingsTeamQuery,
+  useAuthState,
+  useBackupActions,
+  useSecurityActions,
+  useSettingsActions,
+} from "@/data/queries/auth";
 import { RegionProfiler } from "@/perf";
 
 const recoveryCodesTotal = 6;
@@ -20,6 +32,11 @@ async function outcome<T>(run: () => Promise<T>): Promise<Outcome<T>> {
 const done = async (run: () => Promise<unknown>): Promise<Outcome> => {
   const result = await outcome(run);
   return result.ok ? { ok: true, value: undefined } : result;
+};
+
+const withCode = async (run: () => Promise<unknown>): Promise<Outcome> => {
+  const result = await done(run);
+  return !result.ok && result.failure.kind === "wrong-password" ? { ok: false, failure: { ...result.failure, kind: "wrong-code" } } : result;
 };
 
 export type SettingsContainerProps = {
@@ -40,6 +57,7 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const backup = useQuery({ ...backupStatusQuery(), enabled: signedIn });
   const actions = useSettingsActions();
   const backupActions = useBackupActions();
+  const security = useSecurityActions();
   const backupStatus = useMemo(() => toBackupStatus(backup.data), [backup.data]);
   const teamSummary = useMemo(() => (team.isSuccess ? toTeamSummary(team.data) : undefined), [team.isSuccess, team.data]);
   const fingerprint = team.data && typeof team.data.fingerprint === "string" && team.data.fingerprint ? team.data.fingerprint : undefined;
@@ -54,6 +72,16 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const onCreateAgent = useCallback((name: string, scope: AgentScope, days: number) => outcome(() => actions.createAgent(name, scope, days)), [actions]);
   const onRevokeAgent = useCallback((id: string) => done(() => actions.revokeAgent(id)), [actions]);
   const onBackupNow = useCallback(() => done(() => backupActions.runNow()), [backupActions]);
+  const onStartTwoFactor = useCallback(() => outcome(() => security.startTwoFactor()), [security]);
+  const onEnableTwoFactor = useCallback((code: string) => withCode(() => security.enableTwoFactor(code)), [security]);
+  const onDisableTwoFactor = useCallback((password: string) => done(() => security.disableTwoFactor(password)), [security]);
+  const onEncrypt = useCallback((password: string) => done(() => security.encrypt(password)), [security]);
+  const onDeletePlainCopy = useCallback(() => done(() => security.deletePlainCopy()), [security]);
+  const encryption = auth.data?.login ? auth.data.encryption : undefined;
+  const encryptionSummary = useMemo(
+    () => (encryption ? { state: encryption.state, canEncrypt: encryption.canEncrypt, plainCopy: encryption.plainCopy ?? undefined } : undefined),
+    [encryption],
+  );
 
   const data = auth.data;
   if (!data || !data.login || !signedIn) {
@@ -89,6 +117,13 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
           onEndSession={onEndSession}
           onEndOtherSessions={onEndOtherSessions}
           onLockNow={onLockNow}
+          twoFactor={data.twoFactor}
+          onStartTwoFactor={onStartTwoFactor}
+          onEnableTwoFactor={onEnableTwoFactor}
+          onDisableTwoFactor={onDisableTwoFactor}
+          encryption={encryptionSummary}
+          onEncrypt={onEncrypt}
+          onDeletePlainCopy={onDeletePlainCopy}
           agents={agents.data}
           agentsError={agents.isError ? errorText(agents.error) : null}
           onCreateAgent={onCreateAgent}

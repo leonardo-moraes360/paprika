@@ -1,3 +1,5 @@
+import type { OnboardingStep } from "./types";
+
 /** Recovery codes are Crockford base32: case, spaces and hyphens do not matter, and O, I and L read as 0, 1 and 1. */
 export function normalizeCode(code: string): string {
   return code
@@ -27,3 +29,12 @@ export function passwordStrength(password: string, min: number): Strength {
 export const countdown = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 export const codesFile = (codes: readonly string[], title: string) => `${title}\n\n${codes.map((code, i) => `${i + 1}. ${code}`).join("\n")}\n`;
+
+export const defaultSteps: readonly OnboardingStep[] = ["profile", "codes"];
+
+/** The first setup with its optional steps; an old plain database ends with the step that encrypts it (PAP-A-187). */
+export const onboardingSteps = (plainDatabase: boolean): readonly OnboardingStep[] =>
+  plainDatabase ? ["profile", "codes", "twoFactor", "backup", "agent", "encrypt"] : ["profile", "codes", "twoFactor", "backup", "agent"];
+
+export const agentConfig = (url: string, token: string) =>
+  JSON.stringify({ mcpServers: { paprika: { type: "http", url, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);

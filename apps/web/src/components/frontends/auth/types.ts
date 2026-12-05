@@ -1,19 +1,26 @@
 /** Why a step did not go through, as the owner of the screen reads it from the server's answer. */
-export type AuthFailureKind = "wrong-password" | "wrong-code" | "weak-password" | "rate-limited" | "expired" | "busy" | "other";
+export type AuthFailureKind = "wrong-password" | "wrong-code" | "wrong-totp" | "weak-password" | "rate-limited" | "expired" | "busy" | "other";
 
 export type AuthFailure = { kind: AuthFailureKind; message?: string; retryAfter?: number };
 
 /** A submit answers nothing when it went through (the owner moves to the next screen) or the failure to show. */
 export type AuthSubmit<A extends unknown[]> = (...args: A) => Promise<AuthFailure | undefined>;
 
+/** The steps of the first setup, in order; the optional ones each have a Skip. */
+export type OnboardingStep = "profile" | "codes" | "twoFactor" | "backup" | "agent" | "encrypt";
+
 export type SetupProfileScreenProps = {
   minPassword: number;
+  steps?: readonly OnboardingStep[];
+  /** `migration`: an old image with a plain database is getting its owner (PAP-A-187). */
+  variant?: "new" | "migration";
   /** ISO time the setup claim of this browser ends. */
   expiresAt?: string;
   onSubmit: AuthSubmit<[name: string, password: string]>;
 };
 
 export type SetupCodesScreenProps = {
+  steps?: readonly OnboardingStep[];
   codes: string[];
   onConfirm: AuthSubmit<[code: string]>;
 };
@@ -42,4 +49,59 @@ export type SetupBusyScreenProps = {
 
 export type SetupExpiredScreenProps = {
   onReload: () => void;
+};
+
+export type TwoFactorStepScreenProps = {
+  steps: readonly OnboardingStep[];
+  /** Base32 secret and its `otpauth://` URI, from the server; `undefined` while they load. */
+  secret?: string;
+  uri?: string;
+  onEnable: AuthSubmit<[code: string]>;
+  onSkip: () => void;
+};
+
+export type BackupStepScreenProps = {
+  steps: readonly OnboardingStep[];
+  /** Where the automatic backup goes; absent when the server has no destination. */
+  destination?: string;
+  docsUrl: string;
+  onRun: AuthSubmit<[]>;
+  onSkip: () => void;
+};
+
+export type AgentStepScreenProps = {
+  steps: readonly OnboardingStep[];
+  mcpUrl: string;
+  /** Creates the first agent token and gives it back once. */
+  onCreate: (name: string) => Promise<{ token: string } | AuthFailure>;
+  onFinish: () => void;
+};
+
+export type EncryptStepScreenProps = {
+  steps: readonly OnboardingStep[];
+  onEncrypt: () => void;
+};
+
+export type EncryptRunningScreenProps = {
+  steps: readonly OnboardingStep[];
+  plainCopy?: string;
+};
+
+export type EncryptDoneScreenProps = {
+  plainCopy?: string;
+  importedAgent: boolean;
+  onOpen: () => void;
+  onDeleteCopy: AuthSubmit<[]>;
+};
+
+export type EncryptFailedScreenProps = {
+  plainCopy?: string;
+  error?: string;
+  onRetry: () => void;
+};
+
+export type TwoFactorCodeScreenProps = {
+  onSubmit: AuthSubmit<[code: string]>;
+  onUseCode: () => void;
+  now?: number;
 };
