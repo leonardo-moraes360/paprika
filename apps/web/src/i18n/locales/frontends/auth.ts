@@ -51,6 +51,18 @@ export const authEn = {
     submit: "Unlock",
     waiting: "Unlock in {{time}}",
     useCode: "Forgot the password: use a recovery code",
+    remember: {
+      label: "Remember on this computer",
+      hint: {
+        macos: "Keeps the key in the macOS Keychain. Anyone who uses your account on this computer opens Paprika without the password.",
+        windows: "Keeps the key in the Windows Credential Manager. Anyone who uses your account on this computer opens Paprika without the password.",
+        "secret-service": "Keeps the key in the Secret Service (GNOME Keyring or KWallet). Anyone who uses your account on this computer opens Paprika without the password.",
+        none: "This Linux has no Secret Service running (GNOME Keyring or KWallet). Install one and reopen the app to use this option.",
+      },
+      failedTitle: "The remembered key did not work",
+      failed: "The keychain refused it or the key no longer opens this Paprika. Enter the password; Remember stays off until you turn it on again.",
+      refused: "Unlocked, but the system keychain did not keep the key. Try again in Settings › Security.",
+    },
   },
   recovery: {
     title: "Use a recovery code",
@@ -201,6 +213,18 @@ export const authPtBR: typeof authEn = {
     submit: "Destravar",
     waiting: "Destravar em {{time}}",
     useCode: "Esqueci a senha: usar um código de recuperação",
+    remember: {
+      label: "Lembrar neste computador",
+      hint: {
+        macos: "Guarda a chave no Chaveiro do macOS. Quem usar a sua conta neste computador abre o Paprika sem senha.",
+        windows: "Guarda a chave no Gerenciador de Credenciais do Windows. Quem usar a sua conta neste computador abre o Paprika sem senha.",
+        "secret-service": "Guarda a chave no Secret Service (GNOME Keyring ou KWallet). Quem usar a sua conta neste computador abre o Paprika sem senha.",
+        none: "Este Linux não tem um Secret Service rodando (GNOME Keyring ou KWallet). Instale um e reabra o app para usar esta opção.",
+      },
+      failedTitle: "Não deu para usar a chave guardada",
+      failed: "O chaveiro recusou ou a chave não abre mais este Paprika. Entre com a senha; Lembrar fica desligado até você ligar de novo.",
+      refused: "Destravado, mas o chaveiro do sistema não guardou a chave. Tente de novo em Configurações › Segurança.",
+    },
   },
   recovery: {
     title: "Use um código de recuperação",

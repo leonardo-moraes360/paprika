@@ -11,7 +11,7 @@ import {
   onboardingSteps,
   type OnboardingStep,
 } from "@/components/frontends/auth";
-import { isTwoFactorRequired, useAuthActions, useAuthState } from "@/data/queries/auth";
+import { isTwoFactorRequired, useAuthActions, useAuthState, type UnlockResult } from "@/data/queries/auth";
 import { showStatusToast } from "@/lib/notify";
 import { attempt } from "./-auth-attempt";
 import { Onboarding } from "./-onboarding";
@@ -29,7 +29,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [codes, setCodes] = useState<string[]>();
   const [recovery, setRecovery] = useState(false);
   const [flow, setFlow] = useState<{ steps: readonly OnboardingStep[]; at: OnboardingStep; password?: string }>();
-  const [passwordForCode, setPasswordForCode] = useState<string>();
+  const [passwordForCode, setPasswordForCode] = useState<{ password: string; remember?: boolean }>();
   const next = useCallback(
     () =>
       setFlow((current) => {
@@ -114,8 +114,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
       />
     );
 
-  const opened = (left: number) => {
-    if (left <= 2) codesLeft(left);
+  const opened = (result: UnlockResult, remember?: boolean) => {
+    if (result.recoveryCodesLeft <= 2) codesLeft(result.recoveryCodesLeft);
+    if (remember && result.remembered === false)
+      showStatusToast({ status: "warning", title: t("frontends.auth.unlock.remember.label"), description: t("frontends.auth.unlock.remember.refused") });
   };
 
   if (passwordForCode)
@@ -127,9 +129,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
         }}
         onSubmit={(code) =>
           attempt(async () => {
-            const result = await actions.unlock(passwordForCode, code);
+            const result = await actions.unlock(passwordForCode.password, { totp: code, remember: passwordForCode.remember });
             setPasswordForCode(undefined);
-            opened(result.recoveryCodesLeft);
+            opened(result, passwordForCode.remember);
           }, { unauthorized: "wrong-totp" })
         }
       />
@@ -138,14 +140,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
   return (
     <UnlockScreen
       variant={data.state === "locked" ? "locked" : "signin"}
+      remember={data.desktop ? { keychain: data.desktop.keychain, checked: data.desktop.remembered, failed: data.desktop.rememberFailed } : undefined}
       onUseCode={() => setRecovery(true)}
-      onUnlock={(password) =>
+      onUnlock={(password, remember) =>
         attempt(async () => {
           try {
-            opened((await actions.unlock(password)).recoveryCodesLeft);
+            opened(await actions.unlock(password, { remember }), remember);
           } catch (error) {
             if (!isTwoFactorRequired(error)) throw error;
-            setPasswordForCode(password);
+            setPasswordForCode({ password, remember });
           }
         }, { unauthorized: "wrong-password" })
       }

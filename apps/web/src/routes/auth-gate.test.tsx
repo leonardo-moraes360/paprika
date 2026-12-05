@@ -158,6 +158,29 @@ describe("AuthGate", () => {
     expect(calls.filter((call) => call.path === "/api/auth/unlock").at(-1)?.body).toEqual({ password: "correct horse battery", totp: "123456" });
   });
 
+  it("keeps Remember on this computer through the authenticator code and warns when the keychain refuses", async () => {
+    const user = userEvent.setup();
+    let state: unknown = { login: true, state: "locked", authenticated: false, desktop: { keychain: "secret-service", remembered: false, rememberFailed: false } };
+    const calls = serve({
+      "/api/auth/state": () => ({ body: state }),
+      "/api/auth/unlock": (init) => {
+        const body = JSON.parse(String(init?.body)) as { totp?: string };
+        if (!body.totp) return { status: 401, body: { error: "two-factor code required", twoFactor: true } };
+        state = { login: true, state: "unlocked", authenticated: true, recoveryCodesLeft: 6 };
+        return { body: { state: "unlocked", recoveryCodesLeft: 6, remembered: false } };
+      },
+    });
+    mount();
+    await user.type(await screen.findByLabelText("Password"), "correct horse battery");
+    await user.click(screen.getByRole("checkbox", { name: "Remember on this computer" }));
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    await user.type(await screen.findByLabelText("6-digit code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    expect(await screen.findByText("the app")).toBeInTheDocument();
+    expect(calls.filter((call) => call.path === "/api/auth/unlock").at(-1)?.body).toEqual({ password: "correct horse battery", totp: "123456", remember: true });
+    expect(await screen.findByText(/did not keep the key/)).toBeInTheDocument();
+  });
+
   it("shows the busy screen to a browser that did not claim the setup", async () => {
     serve({
       "/api/auth/state": () => ({

@@ -29,4 +29,6 @@ export type {
   TwoFactorCodeScreenProps,
   TwoFactorStepScreenProps,
   UnlockScreenProps,
+  KeychainKind,
+  RememberOption,
 } from "./types";

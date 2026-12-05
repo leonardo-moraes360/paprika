@@ -46,6 +46,9 @@ export type BackupStatus = {
 /** `plainCopy`: the file name of the plain copy the migration left next to the database. */
 export type EncryptionSummary = { state: "plain" | "encrypted" | "migrating"; canEncrypt: boolean; plainCopy?: string };
 
+/** "Remember on this computer" (PAP-A-189); only the desktop app window gets it. */
+export type ComputerSummary = { keychain: "macos" | "windows" | "secret-service" | "none"; remembered: boolean };
+
 export type SettingsProps = {
   section: SettingsSection;
   onSectionChange: (section: SettingsSection) => void;
@@ -68,6 +71,10 @@ export type SettingsProps = {
   encryption?: EncryptionSummary;
   onEncrypt: (password: string) => Promise<Outcome>;
   onDeletePlainCopy: () => Promise<Outcome>;
+  /** The "This computer" card; absent outside the desktop app. */
+  computer?: ComputerSummary;
+  onRememberHere: (password: string) => Promise<Outcome>;
+  onForgetHere: () => Promise<Outcome>;
   sessions?: readonly SessionEntry[];
   sessionsError?: string | null;
   onEndSession: (id: string) => Promise<Outcome>;
