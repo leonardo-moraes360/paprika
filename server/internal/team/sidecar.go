@@ -74,6 +74,7 @@ type Sidecar struct {
 
 type KeySource struct {
 	Load    func() (key, next []byte, err error)
+	Data    func() ([]byte, error)
 	Rotated func(next []byte) error
 	Adopted func(adopted bool) error
 }
@@ -120,7 +121,18 @@ func Start(ctx context.Context, opts Options, onEvent func(Event)) (*Sidecar, er
 		if len(key) != 32 || (next != nil && len(next) != 32) {
 			return nil, errors.New("team key: the keystore holds a key of the wrong size")
 		}
-		keyLine, _ = json.Marshal(map[string]string{"key": hex.EncodeToString(key), "next": hex.EncodeToString(next)})
+		line := map[string]string{"key": hex.EncodeToString(key), "next": hex.EncodeToString(next)}
+		if opts.Keys.Data != nil {
+			data, err := opts.Keys.Data()
+			if err != nil {
+				return nil, fmt.Errorf("team data key: %w", err)
+			}
+			if data != nil && len(data) != 32 {
+				return nil, errors.New("team data key: the keystore holds a key of the wrong size")
+			}
+			line["data"] = hex.EncodeToString(data)
+		}
+		keyLine, _ = json.Marshal(line)
 		keyLine = append(keyLine, '\n')
 		args = append(args, "--key-stdin")
 	}

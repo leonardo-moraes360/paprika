@@ -17,14 +17,16 @@ import (
 const (
 	memberKey     = "iroh"
 	memberNextKey = "iroh.next"
+	teamDataKey   = "team.data"
 	keyBytes      = 32
 )
 
 type teamKeys struct {
-	mu    sync.Mutex
-	vault server.Vault
-	dir   string
-	log   func(string)
+	mu      sync.Mutex
+	vault   server.Vault
+	dir     string
+	log     func(string)
+	encrypt bool
 }
 
 func readKeyFile(path string) ([]byte, error) {
@@ -126,8 +128,31 @@ func (k *teamKeys) adopted(ok bool) error {
 	return v.SetKeys(map[string][]byte{memberKey: next}, memberNextKey)
 }
 
+func (k *teamKeys) data() ([]byte, error) {
+	v, err := k.current()
+	if err != nil {
+		return nil, err
+	}
+	if key := v.Key(teamDataKey); key != nil {
+		return key, nil
+	}
+	key := make([]byte, keyBytes)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	if err := v.SetKeys(map[string][]byte{teamDataKey: key}); err != nil {
+		return nil, err
+	}
+	k.log("time: chave dos dados do time criada no chaveiro; a pasta do time passa a ser cifrada")
+	return key, nil
+}
+
 func (k *teamKeys) source() *team.KeySource {
-	return &team.KeySource{Load: k.load, Rotated: k.rotated, Adopted: k.adopted}
+	src := &team.KeySource{Load: k.load, Rotated: k.rotated, Adopted: k.adopted}
+	if k.encrypt {
+		src.Data = k.data
+	}
+	return src
 }
 
 func (k *teamKeys) begin(svc *team.Service, v server.Vault) {

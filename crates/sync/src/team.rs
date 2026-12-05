@@ -1,7 +1,5 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    fs,
-    path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -10,7 +8,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64URL};
 use iroh::{EndpointAddr, PublicKey, SecretKey};
 use serde::{Deserialize, Serialize};
 
-use crate::keys;
+use crate::{keys, seal::Disk};
 
 pub fn now() -> u64 {
     SystemTime::now()
@@ -939,27 +937,19 @@ impl TeamFile {
         Ok(x)
     }
 
-    pub fn load(data: &Path) -> Result<Option<Self>> {
-        let p = data.join("team.json");
-        if !p.exists() {
+    pub fn load(disk: &Disk) -> Result<Option<Self>> {
+        let Some(raw) = disk.read("team.json")? else {
             return Ok(None);
-        }
-        let t: TeamFile = serde_json::from_slice(&fs::read(&p)?)
-            .with_context(|| format!("reading {}", p.display()))?;
+        };
+        let t: TeamFile = serde_json::from_slice(&raw)
+            .with_context(|| format!("reading {}", disk.path("team.json").display()))?;
         t.check_id()?;
         Ok(Some(t))
     }
 
-    pub fn save(&self, data: &Path) -> Result<()> {
-        write_atomic(&data.join("team.json"), &serde_json::to_vec_pretty(self)?)
+    pub fn save(&self, disk: &Disk) -> Result<()> {
+        disk.write("team.json", &serde_json::to_vec_pretty(self)?)
     }
-}
-
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, bytes)?;
-    fs::rename(&tmp, path)?;
-    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -985,19 +975,18 @@ fn secret_hash(secret: &[u8]) -> String {
 }
 
 impl Invites {
-    pub fn load(data: &Path) -> Self {
-        let list = fs::read(data.join("invites.json"))
+    pub fn load(disk: &Disk) -> Self {
+        let list = disk
+            .read("invites.json")
             .ok()
+            .flatten()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         Invites { list }
     }
 
-    pub fn save(&self, data: &Path) -> Result<()> {
-        write_atomic(
-            &data.join("invites.json"),
-            &serde_json::to_vec_pretty(&self.list)?,
-        )
+    pub fn save(&self, disk: &Disk) -> Result<()> {
+        disk.write("invites.json", &serde_json::to_vec_pretty(&self.list)?)
     }
 
     pub fn create(&mut self, ttl_secs: u64, role: Role) -> (Vec<u8>, u64) {

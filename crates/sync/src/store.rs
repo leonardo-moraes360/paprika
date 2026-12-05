@@ -2,7 +2,7 @@ use std::{
     collections::{BTreeSet, HashMap},
     fs,
     io::Write,
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 use anyhow::{Context, Result, bail};
@@ -13,6 +13,7 @@ use crate::{
     crdt::{Change, Crdt},
     envelope::{Cert, Envelope},
     keys,
+    seal::Disk,
     team::{PINS_SUFFIX, VERSIONS_SUFFIX, is_subdoc},
 };
 
@@ -108,8 +109,17 @@ impl SharedDoc {
     }
 }
 
+fn log_context(path: &Path) -> String {
+    format!(
+        "docs/{}",
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+    )
+}
+
 pub struct DocStore {
-    dir: PathBuf,
+    disk: Disk,
     pub docs: HashMap<String, SharedDoc>,
 }
 
@@ -225,8 +235,8 @@ pub enum Accepted {
 }
 
 impl DocStore {
-    pub fn open(data: &Path) -> Result<Self> {
-        let dir = data.join("docs");
+    pub fn open(disk: &Disk) -> Result<Self> {
+        let dir = disk.path("docs");
         fs::create_dir_all(&dir)?;
         let mut docs = HashMap::new();
         for entry in fs::read_dir(&dir)? {
@@ -251,8 +261,10 @@ impl DocStore {
             let mut doc = SharedDoc::new();
             let text =
                 fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+            let context = log_context(&path);
             for line in text.lines().filter(|l| !l.trim().is_empty()) {
-                let Ok(env) = serde_json::from_str::<Envelope>(line) else {
+                let line = disk.decode(&context, line.as_bytes())?;
+                let Ok(env) = serde_json::from_slice::<Envelope>(&line) else {
                     continue;
                 };
                 if let Ok((blob, _)) = env.verify() {
@@ -266,16 +278,24 @@ impl DocStore {
             }
             docs.insert(id, doc);
         }
-        Ok(DocStore { dir, docs })
+        Ok(DocStore {
+            disk: Disk {
+                dir,
+                seal: disk.seal.clone(),
+            },
+            docs,
+        })
     }
 
     fn append(&self, env: &Envelope) -> Result<()> {
-        let path = self.dir.join(format!("{}.log", log_name(&env.doc)));
+        let path = self.disk.path(&format!("{}.log", log_name(&env.doc)));
         let mut f = fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&path)?;
-        let mut line = serde_json::to_vec(env)?;
+        let mut line = self
+            .disk
+            .encode(&log_context(&path), &serde_json::to_vec(env)?);
         line.push(b'\n');
         f.write_all(&line)?;
         Ok(())
@@ -491,7 +511,7 @@ mod tests {
     fn share_local_reload_and_catch_up() {
         let dir = tempfile::tempdir().unwrap();
         let ana = SecretKey::from_bytes(&[1; 32]);
-        let mut s = DocStore::open(dir.path()).unwrap();
+        let mut s = DocStore::open(&Disk::plain(dir.path())).unwrap();
         let state = json!({"name": "D", "rootIds": ["f"], "nodes": {"f": {"type": "frame", "name": "F", "children": ["r"], "parentId": null},
                            "r": {"type": "rect", "name": "R", "parentId": "f"}}, "tokens": {"a": 1}, "modes": {}});
         s.share("d1", &ana, None, &state).unwrap();
@@ -509,7 +529,7 @@ mod tests {
         assert_eq!(m["nodes"]["f"]["children"], json!(["r"]));
         assert_eq!(m["nodes"]["r"]["fill"], json!("#fff"));
 
-        let s2 = DocStore::open(dir.path()).unwrap();
+        let s2 = DocStore::open(&Disk::plain(dir.path())).unwrap();
         assert_eq!(s2.docs["d1"].crdt.materialize(), m);
 
         let mut have = HashMap::new();
@@ -527,7 +547,7 @@ mod tests {
         );
 
         let dir2 = tempfile::tempdir().unwrap();
-        let mut other = DocStore::open(dir2.path()).unwrap();
+        let mut other = DocStore::open(&Disk::plain(dir2.path())).unwrap();
         for env in s2.missing_for(&HashMap::new()) {
             assert_eq!(other.accept(&env, |_, _| true).unwrap(), Accepted::New);
             assert_eq!(other.accept(&env, |_, _| true).unwrap(), Accepted::Known);
@@ -539,7 +559,7 @@ mod tests {
     fn strangers_envelopes_are_refused() {
         let dir = tempfile::tempdir().unwrap();
         let eve = SecretKey::from_bytes(&[6; 32]);
-        let mut a = DocStore::open(dir.path()).unwrap();
+        let mut a = DocStore::open(&Disk::plain(dir.path())).unwrap();
         let env = a
             .share(
                 "d",
@@ -549,7 +569,7 @@ mod tests {
             )
             .unwrap();
         let dir2 = tempfile::tempdir().unwrap();
-        let mut b = DocStore::open(dir2.path()).unwrap();
+        let mut b = DocStore::open(&Disk::plain(dir2.path())).unwrap();
         assert!(b.accept(&env[0], |_, _| false).is_err());
         assert!(!b.is_shared("d"));
     }
@@ -558,7 +578,7 @@ mod tests {
     fn pins_live_in_their_own_document() {
         let dir = tempfile::tempdir().unwrap();
         let ana = SecretKey::from_bytes(&[1; 32]);
-        let mut s = DocStore::open(dir.path()).unwrap();
+        let mut s = DocStore::open(&Disk::plain(dir.path())).unwrap();
         let state = json!({"name": "D", "rootIds": [], "nodes": {},
                            "pins": {"p1": {"text": "maior"}}, "replies": {}});
         let envs = s.share("d1", &ana, None, &state).unwrap();
@@ -588,7 +608,7 @@ mod tests {
         assert_eq!(envs[0].doc, "d1/pins");
         let m = s.state("d1").unwrap();
         assert_eq!(m["pins"], json!({"p2": {"text": "cor"}}));
-        let s2 = DocStore::open(dir.path()).unwrap();
+        let s2 = DocStore::open(&Disk::plain(dir.path())).unwrap();
         assert_eq!(s2.state("d1").unwrap(), m);
         assert!(s2.is_shared("d1") && s2.is_shared("d1/pins"));
         assert!(check_doc_id("d1/pins").is_ok());
@@ -600,7 +620,7 @@ mod tests {
     fn versions_live_in_their_own_document_and_only_editors_write_them() {
         let dir = tempfile::tempdir().unwrap();
         let ana = SecretKey::from_bytes(&[1; 32]);
-        let mut s = DocStore::open(dir.path()).unwrap();
+        let mut s = DocStore::open(&Disk::plain(dir.path())).unwrap();
         let state =
             json!({"name": "Marca", "meta": {"kind": "library"}, "rootIds": [], "nodes": {}});
         s.share("lib1", &ana, None, &state).unwrap();
@@ -632,7 +652,7 @@ mod tests {
             )
             .is_err()
         );
-        let s2 = DocStore::open(dir.path()).unwrap();
+        let s2 = DocStore::open(&Disk::plain(dir.path())).unwrap();
         assert_eq!(
             s2.state("lib1").unwrap()["versions"]["f1@10"]["version"],
             json!(1)
@@ -648,7 +668,7 @@ mod tests {
     fn older_pins_in_the_canvas_document_still_show_until_changed() {
         let dir = tempfile::tempdir().unwrap();
         let ana = SecretKey::from_bytes(&[1; 32]);
-        let mut s = DocStore::open(dir.path()).unwrap();
+        let mut s = DocStore::open(&Disk::plain(dir.path())).unwrap();
         s.share(
             "d1",
             &ana,

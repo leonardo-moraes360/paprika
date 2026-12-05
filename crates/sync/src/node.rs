@@ -20,6 +20,7 @@ use crate::{
     envelope::{Cert, Envelope},
     keys,
     proto::{self, ALPN_JOIN, ALPN_SYNC, APP_VERSION, FORMAT_VERSION, TEAM_FORMAT},
+    seal::Disk,
     store::{Accepted, DocStore},
     team::{InviteLink, Invites, Left, Role, Roster, TeamFile},
 };
@@ -96,10 +97,20 @@ pub struct Config {
     pub keys: Option<KeyInput>,
 }
 
+impl Config {
+    pub fn disk(&self) -> Disk {
+        match self.keys.as_ref().and_then(|k| k.data) {
+            Some(key) => Disk::sealed(&self.data, &key),
+            None => Disk::plain(&self.data),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct KeyInput {
     pub key: [u8; 32],
     pub next: Option<[u8; 32]>,
+    pub data: Option<[u8; 32]>,
 }
 
 impl std::fmt::Debug for KeyInput {
@@ -131,6 +142,7 @@ impl KeyInput {
         Ok(Self {
             key,
             next: field("next")?,
+            data: field("data")?,
         })
     }
 }
@@ -326,6 +338,7 @@ impl Node {
     pub async fn start(cfg: Config, out: Out) -> Result<Self> {
         let data = cfg.data.clone();
         let keys = cfg.keys.clone();
+        let disk = cfg.disk();
         type Loaded = (
             (SecretKey, Option<bool>),
             DocStore,
@@ -338,7 +351,7 @@ impl Node {
             tokio::task::spawn_blocking(move || -> Result<Loaded> {
                 std::fs::create_dir_all(&data)
                     .with_context(|| format!("creating {}", data.display()))?;
-                let mut team = TeamFile::load(&data)?;
+                let mut team = TeamFile::load(&disk)?;
                 let is_member = |k: &PublicKey| team.as_ref().is_some_and(|t| t.is_member(k));
                 let mirrored = data.join("key").exists();
                 if keys.is_none() || mirrored {
@@ -351,7 +364,7 @@ impl Node {
                 if let Some(t) = team.as_mut()
                     && t.ensure_roles(&key)
                 {
-                    t.save(&data)?;
+                    t.save(&disk)?;
                 }
                 let hint_path = data.join("addrs.json");
                 let hint: Vec<EndpointAddr> = std::fs::read(&hint_path)
@@ -364,9 +377,9 @@ impl Node {
                     .and_then(|s| Role::parse(s.trim()).ok());
                 Ok((
                     (key, adopted),
-                    DocStore::open(&data)?,
+                    DocStore::open(&disk)?,
                     team,
-                    Invites::load(&data),
+                    Invites::load(&disk),
                     hint,
                     agent_cap,
                 ))
@@ -644,7 +657,7 @@ impl Node {
             let Some(team) = st.team.as_mut() else { return };
             match team.merge(&other) {
                 Ok(true) => {
-                    let _ = team.save(&self.0.cfg.data);
+                    let _ = team.save(&self.0.cfg.disk());
                     st.refresh_allowed(&me);
                     true
                 }
@@ -681,7 +694,7 @@ impl Node {
                 bail!("invite for another team");
             }
             let role = st.invites.as_mut().unwrap().redeem(&secret)?;
-            let _ = st.invites.as_ref().unwrap().save(&self.0.cfg.data);
+            let _ = st.invites.as_ref().unwrap().save(&self.0.cfg.disk());
             let name = if name.trim().is_empty() {
                 joiner.fmt_short().to_string()
             } else {
@@ -691,7 +704,7 @@ impl Node {
                 .as_mut()
                 .unwrap()
                 .add(&self.0.key, &joiner, &name, role)?;
-            st.team.as_ref().unwrap().save(&self.0.cfg.data)?;
+            st.team.as_ref().unwrap().save(&self.0.cfg.disk())?;
             st.names.insert(joiner, name);
             st.refresh_allowed(&me);
             let mut peers: Vec<EndpointAddr> = st
@@ -772,7 +785,7 @@ impl Node {
         let me = self.id();
         {
             let mut st = self.0.state.lock().unwrap();
-            team.save(&self.0.cfg.data)?;
+            team.save(&self.0.cfg.disk())?;
             st.team = Some(team.clone());
             st.refresh_allowed(&me);
             for a in peers {
@@ -1159,7 +1172,7 @@ impl Node {
                     self.0.cfg.name.clone()
                 };
                 let team = TeamFile::create(&self.0.key, name, &member);
-                team.save(&self.0.cfg.data)?;
+                team.save(&self.0.cfg.disk())?;
                 st.team = Some(team.clone());
                 st.refresh_allowed(&me);
                 Ok(json!({"team": team.id, "name": team.name}))
@@ -1182,7 +1195,7 @@ impl Node {
                     bail!("only an admin invites");
                 }
                 let (secret, expires) = st.invites.as_mut().unwrap().create(ttl, role);
-                st.invites.as_ref().unwrap().save(&self.0.cfg.data)?;
+                st.invites.as_ref().unwrap().save(&self.0.cfg.disk())?;
                 drop(st);
                 let link = InviteLink {
                     team: team.id.clone(),
@@ -1205,7 +1218,7 @@ impl Node {
                     };
                     let upto = st.docs().cut_for(&key.to_string());
                     team.remove(&self.0.key, &key, upto)?;
-                    team.save(&self.0.cfg.data)?;
+                    team.save(&self.0.cfg.disk())?;
                     st.team = Some(team.clone());
                     st.refresh_allowed(&me);
                     team
@@ -1261,7 +1274,7 @@ impl Node {
                     };
                     let upto = st.docs().cut_for(&key.to_string());
                     team.set_role(&self.0.key, &key, role, upto)?;
-                    team.save(&self.0.cfg.data)?;
+                    team.save(&self.0.cfg.disk())?;
                     st.team = Some(team.clone());
                     st.refresh_allowed(&me);
                     team
@@ -1278,7 +1291,7 @@ impl Node {
                         bail!("create or join a team first")
                     };
                     team.handover(&self.0.key, &key)?;
-                    team.save(&self.0.cfg.data)?;
+                    team.save(&self.0.cfg.disk())?;
                     st.team = Some(team.clone());
                     st.refresh_allowed(&me);
                     team
@@ -1295,7 +1308,7 @@ impl Node {
                     };
                     let upto = st.docs().cut_for(&me.to_string());
                     team.leave(&self.0.key, upto)?;
-                    team.save(&self.0.cfg.data)?;
+                    team.save(&self.0.cfg.disk())?;
                     st.team = Some(team.clone());
                     st.refresh_allowed(&me);
                     team
@@ -1331,10 +1344,10 @@ impl Node {
                     if self.0.cfg.keys.is_none() || self.0.cfg.data.join("key").exists() {
                         keys::stage_next(&self.0.cfg.data, &new)?;
                     }
-                    team.save(&self.0.cfg.data)?;
+                    team.save(&self.0.cfg.disk())?;
                     st.team = Some(team.clone());
                     st.invites.as_mut().unwrap().revoke_all();
-                    st.invites.as_ref().unwrap().save(&self.0.cfg.data)?;
+                    st.invites.as_ref().unwrap().save(&self.0.cfg.disk())?;
                     let addrs: Vec<&EndpointAddr> = st.addrs.values().collect();
                     (team, (new.public(), secret), serde_json::to_vec(&addrs)?)
                 };
@@ -1351,7 +1364,7 @@ impl Node {
             "invite.revoke" => {
                 let mut st = self.0.state.lock().unwrap();
                 let n = st.invites.as_mut().unwrap().revoke_all();
-                st.invites.as_ref().unwrap().save(&self.0.cfg.data)?;
+                st.invites.as_ref().unwrap().save(&self.0.cfg.disk())?;
                 Ok(json!({"revoked": n}))
             }
             "invite.inspect" => {
