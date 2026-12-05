@@ -20,6 +20,7 @@ var update = flag.Bool("update", false, "rewrite the golden files")
 func fixedEnv(t *testing.T) {
 	t.Helper()
 	t.Setenv("PAPRIKA_DB", "")
+	t.Setenv("PAPRIKA_BACKUP_DIR", "")
 	t.Setenv("USER", "tester")
 }
 
@@ -122,6 +123,9 @@ func recordingHandlers(rec *recorded) handlers {
 		importFile: func(o importOptions) error { *rec = recorded{"import", o}; return nil },
 		export:     func(o exportOptions) error { *rec = recorded{"export", o}; return nil },
 		list:       func(o listOptions) error { *rec = recorded{"list", o}; return nil },
+		backup:     func(o backupOptions) error { *rec = recorded{"backup", o}; return nil },
+		restore:    func(o restoreOptions) error { *rec = recorded{"restore", o}; return nil },
+		exportKey:  func(o exportKeyOptions) error { *rec = recorded{"export-key", o}; return nil },
 	}
 }
 
@@ -201,6 +205,26 @@ func TestExistingInvocationsParseToTheSameOptions(t *testing.T) {
 			name: "list",
 			args: []string{"list", "--db", "x.db"},
 			want: recorded{"list", listOptions{DB: "x.db"}},
+		},
+		{
+			name: "backup with defaults",
+			args: []string{"backup", "--to", "/backups"},
+			want: recorded{"backup", backupOptions{DB: "paprika.db", To: "/backups", KeepDaily: 7, KeepWeekly: 4}},
+		},
+		{
+			name: "backup with every flag",
+			args: []string{"backup", "--db", "x.db", "--to", "b", "--team-dir", "t", "--key", "k", "--keep-daily", "3", "--keep-weekly", "0"},
+			want: recorded{"backup", backupOptions{DB: "x.db", To: "b", TeamDir: "t", Key: "k", KeepDaily: 3, KeepWeekly: 0}},
+		},
+		{
+			name: "backup export-key",
+			args: []string{"backup", "export-key", "--db", "x.db"},
+			want: recorded{"export-key", exportKeyOptions{DB: "x.db"}},
+		},
+		{
+			name: "restore",
+			args: []string{"restore", "a.paprika-backup", "--db", "new.db", "--key", "k"},
+			want: recorded{"restore", restoreOptions{DB: "new.db", Key: "k", File: "a.paprika-backup"}},
 		},
 	}
 	for _, c := range cases {
@@ -388,5 +412,27 @@ func TestWebRootAcceptsShellAndPrefersIt(t *testing.T) {
 	}
 	if !strings.Contains(string(warn), empty) {
 		t.Errorf("a folder given without an entry must be reported, got %q", warn)
+	}
+}
+
+func TestBackupNeedsATarget(t *testing.T) {
+	fixedEnv(t)
+	var rec recorded
+	root := newRootCmd(recordingHandlers(&rec))
+	root.SetArgs([]string{"backup"})
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	err := root.Execute()
+	if err == nil || !strings.Contains(err.Error(), "--to") || rec.command != "" {
+		t.Fatalf("err = %v, rec = %+v", err, rec)
+	}
+	t.Setenv("PAPRIKA_BACKUP_DIR", "/from/env")
+	root = newRootCmd(recordingHandlers(&rec))
+	root.SetArgs([]string{"backup"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.options.(backupOptions).To; got != "/from/env" {
+		t.Errorf("To = %q", got)
 	}
 }

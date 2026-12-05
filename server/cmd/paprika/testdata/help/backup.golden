@@ -1,0 +1,22 @@
+Faz um backup criptografado (paprika-backup/1) numa pasta: cópia consistente do banco (VACUUM INTO),
+o chaveiro do login e a pasta do time, cifrados com age para a chave pública de backup.
+Roda com o servidor ligado. Na primeira vez cria a chave em <db>.backup-key (0600): guarde uma
+cópia fora deste computador, sem ela o backup não abre. Depois aplica a retenção na pasta.
+
+Uso:
+  paprika backup [flags]
+  paprika backup [comando]
+
+Comandos:
+  export-key  Imprime a chave de backup (age) para guardar fora do computador
+
+Opções:
+      --db string         Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help              Mostra a ajuda
+      --keep-daily int    Quantos dias guardar (o backup mais recente de cada dia) (default 7)
+      --keep-weekly int   Quantas semanas guardar (o backup mais recente de cada semana) (default 4)
+      --key string        Arquivo da chave de backup (age); sem ele, <db>.backup-key
+      --team-dir string   Pasta do time; sem ela, <db>.team/
+      --to string         Pasta de destino; o padrão vem de $PAPRIKA_BACKUP_DIR
+
+Use "paprika backup [comando] --help" para saber mais sobre um comando.

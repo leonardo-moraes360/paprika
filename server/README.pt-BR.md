@@ -40,6 +40,8 @@ ou via stdio:
 | `paprika import ARQUIVO.paprika.json [--db F] [--replace]` | Valida e grava um documento (o histórico começa vazio) |
 | `paprika export [--db F] [--doc ID] [--root ID] [-o ARQUIVO]` | Escreve o documento como `.paprika.json` (stdout sem `-o`) |
 | `paprika list [--db F]` | Lista os documentos do banco |
+| `paprika backup --to PASTA [--db F] [--keep-daily 7] [--keep-weekly 4]` | Grava um backup criptografado numa pasta ([Backups](#backups)); `paprika backup export-key` imprime a chave |
+| `paprika restore ARQUIVO.paprika-backup [--db F] [--key K]` | Restaura um backup num banco que ainda não existe |
 
 Cada comando tem seu próprio `--help` (`paprika serve --help`, `paprika help export`). As flags podem vir antes ou depois dos posicionais. `paprika version` e `-v`/`--version` imprimem a versão. O texto de ajuda segue em português por enquanto.
 
@@ -120,6 +122,17 @@ Depois de mudar `packages/core`: `pnpm build && pnpm go:golden`, e faça o `pnpm
 - Sem observação de arquivo: edite um `.paprika.json` e rode `import --replace`, ou passe pelo servidor.
 - `GET /mcp` responde 405 (servidor sem estado, sem stream SSE avulso; os clientes MCP lidam com isso).
 - Um undo que falha mantém a entrada no histórico em vez de descartá-la.
+
+## Backups
+
+`paprika backup --to <pasta>` (ou `$PAPRIKA_BACKUP_DIR`) grava um arquivo criptografado, `paprika-<hora UTC>.paprika-backup`, com o servidor ligado ([ADR 0015](../docs/pt-BR/adr/0015-acesso-criptografia-backups.md), [ADR 0021](../docs/pt-BR/adr/0021-conta-chaves-backups.md), PAP-A-179):
+
+- **O que entra:** uma cópia consistente do banco (`VACUUM INTO`, com o WAL), o chaveiro do login `<db>.keys` quando existe e a pasta do time (`<db>.team/` ou `--team-dir`). Um `manifest.json` lá dentro lista cada arquivo com tamanho e SHA-256.
+- **Formato `paprika-backup/1`:** uma linha de texto com o formato, uma linha JSON com o cabeçalho público (formato, hora, destinatário) e um tar.gz cifrado com [age](https://age-encryption.org) para uma chave pública X25519. Sem a chave privada nada ali pode ser lido. O arquivo é gravado como `.partial` e renomeado quando termina, com modo 0600.
+- **A chave:** o primeiro backup cria `<db>.backup-key` (modo 0600; um modo mais aberto é recusado) e avisa. **Guarde uma cópia em outro lugar** (`paprika backup export-key` imprime a chave): sem ela os backups não abrem. `--key` escolhe outro arquivo, e `paprika restore --key -` lê a chave do stdin. Levar a chave para o chaveiro, para que a senha ou um código de recuperação abra o backup (ADR 0021, D1), é a parte 2 do PAP-A-179.
+- **Retenção:** depois de cada backup, a pasta fica com o mais novo, o mais novo de cada um dos últimos `--keep-daily` dias (7) e o mais novo de cada uma das últimas `--keep-weekly` semanas ISO (4). Só arquivos com nome de backup são apagados.
+- **Restaurar:** `paprika restore <arquivo> --db <caminho novo> [--key <chave guardada>]` recusa se o banco, `<db>-wal`, `<db>.keys` ou a pasta do time já existem. Confere cada arquivo com o manifesto e roda `PRAGMA integrity_check` no banco antes de colocar qualquer coisa no lugar, então chave errada ou arquivo danificado não deixam nada para trás. Um banco de versão antiga é migrado no próximo `serve`, com a cópia de sempre antes da migração.
+- **Docker:** `docker exec <container> /app/paprika backup --to /data/backups` (a imagem já define `PAPRIKA_DB`) e depois copie a pasta para fora; destino fora do volume (compatível com S3) e agenda no `serve` vêm com o PAP-A-180.
 
 ## Login (experimental)
 

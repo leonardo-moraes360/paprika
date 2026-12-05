@@ -1,0 +1,9 @@
+Imprime a chave de backup (age) para guardar fora do computador
+
+Uso:
+  paprika backup export-key [flags]
+
+Opções:
+      --db string    Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help         Mostra a ajuda
+      --key string   Arquivo da chave de backup (age); sem ele, <db>.backup-key
