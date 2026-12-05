@@ -1,6 +1,7 @@
 package totp
 
 import (
+	"encoding/base32"
 	"strings"
 	"testing"
 	"time"
@@ -43,8 +44,13 @@ func TestVerifyWindowAndReplay(t *testing.T) {
 }
 
 func TestURI(t *testing.T) {
-	u := URI([]byte("12345678901234567890"), "Leonardo", "Paprika")
-	if !strings.HasPrefix(u, "otpauth://totp/Paprika:Leonardo?") || !strings.Contains(u, "secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ") || !strings.Contains(u, "issuer=Paprika") {
+	seed := []byte("12345678901234567890")
+	decoded, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(Encode(seed))
+	if err != nil || string(decoded) != string(seed) {
+		t.Fatalf("encode round trip: %v", err)
+	}
+	u := URI(seed, "Leonardo", "Paprika")
+	if !strings.HasPrefix(u, "otpauth://totp/Paprika:Leonardo?") || !strings.Contains(u, "secret="+Encode(seed)) || !strings.Contains(u, "issuer=Paprika") {
 		t.Fatal(u)
 	}
 	if len(Encode(NewSecret())) != 32 {
