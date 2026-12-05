@@ -5,7 +5,7 @@ compose() { docker compose -f compose.yaml "$@"; }
 
 case "${1:-up}" in
 up)
-	if [ ! -f mastodon.env ]; then
+	if [[ ! -f mastodon.env ]]; then
 		rnd() { head -c 48 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 		cat > mastodon.env <<ENV
 RAILS_ENV=production
@@ -28,7 +28,7 @@ ENV
 	compose up -d caddy db redis certs
 	compose run --rm --no-deps mastodon-web bundle exec rails db:prepare >/dev/null
 	compose up -d
-	until [ -n "$(compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt 2>/dev/null)" ]; do sleep 1; done
+	until [[ -n "$(compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt 2>/dev/null)" ]]; do sleep 1; done
 	compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > root.crt
 	echo "lab up; add to /etc/hosts: 172.30.0.10 masto.test gts.test paprika.test"
 	;;
