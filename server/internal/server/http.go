@@ -357,6 +357,9 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			return nil, fmt.Errorf("arquivo de chave: %w", err)
 		}
 	}
+	if lg != nil && opts.Login.Desktop != nil {
+		lg.startDesktop(opts.Login.Desktop.Key)
+	}
 	if msg := chromiumStartup(opts.Shot); msg != "" {
 		logf(msg)
 	}
