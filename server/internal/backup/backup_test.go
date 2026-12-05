@@ -24,7 +24,7 @@ func newFixture(t *testing.T) fixture {
 	t.Helper()
 	dir := t.TempDir()
 	f := fixture{dir: dir, db: filepath.Join(dir, "paprika.db"), keys: filepath.Join(dir, "paprika.db.keys"), team: filepath.Join(dir, "paprika.team")}
-	conn, err := sql.Open("sqlite", "file:"+f.db+"?_pragma=journal_mode(WAL)")
+	conn, err := sql.Open("sqlite3", "file:"+f.db+"?_pragma=journal_mode(WAL)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func readFile(t *testing.T, p string) string {
 
 func TestBackupAndRestoreRoundTrip(t *testing.T) {
 	f := newFixture(t)
-	writer, err := sql.Open("sqlite", "file:"+f.db+"?_pragma=journal_mode(WAL)")
+	writer, err := sql.Open("sqlite3", "file:"+f.db+"?_pragma=journal_mode(WAL)")
 	must(t, err)
 	defer writer.Close()
 	if _, err := writer.Exec(`INSERT INTO documents VALUES ('d', 'only in the WAL')`); err != nil {
@@ -112,7 +112,7 @@ func TestBackupAndRestoreRoundTrip(t *testing.T) {
 	if m.Version != "9.9.9" || !m.CreatedAt.Equal(at) {
 		t.Errorf("manifest = %+v", m)
 	}
-	conn, err := sql.Open("sqlite", "file:"+dst.DB)
+	conn, err := sql.Open("sqlite3", "file:"+dst.DB)
 	must(t, err)
 	defer conn.Close()
 	var n int

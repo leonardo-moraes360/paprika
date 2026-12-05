@@ -138,7 +138,7 @@ RUN pnpm --filter @paprika/core build \
  && test -n "$(find apps/web/dist/client -name '*.wasm' -print -quit)"
 
 # ------------------------------------------------------------------ server (Go)
-# modernc.org/sqlite is pure Go; `nodynamic` keeps gen2brain webp/avif on WASM so purego does not
+# The SQLite driver (ncruces/go-sqlite3) is pure Go; `nodynamic` keeps gen2brain webp/avif on WASM so purego does not
 # pull libc (the image has none). GOTOOLCHAIN=local: never download a toolchain.
 FROM golang:1.27-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee AS go-base
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS="-mod=readonly -trimpath -buildvcs=false -tags=nodynamic"

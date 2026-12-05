@@ -21,7 +21,7 @@ import (
 
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	_ "modernc.org/sqlite"
+	_ "github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
 )
 
 type ChangeEvent struct {
