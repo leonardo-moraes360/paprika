@@ -33,7 +33,7 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_PASSWORD: lab
+      POSTGRES_HOST_AUTH_METHOD: trust
       POSTGRES_USER: mastodon
       POSTGRES_DB: mastodon
     networks: [lab]
