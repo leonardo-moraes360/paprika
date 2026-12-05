@@ -7,7 +7,7 @@ afterEach(() => vi.unstubAllGlobals());
 function stubBrowser(width: number, height: number) {
   const contextOptions: unknown[] = [];
   const close = vi.fn();
-  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(new Blob([new Uint8Array([1])], { type: "image/png" })))));
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ blob: () => Promise.resolve(new Blob([new Uint8Array([1])], { type: "image/png" })) })));
   vi.stubGlobal("createImageBitmap", vi.fn(() => Promise.resolve({ width, height, close })));
   vi.stubGlobal(
     "OffscreenCanvas",
