@@ -25,10 +25,17 @@ export type SetupCodesScreenProps = {
   onConfirm: AuthSubmit<[code: string]>;
 };
 
+/** Which system keychain the desktop app can use (`DesktopOptions.Kind` in `server/internal/server/login_desktop.go`). */
+export type KeychainKind = "macos" | "windows" | "secret-service" | "none";
+
+/** "Remember on this computer" (PAP-A-189): only in the desktop app window. */
+export type RememberOption = { keychain: KeychainKind; checked: boolean; failed: boolean };
+
 export type UnlockScreenProps = {
   /** `locked`: the server restarted; `signin`: it is open but this browser has no session. */
   variant: "locked" | "signin";
-  onUnlock: AuthSubmit<[password: string]>;
+  remember?: RememberOption;
+  onUnlock: AuthSubmit<[password: string, remember?: boolean]>;
   onUseCode: () => void;
   now?: number;
 };

@@ -14,7 +14,11 @@ export type AuthState =
       profile?: { name: string };
       encryption?: EncryptionState;
       twoFactor?: boolean;
+      desktop?: DesktopState;
     };
+
+/** Only for the desktop app window (`desktopBodyLocked` in `server/internal/server/login_desktop.go`). */
+export type DesktopState = { keychain: "macos" | "windows" | "secret-service" | "none"; remembered: boolean; rememberFailed: boolean };
 
 /** `encryptionBody` in `server/internal/server/login_encrypt.go`. */
 export type EncryptionState = { state: "plain" | "encrypted" | "migrating"; canEncrypt: boolean; plainCopy: string | null };
@@ -24,7 +28,7 @@ export const twoFactorRequired = "two-factor code required";
 
 export const isTwoFactorRequired = (error: unknown) => error instanceof ApiError && error.status === 401 && error.message === twoFactorRequired;
 
-export type UnlockResult = { state: "unlocked"; recoveryCodesLeft: number };
+export type UnlockResult = { state: "unlocked"; recoveryCodesLeft: number; remembered?: boolean };
 
 export const authKey = ["auth", "state"] as const;
 
@@ -52,7 +56,8 @@ export function useAuthActions() {
     return {
       setup: (name: string, password: string) => api<{ codes: string[] }>("/api/auth/setup", jsonRequest("POST", { name, password })),
       confirm: async (code: string) => opened(await api<UnlockResult>("/api/auth/setup/confirm", jsonRequest("POST", { code }))),
-      unlock: async (password: string, totp?: string) => opened(await api<UnlockResult>("/api/auth/unlock", jsonRequest("POST", totp ? { password, totp } : { password }))),
+      unlock: async (password: string, options: { totp?: string; remember?: boolean } = {}) =>
+        opened(await api<UnlockResult>("/api/auth/unlock", jsonRequest("POST", { password, ...options }))),
       unlockWithCode: async (code: string, newPassword: string) =>
         opened(await api<UnlockResult>("/api/auth/unlock", jsonRequest("POST", { code, newPassword }))),
       refresh: () => client.invalidateQueries({ queryKey: authKey }),
@@ -81,6 +86,14 @@ export function useSecurityActions() {
         } finally {
           await client.invalidateQueries();
         }
+      },
+      rememberHere: async (password: string) => {
+        await api("/api/auth/desktop/remember", jsonRequest("POST", { password }));
+        await refresh();
+      },
+      forgetHere: async () => {
+        await api("/api/auth/desktop/forget", jsonRequest("POST", {}));
+        await refresh();
       },
       deletePlainCopy: async () => {
         await api("/api/auth/plain-copy/delete", jsonRequest("POST", {}));

@@ -77,7 +77,11 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const onDisableTwoFactor = useCallback((password: string) => done(() => security.disableTwoFactor(password)), [security]);
   const onEncrypt = useCallback((password: string) => done(() => security.encrypt(password)), [security]);
   const onDeletePlainCopy = useCallback(() => done(() => security.deletePlainCopy()), [security]);
+  const onRememberHere = useCallback((password: string) => done(() => security.rememberHere(password)), [security]);
+  const onForgetHere = useCallback(() => done(() => security.forgetHere()), [security]);
   const encryption = auth.data?.login ? auth.data.encryption : undefined;
+  const desktop = auth.data?.login ? auth.data.desktop : undefined;
+  const computer = useMemo(() => (desktop ? { keychain: desktop.keychain, remembered: desktop.remembered } : undefined), [desktop]);
   const encryptionSummary = useMemo(
     () => (encryption ? { state: encryption.state, canEncrypt: encryption.canEncrypt, plainCopy: encryption.plainCopy ?? undefined } : undefined),
     [encryption],
@@ -124,6 +128,9 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
           encryption={encryptionSummary}
           onEncrypt={onEncrypt}
           onDeletePlainCopy={onDeletePlainCopy}
+          computer={computer}
+          onRememberHere={onRememberHere}
+          onForgetHere={onForgetHere}
           agents={agents.data}
           agentsError={agents.isError ? errorText(agents.error) : null}
           onCreateAgent={onCreateAgent}

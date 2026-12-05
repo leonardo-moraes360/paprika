@@ -2,6 +2,7 @@ import { Check, Copy, Download, Printer } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { InlineNotice } from "@/components/ui/inline-notice";
 import { NoticeCard } from "@/components/ui/notice-card";
 import { SecretField } from "@/components/ui/secret-field";
@@ -148,10 +149,12 @@ export function SetupCodesScreen({ codes, onConfirm, steps = defaultSteps }: Set
   );
 }
 
-export function UnlockScreen({ variant, onUnlock, onUseCode, now }: UnlockScreenProps) {
+export function UnlockScreen({ variant, remember, onUnlock, onUseCode, now }: UnlockScreenProps) {
   const { t } = useTranslation();
   const id = useId();
   const [password, setPassword] = useState("");
+  const [keep, setKeep] = useState(remember?.checked ?? false);
+  const canRemember = remember !== undefined && remember.keychain !== "none";
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<AuthFailure>();
   const wait = useWait(now);
@@ -160,7 +163,7 @@ export function UnlockScreen({ variant, onUnlock, onUseCode, now }: UnlockScreen
     if (!password || pending || wait.left > 0) return;
     setPending(true);
     setFailure(undefined);
-    const result = await onUnlock(password);
+    const result = await (remember ? onUnlock(password, canRemember && keep) : onUnlock(password));
     setPending(false);
     setFailure(result);
     if (result?.retryAfter) wait.start(result.retryAfter);
@@ -170,6 +173,11 @@ export function UnlockScreen({ variant, onUnlock, onUseCode, now }: UnlockScreen
   return (
     <AuthPage labelledBy={id} title={t(`frontends.auth.unlock.title.${variant}`)} intro={failure ? undefined : t(`frontends.auth.unlock.intro.${variant}`)}>
       <form className="flex flex-col gap-4.5" onSubmit={submit} noValidate>
+        {remember?.failed ? (
+          <NoticeCard variant="band" status="warning" title={t("frontends.auth.unlock.remember.failedTitle")}>
+            {t("frontends.auth.unlock.remember.failed")}
+          </NoticeCard>
+        ) : null}
         <SecretField
           label={t("frontends.auth.fields.password")}
           toggleLabel={t("frontends.auth.fields.show")}
@@ -180,6 +188,15 @@ export function UnlockScreen({ variant, onUnlock, onUseCode, now }: UnlockScreen
           invalid={error ? true : undefined}
           required
         />
+        {remember ? (
+          <Checkbox
+            label={t("frontends.auth.unlock.remember.label")}
+            description={t(`frontends.auth.unlock.remember.hint.${remember.keychain}`)}
+            checked={canRemember && keep}
+            disabled={!canRemember}
+            onCheckedChange={(next) => setKeep(next === true)}
+          />
+        ) : null}
         <RateLimit left={wait.left} />
         <Button type="submit" disabled={!password || pending || wait.left > 0} data-pending={pending ? "" : undefined} pendingAnnouncement={t("common.working")} className="w-full">
           {wait.left > 0 ? t("frontends.auth.unlock.waiting", { time: countdown(wait.left) }) : t("frontends.auth.unlock.submit")}

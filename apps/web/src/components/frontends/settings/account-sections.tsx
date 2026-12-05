@@ -13,7 +13,7 @@ import { copyText } from "@/lib/copy-text";
 import { TwoFactorPairing } from "../_shared";
 import { deviceLabel, initialsOf } from "./model";
 import { Card, useFailureText, useWhen } from "./parts";
-import type { EncryptionSummary, Outcome, SettingsFailure, SettingsProps } from "./types";
+import type { ComputerSummary, EncryptionSummary, Outcome, SettingsFailure, SettingsProps } from "./types";
 
 type ProfileProps = Pick<SettingsProps, "profileName" | "onRenameProfile" | "deviceFingerprint">;
 
@@ -106,6 +106,9 @@ type SecurityProps = Pick<
   | "encryption"
   | "onEncrypt"
   | "onDeletePlainCopy"
+  | "computer"
+  | "onRememberHere"
+  | "onForgetHere"
 > & { now: number };
 
 export function SecuritySection(props: SecurityProps) {
@@ -124,6 +127,7 @@ export function SecuritySection(props: SecurityProps) {
             onEnable={props.onEnableTwoFactor}
             onDisable={props.onDisableTwoFactor}
           />
+          {props.computer ? <ComputerCard id={`${id}-computer`} computer={props.computer} onRemember={props.onRememberHere} onForget={props.onForgetHere} /> : null}
         </div>
       </div>
       <SessionsCard id={`${id}-sessions`} {...props} />
@@ -490,6 +494,83 @@ function EncryptionCard({
           </Button>
         </div>
       ) : null}
+    </Card>
+  );
+}
+
+function ComputerCard({
+  id,
+  computer,
+  onRemember,
+  onForget,
+}: {
+  id: string;
+  computer: ComputerSummary;
+  onRemember: SettingsProps["onRememberHere"];
+  onForget: SettingsProps["onForgetHere"];
+}) {
+  const { t } = useTranslation();
+  const failureText = useFailureText();
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<SettingsFailure>();
+  const run = async (step: () => Promise<Outcome>) => {
+    setPending(true);
+    setFailure(undefined);
+    const result = await step();
+    setPending(false);
+    if (result.ok) setPassword("");
+    else setFailure(result.failure);
+  };
+  const remember = (event: FormEvent) => {
+    event.preventDefault();
+    if (password && !pending) void run(() => onRemember(password));
+  };
+  const kind = computer.keychain;
+  const none = kind === "none";
+  const keychain = kind === "none" ? "" : t(`frontends.settings.security.keychain.${kind}`);
+  let text = t("frontends.settings.security.computerOff", { keychain });
+  let tag = <Tag>{t("frontends.settings.security.computerOffTag")}</Tag>;
+  if (none) {
+    text = t("frontends.settings.security.computerNone");
+    tag = <Tag tone="yellow">{t("frontends.settings.security.computerNoneTag")}</Tag>;
+  } else if (computer.remembered) {
+    text = t("frontends.settings.security.computerOn", { keychain });
+    tag = <Tag tone="green">{t("frontends.settings.security.computerOnTag")}</Tag>;
+  }
+  const busy = { "data-pending": pending ? "" : undefined, pendingAnnouncement: t("frontends.settings.working") };
+  if (none || computer.remembered)
+    return (
+      <Card labelledBy={id} title={t("frontends.settings.security.computer")} description={text} aside={tag}>
+        <div className="flex flex-col gap-2">
+          {failure ? <InlineNotice tone="error">{failureText(failure)}</InlineNotice> : null}
+          {none ? (
+            <Button variant="secondary" disabled>
+              {t("frontends.settings.security.computerRemember")}
+            </Button>
+          ) : (
+            <Button variant="destructive" disabled={pending} onClick={() => void run(onForget)} {...busy}>
+              {t("frontends.settings.security.computerForget")}
+            </Button>
+          )}
+        </div>
+      </Card>
+    );
+  return (
+    <Card labelledBy={id} title={t("frontends.settings.security.computer")} description={text} aside={tag}>
+      <form className="flex flex-col gap-3" onSubmit={remember} noValidate>
+        <SecretField
+          label={t("frontends.settings.security.computerPassword")}
+          toggleLabel={t("frontends.settings.security.show")}
+          value={password}
+          onValueChange={setPassword}
+          autoComplete="current-password"
+          error={failureText(failure)}
+        />
+        <Button type="submit" variant="secondary" disabled={!password || pending} {...busy}>
+          {t("frontends.settings.security.computerRemember")}
+        </Button>
+      </form>
     </Card>
   );
 }
