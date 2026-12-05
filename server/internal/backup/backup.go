@@ -130,22 +130,10 @@ func LoadOrCreateIdentity(p string) (*age.HybridIdentity, bool, error) {
 		return nil, false, err
 	}
 	body := fmt.Sprintf("# Chave de backup do Paprika (%s). Sem ela os backups não abrem: guarde uma cópia fora deste computador.\n# public key: %s\n%s\n", Format, id.Recipient(), id)
-	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateMode)
-	if err != nil {
-		return nil, false, err
-	}
-	if _, err := f.WriteString(body); err != nil {
-		f.Close()
-		os.Remove(p)
-		return nil, false, err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		os.Remove(p)
-		return nil, false, err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(p)
+	if err := writeNew(p, privateMode, func(w io.Writer) error {
+		_, err := io.WriteString(w, body)
+		return err
+	}); err != nil {
 		return nil, false, err
 	}
 	return id, true, nil
@@ -291,15 +279,28 @@ func copyFile(src, dst string, mode fs.FileMode) error {
 		return err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	return writeNew(dst, mode, func(w io.Writer) error {
+		_, err := io.Copy(w, in)
+		return err
+	})
+}
+
+func writeNew(p string, mode fs.FileMode, fill func(io.Writer) error) error {
+	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
+	err = fill(f)
+	if err == nil {
+		err = f.Sync()
 	}
-	return out.Close()
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(p)
+	}
+	return err
 }
 
 func describe(name, p string) (Entry, error) {
