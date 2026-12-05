@@ -116,6 +116,8 @@ describe("UnlockScreen", () => {
     expect(screen.getByText(/macOS Keychain/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Password"), "a long owner password");
     await user.click(box);
+    expect(box).toBeChecked();
+    expect(box).toHaveAttribute("data-checked");
     await user.click(screen.getByRole("button", { name: "Unlock" }));
     expect(onUnlock).toHaveBeenCalledWith("a long owner password", true);
     rerender(<UnlockScreen variant="locked" remember={{ keychain: "none", checked: false, failed: true }} onUnlock={onUnlock} onUseCode={vi.fn()} />);
