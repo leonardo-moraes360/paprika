@@ -6,6 +6,17 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-04
+
+The fifth release. What it brings:
+
+- **Component libraries.** A library is its own kind of document, listed under **Libraries** in the overview. Workspaces load one or more and use their components as read-only linked copies; changes arrive as published versions you accept or skip. Pages can move into a new library. In team mode libraries and their versions reach every peer, and only editors and admins publish.
+- **Design system for agents.** A workspace writes down its design rules on a **Design system** page, agents read them with `get_design_system`, and `lint_design` flags what breaks them.
+- **Owner login, experimental** (`paprika serve --login`). A first-setup screen creates the owner with a password and recovery codes; after a restart the instance stays locked until the password unlocks it. Each agent gets its own token with a scope (viewer, commenter or editor), managed in the new **Settings** page (gear in the overview, or Ctrl+,), where you also change the password, see and end sessions, and lock the instance. `paprika mcp` over stdio then goes through the server with `PAPRIKA_AGENT_TOKEN`.
+- **The access token now guards every surface.** With `PAPRIKA_TOKEN` set, `/api`, `/ws`, `/mcp` and the app all require it, not only `/mcp`: open the app once with `?token=<token>`. `--host` beyond loopback without a token is refused unless `--insecure-no-auth` is given. Without a token on loopback nothing changes.
+
+The full list:
+
 - **`paprika mcp` as a client of the server** (PAP-A-183, part 3): when the database has login (`<db>.keys`), `paprika mcp` no longer opens it; it forwards stdio to the running server (`http://127.0.0.1:<port>/mcp`, or `--url`) with `PAPRIKA_AGENT_TOKEN`, so stdio agents are locked, scoped and named like HTTP ones. Without login nothing changes.
 - **Token scope in team mode** (PAP-A-183, part 2): with `--login --team`, an agent with its own token signs its edits with the token's scope in its delegation certificate, so every peer enforces it; the scope replaces the instance's agent cap for that agent and never goes above the member's role. The member's server refuses the write first, naming the token's scope.
 - **Settings page** (PAP-A-184, part 2): with `serve --login`, the signed-in owner opens `/settings` from the gear at the foot of the overview sidebar, the profile row or Ctrl+, from anywhere. Profile renames the owner; Security changes the password, shows how many recovery codes are left and generates new ones (shown once), lists the open sessions and ends them, and locks the instance; Agents lists the tokens, creates one (shown once, with the HTTP or stdio configuration ready to paste) and revokes it after a confirmation; Backups shows what PAP-A-179 brings; Team summarizes the team.

@@ -6,6 +6,17 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-04
+
+A quinta versão. O que ela traz:
+
+- **Bibliotecas de componentes.** Uma biblioteca é um tipo próprio de documento, listado em **Bibliotecas** no overview. Os workspaces carregam uma ou mais e usam os componentes como cópias vinculadas só de leitura; as mudanças chegam como versões publicadas, que você aceita ou pula. Páginas podem virar uma biblioteca nova. No modo time, bibliotecas e versões chegam a todos os pares, e só editores e admins publicam.
+- **Design system para agentes.** Um workspace registra as regras de design numa página **Design system**, os agentes as leem com `get_design_system`, e o `lint_design` aponta o que as quebra.
+- **Login do dono, experimental** (`paprika serve --login`). Uma tela de primeira configuração cria o dono com senha e códigos de recuperação; depois de reiniciar, a instância fica travada até a senha destravar. Cada agente ganha o próprio token com um escopo (leitor, comentarista ou editor), gerenciado na nova página **Configurações** (engrenagem no overview, ou Ctrl+,), onde você também troca a senha, vê e encerra sessões e trava a instância. O `paprika mcp` por stdio passa a ir pelo servidor com `PAPRIKA_AGENT_TOKEN`.
+- **O token de acesso agora protege tudo.** Com `PAPRIKA_TOKEN` definido, `/api`, `/ws`, `/mcp` e o app exigem o token, não só o `/mcp`: abra o app uma vez com `?token=<token>`. `--host` além do loopback sem token é recusado, a não ser com `--insecure-no-auth`. Sem token no loopback, nada muda.
+
+A lista completa:
+
 - **`paprika mcp` como cliente do servidor** (PAP-A-183, parte 3): quando o banco tem login (`<db>.keys`), o `paprika mcp` não o abre mais; ele repassa o stdio ao servidor que está rodando (`http://127.0.0.1:<porta>/mcp`, ou `--url`) com `PAPRIKA_AGENT_TOKEN`, então agentes por stdio ficam travados, limitados e nomeados como os por HTTP. Sem login, nada muda.
 - **Escopo do token no modo time** (PAP-A-183, parte 2): com `--login --team`, um agente com token próprio assina as edições com o escopo do token no certificado de delegação, e todo peer o impõe; o escopo substitui o limite de agentes da instância para esse agente e nunca passa do papel do membro. O servidor do membro recusa a escrita antes, citando o escopo do token.
 - **Página de configurações** (PAP-A-184, parte 2): com `serve --login`, o dono conectado abre `/settings` pela engrenagem no rodapé do menu lateral do overview, pela linha do perfil ou com Ctrl+, de qualquer lugar. Perfil troca o nome do dono; Segurança troca a senha, mostra quantos códigos de recuperação restam e gera novos (mostrados uma vez), lista as sessões abertas e as encerra, e trava a instância; Agentes lista os tokens, cria um (mostrado uma vez, com a configuração HTTP ou stdio pronta para colar) e revoga depois de confirmar; Backups mostra o que o PAP-A-179 traz; Time resume o time.
