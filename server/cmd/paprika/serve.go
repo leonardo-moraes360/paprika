@@ -39,6 +39,7 @@ type serveOptions struct {
 	TeamBind    string
 	ExitOnStdin bool
 	TokenStdin  bool
+	Desktop     bool
 	Insecure    bool
 	Login       bool
 	BackupTo    string
@@ -84,6 +85,8 @@ func newServeCmd(h handlers) *cobra.Command {
 	cmd.Flags().StringVar(&o.TeamBind, "team-bind", "", "Endereço UDP do endpoint Iroh (ex.: 127.0.0.1:0)")
 	cmd.Flags().BoolVar(&o.ExitOnStdin, "exit-on-stdin-close", false, "Encerra (com saída limpa) quando o stdin fecha: para quem sobe o servidor como processo filho (app desktop)")
 	cmd.Flags().BoolVar(&o.TokenStdin, "token-stdin", false, "Lê a credencial de acesso da primeira linha do stdin (no lugar de $PAPRIKA_TOKEN): para o app desktop")
+	cmd.Flags().BoolVar(&o.Desktop, "desktop-stdin", false, "Lê da segunda linha do stdin os dados do app desktop (janela, chaveiro e chave lembrada); exige --token-stdin e --login")
+	_ = cmd.Flags().MarkHidden("desktop-stdin")
 	addInsecureFlag(cmd, &o.Insecure)
 	cmd.Flags().BoolVar(&o.Login, "login", os.Getenv("PAPRIKA_LOGIN") == "1", "Experimental: exige o perfil do dono com senha (chaveiro <db>.keys); a API fica travada (423) até destravar ($PAPRIKA_LOGIN=1)")
 	cmd.Flags().StringVar(&o.BackupTo, "backup-to", defaultBackupDir(), "Backup automático para uma pasta ou s3://bucket/pasta; o padrão vem de $PAPRIKA_BACKUP_TO ($PAPRIKA_BACKUP_DIR)")
@@ -268,10 +271,22 @@ func runServe(o serveOptions) error {
 	if err != nil {
 		return err
 	}
+	var (
+		desk  *server.DesktopOptions
+		shell *shellKeychain
+	)
+	if o.Desktop && (!o.TokenStdin || !o.Login || o.KeyFile != "") {
+		return errors.New("--desktop-stdin precisa de --token-stdin e --login, e não combina com --key-file")
+	}
 	if o.TokenStdin {
 		buffered := bufio.NewReader(os.Stdin)
 		if token, err = readTokenLine(buffered); err != nil {
 			return err
+		}
+		if o.Desktop {
+			if desk, shell, err = readDesktopHello(buffered, os.Stdout); err != nil {
+				return err
+			}
 		}
 		stdin = buffered
 	}
@@ -294,7 +309,7 @@ func runServe(o serveOptions) error {
 		return err
 	}
 	if o.Login {
-		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { r.unlocked(v, dbPath) }, VaultKey: vaultKey}
+		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { r.unlocked(v, dbPath) }, VaultKey: vaultKey, Desktop: desk}
 	}
 	if o.Team {
 		if err := r.setupTeam(o, dbPath, encrypted); err != nil {
@@ -320,7 +335,13 @@ func runServe(o serveOptions) error {
 	}
 	if o.ExitOnStdin {
 		signal.Ignore(syscall.SIGPIPE)
-		go stopOnEOF(stdin, stop)
+		if shell != nil {
+			go shell.replies(stdin, stop)
+		} else {
+			go stopOnEOF(stdin, stop)
+		}
+	} else if shell != nil {
+		go shell.replies(stdin, func() {})
 	}
 	go server.WatchMemory(ctx, server.ApplyMemoryLimit(logf), logf)
 	if err := r.startUI(); err != nil {
