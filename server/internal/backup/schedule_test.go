@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -37,9 +38,7 @@ func TestScheduleRunsAtStartAndPlansTheNext(t *testing.T) {
 		Recipient:   func() (*age.HybridRecipient, error) { return f.id.Recipient(), nil },
 		Now:         func() time.Time { return now },
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go s.Run(ctx)
+	go s.Run(t.Context())
 	st := waitFor(t, s, func(st Status) bool { return st.Last != nil && st.Next != nil && st.Next.After(now) })
 	if !st.Configured || st.Destination != dir || st.EverySeconds != 6*3600 || !st.Last.OK || st.Last.File != ArchiveName(now) || st.Last.Size == 0 {
 		t.Errorf("status = %+v / %+v", st, st.Last)
@@ -61,24 +60,22 @@ func TestScheduleWaitsForTheLatestArchive(t *testing.T) {
 	_, err := Create(context.Background(), f.source(), f.id.Recipient(), dir, earlier)
 	must(t, err)
 	now := earlier.Add(2 * time.Hour)
-	calls := 0
+	var calls atomic.Int32
 	s := &Schedule{
 		Destination: Dir(dir),
 		Every:       24 * time.Hour,
 		Source:      f.source(),
-		Recipient:   func() (*age.HybridRecipient, error) { calls++; return f.id.Recipient(), nil },
+		Recipient:   func() (*age.HybridRecipient, error) { calls.Add(1); return f.id.Recipient(), nil },
 		Now:         func() time.Time { return now },
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go s.Run(ctx)
+	go s.Run(t.Context())
 	st := waitFor(t, s, func(st Status) bool { return st.Next != nil })
 	if !st.Next.Equal(earlier.Add(24*time.Hour)) || st.Last == nil || !st.Last.At.Equal(earlier) {
 		t.Errorf("status = %+v", st)
 	}
 	time.Sleep(50 * time.Millisecond)
-	if calls != 0 {
-		t.Errorf("ran %d times before it was due", calls)
+	if calls.Load() != 0 {
+		t.Errorf("ran %d times before it was due", calls.Load())
 	}
 }
 
@@ -105,9 +102,7 @@ func TestScheduleWaitsForTheKeyAndRetriesErrors(t *testing.T) {
 			return f.id.Recipient(), nil
 		},
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go s.Run(ctx)
+	go s.Run(t.Context())
 	st := waitFor(t, s, func(st Status) bool { return st.Waiting != "" })
 	if st.Last != nil {
 		t.Errorf("waiting counted as a run: %+v", st.Last)
