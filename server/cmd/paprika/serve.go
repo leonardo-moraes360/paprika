@@ -159,7 +159,11 @@ func (r *serverRun) startUI() error {
 	}
 	logf(accessLine(r.token, r.host, r.teamHTTP != nil))
 	if r.login != nil {
-		logf(loginLine(r.login.KeysPath, r.login.VaultKey != nil))
+		line := loginLine(r.login.KeysPath, r.login.VaultKey != nil)
+		if r.login.Desktop != nil && r.login.Desktop.Key != nil && r.http.LoginState() == server.StateUnlocked {
+			line = "login: ligado (experimental) · destravado pela chave lembrada no app desktop; o navegador ainda pede a senha · chaveiro " + r.login.KeysPath
+		}
+		logf(line)
 		clear(r.login.VaultKey)
 		r.login.VaultKey = nil
 	}

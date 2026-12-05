@@ -249,6 +249,13 @@ func (s *RunningServer) close() {
 	}
 }
 
+func (s *RunningServer) LoginState() string {
+	if s.env == nil || s.env.lg == nil {
+		return ""
+	}
+	return s.env.lg.State()
+}
+
 func (s *RunningServer) Close() error {
 	s.close()
 	return s.server.Close()
