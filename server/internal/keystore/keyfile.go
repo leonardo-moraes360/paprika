@@ -20,28 +20,27 @@ var (
 	ErrWrongKeyFile = errors.New("the key file does not open this keystore")
 )
 
-func (ks *Keystore) WriteKeyFile(path string) error {
+func (ks *Keystore) WriteKeyFile(path string) (err error) {
 	body := KeyFileFormat + "\n" + base64.RawURLEncoding.EncodeToString(ks.vaultKey) + "\n"
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateFileMode)
 	if err != nil {
 		return err
 	}
-	if err := f.Chmod(privateFileMode); err != nil && runtime.GOOS != "windows" {
-		f.Close()
-		os.Remove(path)
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			os.Remove(path)
+		}
+	}()
+	if cerr := f.Chmod(privateFileMode); cerr != nil && runtime.GOOS != "windows" {
+		return cerr
+	}
+	if _, err = f.WriteString(body); err != nil {
 		return err
 	}
-	if _, err := f.WriteString(body); err != nil {
-		f.Close()
-		os.Remove(path)
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		os.Remove(path)
-		return err
-	}
-	return f.Close()
+	return f.Sync()
 }
 
 func ReadKeyFile(path string) ([]byte, error) {
