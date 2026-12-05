@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { boardArgs, col, connectBoard, redrawBoardPage, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
-import { card, note, THEMES } from "./board-kit.mjs";
-import { button, field, h2, mark, toast } from "./auth-kit.mjs";
+import { boardArgs, col, connectBoard, row, T } from "./board-mcp.mjs";
+import { note } from "./board-kit.mjs";
+import { authBoard, button, field, h2, intro, mark, publishBoards, rules, toast } from "./auth-kit.mjs";
 import { block, page, pill, wrapped } from "./settings-kit.mjs";
 
 const args = boardArgs("draw-desktop-unlock.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
@@ -33,11 +33,7 @@ function window(c, name, title, kids) {
 
 function unlock(c) {
   return window(c, "Janela · destravar", "Paprika", [
-    mark(c, "Janela · marca"),
-    col("Janela · textos", { w: "fill", gap: 6 }, [
-      T("Janela · título", "Este Paprika está travado", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      note(c, "Janela · texto", "Entre com a senha do dono para abrir os workspaces e liberar os agentes."),
-    ]),
+    ...intro(c, "Janela", "Este Paprika está travado", "Entre com a senha do dono para abrir os workspaces e liberar os agentes."),
     field(c, "Janela · senha", "Senha", "••••••••••••••••", { focus: true, eye: true }),
     check(c, "Janela · lembrar", "Lembrar neste computador", true, { sub: "Guarda a chave no Chaveiro do macOS. Quem usar a sua conta neste computador abre o Paprika sem senha." }),
     button(c, "Janela · entrar", "Destravar"),
@@ -82,34 +78,22 @@ function settings(c) {
 }
 
 function board(c) {
-  return col(`Desktop · ${c.suffix}`, { gap: 28, pad: 32, fill: c.bg, radius: 16 }, [
-    col("Cabeçalho", { gap: 6 }, [
-      T("Cabeçalho · título", "Destravar no app desktop e Lembrar neste computador (PAP-A-189)", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      wrapped("Cabeçalho · texto", "A janela abre na mesma tela de destravar do navegador. \"Lembrar neste computador\" vem desligado, só existe no app desktop e guarda a chave do cofre no chaveiro do sistema (D3 do ADR 0021). O app entrega a chave ao paprika serve pelo stdin, como o --key-file, sem gravar arquivo.", { width: 1560, fontSize: 13, color: c.muted, chars: 230 }),
-    ]),
+  return authBoard(c, "Desktop", "Destravar no app desktop e Lembrar neste computador (PAP-A-189)", "A janela abre na mesma tela de destravar do navegador. \"Lembrar neste computador\" vem desligado, só existe no app desktop e guarda a chave do cofre no chaveiro do sistema (D3 do ADR 0021). O app entrega a chave ao paprika serve pelo stdin, como o --key-file, sem gravar arquivo.", [
     h2(c, "Janela · seção", "Janela do app"),
     row("Janelas", { gap: 24, align: "start" }, [unlock(c), remembered(c)]),
     h2(c, "Painel · título", "Configurações › Segurança (só no app)"),
     row("Painel", { gap: 24, align: "start" }, [
       settings(c),
-      card(c, "Regras", "Regras", "O que Lembrar faz e o que não faz.", [
-        note(c, "Regra 1", "1. Desligado por padrão. Ligar pede a senha (na tela de destravar, marcar a caixa já conta)."),
-        note(c, "Regra 2", "2. Guarda a chave do cofre no chaveiro do sistema: Chaveiro (macOS), Gerenciador de Credenciais (Windows), Secret Service (Linux)."),
-        note(c, "Regra 3", "3. Ao abrir, o app lê a chave e a passa ao servidor pelo stdin; nada vai para o disco nem para os logs."),
-        note(c, "Regra 4", "4. Esquecer apaga a entrada na hora; trocar a senha não apaga (a chave do cofre não muda)."),
-        note(c, "Regra 5", "5. Se a chave guardada falhar, a janela cai na tela de destravar com o aviso e a opção fica desligada."),
-        note(c, "Regra 6", "6. Sem Secret Service no Linux, a opção aparece desabilitada com o motivo."),
-      ], 380),
+      rules(c, "O que Lembrar faz e o que não faz.", [
+        "Desligado por padrão. Ligar pede a senha (na tela de destravar, marcar a caixa já conta).",
+        "Guarda a chave do cofre no chaveiro do sistema: Chaveiro (macOS), Gerenciador de Credenciais (Windows), Secret Service (Linux).",
+        "Ao abrir, o app lê a chave e a passa ao servidor pelo stdin; nada vai para o disco nem para os logs.",
+        "Esquecer apaga a entrada na hora; trocar a senha não apaga (a chave do cofre não muda).",
+        "Se a chave guardada falhar, a janela cai na tela de destravar com o aviso e a opção fica desligada.",
+        "Sem Secret Service no Linux, a opção aparece desabilitada com o motivo.",
+      ]),
     ]),
   ]);
 }
 
-const { pageId, roots } = await redrawBoardPage(
-  call,
-  "Login · app desktop",
-  ["dark", "light"].map((key) => ({ tree: board(THEMES[key]), label: `Desktop ${THEMES[key].suffix}`, suffix: THEMES[key].suffix })),
-);
-console.log(textOf(await call("lint_design", { rootIds: roots.map((r) => r.id), issues: false })).slice(0, 800));
-if (args.png === "sim") await saveBoardShots(call, "desktop-unlock", roots, (r) => `desktop-unlock-${r.suffix}.png`);
-console.log(JSON.stringify({ pageId, roots }));
-await close();
+await publishBoards(call, close, { page: "Login · app desktop", label: "Desktop", ticket: "desktop-unlock", board, png: args.png });

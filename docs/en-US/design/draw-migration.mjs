@@ -1,14 +1,22 @@
 #!/usr/bin/env node
-import { boardArgs, col, connectBoard, redrawBoardPage, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
-import { card, note, THEMES } from "./board-kit.mjs";
-import { button, claimLine, field, h2, mark, progress, screen, steps, toast } from "./auth-kit.mjs";
-import { block, page, pill, wrapped } from "./settings-kit.mjs";
+import { boardArgs, col, connectBoard, row, T } from "./board-mcp.mjs";
+import { note } from "./board-kit.mjs";
+import { authBoard, button, claimLine, field, h2, intro, mark, progress, publishBoards, rules, screen, securityPage, steps, toast } from "./auth-kit.mjs";
+import { block, pill, wrapped } from "./settings-kit.mjs";
 
 const args = boardArgs("draw-migration.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
 const { call, close } = await connectBoard("migration", args.url, args.workspace);
 
 const LIST = ["Perfil", "Códigos", "Cifrar"];
 const BACKUP = "paprika.db.plain-20261205T1402.bak";
+
+const copying = (c, name, state, sub) =>
+  progress(c, name, [
+    ["done", "Cópia em texto claro", BACKUP],
+    [state, "Copiando para o banco cifrado", sub],
+    ["next", "Chave do time no chaveiro e pasta do time selada"],
+    ["next", "Token antigo importado como agente"],
+  ]);
 
 const fact = (c, name, label, value) =>
   row(name, { w: "fill", gap: 10, pad: [6, 0, 6, 0] }, [
@@ -18,12 +26,7 @@ const fact = (c, name, label, value) =>
 
 function welcome(c) {
   return screen(c, "Migração · boas-vindas", [
-    mark(c, "Boas-vindas · marca"),
-    steps(c, "Boas-vindas · passos", LIST, 0),
-    col("Boas-vindas · textos", { w: "fill", gap: 6 }, [
-      T("Boas-vindas · título", "Proteja este Paprika", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      note(c, "Boas-vindas · texto", "Os seus dados estão guardados sem senha. Crie o perfil do dono; no último passo eles passam para um banco cifrado. Nada muda antes disso."),
-    ]),
+    ...intro(c, "Boas-vindas", "Proteja este Paprika", "Os seus dados estão guardados sem senha. Crie o perfil do dono; no último passo eles passam para um banco cifrado. Nada muda antes disso.", LIST, 0),
     col("Boas-vindas · achados", { w: "fill", gap: 0, pad: [6, 12, 6, 12], radius: 10, fill: c.surface }, [
       fact(c, "Boas-vindas · banco", "Banco", "8 workspaces · 12,4 MiB"),
       fact(c, "Boas-vindas · time", "Time", "chave do membro e log de operações"),
@@ -39,12 +42,7 @@ function welcome(c) {
 
 function encryptStep(c) {
   return screen(c, "Migração · cifrar", [
-    mark(c, "Cifrar · marca"),
-    steps(c, "Cifrar · passos", LIST, 2),
-    col("Cifrar · textos", { w: "fill", gap: 6 }, [
-      T("Cifrar · título", "Cifrar os dados", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      note(c, "Cifrar · texto", "Primeiro uma cópia em texto claro fica salva ao lado do banco. Depois os dados vão para o banco cifrado e as chaves para o chaveiro. Leva alguns segundos."),
-    ]),
+    ...intro(c, "Cifrar", "Cifrar os dados", "Primeiro uma cópia em texto claro fica salva ao lado do banco. Depois os dados vão para o banco cifrado e as chaves para o chaveiro. Leva alguns segundos.", LIST, 2),
     toast(c, "Cifrar · aviso", "aviso", "Agentes e o time esperam", "Enquanto cifra, o canvas e os agentes ficam parados. Não feche o Paprika."),
     button(c, "Cifrar · começar", "Cifrar agora"),
   ]);
@@ -55,23 +53,14 @@ function running(c) {
     mark(c, "Cifrando · marca"),
     steps(c, "Cifrando · passos", LIST, 2),
     T("Cifrando · título", "Cifrando…", { fontSize: 20, fontWeight: 700, color: c.ink }),
-    progress(c, "Cifrando · etapas", [
-      ["done", "Cópia em texto claro", BACKUP],
-      ["now", "Copiando para o banco cifrado", "8 workspaces, 12,4 MiB"],
-      ["next", "Chave do time no chaveiro e pasta do time selada"],
-      ["next", "Token antigo importado como agente"],
-    ]),
+    copying(c, "Cifrando · etapas", "now", "8 workspaces, 12,4 MiB"),
     note(c, "Cifrando · nota", "Não feche o Paprika. Se ele parar no meio, o banco em texto claro continua intacto e a migração recomeça no próximo destravamento."),
   ]);
 }
 
 function done(c) {
   return screen(c, "Migração · pronto", [
-    mark(c, "Pronto · marca"),
-    col("Pronto · textos", { w: "fill", gap: 6 }, [
-      T("Pronto · título", "Dados cifrados", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      note(c, "Pronto · texto", "Abra os workspaces e confira que está tudo lá. Depois apague a cópia em texto claro: enquanto ela existir, quem copiar a pasta lê os dados."),
-    ]),
+    ...intro(c, "Pronto", "Dados cifrados", "Abra os workspaces e confira que está tudo lá. Depois apague a cópia em texto claro: enquanto ela existir, quem copiar a pasta lê os dados."),
     progress(c, "Pronto · etapas", [
       ["done", "Cópia em texto claro", BACKUP],
       ["done", "Banco cifrado", "8 workspaces conferidos"],
@@ -88,12 +77,7 @@ function failed(c) {
   return screen(c, "Migração · falhou", [
     mark(c, "Falhou · marca"),
     T("Falhou · título", "A migração parou", { fontSize: 20, fontWeight: 700, color: c.ink }),
-    progress(c, "Falhou · etapas", [
-      ["done", "Cópia em texto claro", BACKUP],
-      ["fail", "Copiando para o banco cifrado", "disco cheio: faltam 9 MiB em /data"],
-      ["next", "Chave do time no chaveiro e pasta do time selada"],
-      ["next", "Token antigo importado como agente"],
-    ]),
+    copying(c, "Falhou · etapas", "fail", "disco cheio: faltam 9 MiB em /data"),
     toast(c, "Falhou · nada", "sucesso", "Nada foi perdido", "O banco em texto claro continua sendo o que abre. O perfil e os códigos já valem; o Paprika segue sem cifra até tentar de novo."),
     button(c, "Falhou · tentar", "Tentar de novo"),
   ]);
@@ -115,20 +99,16 @@ function crypto(c, name, state) {
 }
 
 function settings(c) {
-  return page(c, "Segurança · cripto", "Segurança", "Segurança", "Senha, códigos de recuperação, verificação em duas etapas e sessões abertas.", [
+  return securityPage(c, "Segurança · cripto", [
     crypto(c, "Segurança · cripto · claro", "plain"),
     crypto(c, "Segurança · cripto · cópia", "copy"),
     crypto(c, "Segurança · cripto · ok", "ok"),
     wrapped("Segurança · cripto · nota", "Os três estados do bloco, que fica no topo da seção Segurança. O resto da seção (senha, códigos, 2FA, sessões) segue como está.", { color: c.muted, chars: 100 }),
-  ], 700, []);
+  ], 700);
 }
 
 function board(c) {
-  return col(`Migração · ${c.suffix}`, { gap: 28, pad: 32, fill: c.bg, radius: 16 }, [
-    col("Cabeçalho", { gap: 6 }, [
-      T("Cabeçalho · título", "Migração das imagens antigas (PAP-A-187)", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      wrapped("Cabeçalho · texto", "Para quem sobe uma versão nova com login sobre um banco em texto claro (as imagens até a 0.5). Mesmos passos da primeira configuração, mais um passo final que cifra. Os códigos e os passos opcionais (2FA, backup, agente) são os da prancha da primeira configuração.", { width: 1560, fontSize: 13, color: c.muted, chars: 230 }),
-    ]),
+  return authBoard(c, "Migração", "Migração das imagens antigas (PAP-A-187)", "Para quem sobe uma versão nova com login sobre um banco em texto claro (as imagens até a 0.5). Mesmos passos da primeira configuração, mais um passo final que cifra. Os códigos e os passos opcionais (2FA, backup, agente) são os da prancha da primeira configuração.", [
     h2(c, "Fluxo · título", "Primeiro acesso depois de atualizar"),
     row("Fluxo", { gap: 24, align: "start" }, [welcome(c), encryptStep(c), running(c)]),
     h2(c, "Fim · título", "Fim e falha"),
@@ -136,24 +116,16 @@ function board(c) {
     h2(c, "Painel · título", "Configurações › Segurança"),
     row("Painel", { gap: 24, align: "start" }, [
       settings(c),
-      card(c, "Regras", "Regras", "O que a migração faz e o que ela não faz.", [
-        note(c, "Regra 1", "1. Só começa no clique de Cifrar agora; até lá o banco em texto claro é o único que muda (perfil e agentes)."),
-        note(c, "Regra 2", "2. Ordem: cópia em texto claro (VACUUM INTO) → banco cifrado (VACUUM INTO pela VFS) → conferir → trocar o arquivo → chave do time e pasta selada → token antigo."),
-        note(c, "Regra 3", "3. Se parar no meio, o banco em texto claro continua o oficial; a tentativa seguinte recomeça do zero."),
-        note(c, "Regra 4", "4. A cópia em texto claro só some no clique de Apagar; o bloco em Segurança lembra dela até lá."),
-        note(c, "Regra 5", "5. Quem já usa --login com banco em texto claro cifra pelo botão em Segurança, com a senha."),
-        note(c, "Regra 6", "6. PAPRIKA_MCP_TOKEN vira um token de agente editor chamado \"Agente importado\" e continua aceito até ser revogado."),
-      ], 380),
+      rules(c, "O que a migração faz e o que ela não faz.", [
+        "Só começa no clique de Cifrar agora; até lá o banco em texto claro é o único que muda (perfil e agentes).",
+        "Ordem: cópia em texto claro (VACUUM INTO) → banco cifrado (VACUUM INTO pela VFS) → conferir → trocar o arquivo → chave do time e pasta selada → token antigo.",
+        "Se parar no meio, o banco em texto claro continua o oficial; a tentativa seguinte recomeça do zero.",
+        "A cópia em texto claro só some no clique de Apagar; o bloco em Segurança lembra dela até lá.",
+        "Quem já usa --login com banco em texto claro cifra pelo botão em Segurança, com a senha.",
+        "PAPRIKA_MCP_TOKEN vira um token de agente editor chamado \"Agente importado\" e continua aceito até ser revogado.",
+      ]),
     ]),
   ]);
 }
 
-const { pageId, roots } = await redrawBoardPage(
-  call,
-  "Login · migração",
-  ["dark", "light"].map((key) => ({ tree: board(THEMES[key]), label: `Migração ${THEMES[key].suffix}`, suffix: THEMES[key].suffix })),
-);
-console.log(textOf(await call("lint_design", { rootIds: roots.map((r) => r.id), issues: false })).slice(0, 3000));
-if (args.png === "sim") await saveBoardShots(call, "migration", roots, (r) => `migration-${r.suffix}.png`);
-console.log(JSON.stringify({ pageId, roots }));
-await close();
+await publishBoards(call, close, { page: "Login · migração", label: "Migração", ticket: "migration", board, png: args.png });

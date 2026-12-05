@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { boardArgs, col, connectBoard, redrawBoardPage, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
 import { card, note, STATUS, THEMES } from "./board-kit.mjs";
-import { button, claimLine, field, h2, mark, screen, steps, toast } from "./auth-kit.mjs";
+import { button, claimLine, field, h2, intro, mark, screen, toast } from "./auth-kit.mjs";
 
 const args = boardArgs("draw-first-setup.mjs --url <http://host:porta/mcp> --workspace <id> [--png sim]");
 const { call, close } = await connectBoard("first-setup", args.url, args.workspace);
@@ -18,12 +18,7 @@ const LIST = ["Perfil", "Códigos", "Agente"];
 
 function profileStep(c) {
   return screen(c, "Configuração · perfil", [
-    mark(c, "Perfil · marca"),
-    steps(c, "Perfil · passos", LIST, 0),
-    col("Perfil · textos", { w: "fill", gap: 6 }, [
-      T("Perfil · título", "Crie o perfil do dono", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      note(c, "Perfil · texto", "Este Paprika ainda não tem dono. A senha abre os seus dados sempre que ele reinicia; ninguém consegue recuperá-la por você."),
-    ]),
+    ...intro(c, "Perfil", "Crie o perfil do dono", "Este Paprika ainda não tem dono. A senha abre os seus dados sempre que ele reinicia; ninguém consegue recuperá-la por você.", LIST, 0),
     claimLine(c, "Perfil · reserva", "Configuração reservada para este navegador até 21:34."),
     field(c, "Perfil · nome", "Seu nome", "Leonardo"),
     field(c, "Perfil · senha", "Senha", "••••••••••••••••", { focus: true, eye: true }),
@@ -45,12 +40,7 @@ function codeGrid(c, name) {
 
 function codesStep(c) {
   return screen(c, "Configuração · códigos", [
-    mark(c, "Códigos · marca"),
-    steps(c, "Códigos · passos", LIST, 1),
-    col("Códigos · textos", { w: "fill", gap: 6 }, [
-      T("Códigos · título", "Guarde os códigos de recuperação", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      note(c, "Códigos · texto", "Cada código abre o Paprika uma vez se você esquecer a senha, e pede uma senha nova. Eles aparecem só agora."),
-    ]),
+    ...intro(c, "Códigos", "Guarde os códigos de recuperação", "Cada código abre o Paprika uma vez se você esquecer a senha, e pede uma senha nova. Eles aparecem só agora.", LIST, 1),
     codeGrid(c, "Códigos · grade"),
     row("Códigos · ações", { w: "fill", gap: 8 }, [
       button(c, "Códigos · copiar", "Copiar", "secondary"),
@@ -65,12 +55,7 @@ function codesStep(c) {
 
 function agentStep(c) {
   return screen(c, "Configuração · agente", [
-    mark(c, "Agente · marca"),
-    steps(c, "Agente · passos", LIST, 2),
-    col("Agente · textos", { w: "fill", gap: 6 }, [
-      T("Agente · título", "Conecte um agente (opcional)", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      note(c, "Agente · texto", "Crie a credencial do primeiro agente. Ela aparece uma vez; depois você cria, troca ou revoga em Configurações › Agentes."),
-    ]),
+    ...intro(c, "Agente", "Conecte um agente (opcional)", "Crie a credencial do primeiro agente. Ela aparece uma vez; depois você cria, troca ou revoga em Configurações › Agentes.", LIST, 2),
     field(c, "Agente · nome", "Nome do agente", "Claude no meu notebook"),
     col("Agente · config", { w: "fill", gap: 6 }, [
       T("Agente · config · rótulo", "Cole na configuração MCP do agente", { fontSize: 12, fontWeight: 600, color: c.ink }),
@@ -86,11 +71,7 @@ function agentStep(c) {
 
 function unlock(c) {
   return screen(c, "Destravar", [
-    mark(c, "Destravar · marca"),
-    col("Destravar · textos", { w: "fill", gap: 6 }, [
-      T("Destravar · título", "Este Paprika está travado", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      note(c, "Destravar · texto", "Ele reiniciou. Entre com a senha do dono para abrir os workspaces e liberar os agentes."),
-    ]),
+    ...intro(c, "Destravar", "Este Paprika está travado", "Ele reiniciou. Entre com a senha do dono para abrir os workspaces e liberar os agentes."),
     field(c, "Destravar · senha", "Senha", "••••••••••••••••", { focus: true, eye: true }),
     button(c, "Destravar · entrar", "Destravar"),
     button(c, "Destravar · código", "Esqueci a senha: usar um código de recuperação", "link"),
@@ -110,11 +91,7 @@ function unlockError(c) {
 
 function unlockCode(c) {
   return screen(c, "Destravar · código", [
-    mark(c, "Código · marca"),
-    col("Código · textos", { w: "fill", gap: 6 }, [
-      T("Código · título", "Use um código de recuperação", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      note(c, "Código · texto", "O código vale uma vez e você escolhe uma senha nova. As outras sessões abertas são encerradas."),
-    ]),
+    ...intro(c, "Código", "Use um código de recuperação", "O código vale uma vez e você escolhe uma senha nova. As outras sessões abertas são encerradas."),
     field(c, "Código · código", "Código de recuperação", "H8X1Z-D4N7Q-P3V6F-K2BTR", { mono: true }),
     field(c, "Código · nova", "Senha nova", "••••••••••••••", { focus: true, eye: true }),
     field(c, "Código · repetir", "Repita a senha nova", "••••••••••••••", { eye: true }),
@@ -132,11 +109,7 @@ function codesLeft(c) {
 
 function inProgress(c) {
   return screen(c, "Em andamento", [
-    mark(c, "Andamento · marca"),
-    col("Andamento · textos", { w: "fill", gap: 6 }, [
-      T("Andamento · título", "Configuração em andamento", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      note(c, "Andamento · texto", "Outro navegador começou a configurar este Paprika às 21:04, de 127.0.0.1. Termine por lá."),
-    ]),
+    ...intro(c, "Andamento", "Configuração em andamento", "Outro navegador começou a configurar este Paprika às 21:04, de 127.0.0.1. Termine por lá."),
     claimLine(c, "Andamento · prazo", "Se ninguém terminar até 21:34, reinicie o Paprika para começar de novo."),
     note(c, "Andamento · ajuda", "No Docker: docker compose restart paprika. No app desktop: feche e abra o app."),
   ]);
@@ -144,11 +117,7 @@ function inProgress(c) {
 
 function expired(c) {
   return screen(c, "Expirou", [
-    mark(c, "Expirou · marca"),
-    col("Expirou · textos", { w: "fill", gap: 6 }, [
-      T("Expirou · título", "O prazo da configuração acabou", { fontSize: 20, fontWeight: 700, color: c.ink }),
-      note(c, "Expirou · texto", "Por segurança, a primeira configuração vale 30 minutos. Nada foi gravado: reinicie o Paprika e abra esta página de novo."),
-    ]),
+    ...intro(c, "Expirou", "O prazo da configuração acabou", "Por segurança, a primeira configuração vale 30 minutos. Nada foi gravado: reinicie o Paprika e abra esta página de novo."),
     note(c, "Expirou · ajuda", "No Docker: docker compose restart paprika. No app desktop: feche e abra o app."),
     button(c, "Expirou · recarregar", "Já reiniciei: recarregar", "secondary"),
   ]);

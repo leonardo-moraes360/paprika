@@ -1,25 +1,10 @@
-import { col, row, T } from "./board-mcp.mjs";
-import { STATUS, THEMES } from "./board-kit.mjs";
-
-const ACTION = { dark: "#CC3A27", light: "#C4321F" };
+import { col, redrawBoardPage, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
+import { card, note, STATUS, THEMES } from "./board-kit.mjs";
+import { button as baseButton, toast as baseToast, page, wrapped } from "./settings-kit.mjs";
 
 export const h2 = (c, name, text) => T(name, text, { fontSize: 16, fontWeight: 700, color: c.ink });
 
-export const button = (c, name, label, kind = "primary", w = "fill") => {
-  const style =
-    kind === "primary"
-      ? { fill: c.accent, color: "#FFFFFF" }
-      : kind === "danger"
-        ? { fill: c.panel, color: c.danger, stroke: c.danger }
-        : kind === "off"
-          ? { fill: c.surface, color: c.muted, stroke: c.line }
-          : kind === "link"
-            ? { fill: "rgba(0,0,0,0)", color: c.link }
-            : { fill: c.surface, color: c.ink, stroke: c.line };
-  return row(name, { w, h: 36, pad: [0, 14, 0, 14], radius: 8, fill: style.fill, align: "center", ...(style.stroke ? { stroke: { color: style.stroke, width: 1 } } : {}) }, [
-    T(`${name} · rótulo`, label, { fontSize: 13, fontWeight: 700, color: style.color, ...(w === "fill" ? { width: "fill", textAlign: "center" } : {}) }),
-  ]);
-};
+export const button = (c, name, label, kind = "primary", w = "fill") => baseButton(c, name, label, kind, w, 36);
 
 export const field = (c, name, label, value, opts = {}) =>
   col(name, { w: "fill", gap: 6 }, [
@@ -31,14 +16,7 @@ export const field = (c, name, label, value, opts = {}) =>
     ...(opts.hint ? [T(`${name} · dica`, opts.hint, { width: "fill", fontSize: 11, lineHeight: 1.4, color: opts.error ? c.danger : c.muted })] : []),
   ]);
 
-export const toast = (c, name, status, title, text, chars = 40) =>
-  row(name, { w: "fill", gap: 10, pad: 12, radius: 10, fill: c.panel, stroke: { color: c.line, width: 1 }, align: "start", shadow: { x: 0, y: 6, blur: 18, color: c.shadow } }, [
-    { type: "rect", name: `${name} · barra`, width: 4, height: 40, radius: 2, fill: STATUS[status] },
-    col(`${name} · textos`, { w: "fill", gap: 4 }, [
-      T(`${name} · título`, title, { width: "fill", fontSize: 13, fontWeight: 700, color: c.ink }),
-      T(`${name} · descrição`, text, { width: "fill", height: Math.ceil(text.length / chars) * 17, fontSize: 12, lineHeight: 1.4, color: c.muted }),
-    ]),
-  ]);
+export const toast = (c, name, status, title, text, chars = 40) => baseToast(c, name, status, title, text, chars);
 
 export const mark = (c, name) =>
   row(name, { gap: 8 }, [
@@ -87,6 +65,39 @@ export function progress(c, name, items) {
     ])));
 }
 
-for (const key of ["dark", "light"]) THEMES[key].accent = ACTION[key];
-Object.assign(THEMES.dark, { link: "#4CC7D8", danger: "#F27D72" });
-Object.assign(THEMES.light, { link: "#0B6F7C", danger: "#B3342A" });
+
+export const authBoard = (c, name, title, text, kids) =>
+  col(`${name} · ${c.suffix}`, { gap: 28, pad: 32, fill: c.bg, radius: 16 }, [
+    col("Cabeçalho", { gap: 6 }, [
+      T("Cabeçalho · título", title, { fontSize: 20, fontWeight: 700, color: c.ink }),
+      wrapped("Cabeçalho · texto", text, { width: 1560, fontSize: 13, color: c.muted, chars: 230 }),
+    ]),
+    ...kids,
+  ]);
+
+export const rules = (c, subtitle, list, w = 380) =>
+  card(c, "Regras", "Regras", subtitle, list.map((text, i) => note(c, `Regra ${i + 1}`, `${i + 1}. ${text}`)), w);
+
+export async function publishBoards(call, close, { page, label, ticket, board, png, lint = 1500 }) {
+  const { pageId, roots } = await redrawBoardPage(
+    call,
+    page,
+    ["dark", "light"].map((key) => ({ tree: board(THEMES[key]), label: `${label} ${THEMES[key].suffix}`, suffix: THEMES[key].suffix })),
+  );
+  console.log(textOf(await call("lint_design", { rootIds: roots.map((r) => r.id), issues: false })).slice(0, lint));
+  if (png === "sim") await saveBoardShots(call, ticket, roots, (r) => `${ticket}-${r.suffix}.png`);
+  console.log(JSON.stringify({ pageId, roots }));
+  await close();
+}
+
+export const intro = (c, name, title, text, list, current) => [
+  mark(c, `${name} · marca`),
+  ...(list ? [steps(c, `${name} · passos`, list, current)] : []),
+  col(`${name} · textos`, { w: "fill", gap: 6 }, [
+    T(`${name} · título`, title, { fontSize: 20, fontWeight: 700, color: c.ink }),
+    note(c, `${name} · texto`, text),
+  ]),
+];
+
+export const securityPage = (c, name, kids, w) =>
+  page(c, name, "Segurança", "Segurança", "Senha, códigos de recuperação, verificação em duas etapas e sessões abertas.", kids, w, []);
