@@ -20,7 +20,7 @@ export const toast = (c, name, status, title, text, chars = 52) =>
     ]),
   ]);
 
-export const button = (c, name, label, kind = "primary", w) => {
+export const button = (c, name, label, kind = "primary", w, h = 32) => {
   const style =
     kind === "primary"
       ? { fill: c.accent, color: "#FFFFFF" }
@@ -31,7 +31,7 @@ export const button = (c, name, label, kind = "primary", w) => {
           : kind === "link"
             ? { fill: "rgba(0,0,0,0)", color: c.link }
             : { fill: c.surface, color: c.ink, stroke: c.line };
-  return row(name, { ...(w ? { w } : {}), h: 32, pad: [0, 14, 0, 14], radius: 8, fill: style.fill, align: "center", ...(style.stroke ? { stroke: { color: style.stroke, width: 1 } } : {}) }, [
+  return row(name, { ...(w ? { w } : {}), h, pad: [0, 14, 0, 14], radius: 8, fill: style.fill, align: "center", ...(style.stroke ? { stroke: { color: style.stroke, width: 1 } } : {}) }, [
     T(`${name} · rótulo`, label, { fontSize: 13, fontWeight: 700, color: style.color, ...(w === "fill" ? { width: "fill", textAlign: "center" } : {}) }),
   ]);
 };
