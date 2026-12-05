@@ -17,6 +17,7 @@ import (
 
 	"github.com/leonardo-moraes360/paprika/server/internal/backup"
 	"github.com/leonardo-moraes360/paprika/server/internal/fonts"
+	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
 	"github.com/leonardo-moraes360/paprika/server/internal/render"
 	"github.com/leonardo-moraes360/paprika/server/internal/server"
 	"github.com/leonardo-moraes360/paprika/server/internal/team"
@@ -278,8 +279,13 @@ func (r *serverRun) scheduleBackup(o serveOptions, dbPath string) error {
 		Every:       o.BackupEvery,
 		Retention:   backup.DefaultRetention,
 		Source:      backup.Source{DB: dbPath, Keys: dbPath + ".keys", TeamDir: teamDir, Version: server.Version},
-		Recipient:   func() (*age.HybridRecipient, error) { return backupRecipient(dbPath, backup.KeyPath(dbPath)) },
-		Log:         logf,
+		Recipient: func() (*age.HybridRecipient, error) {
+			if o.Login && !keystore.Exists(dbPath+".keys") {
+				return nil, fmt.Errorf("%w: o Paprika ainda não tem dono; o primeiro backup sai depois da primeira configuração", backup.ErrNotReady)
+			}
+			return backupRecipient(dbPath, backup.KeyPath(dbPath))
+		},
+		Log: logf,
 	}
 	logf(fmt.Sprintf("backup: automático para %s a cada %s", dest, o.BackupEvery))
 	return nil

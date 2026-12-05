@@ -32,6 +32,17 @@ export type TeamSummary = {
   agentCap: "editor" | "commenter" | "viewer" | null;
 };
 
+/** `GET /api/backup/status`; `configured: false` without `serve --backup-to`. */
+export type BackupStatus = {
+  configured: boolean;
+  destination?: string;
+  everySeconds?: number;
+  retention?: { daily: number; weekly: number };
+  running: boolean;
+  next?: string;
+  last?: { at: string; ok: boolean; file?: string; size?: number; error?: string };
+};
+
 export type SettingsProps = {
   section: SettingsSection;
   onSectionChange: (section: SettingsSection) => void;
@@ -59,5 +70,11 @@ export type SettingsProps = {
   /** `undefined` while unknown; `null` when the server runs without `--team`; `team: null` when there is no team yet. */
   team?: { team: TeamSummary | null } | null;
   onOpenWorkspaces: () => void;
+  /** `undefined` while loading. */
+  backup?: BackupStatus;
+  backupError?: string | null;
+  onBackupNow: () => Promise<Outcome>;
+  /** Where the backup docs live, for "How to set it up". */
+  backupDocsUrl: string;
   now?: number;
 };

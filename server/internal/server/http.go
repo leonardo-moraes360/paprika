@@ -44,6 +44,7 @@ type HTTPOptions struct {
 
 type BackupStatus interface {
 	BackupStatus() any
+	BackupNow() (any, error)
 }
 
 type TeamRoutes interface {
@@ -477,6 +478,22 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			return
 		}
 		send(c.Writer, 200, opts.Backup.BackupStatus(), "")
+	})
+	engine.Any("/api/backup/run", func(c *gin.Context) {
+		if c.Request.Method != http.MethodPost {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		if opts.Backup == nil {
+			send(c.Writer, 409, errBody("no backup schedule: start the server with --backup-to"), "")
+			return
+		}
+		status, err := opts.Backup.BackupNow()
+		if err != nil {
+			send(c.Writer, 409, errBody(err.Error()), "")
+			return
+		}
+		send(c.Writer, 202, status, "")
 	})
 	engine.Any("/api/document", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {

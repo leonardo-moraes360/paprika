@@ -130,3 +130,35 @@ func TestStatusWithoutSchedule(t *testing.T) {
 		t.Errorf("status = %+v", st)
 	}
 }
+
+func TestRunNowAdvancesTheSchedule(t *testing.T) {
+	f := newFixture(t)
+	dir := filepath.Join(f.dir, "auto")
+	earlier := time.Date(2026, 12, 4, 23, 0, 0, 0, time.UTC)
+	_, err := Create(context.Background(), f.source(), f.id.Recipient(), dir, earlier)
+	must(t, err)
+	now := earlier.Add(2 * time.Hour)
+	s := &Schedule{
+		Destination: Dir(dir),
+		Every:       24 * time.Hour,
+		Retention:   DefaultRetention,
+		Source:      f.source(),
+		Recipient:   func() (*age.HybridRecipient, error) { return f.id.Recipient(), nil },
+		Now:         func() time.Time { return now },
+	}
+	go s.Run(t.Context())
+	waitFor(t, s, func(st Status) bool { return st.Next != nil })
+	must(t, s.RunNow())
+	if err := s.RunNow(); !errors.Is(err, ErrRunning) {
+		t.Errorf("second RunNow: %v", err)
+	}
+	st := waitFor(t, s, func(st Status) bool { return !st.Running && st.Last != nil && st.Last.At.Equal(now) })
+	if !st.Last.OK || !st.Next.Equal(now.Add(24*time.Hour)) {
+		t.Errorf("status = %+v / %+v", st, st.Last)
+	}
+	archives, err := List(dir)
+	must(t, err)
+	if len(archives) != 2 {
+		t.Errorf("archives = %+v", archives)
+	}
+}
