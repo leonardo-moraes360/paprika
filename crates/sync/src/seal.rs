@@ -175,7 +175,7 @@ mod tests {
         let err = plain.read("team.json").unwrap_err().to_string();
         assert!(err.contains("team data key"), "{err}");
         assert!(
-            Disk::sealed(dir.path(), &[2u8; 32])
+            Disk::sealed(dir.path(), &random_key())
                 .read("team.json")
                 .is_err()
         );
