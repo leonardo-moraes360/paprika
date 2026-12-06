@@ -277,4 +277,15 @@ export const BUDGETS: Record<string, Budget> = {
     enforce: true,
     ticket: "PAP-A-191",
   },
+  spriteReframeMs: {
+    id: "spriteReframeMs",
+    scenario: "sprite",
+    label: "reframeSpriteOps (1.5× bottom) across 256×256, 8 layers × 24 frames (median of 5 runs)",
+    unit: "ms",
+    kind: "exact",
+    limit: 10,
+    today: "<1 ms median in Node on worst-case 256×256 8-layer × 24-frame sprite (zero-reencode integer cel shift fast path)",
+    enforce: true,
+    ticket: "PAP-A-192",
+  },
 };

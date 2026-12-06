@@ -315,4 +315,101 @@ func registerAnimTools(k spriteToolKit) {
 			jsonv.NewObject("type", "text", "text", summary),
 		}, "structuredContent", sc), nil
 	})
+
+	k.add("reframe_sprite", z.Object(
+		z.Field{Name: "id", Schema: z.String().Min(1)},
+		z.Field{Name: "scale", Schema: z.Optional(z.Number().Min(1).Max(3))},
+		z.Field{Name: "square", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "gridWidth", Schema: z.Optional(z.Int().Min(1).Max(core.SpriteMaxGrid))},
+		z.Field{Name: "gridHeight", Schema: z.Optional(z.Int().Min(1).Max(core.SpriteMaxGrid))},
+		z.Field{Name: "anchor", Schema: z.Optional(z.Enum("center", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"))},
+		z.Field{Name: "fill", Schema: z.Optional(z.Union(z.Int().Min(0).Max(core.SpriteMaxPalette-1), z.String().Min(1).Max(64)))},
+		z.Field{Name: "fillLayerId", Schema: z.Optional(z.String().Min(1))},
+		z.Field{Name: "allowCrop", Schema: z.Optional(z.Bool())},
+		label(), batch(), workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		doc, err := k.docOf(a)
+		if err != nil {
+			return nil, err
+		}
+		sprite, err := spriteOf(doc, a.Str("id"))
+		if err != nil {
+			return nil, err
+		}
+		id := sprite.Str("id")
+		opts := core.ReframeSpriteOptions{
+			Anchor:    a.Str("anchor"),
+			AllowCrop: a.Bool("allowCrop"),
+		}
+		if a.Has("scale") {
+			v := a.Num("scale")
+			opts.Scale = &v
+		}
+		if a.Has("square") {
+			v := a.Bool("square")
+			opts.Square = &v
+		}
+		if a.Has("gridWidth") {
+			v := int(a.Num("gridWidth"))
+			opts.GridWidth = &v
+		}
+		if a.Has("gridHeight") {
+			v := int(a.Num("gridHeight"))
+			opts.GridHeight = &v
+		}
+		if fv, ok := a.Get("fill"); ok && fv != nil {
+			if fs, ok := fv.(string); ok && (fs == "transparent" || fs == ".") {
+				opts.Fill = &core.SpriteReframeFill{Kind: "transparent"}
+			} else if ok && fs == "edge-extend" {
+				opts.Fill = &core.SpriteReframeFill{Kind: "edge-extend", LayerID: a.Str("fillLayerId")}
+			} else {
+				bpp := core.SpriteBytesPerPixel(sprite)
+				var transp []byte
+				if bpp == 4 {
+					transp = []byte{0, 0, 0, 0}
+				} else if tv, ok := sprite.Get("transparentIndex"); ok && tv != nil {
+					transp = []byte{byte(tv.(float64))}
+				}
+				val, err := (spriteTarget{sprite: sprite, bpp: bpp, transparent: transp}).colorValue(doc, fv)
+				if err != nil {
+					return nil, fmt.Errorf("fill: %w", err)
+				}
+				opts.Fill = &core.SpriteReframeFill{Kind: "color", Value: val, LayerID: a.Str("fillLayerId")}
+			}
+		} else if a.Has("fillLayerId") {
+			return nil, fmt.Errorf("fillLayerId requires a non-transparent fill (palette index, color or \"edge-extend\")")
+		}
+
+		plan, err := core.ReframeSpriteOps(doc, id, opts)
+		if err != nil {
+			return nil, err
+		}
+		var head WorkspaceHead
+		if len(plan.Ops) > 0 {
+			_, head, err = k.applyHere(a, plan.Ops, spriteArgLabel(a, "reframe sprite"))
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			head = WorkspaceHead{Doc: doc}
+		}
+		out := jsonv.NewObject(
+			"created", []any{},
+			"version", float64(head.Version),
+			"spriteId", id,
+			"oldWidth", float64(plan.OldWidth),
+			"oldHeight", float64(plan.OldHeight),
+			"newWidth", float64(plan.NewWidth),
+			"newHeight", float64(plan.NewHeight),
+			"offsetX", float64(plan.OffsetX),
+			"offsetY", float64(plan.OffsetY),
+			"shiftedLayers", jsonv.FromGo(plan.ShiftedLayers),
+			"shiftedRootBones", jsonv.FromGo(plan.ShiftedRootBones),
+			"croppedPixels", float64(plan.CroppedPixels),
+		)
+		if len(plan.Ops) > 0 {
+			k.stamp(out, head)
+		}
+		return resultWithRoots(out, head.Doc, []string{id}), nil
+	})
 }
