@@ -1741,6 +1741,11 @@ describe("API: MCP", () => {
       showRig: true,
     });
     expect(prev.structuredContent.staticTransitions).toEqual([{ step: 1, fromFrame: 0, toFrame: 1 }]);
+    expect(prev.structuredContent.clippedEdges).toEqual([]);
+    expect(prev.structuredContent.pivotDrift).toMatchObject({ baseYMin: 2, baseYMax: 2, baseYRange: 0, maxCenterStep: 2 });
+    expect(prev.structuredContent.areaStability).toMatchObject({ emptyFrames: [], minArea: 2, maxArea: 2, areaRatio: 1, heightRatio: 1 });
+    expect(prev.structuredContent.paletteFlicker).toMatchObject({ oscillatingPixels: 0, singleFrameColorCount: 0 });
+    expect(prev.structuredContent.loopSeam).toMatchObject({ fromFrame: 1, toFrame: 0, changedPixels: 0, changedRatio: 0 });
     expect(prev.content.some((b) => b.type === "image" && b.mimeType === "image/png")).toBe(true);
 
     const godot = (await call(client, "export_sprite", { id: spriteId, format: "sheet", json: "godot", scale: 2 })) as WithStruct;

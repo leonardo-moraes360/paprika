@@ -457,6 +457,20 @@
       },
       {
         "title": [
+          "ADR 0024: Deterministic pixel art animation toolkit (Layer 1)",
+          "ADR 0024: Kit determinístico de animação em pixel art (Camada 1)"
+        ],
+        "src": [
+          "docs/en-US/adr/0024-pixel-art-animation-toolkit.md",
+          "docs/pt-BR/adr/0024-kit-animacao-pixel-art.md"
+        ],
+        "out": [
+          "adr/0024-pixel-art-animation-toolkit.html",
+          "adr/0024-kit-animacao-pixel-art.html"
+        ]
+      },
+      {
+        "title": [
           "Research: Paper MCP 0.5.19",
           "Pesquisa: MCP do Paper 0.5.19"
         ],

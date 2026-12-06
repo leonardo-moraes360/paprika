@@ -3,6 +3,7 @@ import {
   applyOps,
   createDocument,
   encodeCel,
+  spriteAuditAnimation,
   spriteOnionFrameDoc,
   spriteOnionRaster,
   spritePlayOrder,
@@ -197,11 +198,188 @@ describe("spriteOnionRaster & spriteOnionFrameDoc", () => {
     expect(viaDoc.data).toEqual(direct.data);
   });
 
+  it("omits current frame pixels when includeCurrent=false", () => {
+    const doc = makeAnimDoc();
+    const r = spriteOnionRaster(doc, "hero", 1, {
+      before: 1,
+      after: 1,
+      opacity: 0.5,
+      tint: true,
+      includeCurrent: false,
+    });
+    const px = (x: number) => [...r.data.slice(x * 4, x * 4 + 4)];
+    // x=0 (before) and x=2 (after) keep ghosts; x=1 (current) stays transparent
+    expect(px(0)[3]).toBe(128);
+    expect(px(1)).toEqual([0, 0, 0, 0]);
+    expect(px(2)[3]).toBe(128);
+    expect(px(3)).toEqual([0, 0, 0, 0]);
+
+    // When no ghosts are drawn (before=0, after=0), includeCurrent=false returns blank transparent raster
+    const blank = spriteOnionRaster(doc, "hero", 1, { before: 0, after: 0, includeCurrent: false });
+    expect(blank.data.every((b) => b === 0)).toBe(true);
+  });
+
   it("validates options with clear errors", () => {
     const doc = makeAnimDoc();
     expect(() => spriteOnionRaster(doc, "hero", 0, { before: 9 })).toThrow("onion.before");
     expect(() => spriteOnionRaster(doc, "hero", 0, { after: -1 })).toThrow("onion.after");
     expect(() => spriteOnionRaster(doc, "hero", 0, { opacity: 0.01 })).toThrow("onion.opacity");
     expect(() => spriteOnionRaster(doc, "hero", 0, { beforeColor: "red" })).toThrow("onion.beforeColor");
+  });
+});
+
+describe("spriteAuditAnimation", () => {
+  function makeAuditDoc() {
+    const cel = (x: number, y: number, w: number, h: number, px: number[]) => ({
+      x,
+      y,
+      w,
+      h,
+      data: encodeCel(Uint8Array.from(px), 1),
+    });
+    return applyOps(createDocument("Audit", "aud1"), [
+      {
+        op: "create",
+        node: {
+          type: "sprite",
+          id: "hero",
+          name: "Hero",
+          width: 32,
+          height: 32,
+          gridWidth: 4,
+          gridHeight: 4,
+          palette: [
+            { color: "#00000000" },
+            { color: "#ff0000" },
+            { color: "#00ff00" },
+            { color: "#0000ff" },
+          ],
+          frames: [
+            { duration: 100 },
+            { duration: 100 },
+            { duration: 100 },
+            { duration: 100 },
+          ],
+          tags: [
+            { name: "cycle", from: 0, to: 2, direction: "forward" },
+            { name: "ping", from: 0, to: 2, direction: "pingpong" },
+            { name: "oneshot", from: 0, to: 2, direction: "forward", repeat: 1 },
+          ],
+          children: [
+            {
+              type: "sprite_layer",
+              id: "base",
+              cels: {
+                // frame 0: (1,1)=red, (1,2)=red (area 2, height 2, baseY 2, interior)
+                "0": cel(1, 1, 1, 2, [1, 1]),
+                // frame 1: (1,1)=green (flickers A->B->A at (1,1)), (1,2)=red, (3,3)=blue (touches right+bottom, single-frame color, baseY 3, area 3, height 3)
+                "1": cel(1, 1, 3, 3, [2, 0, 0, 1, 0, 0, 0, 0, 3]),
+                // frame 2: identical to frame 0 except shifted? Keep (1,1)=red, (1,2)=red so (1,1) oscillates red->green->red
+                "2": cel(1, 1, 1, 2, [1, 1]),
+                // frame 3: empty
+              },
+            },
+          ],
+        } as never,
+      },
+    ]).doc;
+  }
+
+  it("reports clippedEdges, pivotDrift, areaStability, paletteFlicker, and loopSeam", () => {
+    const doc = makeAuditDoc();
+    const audit = spriteAuditAnimation(doc, "hero", { tag: "cycle" });
+    expect(audit.frames).toEqual([0, 1, 2]);
+    expect(audit.staticTransitions).toEqual([]);
+    expect(audit.clippedEdges).toEqual([{ frame: 1, edges: ["right", "bottom"] }]);
+    expect(audit.pivotDrift.baseYMin).toBe(2);
+    expect(audit.pivotDrift.baseYMax).toBe(3);
+    expect(audit.pivotDrift.baseYRange).toBe(1);
+    expect(audit.pivotDrift.maxCenterStep).toBeGreaterThan(0);
+    expect(audit.pivotDrift.maxCenterStepIndex).toBe(1);
+    expect(audit.areaStability).toEqual({
+      emptyFrames: [],
+      minArea: 2,
+      maxArea: 3,
+      areaRatio: 0.6667,
+      minHeight: 2,
+      maxHeight: 3,
+      heightRatio: 0.6667,
+    });
+    // (1,1) oscillated red -> green -> red across distinct frames 0 -> 1 -> 2
+    expect(audit.paletteFlicker.oscillatingPixels).toBe(1);
+    expect(audit.paletteFlicker.singleFrameColorCount).toBe(2);
+    expect(audit.paletteFlicker.singleFrameColors).toEqual(["#0000ff", "#00ff00"]);
+    // cycle loops 2 -> 0, and frames 2 and 0 are identical -> perfect loop seam!
+    expect(audit.loopSeam).toEqual({
+      fromFrame: 2,
+      toFrame: 0,
+      changedPixels: 0,
+      changedRatio: 0,
+      baseYDelta: 0,
+      centerDelta: 0,
+    });
+  });
+
+  it("omits loopSeam for non-looping tags and tracks emptyFrames", () => {
+    const doc = makeAuditDoc();
+    const oneshot = spriteAuditAnimation(doc, "hero", { tag: "oneshot" });
+    expect(oneshot.loopSeam).toBeNull();
+
+    const full = spriteAuditAnimation(doc, "hero");
+    expect(full.areaStability.emptyFrames).toEqual([3]);
+    expect(full.loopSeam).toEqual({
+      fromFrame: 3,
+      toFrame: 0,
+      changedPixels: 2,
+      changedRatio: 1,
+      baseYDelta: 0,
+      centerDelta: 0,
+    });
+  });
+
+  it("does not flag pingpong turnarounds as palette flicker", () => {
+    const cel = (idx: number) => ({
+      x: 1,
+      y: 1,
+      w: 1,
+      h: 1,
+      data: encodeCel(Uint8Array.of(idx), 1),
+    });
+    const doc = applyOps(createDocument("Ping", "p1"), [
+      {
+        op: "create",
+        node: {
+          type: "sprite",
+          id: "s",
+          width: 16,
+          height: 16,
+          gridWidth: 4,
+          gridHeight: 4,
+          palette: [{ color: "#00000000" }, { color: "#ff0000" }, { color: "#00ff00" }, { color: "#0000ff" }],
+          frames: [{ duration: 100 }, { duration: 100 }, { duration: 100 }],
+          tags: [{ name: "ping", from: 0, to: 2, direction: "pingpong" }],
+          children: [
+            {
+              type: "sprite_layer",
+              id: "l",
+              // 0=red, 1=green, 2=blue; pingpong plays [0,1,2,1] -> 1->2->1 is reversal, NOT flicker
+              cels: { "0": cel(1), "1": cel(2), "2": cel(3) },
+            },
+          ],
+        } as never,
+      },
+    ]).doc;
+    const audit = spriteAuditAnimation(doc, "s", { tag: "ping" });
+    expect(audit.frames).toEqual([0, 1, 2, 1]);
+    expect(audit.paletteFlicker.oscillatingPixels).toBe(0);
+    // loopSeam checks 1 -> 0 (green -> red)
+    expect(audit.loopSeam).toEqual({
+      fromFrame: 1,
+      toFrame: 0,
+      changedPixels: 1,
+      changedRatio: 1,
+      baseYDelta: 0,
+      centerDelta: 0,
+    });
   });
 });

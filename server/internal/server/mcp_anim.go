@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -204,51 +203,16 @@ func registerAnimTools(k spriteToolKit) {
 			return nil, err
 		}
 
-		// Compute static transitions along the playback sequence.
-		framesToCheck := seq.Frames
-		if !playOrder {
-			if seq.Tag != nil {
-				framesToCheck = make([]int, 0, seq.Tag.To-seq.Tag.From+1)
-				for i := seq.Tag.From; i <= seq.Tag.To && i < len(sprite.Arr("frames")); i++ {
-					framesToCheck = append(framesToCheck, i)
-				}
-			} else {
-				framesToCheck = make([]int, len(sprite.Arr("frames")))
-				for i := range framesToCheck {
-					framesToCheck[i] = i
-				}
-			}
+		// Compute deterministic temporal audit diagnostics along the inspected sequence (ADR 0024).
+		audit, err := core.SpriteAuditAnimation(doc, id, core.SpriteAuditOptions{
+			Tag:       tag,
+			PlayOrder: &playOrder,
+		})
+		if err != nil {
+			return nil, err
 		}
-		rasters := map[int][]byte{}
-		rasterBytes := func(f int) ([]byte, error) {
-			if b, ok := rasters[f]; ok {
-				return b, nil
-			}
-			r, err := core.SpriteRaster(doc, id, float64(f))
-			if err != nil {
-				return nil, err
-			}
-			rasters[f] = r.Data
-			return r.Data, nil
-		}
-		staticTransitions := []any{}
-		for i := 1; i < len(framesToCheck); i++ {
-			aBytes, err := rasterBytes(framesToCheck[i-1])
-			if err != nil {
-				return nil, err
-			}
-			bBytes, err := rasterBytes(framesToCheck[i])
-			if err != nil {
-				return nil, err
-			}
-			if bytes.Equal(aBytes, bBytes) {
-				staticTransitions = append(staticTransitions, jsonv.NewObject(
-					"step", float64(i),
-					"fromFrame", float64(framesToCheck[i-1]),
-					"toFrame", float64(framesToCheck[i]),
-				))
-			}
-		}
+		auditObj := audit.ToObject()
+		framesToCheck := audit.Frames
 
 		// Summarize all tags on the sprite.
 		tagsOut := []any{}
@@ -281,10 +245,9 @@ func registerAnimTools(k spriteToolKit) {
 			tagsOut = append(tagsOut, to)
 		}
 
-		framesOut := make([]any, len(framesToCheck))
-		for i, f := range framesToCheck {
-			framesOut[i] = float64(f)
-		}
+		framesOut := auditObj.Arr("frames")
+		staticTransitions := auditObj.Arr("staticTransitions")
+		loopSeamVal, _ := auditObj.Get("loopSeam")
 		sc := jsonv.NewObject(
 			"spriteId", id,
 			"width", float64(res.Width),
@@ -299,6 +262,11 @@ func registerAnimTools(k spriteToolKit) {
 			"showRig", showRig,
 			"tags", tagsOut,
 			"staticTransitions", staticTransitions,
+			"clippedEdges", auditObj.Arr("clippedEdges"),
+			"pivotDrift", auditObj.Obj("pivotDrift"),
+			"areaStability", auditObj.Obj("areaStability"),
+			"paletteFlicker", auditObj.Obj("paletteFlicker"),
+			"loopSeam", loopSeamVal,
 		)
 		if seq.Repeat != nil {
 			sc.Set("repeat", float64(*seq.Repeat))
@@ -324,6 +292,15 @@ func registerAnimTools(k spriteToolKit) {
 		}
 		if len(staticTransitions) > 0 {
 			summary += fmt.Sprintf(", %d static transition(s)", len(staticTransitions))
+		}
+		if len(audit.ClippedEdges) > 0 {
+			summary += fmt.Sprintf(", %d clipped frame(s)", len(audit.ClippedEdges))
+		}
+		if audit.PaletteFlicker.OscillatingPixels > 0 {
+			summary += fmt.Sprintf(", %d flickering pixel(s)", audit.PaletteFlicker.OscillatingPixels)
+		}
+		if audit.PivotDrift.BaseYRange > 0 {
+			summary += fmt.Sprintf(", baseY drift %d px", audit.PivotDrift.BaseYRange)
 		}
 		if rel := a.Str("path"); rel != "" {
 			abs, err := writeScreenshot(k.dbPath(), rel, pngData)

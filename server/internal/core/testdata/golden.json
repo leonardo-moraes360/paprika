@@ -3651,6 +3651,104 @@
    {
     "doc": "sprites",
     "id": "hero",
+    "frame": 1,
+    "options": {
+     "before": 1,
+     "after": 1,
+     "opacity": 0.35,
+     "tint": true,
+     "includeCurrent": false
+    },
+    "result": {
+     "width": 4,
+     "height": 2,
+     "data": [
+      146,
+      19,
+      137,
+      45,
+      236,
+      19,
+      47,
+      89,
+      236,
+      19,
+      47,
+      89,
+      189,
+      36,
+      87,
+      118,
+      146,
+      109,
+      47,
+      45,
+      112,
+      135,
+      205,
+      45,
+      0,
+      0,
+      0,
+      0,
+      99,
+      36,
+      177,
+      118
+     ]
+    }
+   },
+   {
+    "doc": "sprites",
+    "id": "hero",
+    "frame": 0,
+    "options": {
+     "before": 0,
+     "after": 0,
+     "includeCurrent": false
+    },
+    "result": {
+     "width": 4,
+     "height": 2,
+     "data": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   {
+    "doc": "sprites",
+    "id": "hero",
     "frame": 0,
     "options": {
      "before": 2,
@@ -4429,6 +4527,308 @@
      "tint": true
     },
     "html": "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Teste</title>\n<style>html,body{margin:0;padding:0}body{position:relative;width:96px;height:96px;background:#ffffff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}</style>\n</head><body><img data-paprika-id=\"puppet\" data-paprika-type=\"sprite\" data-name=\"Puppet\" style=\"box-sizing:border-box;position:absolute;left:0px;top:0px;width:96px;flex-shrink:0;height:96px;object-fit:fill;image-rendering:pixelated;display:block\" src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAYAAABWdVznAAACV0lEQVR4AQFMArP9AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABpVKtmaVSrZmlUq2ZpVKtmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkODo+U5Nf/lOTX/5Tk1/+U5Nf8jcOlmMHmxZgAAAAAAAAAAAAAAAAAAAAAAAAAAAJZDg6PlOTX/AAAAAJZDg6PlOTX/UF/Bo11oiqMAAAAAAAAAAAAAAAAAAAAAAAAAAACWQ4Oj5Tk1/2lUq2aWQ4Oj5Tk1/6lLSGapS0hmAAAAAAAAAAAAAAAAAAAAAAAAAAAA4idBZuU5Nf/lOTX/5Tk1/+U5Nf8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHojl/x6I5f8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEOgR/8eiOX/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABDoEf/Q6BH/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXrZJjhyjcDgAAAAASUVORK5CYII=\" alt=\"Puppet\"></body></html>"
+   }
+  ],
+  "audits": [
+   {
+    "doc": "sprites",
+    "id": "hero",
+    "options": {},
+    "result": {
+     "frames": [
+      0,
+      1,
+      2
+     ],
+     "staticTransitions": [],
+     "clippedEdges": [
+      {
+       "frame": 0,
+       "edges": [
+        "top",
+        "right",
+        "bottom",
+        "left"
+       ]
+      },
+      {
+       "frame": 1,
+       "edges": [
+        "top",
+        "right",
+        "bottom",
+        "left"
+       ]
+      },
+      {
+       "frame": 2,
+       "edges": [
+        "top",
+        "right",
+        "bottom"
+       ]
+      }
+     ],
+     "pivotDrift": {
+      "baseYMin": 1,
+      "baseYMax": 1,
+      "baseYRange": 0,
+      "maxCenterStep": 0.5963,
+      "maxCenterStepIndex": 2
+     },
+     "areaStability": {
+      "emptyFrames": [],
+      "minArea": 3,
+      "maxArea": 6,
+      "areaRatio": 0.5,
+      "minHeight": 2,
+      "maxHeight": 2,
+      "heightRatio": 1
+     },
+     "paletteFlicker": {
+      "oscillatingPixels": 0,
+      "singleFrameColorCount": 2,
+      "singleFrameColors": [
+       "#fac89680",
+       "#ff000080"
+      ]
+     },
+     "loopSeam": {
+      "fromFrame": 2,
+      "toFrame": 0,
+      "changedPixels": 7,
+      "changedRatio": 1,
+      "baseYDelta": 0,
+      "centerDelta": 0.8975
+     }
+    }
+   },
+   {
+    "doc": "sprites",
+    "id": "hero",
+    "options": {
+     "tag": "walk"
+    },
+    "result": {
+     "frames": [
+      1,
+      0
+     ],
+     "staticTransitions": [],
+     "clippedEdges": [
+      {
+       "frame": 0,
+       "edges": [
+        "top",
+        "right",
+        "bottom",
+        "left"
+       ]
+      },
+      {
+       "frame": 1,
+       "edges": [
+        "top",
+        "right",
+        "bottom",
+        "left"
+       ]
+      }
+     ],
+     "pivotDrift": {
+      "baseYMin": 1,
+      "baseYMax": 1,
+      "baseYRange": 0,
+      "maxCenterStep": 0.3073,
+      "maxCenterStepIndex": 1
+     },
+     "areaStability": {
+      "emptyFrames": [],
+      "minArea": 5,
+      "maxArea": 6,
+      "areaRatio": 0.8333,
+      "minHeight": 2,
+      "maxHeight": 2,
+      "heightRatio": 1
+     },
+     "paletteFlicker": {
+      "oscillatingPixels": 0,
+      "singleFrameColorCount": 1,
+      "singleFrameColors": [
+       "#0000ff80"
+      ]
+     },
+     "loopSeam": {
+      "fromFrame": 0,
+      "toFrame": 1,
+      "changedPixels": 1,
+      "changedRatio": 0.1667,
+      "baseYDelta": 0,
+      "centerDelta": 0.3073
+     }
+    }
+   },
+   {
+    "doc": "sprites",
+    "id": "hero",
+    "options": {
+     "tag": "walk",
+     "playOrder": false
+    },
+    "result": {
+     "frames": [
+      0,
+      1
+     ],
+     "staticTransitions": [],
+     "clippedEdges": [
+      {
+       "frame": 0,
+       "edges": [
+        "top",
+        "right",
+        "bottom",
+        "left"
+       ]
+      },
+      {
+       "frame": 1,
+       "edges": [
+        "top",
+        "right",
+        "bottom",
+        "left"
+       ]
+      }
+     ],
+     "pivotDrift": {
+      "baseYMin": 1,
+      "baseYMax": 1,
+      "baseYRange": 0,
+      "maxCenterStep": 0.3073,
+      "maxCenterStepIndex": 1
+     },
+     "areaStability": {
+      "emptyFrames": [],
+      "minArea": 5,
+      "maxArea": 6,
+      "areaRatio": 0.8333,
+      "minHeight": 2,
+      "maxHeight": 2,
+      "heightRatio": 1
+     },
+     "paletteFlicker": {
+      "oscillatingPixels": 0,
+      "singleFrameColorCount": 1,
+      "singleFrameColors": [
+       "#0000ff80"
+      ]
+     },
+     "loopSeam": {
+      "fromFrame": 1,
+      "toFrame": 0,
+      "changedPixels": 1,
+      "changedRatio": 0.1667,
+      "baseYDelta": 0,
+      "centerDelta": 0.3073
+     }
+    }
+   },
+   {
+    "doc": "sprites",
+    "id": "hero",
+    "options": {
+     "tag": "idle"
+    },
+    "result": {
+     "frames": [
+      2
+     ],
+     "staticTransitions": [],
+     "clippedEdges": [
+      {
+       "frame": 2,
+       "edges": [
+        "top",
+        "right",
+        "bottom"
+       ]
+      }
+     ],
+     "pivotDrift": {
+      "baseYMin": 1,
+      "baseYMax": 1,
+      "baseYRange": 0,
+      "maxCenterStep": 0,
+      "maxCenterStepIndex": null
+     },
+     "areaStability": {
+      "emptyFrames": [],
+      "minArea": 3,
+      "maxArea": 3,
+      "areaRatio": 1,
+      "minHeight": 2,
+      "maxHeight": 2,
+      "heightRatio": 1
+     },
+     "paletteFlicker": {
+      "oscillatingPixels": 0,
+      "singleFrameColorCount": 0,
+      "singleFrameColors": []
+     },
+     "loopSeam": null
+    }
+   },
+   {
+    "doc": "rigged",
+    "id": "puppet",
+    "options": {},
+    "result": {
+     "frames": [
+      0,
+      1,
+      2
+     ],
+     "staticTransitions": [],
+     "clippedEdges": [],
+     "pivotDrift": {
+      "baseYMin": 6,
+      "baseYMax": 10,
+      "baseYRange": 4,
+      "maxCenterStep": 2.1979,
+      "maxCenterStepIndex": 2
+     },
+     "areaStability": {
+      "emptyFrames": [],
+      "minArea": 17,
+      "maxArea": 18,
+      "areaRatio": 0.9444,
+      "minHeight": 4,
+      "maxHeight": 7,
+      "heightRatio": 0.5714
+     },
+     "paletteFlicker": {
+      "oscillatingPixels": 0,
+      "singleFrameColorCount": 0,
+      "singleFrameColors": []
+     },
+     "loopSeam": {
+      "fromFrame": 2,
+      "toFrame": 0,
+      "changedPixels": 19,
+      "changedRatio": 0.7037,
+      "baseYDelta": 1,
+      "centerDelta": 1.0324
+     }
+    }
+   },
+   {
+    "doc": "sprites",
+    "id": "hero",
+    "options": {
+     "tag": "missing"
+    },
+    "error": "sprite \"hero\" has no tag \"missing\" (tags: walk, idle)"
    }
   ]
  },

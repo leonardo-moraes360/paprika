@@ -13,7 +13,7 @@ const {
   parseColor, contrastRatio, Op, Document, groupOps, ungroupOps, addPageOps, duplicateOps, combinePathsOps, alignOps, distributeOps, wrapOps, revealOps, importSVG, importHTML, exportSVG,
   diagramOps, shapeOutline, tailwindClassesFor, layout, displayList, measureText, FONT_AVG, normalizePath, pathOrigin,
   pathToSubpaths, subpathsToPath, moveAnchor, moveHandle, pathEditProps, anchorByFlatIndex, roundPathCorners, shapePath, repeatOps, outlineStrokeOps,
-  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc, rigWorldBones, bakeRigOps, spritePlaySequence, spriteOnionRaster, spriteOnionFrameDoc,
+  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc, rigWorldBones, bakeRigOps, spritePlaySequence, spriteOnionRaster, spriteOnionFrameDoc, spriteAuditAnimation,
 } = core;
 
 const json = (v) => JSON.stringify(v, null, 2);
@@ -1903,6 +1903,8 @@ const spriteAnimCases = {
   }),
   onions: [
     { doc: "sprites", id: "hero", frame: 1, options: { before: 1, after: 1, opacity: 0.35, tint: true } },
+    { doc: "sprites", id: "hero", frame: 1, options: { before: 1, after: 1, opacity: 0.35, tint: true, includeCurrent: false } },
+    { doc: "sprites", id: "hero", frame: 0, options: { before: 0, after: 0, includeCurrent: false } },
     { doc: "sprites", id: "hero", frame: 0, options: { before: 2, after: 2, opacity: 0.5, tint: false, loop: true } },
     { doc: "sprites", id: "hero", frame: 0, options: { before: 1, after: 1, tag: "walk", loop: true, beforeColor: "#f90", afterColor: "#09f" } },
     { doc: "rigged", id: "puppet", frame: 1, options: { before: 1, after: 1, opacity: 0.4, tint: true } },
@@ -1919,6 +1921,17 @@ const spriteAnimCases = {
     { doc: "sprites", frame: 1, options: { before: 1, after: 1, opacity: 0.35, tint: true } },
     { doc: "rigged", frame: 1, options: { before: 1, after: 1, opacity: 0.4, tint: true } },
   ].map((c) => ({ ...c, html: renderHTML(spriteOnionFrameDoc(docs[c.doc], c.frame, c.options)).html })),
+  audits: [
+    { doc: "sprites", id: "hero", options: {} },
+    { doc: "sprites", id: "hero", options: { tag: "walk" } },
+    { doc: "sprites", id: "hero", options: { tag: "walk", playOrder: false } },
+    { doc: "sprites", id: "hero", options: { tag: "idle" } },
+    { doc: "rigged", id: "puppet", options: {} },
+    { doc: "sprites", id: "hero", options: { tag: "missing" } },
+  ].map((c) => {
+    const r = err(() => spriteAuditAnimation(docs[c.doc], c.id, c.options));
+    return r.ok ? { ...c, result: r.value } : { ...c, error: r.error };
+  }),
 };
 
 const out = { spriteCodec, spriteRasters, spriteFrames, riggedFrames, spriteRigCases, spriteAnimCases, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };

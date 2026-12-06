@@ -244,6 +244,10 @@ func parseGoldenOnionOpts(o *jsonv.Object) *SpriteOnionOptions {
 		v := o.Bool("tint")
 		opts.Tint = &v
 	}
+	if o.Has("includeCurrent") {
+		v := o.Bool("includeCurrent")
+		opts.IncludeCurrent = &v
+	}
 	return opts
 }
 
@@ -320,5 +324,29 @@ func TestGoldenSpriteAnim(t *testing.T) {
 			t.Fatal(err)
 		}
 		eq(t, "onionDoc "+c.Str("doc"), html, c.Str("html"))
+	}
+	for i, v := range ac.Arr("audits") {
+		c := v.(*jsonv.Object)
+		label := "audit " + c.Str("doc") + "/" + c.Str("id") + "#" + jsonv.FormatNumber(float64(i))
+		ao := c.Obj("options")
+		opts := SpriteAuditOptions{Tag: ao.Str("tag")}
+		if ao.Has("playOrder") {
+			b := ao.Bool("playOrder")
+			opts.PlayOrder = &b
+		}
+		got, err := SpriteAuditAnimation(docs[c.Str("doc")], c.Str("id"), opts)
+		if c.Has("error") {
+			if err == nil {
+				t.Errorf("%s: expected error %q", label, c.Str("error"))
+				continue
+			}
+			eq(t, label, err.Error(), c.Str("error"))
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", label, err)
+			continue
+		}
+		eq(t, label, jsonv.Stringify(got.ToObject(), ""), jsonv.Stringify(c.Obj("result"), ""))
 	}
 }
