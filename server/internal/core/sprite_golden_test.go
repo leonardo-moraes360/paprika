@@ -417,4 +417,65 @@ func TestGoldenSpriteAnim(t *testing.T) {
 		}
 		eq(t, label+" undo", jsonv.Stringify(Nodes(undone.Doc), ""), jsonv.Stringify(Nodes(docs[c.Str("doc")]), ""))
 	}
+	for i, v := range ac.Arr("interpolations") {
+		c := v.(*jsonv.Object)
+		label := "interp " + c.Str("doc") + "/" + c.Str("id") + "#" + jsonv.FormatNumber(float64(i))
+		io := c.Obj("options")
+		opts := InterpolateRigOptions{
+			Keyframes: io.Obj("keyframes"),
+			Tag:       io.Str("tag"),
+			Easing:    io.Str("easing"),
+			Loop:      io.Bool("loop"),
+			LockBones: io.Strings("lockBones"),
+		}
+		if io.Has("from") {
+			v := int(io.Num("from"))
+			opts.From = &v
+		}
+		if io.Has("to") {
+			v := int(io.Num("to"))
+			opts.To = &v
+		}
+		if io.Has("linkCelsFrom") {
+			v := int(io.Num("linkCelsFrom"))
+			opts.LinkCelsFrom = &v
+		}
+		got, err := InterpolateRigOps(docs[c.Str("doc")], c.Str("id"), opts)
+		if c.Has("error") {
+			if err == nil {
+				t.Errorf("%s: expected error %q", label, c.Str("error"))
+				continue
+			}
+			eq(t, label, err.Error(), c.Str("error"))
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", label, err)
+			continue
+		}
+		intArr := func(xs []int) []any {
+			out := make([]any, len(xs))
+			for idx, x := range xs {
+				out[idx] = float64(x)
+			}
+			return out
+		}
+		out := jsonv.NewObject(
+			"ops", got.Ops,
+			"keyframeIndices", intArr(got.KeyframeIndices),
+			"interpolatedFrames", intArr(got.InterpolatedFrames),
+			"touchedFrames", intArr(got.TouchedFrames),
+			"linkedCels", float64(got.LinkedCels),
+		)
+		eq(t, label, jsonv.Stringify(out, ""), jsonv.Stringify(c.Obj("result"), ""))
+		applied, err := ApplyOps(docs[c.Str("doc")], got.Ops)
+		if err != nil {
+			t.Fatalf("%s apply: %v", label, err)
+		}
+		undone, err := ApplyOps(applied.Doc, applied.Inverse)
+		if err != nil {
+			t.Fatalf("%s undo: %v", label, err)
+		}
+		eq(t, label+" undo", jsonv.Stringify(Nodes(undone.Doc), ""), jsonv.Stringify(Nodes(docs[c.Str("doc")]), ""))
+	}
 }

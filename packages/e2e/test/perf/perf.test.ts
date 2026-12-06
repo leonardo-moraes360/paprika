@@ -14,7 +14,7 @@ import { BUDGETS } from "./budgets.js";
 import { evaluate, table, writeReport, type Result } from "./report.js";
 import { buildWorstCase, type WorstCase } from "./synthetic.js";
 import { instrument, longTasks, cdpDelta, mcp, measureFrames, median, percentile } from "./helpers.js";
-import { applyOps, createDocument, encodeCel, frameComposer, reframeSpriteOps, spriteAuditAnimation, spriteOnionRaster, spriteRaster } from "@paprika/core";
+import { applyOps, createDocument, encodeCel, frameComposer, interpolateRigOps, reframeSpriteOps, spriteAuditAnimation, spriteOnionRaster, spriteRaster } from "@paprika/core";
 
 const hasWeb = existsSync(webDist);
 const log = (m: string) => {
@@ -276,6 +276,20 @@ describe("perf: worst-case document", () => {
       reframeSpriteOps(doc, "spr", { scale: 1.5, anchor: "bottom" });
       reframeRuns.push(performance.now() - t);
     }
+    const interpRuns: number[] = [];
+    for (let r = 0; r < 5; r++) {
+      const t = performance.now();
+      interpolateRigOps(rigDoc, "rspr", {
+        keyframes: {
+          "0": { b0: { rotation: 0 }, b1: { rotation: 10 } },
+          "12": { b0: { dy: -4, rotation: 40 }, b1: { rotation: -20 } },
+        },
+        easing: "ease-in-out",
+        loop: true,
+        lockBones: ["b7"],
+      });
+      interpRuns.push(performance.now() - t);
+    }
     const starts: number[] = [];
     const moves: number[] = [];
     for (let r = 0; r < 4; r++) {
@@ -325,13 +339,14 @@ describe("perf: worst-case document", () => {
       ws.close();
       const strokeMs = median(stroke.slice(1));
       const strokeBytes = median(bytes.slice(1));
-      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), rigScrubMedianMs: median(rigScrub), rigScrubP95Ms: percentile(rigScrub, 0.95), onionMedianMs: median(onionScrub), onionP95Ms: percentile(onionScrub, 0.95), auditMs: auditRuns, reframeMs: reframeRuns, strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95), recolorMs: recolor, recolorWsBytes: recolorBytes };
+      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), rigScrubMedianMs: median(rigScrub), rigScrubP95Ms: percentile(rigScrub, 0.95), onionMedianMs: median(onionScrub), onionP95Ms: percentile(onionScrub, 0.95), auditMs: auditRuns, reframeMs: reframeRuns, interpMs: interpRuns, strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95), recolorMs: recolor, recolorWsBytes: recolorBytes };
       assertWithinBudgets([
         record("spriteScrubFrameMs", percentile(scrub, 0.95)),
         record("spriteRigScrubFrameMs", percentile(rigScrub, 0.95)),
         record("spriteOnionFrameMs", percentile(onionScrub, 0.95)),
         record("spriteAuditMs", median(auditRuns)),
         record("spriteReframeMs", median(reframeRuns)),
+        record("spriteRigInterpolateMs", median(interpRuns)),
         record("spriteStrokeMs", strokeMs),
         record("spriteStrokeWsBytes", strokeBytes),
         record("spritePreviewStartMs", median(starts.slice(1))),

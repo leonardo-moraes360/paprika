@@ -491,4 +491,82 @@ func registerRigTools(k spriteToolKit) {
 		k.stamp(out, head)
 		return jsonResult(out), nil
 	})
+
+	k.add("interpolate_rig", z.Object(
+		z.Field{Name: "id", Schema: z.String().Min(1)},
+		z.Field{Name: "keyframes", Schema: z.Optional(z.Record(z.String().Regex(`^(0|[1-9][0-9]{0,2})$`, `/^(0|[1-9][0-9]{0,2})$/`, "a keyframe key is a frame index (0, 1, 2...)"), z.Record(core.BoneIDSchema, z.Object(
+			z.Field{Name: "dx", Schema: z.Optional(z.Number().Min(-10_000).Max(10_000))},
+			z.Field{Name: "dy", Schema: z.Optional(z.Number().Min(-10_000).Max(10_000))},
+			z.Field{Name: "rotation", Schema: z.Optional(z.Number().Min(-3600).Max(3600))},
+		))))},
+		z.Field{Name: "tag", Schema: z.Optional(z.String().Min(1).Max(100))},
+		z.Field{Name: "from", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
+		z.Field{Name: "to", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
+		z.Field{Name: "easing", Schema: z.Optional(z.Enum("linear", "ease-in", "ease-out", "ease-in-out", "overshoot"))},
+		z.Field{Name: "loop", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "lockBones", Schema: z.Optional(z.Array(core.BoneIDSchema).Max(core.SpriteMaxBones))},
+		z.Field{Name: "linkCelsFrom", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
+		label(), batch(), workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		doc, err := k.docOf(a)
+		if err != nil {
+			return nil, err
+		}
+		sprite, err := spriteOf(doc, a.Str("id"))
+		if err != nil {
+			return nil, err
+		}
+		id := sprite.Str("id")
+		opts := core.InterpolateRigOptions{
+			Keyframes: a.Obj("keyframes"),
+			Tag:       a.Str("tag"),
+			Easing:    a.Str("easing"),
+			Loop:      a.Bool("loop"),
+			LockBones: a.Strings("lockBones"),
+		}
+		if a.Has("from") {
+			v := int(a.Num("from"))
+			opts.From = &v
+		}
+		if a.Has("to") {
+			v := int(a.Num("to"))
+			opts.To = &v
+		}
+		if a.Has("linkCelsFrom") {
+			v := int(a.Num("linkCelsFrom"))
+			opts.LinkCelsFrom = &v
+		}
+		plan, err := core.InterpolateRigOps(doc, id, opts)
+		if err != nil {
+			return nil, err
+		}
+		_, head, err := k.applyHere(a, plan.Ops, spriteArgLabel(a, "interpolate rig"))
+		if err != nil {
+			return nil, err
+		}
+		afterRig := core.GetNode(head.Doc, id).Obj("rig")
+		intArr := func(xs []int) []any {
+			arr := make([]any, len(xs))
+			for i, x := range xs {
+				arr[i] = float64(x)
+			}
+			return arr
+		}
+		worldPoses := jsonv.NewObject()
+		for _, f := range plan.TouchedFrames {
+			ff := f
+			worldPoses.Set(strconv.Itoa(f), rigWorldObjects(afterRig, &ff))
+		}
+		out := jsonv.NewObject(
+			"version", float64(head.Version),
+			"spriteId", id,
+			"keyframeIndices", intArr(plan.KeyframeIndices),
+			"interpolatedFrames", intArr(plan.InterpolatedFrames),
+			"touchedFrames", intArr(plan.TouchedFrames),
+			"linkedCels", float64(plan.LinkedCels),
+			"worldPoses", worldPoses,
+		)
+		k.stamp(out, head)
+		return jsonResult(out), nil
+	})
 }

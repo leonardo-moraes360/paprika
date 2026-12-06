@@ -13,7 +13,7 @@ const {
   parseColor, contrastRatio, Op, Document, groupOps, ungroupOps, addPageOps, duplicateOps, combinePathsOps, alignOps, distributeOps, wrapOps, revealOps, importSVG, importHTML, exportSVG,
   diagramOps, shapeOutline, tailwindClassesFor, layout, displayList, measureText, FONT_AVG, normalizePath, pathOrigin,
   pathToSubpaths, subpathsToPath, moveAnchor, moveHandle, pathEditProps, anchorByFlatIndex, roundPathCorners, shapePath, repeatOps, outlineStrokeOps,
-  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc, rigWorldBones, bakeRigOps, spritePlaySequence, spriteOnionRaster, spriteOnionFrameDoc, spriteAuditAnimation, reframeSpriteOps,
+  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc, rigWorldBones, bakeRigOps, interpolateRigOps, spritePlaySequence, spriteOnionRaster, spriteOnionFrameDoc, spriteAuditAnimation, reframeSpriteOps,
 } = core;
 
 const json = (v) => JSON.stringify(v, null, 2);
@@ -1942,6 +1942,16 @@ const spriteAnimCases = {
     { doc: "sprites", id: "hero", options: { scale: 1.5, gridWidth: 8 } },
   ].map((c) => {
     const r = err(() => reframeSpriteOps(docs[c.doc], c.id, c.options));
+    return r.ok ? { ...c, result: r.value } : { ...c, error: r.error };
+  }),
+  interpolations: [
+    { doc: "rigged", id: "puppet", options: { keyframes: { "0": { root: { dx: 0, rotation: 350 } }, "2": { root: { dx: 4, rotation: 10 } } }, easing: "linear", lockBones: ["arm"] } },
+    { doc: "rigged", id: "puppet", options: { keyframes: { "0": {}, "2": { root: { dy: -4, rotation: 40 } } }, easing: "ease-in-out" } },
+    { doc: "rigged", id: "puppet", options: { keyframes: { "0": {}, "1": { root: { dy: -2, rotation: 20 } } }, easing: "overshoot", loop: true } },
+    { doc: "rigged", id: "puppet", options: { easing: "ease-out" } },
+    { doc: "rigged", id: "puppet", options: { lockBones: ["missing"] } },
+  ].map((c) => {
+    const r = err(() => interpolateRigOps(docs[c.doc], c.id, c.options));
     return r.ok ? { ...c, result: r.value } : { ...c, error: r.error };
   }),
 };

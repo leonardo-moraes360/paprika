@@ -214,7 +214,7 @@ describe("API: MCP", () => {
         "rename_workspace", "render_screenshot", "resize_image", "analyze_image", "compare_reference", "fit_to_reference", "trace_image", "propose_tokens", "set_assets", "set_tokens", "get_design_system", "set_design_rules", "set_workspace_cover", "unarchive_workspace", "undo", "ungroup_nodes", "update_nodes",
         "duplicate_nodes",
         "create_sprite", "paint_pixels", "get_pixels", "set_palette", "edit_frames", "export_sprite", "import_sprite",
-        "set_rig", "pose_rig", "get_rig", "bake_rig", "preview_animation", "reframe_sprite",
+        "set_rig", "pose_rig", "get_rig", "bake_rig", "interpolate_rig", "preview_animation", "reframe_sprite",
         "claim_pin", "list_pins", "reply_pin", "resolve_pin", "update_pin", "wait_for_pins",
         "create_library", "list_libraries", "publish_library", "search_components", "get_component",
         "load_library", "unload_library", "get_library_updates", "update_library",
@@ -1694,6 +1694,28 @@ describe("API: MCP", () => {
 
     const bakedF1 = (await call(client, "get_pixels", { id: spriteId, frame: 1 })) as WithStruct;
     expect(bakedF1.structuredContent.rows).toEqual(liveRows1);
+
+    // Undo bake and verify interpolate_rig with lockBones (fixed-arm) + easing (ADR 0024)
+    await call(client, "undo", {});
+    const interp = (await call(client, "interpolate_rig", {
+      id: spriteId,
+      keyframes: {
+        "0": { root: { rotation: 0 } },
+        "2": { root: { rotation: 40 } },
+      },
+      easing: "linear",
+      lockBones: ["arm"],
+    })) as WithStruct;
+    expect(interp.isError, textOf(interp)).toBeFalsy();
+    expect(interp.structuredContent).toMatchObject({
+      spriteId,
+      keyframeIndices: [0, 2],
+      interpolatedFrames: [1],
+      touchedFrames: [0, 1, 2],
+    });
+    const world1 = (interp.structuredContent.worldPoses as Record<string, { id: string; rotation: number }[]>)["1"]!;
+    expect(world1.find((b) => b.id === "root")?.rotation).toBe(20);
+    expect(world1.find((b) => b.id === "arm")?.rotation).toBe(0);
 
     await call(client, "delete_nodes", { ids: [spriteId] });
   });

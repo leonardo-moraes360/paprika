@@ -53,6 +53,27 @@ export interface BakeRigPlan {
   rigCleared: boolean;
 }
 
+export type RigEasing = "linear" | "ease-in" | "ease-out" | "ease-in-out" | "overshoot";
+
+export interface InterpolateRigOptions {
+  keyframes?: Record<string, SpriteFramePose>;
+  tag?: string;
+  from?: number;
+  to?: number;
+  easing?: RigEasing;
+  loop?: boolean;
+  lockBones?: string[];
+  linkCelsFrom?: number;
+}
+
+export interface InterpolateRigPlan {
+  ops: Record<string, unknown>[];
+  keyframeIndices: number[];
+  interpolatedFrames: number[];
+  touchedFrames: number[];
+  linkedCels: number;
+}
+
 export function trigDeg(deg: number): { cos: number; sin: number } {
   const norm = ((deg % 360) + 360) % 360;
   if (norm === 0) return { cos: 1, sin: 0 };
@@ -363,5 +384,319 @@ export function bakeRigOps(doc: Document, spriteId: string, opts: BakeRigOptions
     bakedFrames: frames,
     bakedLayers: [...bakedLayerSet],
     rigCleared: !keepRig,
+  };
+}
+
+const RIG_EASINGS = new Set<string>(["linear", "ease-in", "ease-out", "ease-in-out", "overshoot"]);
+
+function evalRigEasing(easing: RigEasing, t: number): number {
+  switch (easing) {
+    case "ease-in":
+      return t * t;
+    case "ease-out": {
+      const u = 1 - t;
+      return 1 - u * u;
+    }
+    case "ease-in-out":
+      if (t < 0.5) return 2 * t * t;
+      return 1 - ((-2 * t + 2) * (-2 * t + 2)) / 2;
+    case "overshoot": {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      const u = t - 1;
+      return 1 + c3 * u * u * u + c1 * u * u;
+    }
+    default:
+      return t;
+  }
+}
+
+function shortestAngleDelta(a: number, b: number): number {
+  const diff = (b - a) % 360;
+  let d = ((diff + 540) % 360) - 180;
+  if (d === -180 && b > a) d = 180;
+  return d;
+}
+
+function topoBoneOrder(bones: readonly SpriteBone[]): SpriteBone[] {
+  const byId = new Map<string, SpriteBone>();
+  for (const b of bones) byId.set(b.id, b);
+  const visited = new Set<string>();
+  const out: SpriteBone[] = [];
+  const visit = (b: SpriteBone) => {
+    if (visited.has(b.id)) return;
+    if (b.parentId !== null) {
+      const par = byId.get(b.parentId);
+      if (par) visit(par);
+    }
+    visited.add(b.id);
+    out.push(b);
+  };
+  for (const b of bones) visit(b);
+  return out;
+}
+
+function cleanBonePose(dx: number, dy: number, rotation: number): { dx?: number; dy?: number; rotation?: number } | null {
+  const rdx = round4(dx);
+  const rdy = round4(dy);
+  const rrot = round4(rotation);
+  const entry: { dx?: number; dy?: number; rotation?: number } = {};
+  if (rdx !== 0) entry.dx = rdx;
+  if (rdy !== 0) entry.dy = rdy;
+  if (rrot !== 0) entry.rotation = rrot;
+  return Object.keys(entry).length > 0 ? entry : null;
+}
+
+function cloneFramePose(pose: SpriteFramePose | undefined): SpriteFramePose {
+  const out: SpriteFramePose = {};
+  if (!pose) return out;
+  for (const [bid, p] of Object.entries(pose)) {
+    const cleaned = cleanBonePose(p.dx ?? 0, p.dy ?? 0, p.rotation ?? 0);
+    if (cleaned) out[bid] = cleaned;
+  }
+  return out;
+}
+
+function validateBonePoseEntry(frame: number, bid: string, p: { dx?: number; dy?: number; rotation?: number }): void {
+  if (p.dx !== undefined && (!Number.isFinite(p.dx) || p.dx < -10_000 || p.dx > 10_000)) {
+    throw new Error(`frame ${frame} bone "${bid}" dx must be between -10000 and 10000`);
+  }
+  if (p.dy !== undefined && (!Number.isFinite(p.dy) || p.dy < -10_000 || p.dy > 10_000)) {
+    throw new Error(`frame ${frame} bone "${bid}" dy must be between -10000 and 10000`);
+  }
+  if (p.rotation !== undefined && (!Number.isFinite(p.rotation) || p.rotation < -3600 || p.rotation > 3600)) {
+    throw new Error(`frame ${frame} bone "${bid}" rotation must be between -3600 and 3600`);
+  }
+}
+
+export function interpolateRigOps(
+  doc: Document,
+  spriteId: string,
+  options: InterpolateRigOptions = {},
+): InterpolateRigPlan {
+  const sprite: Node | undefined = Object.hasOwn(doc.nodes, spriteId) ? doc.nodes[spriteId] : undefined;
+  if (sprite?.type !== "sprite") throw new Error(`"${spriteId}" is not a sprite`);
+  if (!sprite.rig || sprite.rig.bones.length === 0) throw new Error(`sprite "${spriteId}" has no rig`);
+
+  const nFrames = sprite.frames.length;
+  if (options.tag !== undefined && (options.from !== undefined || options.to !== undefined)) {
+    throw new Error("pass tag or from/to, not both");
+  }
+
+  let startFrame = 0;
+  let endFrame = nFrames - 1;
+  if (options.tag !== undefined) {
+    const found = sprite.tags.find((t) => t.name === options.tag);
+    if (!found) {
+      const names = sprite.tags.map((t) => t.name).join(", ");
+      throw new Error(`sprite "${spriteId}" has no tag "${options.tag}" (tags: ${names})`);
+    }
+    startFrame = found.from;
+    endFrame = Math.min(found.to, nFrames - 1);
+  } else {
+    if (options.from !== undefined) startFrame = options.from;
+    if (options.to !== undefined) endFrame = options.to;
+  }
+  if (!Number.isInteger(startFrame) || startFrame < 0 || startFrame >= nFrames) {
+    throw new Error(`from frame ${startFrame} does not exist; sprite "${spriteId}" has ${nFrames} frame(s)`);
+  }
+  if (!Number.isInteger(endFrame) || endFrame < startFrame || endFrame >= nFrames) {
+    throw new Error(`to frame ${endFrame} must be an integer from ${startFrame} to ${nFrames - 1}`);
+  }
+
+  const easing: RigEasing = options.easing ?? "linear";
+  if (!RIG_EASINGS.has(easing)) {
+    throw new Error(`unknown easing "${easing}"`);
+  }
+
+  const boneOrder = topoBoneOrder(sprite.rig.bones);
+  const boneSet = new Set(boneOrder.map((b) => b.id));
+  const lockSet = new Set<string>();
+  if (options.lockBones) {
+    for (const bid of options.lockBones) {
+      if (!boneSet.has(bid)) {
+        throw new Error(`lockBones references unknown bone "${bid}"`);
+      }
+      lockSet.add(bid);
+    }
+  }
+
+  if (options.linkCelsFrom !== undefined) {
+    if (!Number.isInteger(options.linkCelsFrom) || options.linkCelsFrom < 0 || options.linkCelsFrom >= nFrames) {
+      throw new Error(`linkCelsFrom frame ${options.linkCelsFrom} does not exist; sprite "${spriteId}" has ${nFrames} frame(s)`);
+    }
+  }
+
+  const kfMap = new Map<number, SpriteFramePose>();
+  if (options.keyframes !== undefined) {
+    for (const [k, rawPose] of Object.entries(options.keyframes)) {
+      const f = Number(k);
+      if (!/^\d+$/.test(k) || !Number.isInteger(f) || f < startFrame || f > endFrame) {
+        throw new Error(`keyframe ${k} is outside range ${startFrame}..${endFrame}`);
+      }
+      for (const [bid, p] of Object.entries(rawPose)) {
+        if (!boneSet.has(bid)) {
+          throw new Error(`frame ${f} references unknown bone "${bid}"`);
+        }
+        validateBonePoseEntry(f, bid, p);
+      }
+      kfMap.set(f, cloneFramePose(rawPose));
+    }
+  } else {
+    for (const [k, rawPose] of Object.entries(sprite.rig.poses)) {
+      const f = Number(k);
+      if (!Number.isInteger(f) || f < startFrame || f > endFrame) continue;
+      if (Object.keys(rawPose).length === 0) continue;
+      kfMap.set(f, cloneFramePose(rawPose));
+    }
+    if (kfMap.size === 1 && !kfMap.has(startFrame)) {
+      kfMap.set(startFrame, {});
+    }
+  }
+
+  const keyframeIndices = [...kfMap.keys()].sort((a, b) => a - b);
+  if (keyframeIndices.length < 2) {
+    throw new Error(`interpolate_rig needs at least 2 keyframes in range ${startFrame}..${endFrame} (found ${keyframeIndices.length})`);
+  }
+
+  const loop = options.loop ?? false;
+  const generated = new Map<number, SpriteFramePose>();
+  const interpolatedFrames: number[] = [];
+
+  for (const kf of keyframeIndices) {
+    generated.set(kf, cloneFramePose(kfMap.get(kf)));
+  }
+
+  const fillSegment = (fA: number, fB: number, steps: number, wrap: boolean) => {
+    const poseA = kfMap.get(fA)!;
+    const poseB = kfMap.get(fB)!;
+    const span = endFrame - startFrame + 1;
+    for (let s = 1; s < steps; s++) {
+      const targetFrame = wrap ? startFrame + ((fA - startFrame + s) % span) : fA + s;
+      const t = s / steps;
+      const e = evalRigEasing(easing, t);
+      const framePose: SpriteFramePose = {};
+      for (const b of boneOrder) {
+        const a = poseA[b.id];
+        const bPose = poseB[b.id];
+        if (!a && !bPose) continue;
+        const dxA = a?.dx ?? 0;
+        const dyA = a?.dy ?? 0;
+        const rotA = a?.rotation ?? 0;
+        const dxB = bPose?.dx ?? 0;
+        const dyB = bPose?.dy ?? 0;
+        const rotB = bPose?.rotation ?? 0;
+        const dx = dxA + (dxB - dxA) * e;
+        const dy = dyA + (dyB - dyA) * e;
+        const rot = rotA + shortestAngleDelta(rotA, rotB) * e;
+        const cleaned = cleanBonePose(dx, dy, rot);
+        if (cleaned) framePose[b.id] = cleaned;
+      }
+      generated.set(targetFrame, framePose);
+      interpolatedFrames.push(targetFrame);
+    }
+  };
+
+  for (let i = 0; i < keyframeIndices.length - 1; i++) {
+    const fA = keyframeIndices[i]!;
+    const fB = keyframeIndices[i + 1]!;
+    fillSegment(fA, fB, fB - fA, false);
+  }
+  if (loop) {
+    const firstKf = keyframeIndices[0]!;
+    const lastKf = keyframeIndices[keyframeIndices.length - 1]!;
+    const span = endFrame - startFrame + 1;
+    const wrapSteps = firstKf + span - lastKf;
+    if (wrapSteps > 1) {
+      fillSegment(lastKf, firstKf, wrapSteps, true);
+    }
+  }
+
+  interpolatedFrames.sort((a, b) => a - b);
+  const touchedFrames = [...generated.keys()].sort((a, b) => a - b);
+
+  // Apply world-space rotation stabilization for lockBones in topological parent-before-child order.
+  if (lockSet.size > 0) {
+    for (const f of touchedFrames) {
+      const pose = generated.get(f)!;
+      const worldDeltaRot = new Map<string, number>();
+      for (const b of boneOrder) {
+        const parentDelta = b.parentId !== null ? (worldDeltaRot.get(b.parentId) ?? 0) : 0;
+        const cur = pose[b.id];
+        if (lockSet.has(b.id)) {
+          const desiredWorld = cur?.rotation ?? 0;
+          const localRot = round4(desiredWorld - parentDelta);
+          const cleaned = cleanBonePose(cur?.dx ?? 0, cur?.dy ?? 0, localRot);
+          if (cleaned) pose[b.id] = cleaned;
+          else delete pose[b.id];
+          worldDeltaRot.set(b.id, round4(parentDelta + (cleaned?.rotation ?? 0)));
+        } else {
+          worldDeltaRot.set(b.id, round4(parentDelta + (cur?.rotation ?? 0)));
+        }
+      }
+    }
+  }
+
+  // Merge generated frames with untouched frames outside touchedFrames, ordered by frame index ascending.
+  const mergedMap = new Map<number, SpriteFramePose>();
+  for (const [k, v] of Object.entries(sprite.rig.poses)) {
+    const f = Number(k);
+    if (!generated.has(f) && Object.keys(v).length > 0) {
+      mergedMap.set(f, v);
+    }
+  }
+  for (const f of touchedFrames) {
+    const p = generated.get(f)!;
+    if (Object.keys(p).length > 0) {
+      // Order bone keys deterministically by rig bone order.
+      const ordered: SpriteFramePose = {};
+      for (const b of sprite.rig.bones) {
+        if (p[b.id]) ordered[b.id] = p[b.id]!;
+      }
+      mergedMap.set(f, ordered);
+    }
+  }
+  const nextPoses: Record<string, SpriteFramePose> = {};
+  for (const f of [...mergedMap.keys()].sort((a, b) => a - b)) {
+    nextPoses[String(f)] = mergedMap.get(f)!;
+  }
+
+  const ops: Record<string, unknown>[] = [
+    {
+      op: "update",
+      id: spriteId,
+      props: {
+        rig: {
+          bones: sprite.rig.bones,
+          poses: nextPoses,
+        },
+      },
+    },
+  ];
+
+  let linkedCels = 0;
+  if (options.linkCelsFrom !== undefined) {
+    const srcFrame = options.linkCelsFrom;
+    const srcKey = String(srcFrame);
+    for (const lid of sprite.children) {
+      const layer = doc.nodes[lid];
+      if (layer?.type !== "sprite_layer" || !layer.boneId) continue;
+      const srcCel = layer.cels[srcKey];
+      if (!srcCel) continue;
+      const linkTarget = srcCel.link !== undefined ? srcCel.link : srcFrame;
+      for (const f of touchedFrames) {
+        if (f === srcFrame || layer.cels[String(f)] !== undefined) continue;
+        ops.push({ op: "paint", id: lid, frame: f, cel: { link: linkTarget } });
+        linkedCels++;
+      }
+    }
+  }
+
+  return {
+    ops,
+    keyframeIndices,
+    interpolatedFrames,
+    touchedFrames,
+    linkedCels,
   };
 }
