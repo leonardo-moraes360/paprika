@@ -3,11 +3,14 @@ name = "paprika-sync"
 version = "0.0.1"
 edition = "2024"
 license = "MIT"
-description = "Paprika team sync sidecar: Iroh transport, Loro CRDT, signed operations."
+description = "Paprika sync sidecar: team sync (Iroh transport, Loro CRDT, signed operations) and Explore (Iroh gossip and blobs)."
 publish = false
 
 [dependencies]
 iroh = "1.5"
+iroh-gossip = "0.103"
+iroh-blobs = "0.105"
+n0-future = "0.3"
 loro = "1.18"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }

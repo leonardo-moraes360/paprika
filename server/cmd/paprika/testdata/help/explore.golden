@@ -1,0 +1,18 @@
+Liga, desliga e anuncia bibliotecas no Explorar (Comunidade, gossip P2P, opt-in)
+
+Uso:
+  paprika explore [flags]
+  paprika explore [comando]
+
+Comandos:
+  consent     Mostra os riscos e liga o Explorar depois do seu aceite
+  list        Lista as bibliotecas que este Paprika ouviu no tópico
+  off         Desliga o Explorar (apaga o aceite)
+  publish     Anuncia uma biblioteca local no Explorar
+  status      Mostra o aceite, as bibliotecas anunciadas e quantas entradas este Paprika conhece
+  withdraw    Para de anunciar uma biblioteca (as entradas expiram em 7 dias)
+
+Opções:
+  -h, --help   Mostra a ajuda
+
+Use "paprika explore [comando] --help" para saber mais sobre um comando.

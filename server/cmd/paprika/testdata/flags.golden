@@ -24,6 +24,29 @@
 [paprika completion zsh]
 --help	-h	bool	"false"
 --no-descriptions	-	bool	"false"
+[paprika explore]
+--help	-h	bool	"false"
+[paprika explore consent]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--i-understand-the-risks	-	bool	"false"
+[paprika explore list]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika explore off]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika explore publish]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--license	-	string	""
+--tags	-	stringSlice	"[]"
+[paprika explore status]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika explore withdraw]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
 [paprika export]
 --db	-	string	"paprika.db"
 --doc	-	string	""

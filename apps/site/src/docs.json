@@ -100,6 +100,20 @@
       },
       {
         "title": [
+          "Explore",
+          "Explorar"
+        ],
+        "src": [
+          "docs/en-US/explore.md",
+          "docs/pt-BR/explorar.md"
+        ],
+        "out": [
+          "explore.html",
+          "explorar.html"
+        ]
+      },
+      {
+        "title": [
           "Visual verification",
           "Verificação visual"
         ],

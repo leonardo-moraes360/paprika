@@ -1,0 +1,12 @@
+Anuncia no tópico a versão mais nova de uma biblioteca local já publicada: uma entrada assinada com a
+sua chave de publicador e o pacote servido por ticket Iroh. O serve anuncia de novo a cada 24 horas
+e a cada versão nova.
+
+Uso:
+  paprika explore publish ID_DA_BIBLIOTECA [flags]
+
+Opções:
+      --db string        Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help             Mostra a ajuda
+      --license string   Licença em expressão SPDX (ex.: MIT); sem ela, vale a da federação, se houver
+      --tags strings     Até 8 tags (letras minúsculas, dígitos ou -), separadas por vírgula

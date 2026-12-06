@@ -376,12 +376,12 @@ jobs:
       - name: Build the sidecar
         working-directory: crates/sync
         run: cargo build --locked
-      # Two real instances (Go store + sidecar each) talking over loopback.
-      - name: go test ./internal/team
+      # Two real instances (Go store + sidecar each) talking over loopback, in team and in Explore mode.
+      - name: go test ./internal/team ./internal/explore
         working-directory: server
         env:
           CGO_ENABLED: "0"
-        run: PAPRIKA_SYNC="$GITHUB_WORKSPACE/crates/sync/target/debug/paprika-sync" go test -tags nodynamic -count=1 ./internal/team/...
+        run: PAPRIKA_SYNC="$GITHUB_WORKSPACE/crates/sync/target/debug/paprika-sync" go test -tags nodynamic -count=1 ./internal/team/... ./internal/explore/...
 
   # ---------------------------------------------------------------- CodeQL
 

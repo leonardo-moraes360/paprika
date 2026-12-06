@@ -1,0 +1,8 @@
+Lista as bibliotecas que este Paprika ouviu no tópico
+
+Uso:
+  paprika explore list [flags]
+
+Opções:
+      --db string   Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help        Mostra a ajuda

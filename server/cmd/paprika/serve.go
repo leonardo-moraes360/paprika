@@ -144,6 +144,7 @@ type serverRun struct {
 
 	federation     *ap.Listener
 	federationStop context.CancelFunc
+	exploreStop    func()
 }
 
 func (r *serverRun) key() []byte {
@@ -184,6 +185,9 @@ func (r *serverRun) startUI() error {
 const shutdownGrace = 5 * time.Second
 
 func (r *serverRun) shutdown() {
+	if r.exploreStop != nil {
+		r.exploreStop()
+	}
 	if r.federationStop != nil {
 		r.federationStop()
 	}
@@ -374,6 +378,7 @@ func runServe(o serveOptions) error {
 		r.shutdown()
 		return err
 	}
+	r.startExplore()
 	<-ctx.Done()
 	stop()
 	logf("encerrando…")

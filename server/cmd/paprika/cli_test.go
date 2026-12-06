@@ -27,6 +27,10 @@ func fixedEnv(t *testing.T) {
 	t.Setenv("PAPRIKA_FEDERATION_LISTEN", "")
 	t.Setenv("PAPRIKA_FEDERATION", "")
 	t.Setenv("PAPRIKA_FEDERATION_ALLOW_PRIVATE", "")
+	t.Setenv("PAPRIKA_EXPLORE", "")
+	t.Setenv("PAPRIKA_EXPLORE_BOOTSTRAP", "")
+	t.Setenv("PAPRIKA_EXPLORE_BIND", "")
+	t.Setenv("PAPRIKA_EXPLORE_NO_RELAY", "")
 }
 
 func checkGolden(t *testing.T, name, got string) {
