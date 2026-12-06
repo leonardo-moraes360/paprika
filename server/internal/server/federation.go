@@ -37,35 +37,54 @@ func (c *FederationConsent) Current() bool { return c != nil && c.Version == Fed
 
 // ReadFederationConsent returns the recorded consent, or nil.
 func ReadFederationConsent(db *sql.DB) (*FederationConsent, error) {
+	c, err := readConsent(db, federationConsentKey)
+	return (*FederationConsent)(c), err
+}
+
+// RecordFederationConsent stores that by accepted the current consent text.
+func RecordFederationConsent(db *sql.DB, by string) (FederationConsent, error) {
+	c, err := recordConsent(db, federationConsentKey, by, FederationConsentVersion)
+	return FederationConsent(c), err
+}
+
+// RevokeFederationConsent turns federation off: the listener no longer starts.
+func RevokeFederationConsent(db *sql.DB) error { return revokeConsent(db, federationConsentKey) }
+
+// consent is who accepted the risks of an opt-in feature, when, and which version of its text (ADR 0020 section 7).
+type consent struct {
+	By      string `json:"by"`
+	At      int64  `json:"at"`
+	Version int    `json:"version"`
+}
+
+func readConsent(db *sql.DB, key string) (*consent, error) {
 	var raw string
-	err := db.QueryRow(`SELECT value FROM meta WHERE key = ?`, federationConsentKey).Scan(&raw)
+	err := db.QueryRow(`SELECT value FROM meta WHERE key = ?`, key).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	var c FederationConsent
+	var c consent
 	if err := json.Unmarshal([]byte(raw), &c); err != nil {
 		return nil, err
 	}
 	return &c, nil
 }
 
-// RecordFederationConsent stores that by accepted the current consent text.
-func RecordFederationConsent(db *sql.DB, by string) (FederationConsent, error) {
-	c := FederationConsent{By: by, At: time.Now().UnixMilli(), Version: FederationConsentVersion}
+func recordConsent(db *sql.DB, key, by string, version int) (consent, error) {
+	c := consent{By: by, At: time.Now().UnixMilli(), Version: version}
 	raw, err := json.Marshal(c)
 	if err != nil {
 		return c, err
 	}
-	_, err = db.Exec(`INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, federationConsentKey, string(raw))
+	_, err = db.Exec(`INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, string(raw))
 	return c, err
 }
 
-// RevokeFederationConsent turns federation off: the listener no longer starts.
-func RevokeFederationConsent(db *sql.DB) error {
-	_, err := db.Exec(`DELETE FROM meta WHERE key = ?`, federationConsentKey)
+func revokeConsent(db *sql.DB, key string) error {
+	_, err := db.Exec(`DELETE FROM meta WHERE key = ?`, key)
 	return err
 }
 

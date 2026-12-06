@@ -40,6 +40,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(9, &goose.GoFunc{RunTx: libraryOriginsTable}, nil),
 	goose.NewGoMigration(10, &goose.GoFunc{RunTx: federationTables}, nil),
 	goose.NewGoMigration(11, &goose.GoFunc{RunTx: federationExchangeTables}, nil),
+	goose.NewGoMigration(12, &goose.GoFunc{RunTx: exploreTables}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -461,4 +462,38 @@ CREATE TABLE IF NOT EXISTS federation_blocks (
 		{"federated_libraries", "announced_version", `ALTER TABLE federated_libraries ADD COLUMN announced_version INTEGER NOT NULL DEFAULT 0`},
 		{"federated_libraries", "announced_profile", `ALTER TABLE federated_libraries ADD COLUMN announced_profile TEXT NOT NULL DEFAULT ''`},
 	})
+}
+
+// exploreTables hold Explore (PAP-A-171): the libraries this instance announces on the gossip topic, and the signed
+// entries heard there, one per (publisher key, library), the newest. PAP-A-172 indexes the entries for search.
+func exploreTables(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS explore_published (
+  library_id   TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  tags         TEXT NOT NULL DEFAULT '[]', -- JSON array of short tags
+  license      TEXT NOT NULL DEFAULT '',   -- SPDX expression
+  published_at INTEGER NOT NULL,
+  announced_at INTEGER NOT NULL DEFAULT 0, -- last time an entry went out
+  announced_version INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS explore_entries (
+  publisher   TEXT NOT NULL,               -- ed25519:<base64url>, the key that signs the entry and the packages
+  library     TEXT NOT NULL,
+  version     INTEGER NOT NULL,
+  name        TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  tags        TEXT NOT NULL DEFAULT '[]',
+  license     TEXT NOT NULL DEFAULT '',
+  components  INTEGER NOT NULL DEFAULT 0,
+  actor       TEXT NOT NULL DEFAULT '',    -- ActivityPub actor to follow, when the publisher has a public address
+  ticket      TEXT NOT NULL DEFAULT '',    -- Iroh blob ticket of the package
+  size        INTEGER NOT NULL DEFAULT 0,
+  time        INTEGER NOT NULL,            -- Unix seconds, signed
+  expires     INTEGER NOT NULL,            -- Unix seconds, signed
+  raw         TEXT NOT NULL,               -- the signed entry as received
+  received_at INTEGER NOT NULL,
+  PRIMARY KEY (publisher, library)
+);
+CREATE INDEX IF NOT EXISTS explore_entries_expires ON explore_entries(expires)`)
+	return err
 }
