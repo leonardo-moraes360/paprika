@@ -363,7 +363,11 @@ export function reframeSpriteOps(
       };
     });
     if (shiftedRootBones.length > 0) {
-      spriteProps.rig = { bones: nextBones, poses: sprite.rig.poses };
+      spriteProps.rig = {
+        bones: nextBones,
+        poses: sprite.rig.poses,
+        ...(sprite.rig.rotationFilter ? { rotationFilter: sprite.rig.rotationFilter } : {}),
+      };
     }
   }
   ops.push({ op: "update", id: spriteId, props: spriteProps });

@@ -1866,10 +1866,24 @@ spriteRasters.push({ doc: "sprites", id: "hero", frame: 1.5, error: err(() => sp
 
 const spriteFrames = [0, 1, 2, 3, 9].map((frame) => ({ frame, html: renderHTML(spriteFrameDoc(docs.sprites, frame)).html }));
 const riggedFrames = [0, 1, 2].map((frame) => ({ frame, html: renderHTML(spriteFrameDoc(docs.rigged, frame)).html }));
+const riggedRotSpriteDoc = applyOps(docs.rigged, [
+  { op: "update", id: "puppet", props: { rig: { ...docs.rigged.nodes.puppet.rig, rotationFilter: "rotsprite" } } },
+]).doc;
 const spriteRigCases = {
   worldBones: [undefined, 0, 1, 2].map((frame) => ({ frame: frame ?? null, bones: rigWorldBones(docs.rigged.nodes.puppet.rig, frame) })),
   bakeAll: bakeRigOps(docs.rigged, "puppet"),
   bakeSubset: bakeRigOps(docs.rigged, "puppet", { frames: [1], keepRig: true }),
+  rotSpriteRasters: [0, 1, 2].map((frame) => {
+    const r = spriteRaster(riggedRotSpriteDoc, "puppet", frame);
+    return { frame, width: r.width, height: r.height, data: [...r.data] };
+  }),
+  bakeRotSprite: bakeRigOps(riggedRotSpriteDoc, "puppet", { rotationFilter: "rotsprite" }),
+  bakePostProcess: bakeRigOps(riggedRotSpriteDoc, "puppet", {
+    rotationFilter: "rotsprite",
+    cleanupOrphans: true,
+    postOutline: { color: [1], connectivity: 4 },
+    smear: [{ boneId: "arm", color: [2], thickness: 1, frames: [1, 2] }],
+  }),
   rigOps: [
     ["rigged", [{ op: "sprite_frames", id: "puppet", action: "insert", at: 1, count: 1 }]],
     ["rigged", [{ op: "sprite_frames", id: "puppet", action: "duplicate", at: 1, count: 1 }]],

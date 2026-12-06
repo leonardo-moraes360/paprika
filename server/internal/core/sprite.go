@@ -416,8 +416,10 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 		transparent = int(f)
 	}
 	var transforms map[string]BoneDeltaTransform
+	useRotSprite := false
 	if rig := sprite.Obj("rig"); rig != nil && len(rig.Arr("bones")) > 0 {
 		transforms = RigLayerTransforms(rig, int(frame))
+		useRotSprite = rig.Str("rotationFilter") == "rotsprite"
 	}
 	var src [4]int
 	blendAt := func(x, y int, px []byte, p, op int) {
@@ -461,6 +463,27 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 			if tr, ok := transforms[layer.Str("boneId")]; ok && !tr.Identity {
 				bounds, visible := TransformedCelBounds(cx0, cy0, cw, ch, tr, W, H)
 				if !visible {
+					continue
+				}
+				if useRotSprite && RotSpriteSampleReady(tr) {
+					up := Scale3xCel(sprite, px, cw, ch, bpp)
+					uw, uh := cw*3, ch*3
+					for y := bounds.MinY; y <= bounds.MaxY; y++ {
+						dy := float64(y) + 0.5 - tr.PY
+						dySin := float64(dy * tr.Sin)
+						dyCos := float64(dy * tr.Cos)
+						for x := bounds.MinX; x <= bounds.MaxX; x++ {
+							dx := float64(x) + 0.5 - tr.PX
+							fx := tr.RX + float64(dx*tr.Cos) + dySin
+							fy := tr.RY - float64(dx*tr.Sin) + dyCos
+							ux := int(math.Floor(float64((fx-float64(cx0))*3) + 1e-9))
+							uy := int(math.Floor(float64((fy-float64(cy0))*3) + 1e-9))
+							if ux < 0 || uy < 0 || ux >= uw || uy >= uh {
+								continue
+							}
+							blendAt(x, y, up, (uy*uw+ux)*bpp, op)
+						}
+					}
 					continue
 				}
 				for y := bounds.MinY; y <= bounds.MaxY; y++ {

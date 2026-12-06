@@ -1,6 +1,6 @@
 import { parseColor } from "./lint.js";
 import { SPRITE_MAX_LAYER_DATA, SPRITE_MAX_LAYERS, type Document, type Node, type SpriteCel, type SpriteLayerNode, type SpriteNode } from "./schema.js";
-import { rigLayerTransforms, transformedCelBounds } from "./spriteRig.js";
+import { rigLayerTransforms, rotSpriteSampleReady, scale3xCel, transformedCelBounds } from "./spriteRig.js";
 import { modeOf, resolveValue } from "./style.js";
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -254,6 +254,7 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
   const bpp = bytesPerPixel(sprite);
   const palette = sprite.colorMode === "indexed" ? paletteRGBA(doc, sprite) : [];
   const transforms = sprite.rig && sprite.rig.bones.length > 0 ? rigLayerTransforms(sprite.rig, frame) : null;
+  const useRotSprite = sprite.rig?.rotationFilter === "rotsprite";
   const src: RGBA8 = [0, 0, 0, 0];
   const blendAt = (x: number, y: number, px: Uint8Array, p: number, op: number) => {
     if (bpp === 1) {
@@ -295,6 +296,26 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
       const cy0 = cel.y!;
       const cw = cel.w!;
       const ch = cel.h!;
+      if (useRotSprite && rotSpriteSampleReady(t)) {
+        const up = scale3xCel(sprite, px, cw, ch, bpp);
+        const uw = cw * 3;
+        const uh = ch * 3;
+        for (let y = bounds.minY; y <= bounds.maxY; y++) {
+          const dy = y + 0.5 - t.py;
+          const dySin = dy * t.sin;
+          const dyCos = dy * t.cos;
+          for (let x = bounds.minX; x <= bounds.maxX; x++) {
+            const dx = x + 0.5 - t.px;
+            const fx = t.rx + dx * t.cos + dySin;
+            const fy = t.ry - dx * t.sin + dyCos;
+            const ux = Math.floor((fx - cx0) * 3 + 1e-9);
+            const uy = Math.floor((fy - cy0) * 3 + 1e-9);
+            if (ux < 0 || uy < 0 || ux >= uw || uy >= uh) continue;
+            blendAt(x, y, up, (uy * uw + ux) * bpp, op);
+          }
+        }
+        continue;
+      }
       for (let y = bounds.minY; y <= bounds.maxY; y++) {
         const dy = y + 0.5 - t.py;
         const dySin = dy * t.sin;
@@ -337,6 +358,7 @@ export function frameComposer(doc: Document, spriteId: string, frame: number, ra
   const bpp = bytesPerPixel(sprite);
   const palette = sprite.colorMode === "indexed" ? paletteRGBA(doc, sprite) : [];
   const transforms = sprite.rig && sprite.rig.bones.length > 0 ? rigLayerTransforms(sprite.rig, frame) : null;
+  const useRotSprite = sprite.rig?.rotationFilter === "rotsprite";
   const layers: { id: string; op: number; px: Uint8Array | null; has: Uint8Array | null }[] = [];
   for (const lid of sprite.children) {
     const layer = doc.nodes[lid];
@@ -357,6 +379,29 @@ export function frameComposer(doc: Document, spriteId: string, frame: number, ra
       const cy0 = cel.y!;
       const cw = cel.w!;
       const ch = cel.h!;
+      if (useRotSprite && rotSpriteSampleReady(t)) {
+        const up = scale3xCel(sprite, px, cw, ch, bpp);
+        const uw = cw * 3;
+        const uh = ch * 3;
+        for (let y = bounds.minY; y <= bounds.maxY; y++) {
+          const dy = y + 0.5 - t.py;
+          const dySin = dy * t.sin;
+          const dyCos = dy * t.cos;
+          for (let x = bounds.minX; x <= bounds.maxX; x++) {
+            const dx = x + 0.5 - t.px;
+            const fx = t.rx + dx * t.cos + dySin;
+            const fy = t.ry - dx * t.sin + dyCos;
+            const ux = Math.floor((fx - cx0) * 3 + 1e-9);
+            const uy = Math.floor((fy - cy0) * 3 + 1e-9);
+            if (ux < 0 || uy < 0 || ux >= uw || uy >= uh) continue;
+            const sp = (uy * uw + ux) * bpp;
+            const di = y * W + x;
+            entry.px.set(up.subarray(sp, sp + bpp), di * bpp);
+            entry.has[di] = 1;
+          }
+        }
+        continue;
+      }
       for (let y = bounds.minY; y <= bounds.maxY; y++) {
         const dy = y + 0.5 - t.py;
         const dySin = dy * t.sin;

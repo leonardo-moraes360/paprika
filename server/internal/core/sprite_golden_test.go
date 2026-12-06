@@ -192,6 +192,72 @@ func TestGoldenSpriteRig(t *testing.T) {
 	wantSub := rc.Obj("bakeSubset")
 	eq(t, "bakeSubset ops", jsonv.Stringify(bakeSub.Ops, ""), jsonv.Stringify(wantSub.Arr("ops"), ""))
 
+	// Slice 4: RotSprite live raster + bake parity + post-processing (orphans, outline, smear).
+	rotRig := GetNode(docs["rigged"], "puppet").Obj("rig").Spread()
+	rotRig.Set("rotationFilter", "rotsprite")
+	rotRes, err := ApplyOps(docs["rigged"], []any{
+		jsonv.NewObject("op", "update", "id", "puppet", "props", jsonv.NewObject("rig", rotRig)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotDoc := rotRes.Doc
+	for _, v := range rc.Arr("rotSpriteRasters") {
+		c := v.(*jsonv.Object)
+		f := c.Num("frame")
+		r, err := SpriteRaster(rotDoc, "puppet", f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := jsonv.NewObject("frame", f, "width", float64(r.Width), "height", float64(r.Height), "data", intsOf(r.Data))
+		eq(t, "rotSpriteRaster "+jsonv.FormatNumber(f), jsonv.Stringify(got, ""), jsonv.Stringify(c, ""))
+	}
+	bakeRot, err := BakeRigOps(rotDoc, "puppet", BakeRigOptions{RotationFilter: "rotsprite"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "bakeRotSprite ops", jsonv.Stringify(bakeRot.Ops, ""), jsonv.Stringify(rc.Obj("bakeRotSprite").Arr("ops"), ""))
+	bakedRotRes, err := ApplyOps(rotDoc, bakeRot.Ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for frame := range 3 {
+		liveR, err := SpriteRaster(rotDoc, "puppet", float64(frame))
+		if err != nil {
+			t.Fatal(err)
+		}
+		bakedR, err := SpriteRaster(bakedRotRes.Doc, "puppet", float64(frame))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(liveR.Data, bakedR.Data) {
+			t.Fatalf("rotsprite baked frame %d differs from live raster", frame)
+		}
+	}
+	bakePost, err := BakeRigOps(rotDoc, "puppet", BakeRigOptions{
+		RotationFilter: "rotsprite",
+		CleanupOrphans: true,
+		PostOutline:    &BakeRigPostOutlineOption{Color: []byte{1}, Connectivity: 4},
+		Smear:          []BakeRigSmearOption{{BoneID: "arm", Color: []byte{2}, Thickness: 1, Frames: []int{1, 2}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPost := rc.Obj("bakePostProcess")
+	eq(t, "bakePostProcess ops", jsonv.Stringify(bakePost.Ops, ""), jsonv.Stringify(wantPost.Arr("ops"), ""))
+	eq(t, "bakePostProcess orphansRemoved", jsonv.FormatNumber(float64(bakePost.OrphansRemoved)), jsonv.FormatNumber(wantPost.Num("orphansRemoved")))
+	eq(t, "bakePostProcess outlineLayerId", bakePost.OutlineLayerID, wantPost.Str("outlineLayerId"))
+	eq(t, "bakePostProcess smearLayerId", bakePost.SmearLayerID, wantPost.Str("smearLayerId"))
+	postApplied, err := ApplyOps(rotDoc, bakePost.Ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	postUndone, err := ApplyOps(postApplied.Doc, postApplied.Inverse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "bakePostProcess undo", jsonv.Stringify(Nodes(postUndone.Doc), ""), jsonv.Stringify(Nodes(rotDoc), ""))
+
 	for _, v := range rc.Arr("rigOps") {
 		c := v.(*jsonv.Object)
 		base := docs[c.Str("doc")]

@@ -1717,6 +1717,26 @@ describe("API: MCP", () => {
     expect(world1.find((b) => b.id === "root")?.rotation).toBe(20);
     expect(world1.find((b) => b.id === "arm")?.rotation).toBe(0);
 
+    // Switch rig to RotSprite, verify live === baked, then test postOutline + smear + cleanupOrphans (ADR 0024)
+    const setRot = (await call(client, "set_rig", { id: spriteId, rotationFilter: "rotsprite" })) as WithStruct;
+    expect(setRot.isError, textOf(setRot)).toBeFalsy();
+    expect(setRot.structuredContent.rotationFilter).toBe("rotsprite");
+    const liveRotF1 = (await call(client, "get_pixels", { id: spriteId, frame: 1 })) as WithStruct;
+    const bakedRot = (await call(client, "bake_rig", { id: spriteId })) as WithStruct;
+    expect(bakedRot.isError, textOf(bakedRot)).toBeFalsy();
+    const bakedRotF1 = (await call(client, "get_pixels", { id: spriteId, frame: 1 })) as WithStruct;
+    expect(bakedRotF1.structuredContent.rows).toEqual(liveRotF1.structuredContent.rows);
+    await call(client, "undo", {});
+    const bakedPost = (await call(client, "bake_rig", {
+      id: spriteId,
+      cleanupOrphans: true,
+      postOutline: { color: "#ff0000", connectivity: 4 },
+      smear: [{ boneId: "arm", color: "#00ff00", thickness: 1, frames: [1, 2] }],
+    })) as WithStruct;
+    expect(bakedPost.isError, textOf(bakedPost)).toBeFalsy();
+    expect(typeof bakedPost.structuredContent.outlineLayerId).toBe("string");
+    expect(typeof bakedPost.structuredContent.smearLayerId).toBe("string");
+
     await call(client, "delete_nodes", { ids: [spriteId] });
   });
 

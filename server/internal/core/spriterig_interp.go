@@ -440,9 +440,13 @@ func InterpolateRigOps(doc *Document, spriteID string, opts InterpolateRigOption
 		nextPoses.Set(strconv.Itoa(f), mergedFrames[f])
 	}
 
+	nextRig := jsonv.NewObject("bones", jsonv.Clone(rawBones), "poses", nextPoses)
+	if rf := rig.Str("rotationFilter"); rf != "" {
+		nextRig.Set("rotationFilter", rf)
+	}
 	ops := []any{
 		jsonv.NewObject("op", "update", "id", spriteID, "props", jsonv.NewObject(
-			"rig", jsonv.NewObject("bones", jsonv.Clone(rawBones), "poses", nextPoses),
+			"rig", nextRig,
 		)),
 	}
 
