@@ -46,11 +46,11 @@ func TestLibraryPackageRoundTrip(t *testing.T) {
 	}
 
 	dst, _ := openTemp(t)
-	p, err := ImportLibraryPackage(dst.db, raw)
+	res, err := ImportLibraryPackage(dst.db, raw, ImportOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.Publisher.Equal(key.Public()) {
+	if !res.Package.Publisher.Equal(key.Public()) || res.Updated || res.Unchanged {
 		t.Fatal("the package names its publisher")
 	}
 	if err := dst.requireLibrary(lib); err != nil {
@@ -75,10 +75,10 @@ func TestLibraryPackageRoundTrip(t *testing.T) {
 	if page == nil || page.Str("name") != "Components" || core.GetNode(head.Doc, "btn").Str("parentId") != page.Str("id") {
 		t.Fatal("the live library has the components on a page")
 	}
-	if _, err := ImportLibraryPackage(dst.db, raw); !errors.Is(err, ErrLibraryExists) {
-		t.Fatalf("importing over an existing library waits for PAP-A-168: %v", err)
+	if again, err := ImportLibraryPackage(dst.db, raw, ImportOptions{}); err != nil || !again.Unchanged {
+		t.Fatalf("the same package again changes nothing: %+v %v", again, err)
 	}
-	if _, err := ImportLibraryPackage(src.db, raw); !errors.Is(err, ErrLibraryExists) {
+	if _, err := ImportLibraryPackage(src.db, raw, ImportOptions{}); !errors.Is(err, ErrLibraryExists) {
 		t.Fatalf("the library it came from is not overwritten: %v", err)
 	}
 }
@@ -140,7 +140,7 @@ func TestLibraryPackageRefusesWhatReachesOutside(t *testing.T) {
 	}
 	for name, c := range cases {
 		dst, _ := openTemp(t)
-		_, err := ImportLibraryPackage(dst.db, repack(t, src, lib, c.edit))
+		_, err := ImportLibraryPackage(dst.db, repack(t, src, lib, c.edit), ImportOptions{})
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: got %v, want %q", name, err, c.want)
 			continue
@@ -150,7 +150,7 @@ func TestLibraryPackageRefusesWhatReachesOutside(t *testing.T) {
 		}
 	}
 	dst, _ := openTemp(t)
-	if _, err := ImportLibraryPackage(dst.db, repack(t, src, lib, func(s string) string { return addChild(image("data:image/png;base64,iVBORw0KGgo=")(s)) })); err != nil {
+	if _, err := ImportLibraryPackage(dst.db, repack(t, src, lib, func(s string) string { return addChild(image("data:image/png;base64,iVBORw0KGgo=")(s)) }), ImportOptions{}); err != nil {
 		t.Fatalf("a raster image inside the package is fine: %v", err)
 	}
 }

@@ -25,8 +25,14 @@ type libExportOptions struct {
 }
 
 type libImportOptions struct {
-	DB   string
-	File string
+	DB           string
+	File         string
+	AcceptNewKey bool
+}
+
+type libRotateOptions struct {
+	DB  string
+	Key string
 }
 
 func newLibCmd(h handlers) *cobra.Command {
@@ -38,7 +44,7 @@ func newLibCmd(h handlers) *cobra.Command {
 			return usageError{message: "uso: paprika lib export|import (veja paprika lib --help)"}
 		},
 	}
-	cmd.AddCommand(newLibExportCmd(h), newLibImportCmd(h))
+	cmd.AddCommand(newLibExportCmd(h), newLibImportCmd(h), newLibRotateCmd(h))
 	return cmd
 }
 
@@ -81,8 +87,10 @@ func newLibImportCmd(h handlers) *cobra.Command {
 		Short: "Importa um pacote de biblioteca depois de conferir a assinatura",
 		Long: "Importa um pacote " + libpkg.Format + ": confere a assinatura do publicador e o hash de cada parte,\n" +
 			"recusa conteúdo que buscaria algo fora do documento (imagens em outro servidor, SVG, url() em CSS)\n" +
-			"e só então cria a biblioteca com a versão que o pacote traz. Uma biblioteca com o mesmo id não é\n" +
-			"substituída.",
+			"e só então cria a biblioteca, só leitura, com a versão que o pacote traz. Um pacote de uma biblioteca\n" +
+			"que já veio de fora acrescenta a versão nova quando é assinado pela mesma chave (ou por uma chave\n" +
+			"para a qual ela passou o posto, numa rotação assinada); outra chave só com --accept-new-key.\n" +
+			"Uma biblioteca local nunca é substituída.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) != 1 {
 				return usageError{message: "uso: paprika lib import ARQUIVO" + libpkg.Ext + " [--db paprika.db]"}
@@ -95,18 +103,58 @@ func newLibImportCmd(h handlers) *cobra.Command {
 		},
 	}
 	addDBFlag(cmd, &o.DB)
+	cmd.Flags().BoolVar(&o.AcceptNewKey, "accept-new-key", false, "Aceita uma versão assinada por outra chave, sem rotação da chave anterior (confira com o publicador antes)")
 	return cmd
+}
+
+func newLibRotateCmd(h handlers) *cobra.Command {
+	var o libRotateOptions
+	cmd := &cobra.Command{
+		Use:   "rotate-key",
+		Short: "Troca a chave de publicador, com a antiga assinando a passagem",
+		Long: "Cria uma chave de publicador nova; a antiga assina a passagem para ela e fica em <chave>" + libpkg.PrevSuffix + ".\n" +
+			"A cadeia de rotações fica em <chave>" + libpkg.RotationsSuffix + " e vai em todo pacote exportado depois,\n" +
+			"então quem já importou suas bibliotecas aceita as versões novas sem perguntar.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return h.libRotate(o)
+		},
+	}
+	addDBFlag(cmd, &o.DB)
+	cmd.Flags().StringVar(&o.Key, "key", "", "Chave de publicador (ed25519, PEM); sem ela, <db>"+libpkg.KeySuffix)
+	return cmd
+}
+
+func publisherKeyPath(db, key string) string {
+	if key != "" {
+		return key
+	}
+	dbPath, _ := filepath.Abs(db)
+	return dbPath + libpkg.KeySuffix
+}
+
+func runLibRotate(o libRotateOptions, stdout, stderr io.Writer) error {
+	keyPath := publisherKeyPath(o.DB, o.Key)
+	old, next, err := libpkg.RotateKey(keyPath)
+	if err != nil {
+		return fmt.Errorf("chave de publicador %s: %w", keyPath, err)
+	}
+	fmt.Fprintf(stderr, "chave %s passou o posto para %s; a antiga ficou em %s\n",
+		libpkg.KeyFingerprint(old.Public().(ed25519.PublicKey)), libpkg.KeyFingerprint(next.Public().(ed25519.PublicKey)), keyPath+libpkg.PrevSuffix)
+	fmt.Fprintln(stdout, libpkg.KeyFingerprint(next.Public().(ed25519.PublicKey)))
+	return nil
 }
 
 func runLibExport(o libExportOptions, stdin io.Reader, stdout, stderr io.Writer) error {
 	dbPath, _ := filepath.Abs(o.DB)
-	keyPath := o.Key
-	if keyPath == "" {
-		keyPath = dbPath + libpkg.KeySuffix
-	}
+	keyPath := publisherKeyPath(o.DB, o.Key)
 	key, created, err := libpkg.LoadOrCreateKey(keyPath)
 	if err != nil {
 		return fmt.Errorf("chave de publicador %s: %w", keyPath, err)
+	}
+	rotations, err := libpkg.LoadRotations(keyPath)
+	if err != nil {
+		return fmt.Errorf("rotações da chave de publicador: %w", err)
 	}
 	fp := libpkg.KeyFingerprint(key.Public().(ed25519.PublicKey))
 	if created {
@@ -117,12 +165,14 @@ func runLibExport(o libExportOptions, stdin io.Reader, stdout, stderr io.Writer)
 		return err
 	}
 	defer conn.Close()
-	raw, m, err := server.ExportLibraryPackage(conn, o.Library, server.PackageOptions{Version: o.Version, License: o.License, Author: o.Author}, key)
+	raw, m, err := server.ExportLibraryPackage(conn, o.Library, server.PackageOptions{Version: o.Version, License: o.License, Author: o.Author, Rotations: rotations}, key)
 	switch {
 	case errors.Is(err, server.ErrNoWorkspace):
 		return fmt.Errorf("a biblioteca %q não existe em %s", o.Library, dbPath)
 	case errors.Is(err, server.ErrNotLibrary):
 		return fmt.Errorf("%q é um workspace, não uma biblioteca", o.Library)
+	case errors.Is(err, server.ErrForeignExport):
+		return fmt.Errorf("a biblioteca %q veio de fora: compartilhe o pacote que o publicador fez", o.Library)
 	case errors.Is(err, server.ErrNotPublished):
 		return fmt.Errorf("a biblioteca %q não tem essa versão publicada: publique antes de exportar", o.Library)
 	case err != nil:
@@ -163,12 +213,26 @@ func runLibImport(o libImportOptions, stdin io.Reader, stdout, stderr io.Writer)
 		return err
 	}
 	defer conn.Close()
-	p, err := server.ImportLibraryPackage(conn, raw)
+	res, err := server.ImportLibraryPackage(conn, raw, server.ImportOptions{Source: server.SourceFile, AcceptNewKey: o.AcceptNewKey})
+	if changed, ok := errors.AsType[*server.KeyChangedError](err); ok {
+		return fmt.Errorf("%s: a biblioteca %q segue a chave %s, mas o pacote foi assinado pela chave %s sem rotação da antiga: "+
+			"pode não ser do mesmo publicador. Confirme com ele e importe de novo com --accept-new-key", o.File, changed.Library, changed.Old, changed.New)
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", o.File, err)
 	}
-	m := p.Manifest
-	fmt.Fprintf(stderr, "%q v%d importada em %s, publicador %s\n", m.Library.Name, m.Version, dbPath, libpkg.KeyFingerprint(p.Publisher))
+	m := res.Package.Manifest
+	what := "importada"
+	switch {
+	case res.Unchanged:
+		what = "já estava aqui"
+	case res.Updated:
+		what = "atualizada"
+	}
+	fmt.Fprintf(stderr, "%q v%d %s em %s, publicador %s\n", m.Library.Name, m.Version, what, dbPath, libpkg.KeyFingerprint(res.Package.Publisher))
+	if res.KeyChanged {
+		fmt.Fprintf(stderr, "a biblioteca agora segue a chave %s (antes %s)\n", libpkg.KeyFingerprint(res.Package.Publisher), res.OldKey)
+	}
 	fmt.Fprintln(stdout, m.Library.ID)
 	return nil
 }

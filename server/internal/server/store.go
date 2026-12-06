@@ -1834,6 +1834,11 @@ func (s *Store) SetWriteGuard(g WriteGuard) {
 }
 
 func (s *Store) checkWrite(docID, actor string, comment bool) error {
+	if !comment {
+		if err := checkLocal(s.db, docID); err != nil {
+			return err
+		}
+	}
 	s.guardMu.RLock()
 	g := s.guard
 	s.guardMu.RUnlock()

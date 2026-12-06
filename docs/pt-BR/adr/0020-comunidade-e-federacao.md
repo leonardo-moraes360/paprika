@@ -49,7 +49,7 @@ O pacote é assinado com uma chave de publicador criada no primeiro uso e guarda
 
 ## 2. De onde veio a biblioteca, e confiança
 
-`library_loads` ganha `source` (`local`, `activitypub:<URI do ator>`, `explore:<id da entrada>`, `file`) e o fingerprint da chave do publicador. Uma biblioteca de fora é somente leitura no consumidor inteiro: **Abrir na biblioteca** abre em modo leitura. Uma versão nova só é aceita assinada pela mesma chave, ou por uma rotação assinada pela chave anterior; qualquer outra troca de chave pede confirmação explícita.
+De onde veio uma biblioteca é da biblioteca, não de cada carregamento: uma linha em `library_origins` (`source`: `file`, `activitypub:<URI do ator>` ou `explore:<id da entrada>`; a chave de publicador que ela segue; quando chegou e quando mudou por último) marca uma biblioteca de fora, e uma biblioteca local não tem nenhuma. Todo workspace que a carrega vê a mesma origem. Uma biblioteca de fora é somente leitura no consumidor inteiro: o servidor recusa qualquer mudança nela (ops, desfazer, renomear, descrição, publicar) com 403, ela nunca é exportada de novo sob outra chave, e a interface a mostra em modo leitura (PAP-A-173). Uma versão nova só é aceita assinada pela mesma chave, ou por uma chave para a qual a anterior passou o posto: o manifesto traz a cadeia de rotações do publicador (`rotations`, cada uma assinada pela chave que sai; `paprika lib rotate-key` faz uma). Qualquer outra troca de chave pede confirmação explícita (`--accept-new-key`). Um número de versão que já existe com outro conteúdo, ou mais antigo que o último, é recusado (PAP-A-168).
 
 ## 3. Federação por ActivityPub (D1)
 

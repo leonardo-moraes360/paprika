@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -72,4 +73,70 @@ func LoadKey(path string) (ed25519.PrivateKey, error) {
 		return nil, fmt.Errorf("%s: the publisher key must be ed25519", path)
 	}
 	return key, nil
+}
+
+// RotationsSuffix names the file next to the publisher key with the chain of rotations that led to it.
+const RotationsSuffix = ".rotations"
+
+// PrevSuffix names where RotateKey keeps the key it replaced.
+const PrevSuffix = ".prev"
+
+// LoadRotations reads the chain of rotations kept next to the key at keyPath; none when the key was never rotated.
+func LoadRotations(keyPath string) ([]Rotation, error) {
+	raw, err := os.ReadFile(keyPath + RotationsSuffix)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var rs []Rotation
+	if err := json.Unmarshal(raw, &rs); err != nil {
+		return nil, fmt.Errorf("%s: %w", keyPath+RotationsSuffix, err)
+	}
+	return rs, nil
+}
+
+// RotateKey replaces the publisher key at keyPath with a new one that the old one hands over to. The old key stays in
+// <key>.prev and the chain grows in <key>.rotations, which every later export carries.
+func RotateKey(keyPath string) (old, next ed25519.PrivateKey, err error) {
+	if old, err = LoadKey(keyPath); err != nil {
+		return nil, nil, err
+	}
+	rs, err := LoadRotations(keyPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(rs) >= maxRotations {
+		return nil, nil, fmt.Errorf("the key was already rotated %d times", maxRotations)
+	}
+	if _, err := os.Stat(keyPath + PrevSuffix); err == nil {
+		if err := os.Remove(keyPath + PrevSuffix); err != nil {
+			return nil, nil, err
+		}
+	}
+	tmp := keyPath + ".next"
+	_ = os.Remove(tmp)
+	next, _, err = LoadOrCreateKey(tmp)
+	if err != nil {
+		return nil, nil, err
+	}
+	rs = append(rs, Rotate(old, next.Public().(ed25519.PublicKey)))
+	chain, err := json.MarshalIndent(rs, "", "  ")
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := os.WriteFile(keyPath+RotationsSuffix+".tmp", chain, 0o600); err != nil {
+		return nil, nil, err
+	}
+	if err := os.Rename(keyPath, keyPath+PrevSuffix); err != nil {
+		return nil, nil, err
+	}
+	if err := os.Rename(tmp, keyPath); err != nil {
+		return nil, nil, err
+	}
+	if err := os.Rename(keyPath+RotationsSuffix+".tmp", keyPath+RotationsSuffix); err != nil {
+		return nil, nil, err
+	}
+	return old, next, nil
 }

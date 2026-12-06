@@ -7,6 +7,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 ## Unreleased
 
 - **Library packages** (PAP-A-167): `paprika lib export` writes a published library version as a signed `.paprika-lib` file and `paprika lib import` adds it to another Paprika after checking the signature, every hash and that nothing in it fetches from outside. The first export creates a publisher key next to the database (`<db>.publisher-key`): keep a copy.
+- **Libraries from outside are read-only and follow their publisher's key** (PAP-A-168): an imported library shows where it came from and cannot be changed here; a later package of it adds the new version only when signed by the same key or by a key it handed over to (`paprika lib rotate-key`), and anything else needs `--accept-new-key`.
 ## 0.6.0 - 2026-12-05
 
 The sixth release. What it brings:

@@ -1,0 +1,11 @@
+Cria uma chave de publicador nova; a antiga assina a passagem para ela e fica em <chave>.prev.
+A cadeia de rotações fica em <chave>.rotations e vai em todo pacote exportado depois,
+então quem já importou suas bibliotecas aceita as versões novas sem perguntar.
+
+Uso:
+  paprika lib rotate-key [flags]
+
+Opções:
+      --db string    Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help         Mostra a ajuda
+      --key string   Chave de publicador (ed25519, PEM); sem ela, <db>.publisher-key

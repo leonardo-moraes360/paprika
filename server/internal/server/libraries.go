@@ -76,6 +76,8 @@ type LibraryInfo struct {
 	Archived      bool           `json:"archived"`
 	Cover         any            `json:"cover"`
 	Preview       []PreviewShape `json:"preview"`
+	Origin        *LibraryOrigin `json:"origin,omitempty"`
+	ReadOnly      bool           `json:"readOnly"`
 }
 
 type LibraryVersion struct {
@@ -190,6 +192,9 @@ func (s *Store) SetLibraryDescription(id, description string) error {
 	if err := s.requireLibrary(id); err != nil {
 		return err
 	}
+	if err := checkLocal(s.db, id); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(`UPDATE documents SET description = ? WHERE id = ?`, strings.TrimSpace(description), id)
 	return err
 }
@@ -239,10 +244,14 @@ func (s *Store) libraryInfoFrom(w WorkspaceInfo, workspaceID string) (LibraryInf
 	if err != nil {
 		return info, err
 	}
+	if info.Origin, err = libraryOrigin(s.db, w.ID); err != nil {
+		return info, err
+	}
+	info.ReadOnly = info.Origin != nil
 	if latest != nil {
 		info.Version = latest.Version
 		info.PublishedAt = latest.CreatedAt
-		info.Unpublished = s.libCache.fingerprint(w.ID, head.Version, head.Doc) != latest.fingerprint
+		info.Unpublished = !info.ReadOnly && s.libCache.fingerprint(w.ID, head.Version, head.Doc) != latest.fingerprint
 	} else {
 		info.Unpublished = len(shared) > 0
 	}
@@ -812,6 +821,9 @@ func lookalikeFrames(doc *core.Document) []ComponentChange {
 
 func (s *Store) PublishLibrary(id, notes, actor string, dryRun bool) (LibraryPublish, error) {
 	if err := s.requireLibrary(id); err != nil {
+		return LibraryPublish{}, err
+	}
+	if err := checkLocal(s.db, id); err != nil {
 		return LibraryPublish{}, err
 	}
 	head, err := s.ReadWorkspace(id)
