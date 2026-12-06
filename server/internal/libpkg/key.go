@@ -38,13 +38,9 @@ func LoadOrCreateKey(path string) (key ed25519.PrivateKey, created bool, err err
 	if err != nil {
 		return nil, false, err
 	}
-	if err := pem.Encode(f, &pem.Block{Type: "PRIVATE KEY", Bytes: der}); err != nil {
-		f.Close()
-		os.Remove(path)
-		return nil, false, err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(path)
+	_, werr := f.Write(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	if err := errors.Join(werr, f.Close()); err != nil {
+		_ = os.Remove(path)
 		return nil, false, err
 	}
 	return key, true, nil
