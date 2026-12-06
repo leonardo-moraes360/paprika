@@ -339,4 +339,43 @@ describe("pixel edit mode", () => {
     fireEvent.doubleClick(m.sprite);
     expect(m.onEditSprite).toHaveBeenCalledTimes(1);
   });
+
+  it("renders onion canvas without current-frame pixels so erasing reveals transparency", () => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    const origImageData = globalThis.ImageData;
+    class FakeImageData {
+      constructor(
+        public data: Uint8ClampedArray,
+        public width: number,
+        public height: number,
+      ) {}
+    }
+    vi.stubGlobal("ImageData", FakeImageData);
+    const drawn: { canvas: HTMLCanvasElement; data: Uint8ClampedArray }[] = [];
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
+      return {
+        clearRect: vi.fn(),
+        putImageData: (img: ImageData) => {
+          drawn.push({ canvas: this, data: new Uint8ClampedArray(img.data) });
+        },
+      } as unknown as CanvasRenderingContext2D;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    try {
+      const m = mount(
+        edit({
+          frame: 0,
+          onion: true,
+          onionSettings: { before: 1, after: 0, opacity: 0.5, tint: true, loop: false },
+        }),
+      );
+      const onionCanvas = m.container.querySelector("[data-pixel-onion]");
+      const onionDraws = drawn.filter((d) => d.canvas === onionCanvas);
+      expect(onionDraws.length).toBeGreaterThan(0);
+      // Frame 0 has no previous frame (before=1, loop=false), so onion canvas must be completely transparent
+      expect(onionDraws[onionDraws.length - 1]!.data.every((b) => b === 0)).toBe(true);
+    } finally {
+      HTMLCanvasElement.prototype.getContext = orig;
+      vi.stubGlobal("ImageData", origImageData);
+    }
+  });
 });

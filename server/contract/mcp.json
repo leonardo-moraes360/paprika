@@ -16465,7 +16465,7 @@
     {
       "name": "import_sprite",
       "title": "Import sprite",
-      "description": "Imports pixel art as an editable sprite (layers, frames, palette, tags) in one undo step. src is an Aseprite file (.aseprite/.ase, indexed, RGBA or grayscale): layers, cels (clipped to the canvas), linked cels, frame durations, the palette with names, tags with direction and repeat, layer visibility, opacity and reference flag are kept; groups are flattened (a hidden group hides its layers), and tilemap layers, tilesets, slices, blend modes, cel opacity and cel z-index are skipped or imported as normal, each named in warnings. src can also be one PNG (one frame, or a sprite sheet cut with slice) or a list of PNGs of the same size (one frame each); colorMode auto builds an indexed palette (index 0 transparent, colors in order of first use) when the frames use at most 255 colors, and palette maps the frames onto a given palette (a list of colors or a GIMP .gpl) so sprites share the project palette without set_palette and remap. Each file is capped at 3500000 bytes. Placement as in create_sprite; pixelScale defaults to the smallest whole scale that makes the longer side at least 256 px. Returns spriteId, layerIds, the grid size, colorMode, frames, paletteSize, tag names and warnings; read the pixels back with get_pixels. To bring in several sprites at once, pass items instead of src (one entry per sprite) and grid {columns, gap} to lay them out: one call, one undo step, and the result lists spriteIds and one summary per sprite.",
+      "description": "Imports pixel art as an editable sprite (layers, frames, palette, tags) in one undo step. src is an Aseprite file (.aseprite/.ase, indexed, RGBA or grayscale): layers, cels (clipped to the canvas), linked cels, frame durations, the palette with names, tags with direction and repeat, layer visibility, opacity and reference flag are kept; groups are flattened (a hidden group hides its layers), and tilemap layers, tilesets, slices, blend modes, cel opacity and cel z-index are skipped or imported as normal, each named in warnings. src can also be one PNG (one frame, or a sprite sheet cut with slice) or a list of PNGs of the same size (one frame each); with pixelate (ADR 0024), PNG/JPEG/WebP inputs are downscaled and cleaned in pure Go using auto_grid (native pixel step recovery + k-centroid), k_centroid, or pixeloe (high-contrast outline preservation), with binary cleanAlpha and shared OKLab palette quantization across all frames to prevent frame-to-frame flicker. colorMode auto builds an indexed palette (index 0 transparent, colors in order of first use) when the frames use at most 255 colors, and palette maps the frames onto a given palette (a list of colors or a GIMP .gpl) so sprites share the project palette without set_palette and remap. Each file is capped at 3500000 bytes. Placement as in create_sprite; pixelScale defaults to the smallest whole scale that makes the longer side at least 256 px. Returns spriteId, layerIds, the grid size, colorMode, frames, paletteSize, tag names, warnings and optional pixelate metadata; read the pixels back with get_pixels. To bring in several sprites at once, pass items instead of src (one entry per sprite) and grid {columns, gap} to lay them out: one call, one undo step, and the result lists spriteIds and one summary per sprite.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -16502,12 +16502,12 @@
               "width": {
                 "type": "integer",
                 "minimum": 1,
-                "maximum": 1024
+                "maximum": 4096
               },
               "height": {
                 "type": "integer",
                 "minimum": 1,
-                "maximum": 1024
+                "maximum": 4096
               },
               "margin": {
                 "type": "integer",
@@ -16594,7 +16594,61 @@
               "exact",
               "nearest"
             ],
-            "description": "With palette: exact (default) refuses colors outside it and lists them; nearest maps each to the closest entry (OKLab, alpha counted) and lists them in warnings"
+            "description": "With palette: exact (default, or nearest when pixelate is used) refuses colors outside it and lists them; nearest maps each to the closest entry (OKLab, alpha counted) and lists them in warnings"
+          },
+          "pixelate": {
+            "type": "object",
+            "description": "Raster only (PNG, JPEG, WebP): recover a clean pixel grid, remove semi-transparent fringes and quantize across frames in pure Go before building the sprite (ADR 0024).",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "auto_grid",
+                  "k_centroid",
+                  "pixeloe"
+                ],
+                "description": "Grid recovery / downscale mode: 'auto_grid' (default: detects native pixel step via gradient projection + k-centroid cell sampling), 'k_centroid' (cell 2-means downscale to targetWidth/targetHeight), or 'pixeloe' (local high-contrast outline and highlight preservation before downscaling)."
+              },
+              "targetWidth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024,
+                "description": "Target sprite grid width in pixels (1..1024). Required (or targetHeight) for k_centroid and pixeloe; optional override for auto_grid."
+              },
+              "targetHeight": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024,
+                "description": "Target sprite grid height in pixels (1..1024). Inferred from aspect ratio when only targetWidth is set."
+              },
+              "cleanAlpha": {
+                "type": "boolean",
+                "description": "When true (default), snaps alpha to binary 0 or 255 using alphaThreshold so semi-transparent fringes are removed."
+              },
+              "alphaThreshold": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255,
+                "description": "Alpha cutoff (1..255, default 128) used when cleanAlpha is true."
+              },
+              "maxColors": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 255,
+                "description": "Maximum opaque palette colors for OKLab k-means quantization (2..255, default 24). Ignored when an explicit palette is supplied."
+              },
+              "sharedPalette": {
+                "type": "boolean",
+                "description": "When true (default), extracts one shared OKLab palette across every frame in the sheet/list before indexing to eliminate frame-to-frame quantization flicker."
+              },
+              "outlineWeight": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Outline/highlight preservation strength for mode 'pixeloe' (0..1, default 0.5)."
+              }
+            },
+            "additionalProperties": false
           },
           "tags": {
             "type": "array",
@@ -16675,12 +16729,12 @@
                   "width": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 1024
+                    "maximum": 4096
                   },
                   "height": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 1024
+                    "maximum": 4096
                   },
                   "margin": {
                     "type": "integer",
@@ -16871,6 +16925,10 @@
           "pixelScale": {
             "type": "integer"
           },
+          "pixelate": {
+            "type": "object",
+            "description": "Present when pixelate was used: mode, targetWidth, targetHeight, paletteColors, and detectedStepX/detectedStepY for auto_grid."
+          },
           "spriteIds": {
             "type": "array",
             "description": "With items: the new sprites, in the order of items",
@@ -17057,7 +17115,7 @@
     {
       "name": "set_rig",
       "title": "Set sprite rig",
-      "description": "Creates, updates or clears a cutout skeleton rig on a sprite (ADR 0022) and binds sprite_layer children to bones, in one undo step. Each bone has an id, name, optional parentId (null for root bones), rest joint position (x, y: grid coordinates for roots, parent-local offset for children), rest rotation in degrees (clockwise in screen space) and length. Replacing bones preserves existing frame poses for bone ids that remain and clears bindings/poses for removed bones. Pass bindings {layerId: boneId | null} to bind or unbind layers. Pass clear: true to remove the rig and unbind every layer. Returns the bones, bindings and computed worldRest joint and tip positions.",
+      "description": "Creates, updates or clears a cutout skeleton rig on a sprite (ADR 0022, ADR 0024) and binds sprite_layer children to bones, in one undo step. Each bone has an id, name, optional parentId (null for root bones), rest joint position (x, y: grid coordinates for roots, parent-local offset for children), rest rotation in degrees (clockwise in screen space) and length. Replacing bones preserves existing frame poses for bone ids that remain and clears bindings/poses for removed bones. Pass rotationFilter ('nearest' or 'rotsprite') to control how rotated cels are sampled both live and when baked (RotSprite uses 3× Scale3x/AdvMAME3x upsampling before nearest rotation). Pass bindings {layerId: boneId | null} to bind or unbind layers. Pass clear: true to remove the rig and unbind every layer. Returns the bones, bindings, rotationFilter and computed worldRest joint and tip positions.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -17134,8 +17192,16 @@
               ]
             }
           },
+          "rotationFilter": {
+            "description": "Sampling filter for rotated cutout layers, used identically by live spriteRaster and bake_rig: 'nearest' (default) or 'rotsprite' (Scale3x/AdvMAME3x 3× upsample before nearest inverse rotation).",
+            "type": "string",
+            "enum": [
+              "nearest",
+              "rotsprite"
+            ]
+          },
           "clear": {
-            "description": "When true, removes the rig from the sprite and unbinds all layers. Cannot be combined with bones or bindings.",
+            "description": "When true, removes the rig from the sprite and unbinds all layers. Cannot be combined with bones, bindings or rotationFilter.",
             "type": "boolean"
           },
           "label": {
@@ -17171,6 +17237,13 @@
           },
           "hasRig": {
             "type": "boolean"
+          },
+          "rotationFilter": {
+            "type": "string",
+            "enum": [
+              "nearest",
+              "rotsprite"
+            ]
           },
           "bones": {
             "type": "array",
@@ -17412,6 +17485,13 @@
           "hasRig": {
             "type": "boolean"
           },
+          "rotationFilter": {
+            "type": "string",
+            "enum": [
+              "nearest",
+              "rotsprite"
+            ]
+          },
           "bones": {
             "type": "array",
             "items": {
@@ -17464,7 +17544,7 @@
     {
       "name": "bake_rig",
       "title": "Bake sprite rig to cels",
-      "description": "Bakes live skeletal FK poses into editable pixel cels (preserving palette indexes in indexed mode and raw RGBA in rgba mode) in one undo step, producing pixel-for-pixel identical output to live spriteRaster so pixels can be hand-retouched. Linked cels pointing at modified frames are unlinked first. Baking all frames clears the rig and layer bindings unless keepRig is true; baking a subset of frames keeps the rig by default and clears only the baked frames' poses.",
+      "description": "Bakes live skeletal FK poses into editable pixel cels (preserving palette indexes in indexed mode and raw RGBA in rgba mode) in one undo step, producing pixel-for-pixel identical output to live spriteRaster (when no post-processing is requested) so pixels can be hand-retouched. Supports rotationFilter ('nearest' or 'rotsprite', defaulting to the rig's rotationFilter) and optional non-destructive post-processing: cleanupOrphans removes isolated 1×1 orphan pixels created by rotation; postOutline adds a dedicated 'Outline' sprite_layer behind the baked composite; smear draws bone-tip motion arcs between consecutive frames onto a dedicated 'Smear' sprite_layer on top. Linked cels pointing at modified frames are unlinked first. Baking all frames clears the rig and layer bindings unless keepRig is true; baking a subset of frames keeps the rig by default and clears only the baked frames' poses.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -17488,6 +17568,104 @@
           "keepRig": {
             "description": "Keep the rig after baking (clearing only baked frames' poses). Defaults to false when baking all frames, true when baking a subset.",
             "type": "boolean"
+          },
+          "rotationFilter": {
+            "description": "Optional override for rotated cel sampling during bake ('nearest' or 'rotsprite'). Defaults to the rig's rotationFilter ('nearest' if unset).",
+            "type": "string",
+            "enum": [
+              "nearest",
+              "rotsprite"
+            ]
+          },
+          "cleanupOrphans": {
+            "description": "When true, removes isolated 1×1 pixels (zero 4-connected opaque neighbors) introduced on rotated cutout cels after baking.",
+            "type": "boolean"
+          },
+          "postOutline": {
+            "description": "Optional silhouette outline pass over the baked composite, emitted non-destructively onto a new 'Outline' sprite_layer at index 0 (behind all other layers).",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "color": {
+                "description": "Outline color: palette index, palette name, hex color or $token (must match an entry in indexed mode).",
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                ]
+              },
+              "connectivity": {
+                "description": "Neighbor connectivity for the 1 px outer contour: 4 (default, crisp pixel-art outline) or 8 (includes diagonal corners).",
+                "type": "integer",
+                "enum": [
+                  4,
+                  8
+                ]
+              }
+            },
+            "required": [
+              "color"
+            ]
+          },
+          "smear": {
+            "description": "Optional bone-tip motion smear arcs between consecutive frames, emitted non-destructively onto a new 'Smear' sprite_layer on top.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "boneId": {
+                  "description": "Id of the bone whose tip trajectory is trailed between frames.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "color": {
+                  "description": "Smear color: palette index, palette name, hex color or $token.",
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  ]
+                },
+                "thickness": {
+                  "description": "Brush diameter in grid pixels for the smear arc (1 to 8, default 1).",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8
+                },
+                "frames": {
+                  "description": "Optional subset of baked frame indexes on which to draw this bone's smear. Omit to apply on every baked frame with a previous frame.",
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 512,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 511
+                  }
+                }
+              },
+              "required": [
+                "boneId",
+                "color"
+              ]
+            }
           },
           "label": {
             "description": "Undo history label for this change.",
@@ -17535,6 +17713,15 @@
           "rigCleared": {
             "type": "boolean"
           },
+          "orphansRemoved": {
+            "type": "integer"
+          },
+          "outlineLayerId": {
+            "type": "string"
+          },
+          "smearLayerId": {
+            "type": "string"
+          },
           "workspaceId": {
             "type": "string"
           },
@@ -17554,7 +17741,8 @@
           "spriteId",
           "bakedFrames",
           "bakedLayers",
-          "rigCleared"
+          "rigCleared",
+          "orphansRemoved"
         ]
       },
       "annotations": {
@@ -17569,7 +17757,7 @@
     {
       "name": "preview_animation",
       "title": "Preview sprite animation filmstrip",
-      "description": "Renders a labeled contact-sheet filmstrip PNG of a sprite animation cycle (on checkerboard transparency, with frame numbers and durations, optional FK rig bone overlay and optional onion skinning) and returns animation timing, tag summaries, rig status and static transition diagnostics (consecutive playback steps with identical pixels). Read-only.",
+      "description": "Renders a labeled contact-sheet filmstrip PNG of a sprite animation cycle (on checkerboard transparency, with frame numbers and durations, optional FK rig bone overlay and optional onion skinning) and returns animation timing, tag summaries, rig status and temporal audit diagnostics (staticTransitions, clippedEdges, pivotDrift, areaStability, paletteFlicker and loopSeam). Read-only.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -17745,6 +17933,27 @@
               "type": "object"
             }
           },
+          "clippedEdges": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pivotDrift": {
+            "type": "object"
+          },
+          "areaStability": {
+            "type": "object"
+          },
+          "paletteFlicker": {
+            "type": "object"
+          },
+          "loopSeam": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "path": {
             "type": "string"
           }
@@ -17762,11 +17971,363 @@
           "playOrder",
           "showRig",
           "tags",
-          "staticTransitions"
+          "staticTransitions",
+          "clippedEdges",
+          "pivotDrift",
+          "areaStability",
+          "paletteFlicker",
+          "loopSeam"
         ]
       },
       "annotations": {
         "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "reframe_sprite",
+      "title": "Reframe sprite canvas",
+      "description": "Resizes a sprite's pixel grid without resampling (anchored canvas resize) in one undo step, shifting all layer cels by exact integer offsets, shifting FK rig root bones in lockstep, and preserving the sprite's on-page pixelScale so existing pixels stay stationary. Refuses cropping opaque pixels unless allowCrop is true.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id of the sprite (or one of its layers).",
+            "type": "string",
+            "minLength": 1
+          },
+          "scale": {
+            "description": "Scale factor (1 to 3) to expand the grid. Cannot be combined with gridWidth/gridHeight.",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "square": {
+            "description": "When scale is used, make the target grid square based on the longer side (default true). Set false to preserve aspect ratio.",
+            "type": "boolean"
+          },
+          "gridWidth": {
+            "description": "Explicit target grid width in pixels (1 to 1024). Defaults to current gridWidth when gridHeight is set.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024
+          },
+          "gridHeight": {
+            "description": "Explicit target grid height in pixels (1 to 1024). Defaults to current gridHeight when gridWidth is set.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024
+          },
+          "anchor": {
+            "description": "Where the existing artwork anchors inside the new grid (default center).",
+            "type": "string",
+            "enum": [
+              "center",
+              "top",
+              "bottom",
+              "left",
+              "right",
+              "top-left",
+              "top-right",
+              "bottom-left",
+              "bottom-right"
+            ]
+          },
+          "fill": {
+            "description": "How newly added border pixels are filled: \"transparent\" (default), \"edge-extend\", a palette index, or a color string (\"#rrggbb\", \"#rrggbbaa\", \"$token\").",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            ]
+          },
+          "fillLayerId": {
+            "description": "Optional sprite_layer id to receive solid or edge-extend border fill (defaults to the bottom non-reference layer).",
+            "type": "string",
+            "minLength": 1
+          },
+          "allowCrop": {
+            "description": "Allow shrinking that crops opaque pixels outside the new grid (default false).",
+            "type": "boolean"
+          },
+          "label": {
+            "description": "Name of the undo entry",
+            "type": "string",
+            "maxLength": 120
+          },
+          "batch": {
+            "description": "Group several writes into one undo step: pass the same string on each call",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "created": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "integer"
+          },
+          "spriteId": {
+            "type": "string"
+          },
+          "oldWidth": {
+            "type": "integer"
+          },
+          "oldHeight": {
+            "type": "integer"
+          },
+          "newWidth": {
+            "type": "integer"
+          },
+          "newHeight": {
+            "type": "integer"
+          },
+          "offsetX": {
+            "type": "integer"
+          },
+          "offsetY": {
+            "type": "integer"
+          },
+          "shiftedLayers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shiftedRootBones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "croppedPixels": {
+            "type": "integer"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "created",
+          "version",
+          "spriteId",
+          "oldWidth",
+          "oldHeight",
+          "newWidth",
+          "newHeight",
+          "offsetX",
+          "offsetY",
+          "shiftedLayers",
+          "shiftedRootBones",
+          "croppedPixels"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "interpolate_rig",
+      "title": "Interpolate FK rig keyframes",
+      "description": "Interpolates intermediate FK rig poses between sparse keyframes (provided explicitly or read from existing poses in a frame range or animation tag) using shortest-arc angular interpolation, easing curves, optional loop wrap-around, and optional world-space bone stabilization (lockBones, e.g. fixed-head). Materializes poses into rig.poses in one undo step.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id of the rigged sprite (or one of its layers).",
+            "type": "string",
+            "minLength": 1
+          },
+          "keyframes": {
+            "description": "Optional sparse map of frame index strings (e.g. \"0\", \"3\") to boneId -> {dx?, dy?, rotation?}. When omitted, existing posed frames in the target range/tag are used (treating from as rest pose if only one pose exists).",
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "dx": {
+                    "type": "number",
+                    "minimum": -10000,
+                    "maximum": 10000
+                  },
+                  "dy": {
+                    "type": "number",
+                    "minimum": -10000,
+                    "maximum": 10000
+                  },
+                  "rotation": {
+                    "type": "number",
+                    "minimum": -3600,
+                    "maximum": 3600
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "tag": {
+            "description": "Optional animation tag name defining the [from..to] range. Cannot be combined with from or to.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "from": {
+            "description": "Inclusive start frame index (0-based, default 0). Cannot be combined with tag.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511
+          },
+          "to": {
+            "description": "Inclusive end frame index (0-based, default last frame). Cannot be combined with tag.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511
+          },
+          "easing": {
+            "description": "Interpolation easing curve per segment (default linear).",
+            "type": "string",
+            "enum": [
+              "linear",
+              "ease-in",
+              "ease-out",
+              "ease-in-out",
+              "overshoot"
+            ]
+          },
+          "loop": {
+            "description": "When true, also interpolates the trailing segment after the last keyframe wrapping back to the first keyframe across the [from..to] cycle (default false).",
+            "type": "boolean"
+          },
+          "lockBones": {
+            "description": "Optional list of bone ids whose world rotation is stabilized against parent rotation (e.g. [\"head\"] for fixed-head).",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "maxItems": 64
+          },
+          "linkCelsFrom": {
+            "description": "Optional base frame index to link empty cels of bound layers from across all touched frames.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511
+          },
+          "label": {
+            "description": "Name of the undo entry",
+            "type": "string",
+            "maxLength": 120
+          },
+          "batch": {
+            "description": "Group several writes into one undo step: pass the same string on each call",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "spriteId": {
+            "type": "string"
+          },
+          "keyframeIndices": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "interpolatedFrames": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "touchedFrames": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "linkedCels": {
+            "type": "integer"
+          },
+          "worldPoses": {
+            "type": "object"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "version",
+          "spriteId",
+          "keyframeIndices",
+          "interpolatedFrames",
+          "touchedFrames",
+          "linkedCels",
+          "worldPoses"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
       },
       "execution": {
         "taskSupport": "forbidden"

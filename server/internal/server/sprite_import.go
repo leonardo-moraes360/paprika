@@ -7,13 +7,17 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
+	"image/jpeg"
 	"image/png"
 	"strconv"
 	"strings"
 
+	"golang.org/x/image/webp"
+
 	"github.com/leonardo-moraes360/paprika/server/internal/aseprite"
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/leonardo-moraes360/paprika/server/internal/vision"
 	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
 )
 
@@ -28,6 +32,7 @@ type importedSprite struct {
 	tags     []any
 	layers   []any
 	warnings []string
+	pixelate *vision.PixelateResult
 }
 
 func spriteHex(r, g, b, a uint8) string {
@@ -271,10 +276,33 @@ func decodeSpritePNG(data []byte, label string) (*image.NRGBA, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: invalid PNG: %w", label, err)
 	}
+	return imageToNRGBA(img), nil
+}
+
+func decodeSpriteRaster(data []byte, label string) (*image.NRGBA, error) {
+	var img image.Image
+	var err error
+	switch {
+	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
+		img, err = png.Decode(bytes.NewReader(data))
+	case len(data) >= 3 && data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff:
+		img, err = jpeg.Decode(bytes.NewReader(data))
+	case len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP":
+		img, err = webp.Decode(bytes.NewReader(data))
+	default:
+		return nil, fmt.Errorf("%s: unsupported raster format for pixelate; expected PNG, JPEG or WebP", label)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: invalid raster image: %w", label, err)
+	}
+	return imageToNRGBA(img), nil
+}
+
+func imageToNRGBA(img image.Image) *image.NRGBA {
 	b := img.Bounds()
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	draw.Draw(out, out.Bounds(), img, b.Min, draw.Src)
-	return out, nil
+	return out
 }
 
 func emptyImage(m *image.NRGBA) bool {
@@ -395,11 +423,60 @@ func importSpriteArgs(a *jsonv.Object) ([]string, error) {
 	return nil, errors.New("src is a data URL or a path, or a list of them (one PNG per frame)")
 }
 
+func parsePixelateArg(po *jsonv.Object, skipQuantize bool) vision.PixelateOptions {
+	opts := vision.PixelateOptions{
+		Mode:         po.Str("mode"),
+		SkipQuantize: skipQuantize,
+	}
+	if po.Has("targetWidth") {
+		opts.TargetWidth = int(po.Num("targetWidth"))
+	}
+	if po.Has("targetHeight") {
+		opts.TargetHeight = int(po.Num("targetHeight"))
+	}
+	if po.Has("cleanAlpha") {
+		v := po.Bool("cleanAlpha")
+		opts.CleanAlpha = &v
+	}
+	if po.Has("alphaThreshold") {
+		opts.AlphaThreshold = int(po.Num("alphaThreshold"))
+	}
+	if po.Has("maxColors") {
+		opts.MaxColors = int(po.Num("maxColors"))
+	}
+	if po.Has("sharedPalette") {
+		v := po.Bool("sharedPalette")
+		opts.SharedPalette = &v
+	}
+	if po.Has("outlineWeight") {
+		opts.OutlineWeight = po.Num("outlineWeight")
+	}
+	return opts
+}
+
+func pixelateSummaryObject(r *vision.PixelateResult) *jsonv.Object {
+	if r == nil {
+		return nil
+	}
+	out := jsonv.NewObject(
+		"mode", r.Mode,
+		"targetWidth", float64(r.TargetWidth),
+		"targetHeight", float64(r.TargetHeight),
+		"paletteColors", float64(r.PaletteColors),
+	)
+	if r.Mode == vision.PixelateAutoGrid {
+		out.Set("detectedStepX", float64(r.DetectedStepX))
+		out.Set("detectedStepY", float64(r.DetectedStepY))
+	}
+	return out
+}
+
 func buildImportedSprite(a *jsonv.Object) (*importedSprite, error) {
 	srcs, err := importSpriteArgs(a)
 	if err != nil {
 		return nil, err
 	}
+	hasPixelate := a.Has("pixelate")
 	var images []*image.NRGBA
 	var name string
 	for i, src := range srcs {
@@ -418,7 +495,7 @@ func buildImportedSprite(a *jsonv.Object) (*importedSprite, error) {
 			if len(srcs) > 1 {
 				return nil, fmt.Errorf("%s: an .aseprite file is imported alone, not in a list", label)
 			}
-			for _, k := range []string{"slice", "colorMode", "duration", "tags", "palette", "paletteMatch"} {
+			for _, k := range []string{"slice", "colorMode", "duration", "tags", "palette", "paletteMatch", "pixelate"} {
 				if a.Has(k) {
 					return nil, fmt.Errorf("%s does not apply to an .aseprite file: its frames, colors and tags come from the file", k)
 				}
@@ -433,7 +510,12 @@ func buildImportedSprite(a *jsonv.Object) (*importedSprite, error) {
 			}
 			return s, err
 		}
-		img, err := decodeSpritePNG(data, label)
+		var img *image.NRGBA
+		if hasPixelate {
+			img, err = decodeSpriteRaster(data, label)
+		} else {
+			img, err = decodeSpritePNG(data, label)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -449,6 +531,14 @@ func buildImportedSprite(a *jsonv.Object) (*importedSprite, error) {
 			return nil, err
 		}
 	}
+	var pixRes *vision.PixelateResult
+	if po := a.Obj("pixelate"); po != nil {
+		pixRes, err = vision.PixelateFrames(images, parsePixelateArg(po, a.Has("palette")))
+		if err != nil {
+			return nil, err
+		}
+		images = pixRes.Frames
+	}
 	mode, duration := "auto", 100.0
 	if a.Has("colorMode") {
 		mode = a.Str("colorMode")
@@ -461,7 +551,11 @@ func buildImportedSprite(a *jsonv.Object) (*importedSprite, error) {
 		if mode == "rgba" {
 			return nil, errors.New(`palette makes an indexed sprite; leave colorMode out or set it to "indexed"`)
 		}
-		if target, err = buildTargetPalette(v, a.Str("paletteMatch")); err != nil {
+		match := a.Str("paletteMatch")
+		if match == "" && hasPixelate {
+			match = "nearest"
+		}
+		if target, err = buildTargetPalette(v, match); err != nil {
 			return nil, err
 		}
 	} else if a.Has("paletteMatch") {
@@ -470,6 +564,10 @@ func buildImportedSprite(a *jsonv.Object) (*importedSprite, error) {
 	s, err := spriteFromImages(images, mode, duration, target)
 	if err != nil {
 		return nil, err
+	}
+	if pixRes != nil {
+		s.pixelate = pixRes
+		s.warnings = append(s.warnings, pixRes.Warnings...)
 	}
 	if dropped > 0 {
 		s.warnings = append(s.warnings, countWarning(dropped, "empty cell")+" at the end of the sheet skipped (pass count to keep them)")
@@ -513,6 +611,53 @@ func asepriteSpriteNode(data []byte, name string) (*jsonv.Object, []string, erro
 	return s.node(defaultPixelScale(s.w, s.h)), append([]string{}, s.warnings...), nil
 }
 
+type httpPixelateImportOpts struct {
+	pixelate  vision.PixelateOptions
+	slice     *sheetSlice
+	colorMode string
+	duration  float64
+}
+
+func pixelatedSpriteNode(data []byte, name string, opts httpPixelateImportOpts) (*jsonv.Object, []string, *jsonv.Object, error) {
+	img, err := decodeSpriteRaster(data, "body")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	images := []*image.NRGBA{img}
+	dropped := 0
+	if opts.slice != nil {
+		images, dropped, err = sliceSheet(img, *opts.slice)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	pixRes, err := vision.PixelateFrames(images, opts.pixelate)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	mode := opts.colorMode
+	if mode == "" {
+		mode = "auto"
+	}
+	duration := opts.duration
+	if duration <= 0 {
+		duration = 100
+	}
+	s, err := spriteFromImages(pixRes.Frames, mode, duration, nil)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	s.warnings = append(s.warnings, pixRes.Warnings...)
+	if dropped > 0 {
+		s.warnings = append(s.warnings, countWarning(dropped, "empty cell")+" at the end of the sheet skipped (pass sliceCount to keep them)")
+	}
+	s.name = name
+	if s.name == "" {
+		s.name = "Sprite"
+	}
+	return s.node(defaultPixelScale(s.w, s.h)), append([]string{}, s.warnings...), pixelateSummaryObject(pixRes), nil
+}
+
 func registerSpriteImportTool(k spriteToolKit) {
 	k.add("import_sprite", z.Object(
 		z.Field{Name: "src", Schema: z.Optional(spriteSrcSchema)},
@@ -525,6 +670,7 @@ func registerSpriteImportTool(k spriteToolKit) {
 			z.Field{Name: "name", Schema: z.Optional(z.String().Max(100))},
 		))).Min(1).Max(core.SpriteMaxPalette)))},
 		z.Field{Name: "paletteMatch", Schema: z.Optional(z.Enum("exact", "nearest"))},
+		z.Field{Name: "pixelate", Schema: spritePixelateSchema},
 		z.Field{Name: "tags", Schema: spriteTagsSchema},
 		z.Field{Name: "items", Schema: z.Optional(z.Array(z.Object(
 			z.Field{Name: "src", Schema: spriteSrcSchema},
@@ -596,11 +742,21 @@ const spriteBatchMax = 64
 var (
 	spriteSrcSchema   = z.Union(z.String().Min(1).Max(5_000_000), z.Array(z.String().Min(1).Max(5_000_000)).Min(1).Max(core.SpriteMaxFrames))
 	spriteSliceSchema = z.Optional(z.Object(
-		z.Field{Name: "width", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
-		z.Field{Name: "height", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
+		z.Field{Name: "width", Schema: z.Int().Min(1).Max(4096)},
+		z.Field{Name: "height", Schema: z.Int().Min(1).Max(4096)},
 		z.Field{Name: "margin", Schema: z.Optional(z.Int().Min(0).Max(4096))},
 		z.Field{Name: "spacing", Schema: z.Optional(z.Int().Min(0).Max(4096))},
 		z.Field{Name: "count", Schema: z.Optional(z.Int().Min(1).Max(core.SpriteMaxFrames))},
+	))
+	spritePixelateSchema = z.Optional(z.Object(
+		z.Field{Name: "mode", Schema: z.Optional(z.Enum(vision.PixelateAutoGrid, vision.PixelateKCentroid, vision.PixelatePixelOE))},
+		z.Field{Name: "targetWidth", Schema: z.Optional(z.Int().Min(1).Max(core.SpriteMaxGrid))},
+		z.Field{Name: "targetHeight", Schema: z.Optional(z.Int().Min(1).Max(core.SpriteMaxGrid))},
+		z.Field{Name: "cleanAlpha", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "alphaThreshold", Schema: z.Optional(z.Int().Min(1).Max(255))},
+		z.Field{Name: "maxColors", Schema: z.Optional(z.Int().Min(2).Max(core.SpriteMaxPalette - 1))},
+		z.Field{Name: "sharedPalette", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "outlineWeight", Schema: z.Optional(z.Number().Min(0).Max(1))},
 	))
 	spriteTagsSchema = z.Optional(z.Array(z.Object(
 		z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
@@ -632,12 +788,16 @@ func importedSpriteSummary(s *importedSprite, scale int, id string, head Workspa
 	for _, t := range s.tags {
 		tagNames = append(tagNames, t.(*jsonv.Object).Str("name"))
 	}
-	return jsonv.NewObject(
+	out := jsonv.NewObject(
 		"spriteId", id, "layerIds", jsonv.FromGo(core.GetNode(head.Doc, id).Strings("children")),
 		"gridWidth", float64(s.w), "gridHeight", float64(s.h), "colorMode", s.mode, "pixelScale", float64(scale),
 		"frames", float64(len(s.frames)), "paletteSize", float64(len(s.palette)), "tags", tagNames,
 		"warnings", jsonv.FromGo(append([]string{}, s.warnings...)),
 	)
+	if s.pixelate != nil {
+		out.Set("pixelate", pixelateSummaryObject(s.pixelate))
+	}
+	return out
 }
 
 func importSpriteBatch(k spriteToolKit, a *jsonv.Object) (ToolResult, error) {

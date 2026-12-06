@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -204,51 +203,16 @@ func registerAnimTools(k spriteToolKit) {
 			return nil, err
 		}
 
-		// Compute static transitions along the playback sequence.
-		framesToCheck := seq.Frames
-		if !playOrder {
-			if seq.Tag != nil {
-				framesToCheck = make([]int, 0, seq.Tag.To-seq.Tag.From+1)
-				for i := seq.Tag.From; i <= seq.Tag.To && i < len(sprite.Arr("frames")); i++ {
-					framesToCheck = append(framesToCheck, i)
-				}
-			} else {
-				framesToCheck = make([]int, len(sprite.Arr("frames")))
-				for i := range framesToCheck {
-					framesToCheck[i] = i
-				}
-			}
+		// Compute deterministic temporal audit diagnostics along the inspected sequence (ADR 0024).
+		audit, err := core.SpriteAuditAnimation(doc, id, core.SpriteAuditOptions{
+			Tag:       tag,
+			PlayOrder: &playOrder,
+		})
+		if err != nil {
+			return nil, err
 		}
-		rasters := map[int][]byte{}
-		rasterBytes := func(f int) ([]byte, error) {
-			if b, ok := rasters[f]; ok {
-				return b, nil
-			}
-			r, err := core.SpriteRaster(doc, id, float64(f))
-			if err != nil {
-				return nil, err
-			}
-			rasters[f] = r.Data
-			return r.Data, nil
-		}
-		staticTransitions := []any{}
-		for i := 1; i < len(framesToCheck); i++ {
-			aBytes, err := rasterBytes(framesToCheck[i-1])
-			if err != nil {
-				return nil, err
-			}
-			bBytes, err := rasterBytes(framesToCheck[i])
-			if err != nil {
-				return nil, err
-			}
-			if bytes.Equal(aBytes, bBytes) {
-				staticTransitions = append(staticTransitions, jsonv.NewObject(
-					"step", float64(i),
-					"fromFrame", float64(framesToCheck[i-1]),
-					"toFrame", float64(framesToCheck[i]),
-				))
-			}
-		}
+		auditObj := audit.ToObject()
+		framesToCheck := audit.Frames
 
 		// Summarize all tags on the sprite.
 		tagsOut := []any{}
@@ -281,10 +245,9 @@ func registerAnimTools(k spriteToolKit) {
 			tagsOut = append(tagsOut, to)
 		}
 
-		framesOut := make([]any, len(framesToCheck))
-		for i, f := range framesToCheck {
-			framesOut[i] = float64(f)
-		}
+		framesOut := auditObj.Arr("frames")
+		staticTransitions := auditObj.Arr("staticTransitions")
+		loopSeamVal, _ := auditObj.Get("loopSeam")
 		sc := jsonv.NewObject(
 			"spriteId", id,
 			"width", float64(res.Width),
@@ -299,6 +262,11 @@ func registerAnimTools(k spriteToolKit) {
 			"showRig", showRig,
 			"tags", tagsOut,
 			"staticTransitions", staticTransitions,
+			"clippedEdges", auditObj.Arr("clippedEdges"),
+			"pivotDrift", auditObj.Obj("pivotDrift"),
+			"areaStability", auditObj.Obj("areaStability"),
+			"paletteFlicker", auditObj.Obj("paletteFlicker"),
+			"loopSeam", loopSeamVal,
 		)
 		if seq.Repeat != nil {
 			sc.Set("repeat", float64(*seq.Repeat))
@@ -325,6 +293,15 @@ func registerAnimTools(k spriteToolKit) {
 		if len(staticTransitions) > 0 {
 			summary += fmt.Sprintf(", %d static transition(s)", len(staticTransitions))
 		}
+		if len(audit.ClippedEdges) > 0 {
+			summary += fmt.Sprintf(", %d clipped frame(s)", len(audit.ClippedEdges))
+		}
+		if audit.PaletteFlicker.OscillatingPixels > 0 {
+			summary += fmt.Sprintf(", %d flickering pixel(s)", audit.PaletteFlicker.OscillatingPixels)
+		}
+		if audit.PivotDrift.BaseYRange > 0 {
+			summary += fmt.Sprintf(", baseY drift %d px", audit.PivotDrift.BaseYRange)
+		}
 		if rel := a.Str("path"); rel != "" {
 			abs, err := writeScreenshot(k.dbPath(), rel, pngData)
 			if err != nil {
@@ -337,5 +314,102 @@ func registerAnimTools(k spriteToolKit) {
 			jsonv.NewObject("type", "image", "data", base64.StdEncoding.EncodeToString(pngData), "mimeType", "image/png"),
 			jsonv.NewObject("type", "text", "text", summary),
 		}, "structuredContent", sc), nil
+	})
+
+	k.add("reframe_sprite", z.Object(
+		z.Field{Name: "id", Schema: z.String().Min(1)},
+		z.Field{Name: "scale", Schema: z.Optional(z.Number().Min(1).Max(3))},
+		z.Field{Name: "square", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "gridWidth", Schema: z.Optional(z.Int().Min(1).Max(core.SpriteMaxGrid))},
+		z.Field{Name: "gridHeight", Schema: z.Optional(z.Int().Min(1).Max(core.SpriteMaxGrid))},
+		z.Field{Name: "anchor", Schema: z.Optional(z.Enum("center", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"))},
+		z.Field{Name: "fill", Schema: z.Optional(z.Union(z.Int().Min(0).Max(core.SpriteMaxPalette-1), z.String().Min(1).Max(64)))},
+		z.Field{Name: "fillLayerId", Schema: z.Optional(z.String().Min(1))},
+		z.Field{Name: "allowCrop", Schema: z.Optional(z.Bool())},
+		label(), batch(), workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		doc, err := k.docOf(a)
+		if err != nil {
+			return nil, err
+		}
+		sprite, err := spriteOf(doc, a.Str("id"))
+		if err != nil {
+			return nil, err
+		}
+		id := sprite.Str("id")
+		opts := core.ReframeSpriteOptions{
+			Anchor:    a.Str("anchor"),
+			AllowCrop: a.Bool("allowCrop"),
+		}
+		if a.Has("scale") {
+			v := a.Num("scale")
+			opts.Scale = &v
+		}
+		if a.Has("square") {
+			v := a.Bool("square")
+			opts.Square = &v
+		}
+		if a.Has("gridWidth") {
+			v := int(a.Num("gridWidth"))
+			opts.GridWidth = &v
+		}
+		if a.Has("gridHeight") {
+			v := int(a.Num("gridHeight"))
+			opts.GridHeight = &v
+		}
+		if fv, ok := a.Get("fill"); ok && fv != nil {
+			if fs, ok := fv.(string); ok && (fs == "transparent" || fs == ".") {
+				opts.Fill = &core.SpriteReframeFill{Kind: "transparent"}
+			} else if ok && fs == "edge-extend" {
+				opts.Fill = &core.SpriteReframeFill{Kind: "edge-extend", LayerID: a.Str("fillLayerId")}
+			} else {
+				bpp := core.SpriteBytesPerPixel(sprite)
+				var transp []byte
+				if bpp == 4 {
+					transp = []byte{0, 0, 0, 0}
+				} else if tv, ok := sprite.Get("transparentIndex"); ok && tv != nil {
+					transp = []byte{byte(tv.(float64))}
+				}
+				val, err := (spriteTarget{sprite: sprite, bpp: bpp, transparent: transp}).colorValue(doc, fv)
+				if err != nil {
+					return nil, fmt.Errorf("fill: %w", err)
+				}
+				opts.Fill = &core.SpriteReframeFill{Kind: "color", Value: val, LayerID: a.Str("fillLayerId")}
+			}
+		} else if a.Has("fillLayerId") {
+			return nil, fmt.Errorf("fillLayerId requires a non-transparent fill (palette index, color or \"edge-extend\")")
+		}
+
+		plan, err := core.ReframeSpriteOps(doc, id, opts)
+		if err != nil {
+			return nil, err
+		}
+		var head WorkspaceHead
+		if len(plan.Ops) > 0 {
+			_, head, err = k.applyHere(a, plan.Ops, spriteArgLabel(a, "reframe sprite"))
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			head = WorkspaceHead{Doc: doc}
+		}
+		out := jsonv.NewObject(
+			"created", []any{},
+			"version", float64(head.Version),
+			"spriteId", id,
+			"oldWidth", float64(plan.OldWidth),
+			"oldHeight", float64(plan.OldHeight),
+			"newWidth", float64(plan.NewWidth),
+			"newHeight", float64(plan.NewHeight),
+			"offsetX", float64(plan.OffsetX),
+			"offsetY", float64(plan.OffsetY),
+			"shiftedLayers", jsonv.FromGo(plan.ShiftedLayers),
+			"shiftedRootBones", jsonv.FromGo(plan.ShiftedRootBones),
+			"croppedPixels", float64(plan.CroppedPixels),
+		)
+		if len(plan.Ops) > 0 {
+			k.stamp(out, head)
+		}
+		return resultWithRoots(out, head.Doc, []string{id}), nil
 	})
 }

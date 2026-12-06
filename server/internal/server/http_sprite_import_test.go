@@ -65,3 +65,44 @@ func TestSpriteImportName(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPSpriteImportPixelate(t *testing.T) {
+	s, _ := openTemp(t)
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	sheet := makeUpscaledTestPNG(t, 12, 12, 4, 2)
+	code, body, _ := httpDo(t, srv, "POST", "/api/sprite/import?name=Hero.png&pixelate=auto_grid&sliceWidth=48&sliceHeight=48&maxColors=6", nil, string(sheet))
+	if code != 200 {
+		t.Fatalf("http pixelate import: %d %s", code, body)
+	}
+	parsed, err := jsonv.Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := parsed.(*jsonv.Object)
+	node := res.Obj("node")
+	if node.Str("name") != "Hero" || node.Num("gridWidth") != 12 || node.Num("gridHeight") != 12 || len(node.Arr("frames")) != 2 || node.Str("colorMode") != "indexed" {
+		t.Fatalf("unexpected node: %v", node)
+	}
+	pix := res.Obj("pixelate")
+	if pix == nil || pix.Num("detectedStepX") != 4 || pix.Num("detectedStepY") != 4 {
+		t.Fatalf("unexpected pixelate meta: %v", pix)
+	}
+	if _, err := s.Apply([]any{jsonv.NewObject("op", "create", "parentId", nil, "node", node)}, "user", "import pixelate"); err != nil {
+		t.Fatalf("node does not apply: %v", err)
+	}
+
+	// Bad pixelate query params -> 400/422
+	code, body, _ = httpDo(t, srv, "POST", "/api/sprite/import?pixelate=k_centroid", nil, string(sheet))
+	if code != 422 || !strings.Contains(body, "requires targetWidth") {
+		t.Fatalf("expected 422 for missing targetWidth, got %d %s", code, body)
+	}
+	code, body, _ = httpDo(t, srv, "POST", "/api/sprite/import?pixelate=auto_grid&maxColors=999", nil, string(sheet))
+	if code != 400 || !strings.Contains(body, "maxColors") {
+		t.Fatalf("expected 400 for invalid maxColors, got %d %s", code, body)
+	}
+}

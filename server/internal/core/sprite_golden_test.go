@@ -192,6 +192,72 @@ func TestGoldenSpriteRig(t *testing.T) {
 	wantSub := rc.Obj("bakeSubset")
 	eq(t, "bakeSubset ops", jsonv.Stringify(bakeSub.Ops, ""), jsonv.Stringify(wantSub.Arr("ops"), ""))
 
+	// Slice 4: RotSprite live raster + bake parity + post-processing (orphans, outline, smear).
+	rotRig := GetNode(docs["rigged"], "puppet").Obj("rig").Spread()
+	rotRig.Set("rotationFilter", "rotsprite")
+	rotRes, err := ApplyOps(docs["rigged"], []any{
+		jsonv.NewObject("op", "update", "id", "puppet", "props", jsonv.NewObject("rig", rotRig)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotDoc := rotRes.Doc
+	for _, v := range rc.Arr("rotSpriteRasters") {
+		c := v.(*jsonv.Object)
+		f := c.Num("frame")
+		r, err := SpriteRaster(rotDoc, "puppet", f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := jsonv.NewObject("frame", f, "width", float64(r.Width), "height", float64(r.Height), "data", intsOf(r.Data))
+		eq(t, "rotSpriteRaster "+jsonv.FormatNumber(f), jsonv.Stringify(got, ""), jsonv.Stringify(c, ""))
+	}
+	bakeRot, err := BakeRigOps(rotDoc, "puppet", BakeRigOptions{RotationFilter: "rotsprite"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "bakeRotSprite ops", jsonv.Stringify(bakeRot.Ops, ""), jsonv.Stringify(rc.Obj("bakeRotSprite").Arr("ops"), ""))
+	bakedRotRes, err := ApplyOps(rotDoc, bakeRot.Ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for frame := range 3 {
+		liveR, err := SpriteRaster(rotDoc, "puppet", float64(frame))
+		if err != nil {
+			t.Fatal(err)
+		}
+		bakedR, err := SpriteRaster(bakedRotRes.Doc, "puppet", float64(frame))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(liveR.Data, bakedR.Data) {
+			t.Fatalf("rotsprite baked frame %d differs from live raster", frame)
+		}
+	}
+	bakePost, err := BakeRigOps(rotDoc, "puppet", BakeRigOptions{
+		RotationFilter: "rotsprite",
+		CleanupOrphans: true,
+		PostOutline:    &BakeRigPostOutlineOption{Color: []byte{1}, Connectivity: 4},
+		Smear:          []BakeRigSmearOption{{BoneID: "arm", Color: []byte{2}, Thickness: 1, Frames: []int{1, 2}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPost := rc.Obj("bakePostProcess")
+	eq(t, "bakePostProcess ops", jsonv.Stringify(bakePost.Ops, ""), jsonv.Stringify(wantPost.Arr("ops"), ""))
+	eq(t, "bakePostProcess orphansRemoved", jsonv.FormatNumber(float64(bakePost.OrphansRemoved)), jsonv.FormatNumber(wantPost.Num("orphansRemoved")))
+	eq(t, "bakePostProcess outlineLayerId", bakePost.OutlineLayerID, wantPost.Str("outlineLayerId"))
+	eq(t, "bakePostProcess smearLayerId", bakePost.SmearLayerID, wantPost.Str("smearLayerId"))
+	postApplied, err := ApplyOps(rotDoc, bakePost.Ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	postUndone, err := ApplyOps(postApplied.Doc, postApplied.Inverse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "bakePostProcess undo", jsonv.Stringify(Nodes(postUndone.Doc), ""), jsonv.Stringify(Nodes(rotDoc), ""))
+
 	for _, v := range rc.Arr("rigOps") {
 		c := v.(*jsonv.Object)
 		base := docs[c.Str("doc")]
@@ -243,6 +309,10 @@ func parseGoldenOnionOpts(o *jsonv.Object) *SpriteOnionOptions {
 	if o.Has("tint") {
 		v := o.Bool("tint")
 		opts.Tint = &v
+	}
+	if o.Has("includeCurrent") {
+		v := o.Bool("includeCurrent")
+		opts.IncludeCurrent = &v
 	}
 	return opts
 }
@@ -320,5 +390,158 @@ func TestGoldenSpriteAnim(t *testing.T) {
 			t.Fatal(err)
 		}
 		eq(t, "onionDoc "+c.Str("doc"), html, c.Str("html"))
+	}
+	for i, v := range ac.Arr("audits") {
+		c := v.(*jsonv.Object)
+		label := "audit " + c.Str("doc") + "/" + c.Str("id") + "#" + jsonv.FormatNumber(float64(i))
+		ao := c.Obj("options")
+		opts := SpriteAuditOptions{Tag: ao.Str("tag")}
+		if ao.Has("playOrder") {
+			b := ao.Bool("playOrder")
+			opts.PlayOrder = &b
+		}
+		got, err := SpriteAuditAnimation(docs[c.Str("doc")], c.Str("id"), opts)
+		if c.Has("error") {
+			if err == nil {
+				t.Errorf("%s: expected error %q", label, c.Str("error"))
+				continue
+			}
+			eq(t, label, err.Error(), c.Str("error"))
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", label, err)
+			continue
+		}
+		eq(t, label, jsonv.Stringify(got.ToObject(), ""), jsonv.Stringify(c.Obj("result"), ""))
+	}
+	for i, v := range ac.Arr("reframes") {
+		c := v.(*jsonv.Object)
+		label := "reframe " + c.Str("doc") + "/" + c.Str("id") + "#" + jsonv.FormatNumber(float64(i))
+		ro := c.Obj("options")
+		opts := ReframeSpriteOptions{
+			Anchor:    ro.Str("anchor"),
+			AllowCrop: ro.Bool("allowCrop"),
+		}
+		if ro.Has("scale") {
+			v := ro.Num("scale")
+			opts.Scale = &v
+		}
+		if ro.Has("square") {
+			v := ro.Bool("square")
+			opts.Square = &v
+		}
+		if ro.Has("gridWidth") {
+			v := int(ro.Num("gridWidth"))
+			opts.GridWidth = &v
+		}
+		if ro.Has("gridHeight") {
+			v := int(ro.Num("gridHeight"))
+			opts.GridHeight = &v
+		}
+		if fo := ro.Obj("fill"); fo != nil {
+			f := &SpriteReframeFill{Kind: fo.Str("kind"), LayerID: fo.Str("layerId")}
+			if fo.Has("value") {
+				f.Value = bytesOf(fo.Arr("value"))
+			}
+			opts.Fill = f
+		}
+		got, err := ReframeSpriteOps(docs[c.Str("doc")], c.Str("id"), opts)
+		if c.Has("error") {
+			if err == nil {
+				t.Errorf("%s: expected error %q", label, c.Str("error"))
+				continue
+			}
+			eq(t, label, err.Error(), c.Str("error"))
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", label, err)
+			continue
+		}
+		out := jsonv.NewObject(
+			"ops", got.Ops,
+			"oldWidth", float64(got.OldWidth),
+			"oldHeight", float64(got.OldHeight),
+			"newWidth", float64(got.NewWidth),
+			"newHeight", float64(got.NewHeight),
+			"offsetX", float64(got.OffsetX),
+			"offsetY", float64(got.OffsetY),
+			"shiftedLayers", jsonv.FromGo(got.ShiftedLayers),
+			"shiftedRootBones", jsonv.FromGo(got.ShiftedRootBones),
+			"croppedPixels", float64(got.CroppedPixels),
+		)
+		eq(t, label, jsonv.Stringify(out, ""), jsonv.Stringify(c.Obj("result"), ""))
+		// Also verify applying and undoing the reframed ops round-trips to the exact original document!
+		applied, err := ApplyOps(docs[c.Str("doc")], got.Ops)
+		if err != nil {
+			t.Fatalf("%s apply: %v", label, err)
+		}
+		undone, err := ApplyOps(applied.Doc, applied.Inverse)
+		if err != nil {
+			t.Fatalf("%s undo: %v", label, err)
+		}
+		eq(t, label+" undo", jsonv.Stringify(Nodes(undone.Doc), ""), jsonv.Stringify(Nodes(docs[c.Str("doc")]), ""))
+	}
+	for i, v := range ac.Arr("interpolations") {
+		c := v.(*jsonv.Object)
+		label := "interp " + c.Str("doc") + "/" + c.Str("id") + "#" + jsonv.FormatNumber(float64(i))
+		io := c.Obj("options")
+		opts := InterpolateRigOptions{
+			Keyframes: io.Obj("keyframes"),
+			Tag:       io.Str("tag"),
+			Easing:    io.Str("easing"),
+			Loop:      io.Bool("loop"),
+			LockBones: io.Strings("lockBones"),
+		}
+		if io.Has("from") {
+			v := int(io.Num("from"))
+			opts.From = &v
+		}
+		if io.Has("to") {
+			v := int(io.Num("to"))
+			opts.To = &v
+		}
+		if io.Has("linkCelsFrom") {
+			v := int(io.Num("linkCelsFrom"))
+			opts.LinkCelsFrom = &v
+		}
+		got, err := InterpolateRigOps(docs[c.Str("doc")], c.Str("id"), opts)
+		if c.Has("error") {
+			if err == nil {
+				t.Errorf("%s: expected error %q", label, c.Str("error"))
+				continue
+			}
+			eq(t, label, err.Error(), c.Str("error"))
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", label, err)
+			continue
+		}
+		intArr := func(xs []int) []any {
+			out := make([]any, len(xs))
+			for idx, x := range xs {
+				out[idx] = float64(x)
+			}
+			return out
+		}
+		out := jsonv.NewObject(
+			"ops", got.Ops,
+			"keyframeIndices", intArr(got.KeyframeIndices),
+			"interpolatedFrames", intArr(got.InterpolatedFrames),
+			"touchedFrames", intArr(got.TouchedFrames),
+			"linkedCels", float64(got.LinkedCels),
+		)
+		eq(t, label, jsonv.Stringify(out, ""), jsonv.Stringify(c.Obj("result"), ""))
+		applied, err := ApplyOps(docs[c.Str("doc")], got.Ops)
+		if err != nil {
+			t.Fatalf("%s apply: %v", label, err)
+		}
+		undone, err := ApplyOps(applied.Doc, applied.Inverse)
+		if err != nil {
+			t.Fatalf("%s undo: %v", label, err)
+		}
+		eq(t, label+" undo", jsonv.Stringify(Nodes(undone.Doc), ""), jsonv.Stringify(Nodes(docs[c.Str("doc")]), ""))
 	}
 }

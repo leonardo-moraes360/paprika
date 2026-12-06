@@ -218,3 +218,156 @@ func TestSpriteRigToolErrorsAndSingleFramePose(t *testing.T) {
 		t.Fatalf("expected frame 1 pose cleared, got %v", g2.Obj("structuredContent").Obj("poses"))
 	}
 }
+
+func TestInterpolateRigMCP(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m,
+		"name", "Walker",
+		"gridWidth", 12.0,
+		"gridHeight", 12.0,
+		"frames", 6.0,
+		"layers", []any{"Torso", "Head"},
+		"tags", []any{obj("name", "walk", "from", 0.0, "to", 5.0, "direction", "forward")},
+	)
+	id := sc.Str("spriteId")
+	torsoID, headID := sc.Strings("layerIds")[0], sc.Strings("layerIds")[1]
+	callTool(t, m, "paint_pixels", obj("id", torsoID, "frame", 0.0, "points", []any{[]any{5.0, 6.0, 1.0}}))
+	callTool(t, m, "paint_pixels", obj("id", headID, "frame", 0.0, "points", []any{[]any{5.0, 3.0, 2.0}}))
+	callTool(t, m, "set_rig", obj(
+		"id", id,
+		"bones", []any{
+			obj("id", "torso", "name", "Torso", "parentId", nil, "x", 6.0, "y", 7.0, "rotation", 0.0, "length", 3.0),
+			obj("id", "head", "name", "Head", "parentId", "torso", "x", 0.0, "y", -3.0, "rotation", 0.0, "length", 2.0),
+		},
+		"bindings", obj(torsoID, "torso", headID, "head"),
+	))
+
+	res, text := callTool(t, m, "interpolate_rig", obj(
+		"id", id,
+		"tag", "walk",
+		"keyframes", obj(
+			"0", obj("torso", obj("rotation", 0.0)),
+			"3", obj("torso", obj("dy", -3.0, "rotation", 30.0)),
+		),
+		"easing", "linear",
+		"loop", true,
+		"lockBones", []any{"head"},
+		"linkCelsFrom", 0.0,
+	))
+	if res == nil {
+		t.Fatal(text)
+	}
+	got := res.Obj("structuredContent")
+	if len(got.Arr("interpolatedFrames")) != 4 || got.Num("linkedCels") != 10 {
+		t.Fatalf("unexpected interpolate_rig result: %v", got)
+	}
+	// Verify head world rotation stays 0° on frame 3 while torso is rotated 30°
+	world3 := got.Obj("worldPoses").Arr("3")
+	head3 := world3[1].(*jsonv.Object)
+	if head3.Str("id") != "head" || head3.Num("rotation") != 0 {
+		t.Fatalf("expected locked head world rotation 0, got %v", head3)
+	}
+	// Verify frame 5 wrapped smoothly back toward frame 0 (torso rot 10°)
+	g, _ := callTool(t, m, "get_rig", obj("id", id))
+	f5Torso := g.Obj("structuredContent").Obj("poses").Obj("5").Obj("torso")
+	if f5Torso.Num("rotation") != 10 || f5Torso.Num("dy") != -1 {
+		t.Fatalf("unexpected frame 5 loop pose: %v", f5Torso)
+	}
+}
+
+func TestRotSpriteAndBakePostProcessMCP(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m,
+		"name", "Sword",
+		"gridWidth", 16.0,
+		"gridHeight", 16.0,
+		"palette", []any{"#111111", "#e53935", "#ffd54f"},
+		"frames", 3.0,
+		"layers", []any{"Blade"},
+	)
+	id := sc.Str("spriteId")
+	bladeID := sc.Strings("layerIds")[0]
+	// Paint a 6x2 horizontal blade plus an isolated speck at (5,6)
+	pts := []any{[]any{5.0, 6.0, 2.0}}
+	for y := 7; y <= 8; y++ {
+		for x := 8; x <= 13; x++ {
+			pts = append(pts, []any{float64(x), float64(y), 2.0})
+		}
+	}
+	if r, text := callTool(t, m, "paint_pixels", obj("id", bladeID, "frame", 0.0, "points", pts)); r == nil {
+		t.Fatal(text)
+	}
+	// Set rig with rotationFilter: "rotsprite"
+	setRes, text := callTool(t, m, "set_rig", obj(
+		"id", id,
+		"bones", []any{
+			obj("id", "blade", "name", "Blade", "parentId", nil, "x", 8.0, "y", 8.0, "rotation", 0.0, "length", 6.0),
+		},
+		"bindings", obj(bladeID, "blade"),
+		"rotationFilter", "rotsprite",
+	))
+	if setRes == nil {
+		t.Fatal(text)
+	}
+	if setRes.Obj("structuredContent").Str("rotationFilter") != "rotsprite" {
+		t.Fatalf("expected rotationFilter=rotsprite, got %v", setRes.Obj("structuredContent"))
+	}
+	if r, text := callTool(t, m, "pose_rig", obj(
+		"id", id,
+		"poses", obj(
+			"1", obj("blade", obj("rotation", -45.0)),
+			"2", obj("blade", obj("rotation", 45.0)),
+		),
+		"linkCelsFrom", 0.0,
+	)); r == nil {
+		t.Fatal(text)
+	}
+	// Verify pose_rig preserved rotationFilter
+	g, _ := callTool(t, m, "get_rig", obj("id", id))
+	if g.Obj("structuredContent").Str("rotationFilter") != "rotsprite" {
+		t.Fatalf("pose_rig dropped rotationFilter: %v", g.Obj("structuredContent"))
+	}
+	// Capture live rotsprite rows before baking
+	liveRows1 := pixelRows(t, m, id, "frame", 1.0)
+	liveRows2 := pixelRows(t, m, id, "frame", 2.0)
+
+	// Pure bake with rotsprite matches live raster pixel-for-pixel
+	bakePure, text := callTool(t, m, "bake_rig", obj("id", id))
+	if bakePure == nil {
+		t.Fatal(text)
+	}
+	if !slices.Equal(pixelRows(t, m, id, "frame", 1.0), liveRows1) || !slices.Equal(pixelRows(t, m, id, "frame", 2.0), liveRows2) {
+		t.Fatalf("pure rotsprite bake differed from live raster")
+	}
+	if r, text := callTool(t, m, "undo", obj()); r == nil {
+		t.Fatal(text)
+	}
+
+	// Bake with cleanupOrphans + postOutline + smear
+	bakePost, text := callTool(t, m, "bake_rig", obj(
+		"id", id,
+		"cleanupOrphans", true,
+		"postOutline", obj("color", "#111111", "connectivity", 4.0),
+		"smear", []any{obj("boneId", "blade", "color", "#ffd54f", "thickness", 1.0, "frames", []any{2.0})},
+	))
+	if bakePost == nil {
+		t.Fatal(text)
+	}
+	postSC := bakePost.Obj("structuredContent")
+	if postSC.Num("orphansRemoved") < 1 {
+		t.Fatalf("expected orphansRemoved >= 1, got %v", postSC)
+	}
+	if postSC.Str("outlineLayerId") == "" || postSC.Str("smearLayerId") == "" {
+		t.Fatalf("expected outlineLayerId and smearLayerId, got %v", postSC)
+	}
+	// Single undo removes both Outline and Smear layers and restores rig
+	if r, text := callTool(t, m, "undo", obj()); r == nil {
+		t.Fatal(text)
+	}
+	gAfter, _ := callTool(t, m, "get_rig", obj("id", id))
+	if !gAfter.Obj("structuredContent").Bool("hasRig") || gAfter.Obj("structuredContent").Str("rotationFilter") != "rotsprite" {
+		t.Fatalf("undo should restore rig and rotationFilter: %v", gAfter.Obj("structuredContent"))
+	}
+}

@@ -10,6 +10,7 @@ export const SPRITE_ONION_DEFAULT_AFTER = 1;
 export const SPRITE_ONION_DEFAULT_OPACITY = 0.35;
 export const SPRITE_ONION_DEFAULT_BEFORE_COLOR = "#e11d48";
 export const SPRITE_ONION_DEFAULT_AFTER_COLOR = "#2563eb";
+export const SPRITE_AUDIT_MAX_SINGLE_COLORS = 16;
 
 export interface SpritePlaySequence {
   frames: number[];
@@ -29,6 +30,68 @@ export interface SpriteOnionOptions {
   afterColor?: string;
   loop?: boolean;
   tag?: string;
+  includeCurrent?: boolean;
+}
+
+export type SpriteClippedEdge = "top" | "right" | "bottom" | "left";
+
+export interface SpriteAuditOptions {
+  tag?: string;
+  playOrder?: boolean;
+}
+
+export interface SpriteStaticTransition {
+  step: number;
+  fromFrame: number;
+  toFrame: number;
+}
+
+export interface SpriteClippedEdgeEntry {
+  frame: number;
+  edges: SpriteClippedEdge[];
+}
+
+export interface SpritePivotDrift {
+  baseYMin: number | null;
+  baseYMax: number | null;
+  baseYRange: number;
+  maxCenterStep: number;
+  maxCenterStepIndex: number | null;
+}
+
+export interface SpriteAreaStability {
+  emptyFrames: number[];
+  minArea: number;
+  maxArea: number;
+  areaRatio: number;
+  minHeight: number;
+  maxHeight: number;
+  heightRatio: number;
+}
+
+export interface SpritePaletteFlicker {
+  oscillatingPixels: number;
+  singleFrameColorCount: number;
+  singleFrameColors: string[];
+}
+
+export interface SpriteLoopSeam {
+  fromFrame: number;
+  toFrame: number;
+  changedPixels: number;
+  changedRatio: number;
+  baseYDelta: number;
+  centerDelta: number;
+}
+
+export interface SpriteAnimationAudit {
+  frames: number[];
+  staticTransitions: SpriteStaticTransition[];
+  clippedEdges: SpriteClippedEdgeEntry[];
+  pivotDrift: SpritePivotDrift;
+  areaStability: SpriteAreaStability;
+  paletteFlicker: SpritePaletteFlicker;
+  loopSeam: SpriteLoopSeam | null;
 }
 
 type RGB8 = [number, number, number];
@@ -144,6 +207,7 @@ export function spriteOnionRaster(doc: Document, spriteId: string, frame = 0, op
   const beforeRGB = tint ? parseHexRGB(options?.beforeColor ?? SPRITE_ONION_DEFAULT_BEFORE_COLOR, "onion.beforeColor") : null;
   const afterRGB = tint ? parseHexRGB(options?.afterColor ?? SPRITE_ONION_DEFAULT_AFTER_COLOR, "onion.afterColor") : null;
   const loop = options?.loop ?? false;
+  const includeCurrent = options?.includeCurrent ?? true;
 
   let minF = 0;
   let maxF = sprite.frames.length - 1;
@@ -154,6 +218,9 @@ export function spriteOnionRaster(doc: Document, spriteId: string, frame = 0, op
   }
   const span = maxF - minF + 1;
   if ((before === 0 && after === 0) || span <= 1 || frame < minF || frame > maxF) {
+    if (!includeCurrent) {
+      return { width: sprite.gridWidth, height: sprite.gridHeight, data: new Uint8Array(sprite.gridWidth * sprite.gridHeight * 4) };
+    }
     return spriteRaster(doc, spriteId, frame);
   }
 
@@ -190,7 +257,9 @@ export function spriteOnionRaster(doc: Document, spriteId: string, frame = 0, op
     const gAlpha = Math.max(1, Math.floor((baseA * (after + 1 - d)) / after));
     compositeLayer(out, rasterOf(nf).data, gAlpha, afterRGB);
   }
-  compositeLayer(out, rasterOf(frame).data, 255, null);
+  if (includeCurrent) {
+    compositeLayer(out, rasterOf(frame).data, 255, null);
+  }
 
   return { width: sprite.gridWidth, height: sprite.gridHeight, data: out };
 }
@@ -231,4 +300,249 @@ export function spriteOnionFrameDoc(doc: Document, frame: number, options?: Spri
     nodes[layerId] = layer;
   }
   return nodes ? { ...doc, nodes } : doc;
+}
+
+function rgbaKeyHex(key: number): string {
+  const r = (key >>> 24) & 255;
+  const g = (key >>> 16) & 255;
+  const b = (key >>> 8) & 255;
+  const a = key & 255;
+  const h = (n: number) => n.toString(16).padStart(2, "0");
+  return a === 255 ? `#${h(r)}${h(g)}${h(b)}` : `#${h(r)}${h(g)}${h(b)}${h(a)}`;
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+interface FrameStats {
+  area: number;
+  baseY: number;
+  height: number;
+  cx: number;
+  cy: number;
+}
+
+export function spriteAuditAnimation(doc: Document, spriteId: string, options?: SpriteAuditOptions): SpriteAnimationAudit {
+  const sprite = getSprite(doc, spriteId);
+  const seq = spritePlaySequence(doc, spriteId, options?.tag);
+  const playOrder = options?.playOrder ?? true;
+  let frames: number[];
+  if (playOrder) {
+    frames = seq.frames;
+  } else if (seq.tag) {
+    frames = [];
+    for (let i = seq.tag.from; i <= seq.tag.to && i < sprite.frames.length; i++) frames.push(i);
+  } else {
+    frames = Array.from({ length: sprite.frames.length }, (_, i) => i);
+  }
+
+  const W = sprite.gridWidth;
+  const H = sprite.gridHeight;
+  const uniqueFrames = [...new Set(frames)].sort((a, b) => a - b);
+
+  const rasters = new Map<number, SpriteRaster>();
+  const stats = new Map<number, FrameStats>();
+  const clippedEdges: SpriteClippedEdgeEntry[] = [];
+  const emptyFrames: number[] = [];
+
+  const colorFrameCount = new Map<number, number>();
+  const colorLastFrame = new Map<number, number>();
+
+  let baseYMin: number | null = null;
+  let baseYMax: number | null = null;
+  let minArea = Infinity;
+  let maxArea = 0;
+  let minHeight = Infinity;
+  let maxHeight = 0;
+
+  for (const f of uniqueFrames) {
+    const r = spriteRaster(doc, spriteId, f);
+    rasters.set(f, r);
+    const data = r.data;
+    let area = 0;
+    let sumX = 0;
+    let sumY = 0;
+    let minX = W;
+    let maxX = -1;
+    let minY = H;
+    let maxY = -1;
+
+    for (let y = 0; y < H; y++) {
+      const rowOff = y * W * 4;
+      for (let x = 0; x < W; x++) {
+        const o = rowOff + x * 4;
+        const a = data[o + 3]!;
+        if (a === 0) continue;
+        area++;
+        sumX += x;
+        sumY += y;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        const key = (((data[o]! << 24) >>> 0) | (data[o + 1]! << 16) | (data[o + 2]! << 8) | a) >>> 0;
+        if (colorLastFrame.get(key) !== f) {
+          colorLastFrame.set(key, f);
+          colorFrameCount.set(key, (colorFrameCount.get(key) ?? 0) + 1);
+        }
+      }
+    }
+
+    if (area === 0) {
+      emptyFrames.push(f);
+      stats.set(f, { area: 0, baseY: 0, height: 0, cx: 0, cy: 0 });
+    } else {
+      const height = maxY - minY + 1;
+      const cx = sumX / area;
+      const cy = sumY / area;
+      stats.set(f, { area, baseY: maxY, height, cx, cy });
+      if (baseYMin === null || maxY < baseYMin) baseYMin = maxY;
+      if (baseYMax === null || maxY > baseYMax) baseYMax = maxY;
+      if (area < minArea) minArea = area;
+      if (area > maxArea) maxArea = area;
+      if (height < minHeight) minHeight = height;
+      if (height > maxHeight) maxHeight = height;
+
+      const edges: SpriteClippedEdge[] = [];
+      if (minY === 0) edges.push("top");
+      if (maxX === W - 1) edges.push("right");
+      if (maxY === H - 1) edges.push("bottom");
+      if (minX === 0) edges.push("left");
+      if (edges.length > 0) clippedEdges.push({ frame: f, edges });
+    }
+  }
+
+  const staticTransitions: SpriteStaticTransition[] = [];
+  let maxCenterStep = 0;
+  let maxCenterStepIndex: number | null = null;
+  for (let i = 1; i < frames.length; i++) {
+    const fPrev = frames[i - 1]!;
+    const fCur = frames[i]!;
+    if (fPrev === fCur || bytesEqual(rasters.get(fPrev)!.data, rasters.get(fCur)!.data)) {
+      staticTransitions.push({ step: i, fromFrame: fPrev, toFrame: fCur });
+    }
+    const sPrev = stats.get(fPrev)!;
+    const sCur = stats.get(fCur)!;
+    if (sPrev.area > 0 && sCur.area > 0) {
+      const dx = sCur.cx - sPrev.cx;
+      const dy = sCur.cy - sPrev.cy;
+      const dist = round4(Math.sqrt(dx * dx + dy * dy));
+      if (dist > maxCenterStep) {
+        maxCenterStep = dist;
+        maxCenterStepIndex = i;
+      }
+    }
+  }
+
+  let oscillatingPixels = 0;
+  if (frames.length >= 3) {
+    const totalPixels = W * H;
+    const oscillated = new Uint8Array(totalPixels);
+    for (let i = 1; i < frames.length - 1; i++) {
+      const fPrev = frames[i - 1]!;
+      const fCur = frames[i]!;
+      const fNext = frames[i + 1]!;
+      if (fPrev === fCur || fCur === fNext || fPrev === fNext) continue;
+      const dPrev = rasters.get(fPrev)!.data;
+      const dCur = rasters.get(fCur)!.data;
+      const dNext = rasters.get(fNext)!.data;
+      for (let p = 0; p < totalPixels; p++) {
+        if (oscillated[p] !== 0) continue;
+        const o = p * 4;
+        const aPrev = dPrev[o + 3]!;
+        const aCur = dCur[o + 3]!;
+        const aNext = dNext[o + 3]!;
+        if (aPrev === 0 || aCur === 0 || aNext === 0) continue;
+        if (
+          dPrev[o] === dNext[o] &&
+          dPrev[o + 1] === dNext[o + 1] &&
+          dPrev[o + 2] === dNext[o + 2] &&
+          aPrev === aNext &&
+          (dCur[o] !== dPrev[o] || dCur[o + 1] !== dPrev[o + 1] || dCur[o + 2] !== dPrev[o + 2] || aCur !== aPrev)
+        ) {
+          oscillated[p] = 1;
+          oscillatingPixels++;
+        }
+      }
+    }
+  }
+
+  const singleHexes: string[] = [];
+  if (uniqueFrames.length >= 2) {
+    for (const [key, count] of colorFrameCount) {
+      if (count === 1) singleHexes.push(rgbaKeyHex(key));
+    }
+    singleHexes.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  }
+
+  let loopSeam: SpriteLoopSeam | null = null;
+  if (seq.loop && frames.length >= 2) {
+    const fromFrame = frames[frames.length - 1]!;
+    const toFrame = frames[0]!;
+    const dFrom = rasters.get(fromFrame)!.data;
+    const dTo = rasters.get(toFrame)!.data;
+    let unionOpaque = 0;
+    let changedPixels = 0;
+    for (let o = 0; o < dFrom.length; o += 4) {
+      const aFrom = dFrom[o + 3]!;
+      const aTo = dTo[o + 3]!;
+      if (aFrom === 0 && aTo === 0) continue;
+      unionOpaque++;
+      if (dFrom[o] !== dTo[o] || dFrom[o + 1] !== dTo[o + 1] || dFrom[o + 2] !== dTo[o + 2] || aFrom !== aTo) {
+        changedPixels++;
+      }
+    }
+    const sFrom = stats.get(fromFrame)!;
+    const sTo = stats.get(toFrame)!;
+    let baseYDelta = 0;
+    let centerDelta = 0;
+    if (sFrom.area > 0 && sTo.area > 0) {
+      baseYDelta = Math.abs(sFrom.baseY - sTo.baseY);
+      const dx = sFrom.cx - sTo.cx;
+      const dy = sFrom.cy - sTo.cy;
+      centerDelta = round4(Math.sqrt(dx * dx + dy * dy));
+    }
+    loopSeam = {
+      fromFrame,
+      toFrame,
+      changedPixels,
+      changedRatio: unionOpaque > 0 ? round4(changedPixels / unionOpaque) : 0,
+      baseYDelta,
+      centerDelta,
+    };
+  }
+
+  const hasNonEmpty = maxArea > 0;
+  return {
+    frames,
+    staticTransitions,
+    clippedEdges,
+    pivotDrift: {
+      baseYMin,
+      baseYMax,
+      baseYRange: baseYMin !== null && baseYMax !== null ? baseYMax - baseYMin : 0,
+      maxCenterStep,
+      maxCenterStepIndex,
+    },
+    areaStability: {
+      emptyFrames,
+      minArea: hasNonEmpty ? minArea : 0,
+      maxArea,
+      areaRatio: hasNonEmpty ? round4(minArea / maxArea) : 1,
+      minHeight: hasNonEmpty ? minHeight : 0,
+      maxHeight,
+      heightRatio: hasNonEmpty ? round4(minHeight / maxHeight) : 1,
+    },
+    paletteFlicker: {
+      oscillatingPixels,
+      singleFrameColorCount: singleHexes.length,
+      singleFrameColors: singleHexes.slice(0, SPRITE_AUDIT_MAX_SINGLE_COLORS),
+    },
+    loopSeam,
+  };
 }
