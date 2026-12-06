@@ -5,7 +5,7 @@
 //! The sidecar only carries and checks entries; the Paprika server signs them with the publisher key (the same key
 //! that signs `.paprika-lib` packages, under its own domain string) and keeps the searchable index.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -146,6 +146,10 @@ struct Held {
 pub struct Index {
     held: HashMap<(String, String), Held>,
     recent: HashMap<String, VecDeque<u64>>,
+    /// Publisher keys, and "publisher/library" pairs, the person blocked (their own or from a list they follow): never
+    /// held, so never relayed.
+    blocked_publishers: HashSet<String>,
+    blocked_libraries: HashSet<String>,
 }
 
 /// What became of an entry offered to the index.
@@ -157,10 +161,15 @@ pub enum Offer {
     Known,
     /// Over the publisher's cap for new entries.
     Capped,
+    /// From a blocked publisher or library.
+    Blocked,
 }
 
 impl Index {
     pub fn offer(&mut self, core: &Core, raw: &str, own: bool, at: u64) -> Offer {
+        if self.is_blocked(&core.publisher, &core.library) {
+            return Offer::Blocked;
+        }
         let key = (core.publisher.clone(), core.library.clone());
         let new_version = match self.held.get(&key) {
             Some(h) if (h.version, h.time) >= (core.version, core.time) => return Offer::Known,
@@ -208,6 +217,24 @@ impl Index {
         for (_, k) in others.into_iter().take(self.held.len() - MAX_HELD) {
             self.held.remove(&k);
         }
+    }
+
+    fn is_blocked(&self, publisher: &str, library: &str) -> bool {
+        self.blocked_publishers.contains(publisher)
+            || self
+                .blocked_libraries
+                .contains(&format!("{publisher}/{library}"))
+    }
+
+    /// Replaces the blocks and drops what they hide; returns how many entries went.
+    pub fn set_blocks(&mut self, publishers: Vec<String>, libraries: Vec<String>) -> usize {
+        self.blocked_publishers = publishers.into_iter().collect();
+        self.blocked_libraries = libraries.into_iter().collect();
+        let before = self.held.len();
+        let (p, l) = (&self.blocked_publishers, &self.blocked_libraries);
+        self.held
+            .retain(|(publ, lib), _| !p.contains(publ) && !l.contains(&format!("{publ}/{lib}")));
+        before - self.held.len()
     }
 
     pub fn entries(&self) -> Vec<String> {
@@ -441,7 +468,7 @@ impl ExploreNode {
                 "t": "warn",
                 "message": format!("explore: {} passed {CAP_PER_DAY} new entries in 24 h; dropped", core.publisher),
             })),
-            Offer::Known => {}
+            Offer::Known | Offer::Blocked => {}
         }
     }
 
@@ -508,6 +535,23 @@ impl ExploreNode {
                 Ok(json!({"fresh": fresh}))
             }
             "entries" => Ok(json!({"entries": self.0.index.lock().unwrap().entries()})),
+            "block" => {
+                let list = |k: &str| -> Result<Vec<String>> {
+                    Ok(serde_json::from_value(
+                        cmd.get(k).cloned().unwrap_or(json!([])),
+                    )?)
+                };
+                let dropped = self
+                    .0
+                    .index
+                    .lock()
+                    .unwrap()
+                    .set_blocks(list("publishers")?, list("libraries")?);
+                if dropped > 0 {
+                    self.save();
+                }
+                Ok(json!({"dropped": dropped}))
+            }
             "add_blob" => {
                 let path = cmd
                     .get("path")
@@ -672,6 +716,39 @@ mod tests {
         assert_eq!(idx.len(), 2);
         assert_eq!(idx.own().len(), 1);
         assert!(idx.sample(5).len() == 2);
+    }
+
+    #[test]
+    fn blocks_drop_held_entries_and_refuse_new_ones() {
+        let (k, other) = (
+            SecretKey::from_bytes(&[5; 32]),
+            SecretKey::from_bytes(&[6; 32]),
+        );
+        let t = now();
+        let mut idx = Index::default();
+        let offer = |idx: &mut Index, key: &SecretKey, lib: &str, time: u64| {
+            let raw = signed(key, lib, 1, time, "");
+            let (core, _) = verify(raw.as_bytes(), t + 1).unwrap();
+            idx.offer(&core, &raw, false, t)
+        };
+        for lib in ["a", "b"] {
+            assert_eq!(offer(&mut idx, &k, lib, t), Offer::Fresh);
+        }
+        assert_eq!(offer(&mut idx, &other, "c", t), Offer::Fresh);
+        assert_eq!(
+            idx.set_blocks(vec![], vec![format!("{}/a", pid(&k))]),
+            1,
+            "one library"
+        );
+        assert_eq!(offer(&mut idx, &k, "a", t + 1), Offer::Blocked);
+        assert_eq!(
+            idx.set_blocks(vec![pid(&other)], vec![]),
+            1,
+            "a publisher; the library block is lifted"
+        );
+        assert_eq!(offer(&mut idx, &other, "c", t + 1), Offer::Blocked);
+        assert_eq!(offer(&mut idx, &k, "a", t + 1), Offer::Fresh);
+        assert_eq!(idx.len(), 2);
     }
 
     #[test]

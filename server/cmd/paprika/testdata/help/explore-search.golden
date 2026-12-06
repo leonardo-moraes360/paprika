@@ -1,0 +1,11 @@
+Busca por prefixo, sem acento, no nome, na descrição e nas tags das entradas ainda válidas; o que
+casa melhor vem primeiro. Nada sai deste computador.
+
+Uso:
+  paprika explore search [PALAVRAS...] [flags]
+
+Opções:
+      --db string    Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help         Mostra a ajuda
+      --limit int    Quantas entradas no máximo (1 a 200) (default 50)
+      --tag string   Só entradas com esta tag

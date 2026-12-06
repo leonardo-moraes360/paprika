@@ -366,6 +366,9 @@ func StoreExploreEntry(db *sql.DB, raw []byte, now time.Time) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if blocked, err := exploreBlocked(db, e.Publisher, e.Library); err != nil || blocked {
+		return false, err
+	}
 	tags, _ := json.Marshal(e.Tags)
 	if e.Tags == nil {
 		tags = []byte("[]")

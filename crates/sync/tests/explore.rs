@@ -150,3 +150,42 @@ async fn entries_cross_the_topic_and_packages_travel_by_ticket() {
     );
     assert_eq!(c2.id(), c.id(), "the explore identity is kept");
 }
+
+#[tokio::test]
+async fn a_blocked_publisher_is_dropped_and_not_heard_again() {
+    let dirs: Vec<_> = (0..2).map(|_| tempfile::tempdir().unwrap()).collect();
+    let (a, _ea) = node(dirs[0].path(), vec![]).await;
+    let (b, mut eb) = node(dirs[1].path(), vec![addr(&a)]).await;
+    assert!(
+        next(&mut eb, "neighbors", Duration::from_secs(10))
+            .await
+            .is_some()
+    );
+    let k = SecretKey::from_bytes(&[9; 32]);
+    a.command(&json!({"cmd": "announce", "entry": entry(&k, "spam", 1, None)}))
+        .await
+        .unwrap();
+    assert!(
+        next(&mut eb, "entry", Duration::from_secs(10))
+            .await
+            .is_some()
+    );
+    let r = b
+        .command(&json!({"cmd": "block", "publishers": [explore::publisher_id(&k.public())]}))
+        .await
+        .unwrap();
+    assert_eq!(r["dropped"], 1);
+    a.command(&json!({"cmd": "announce", "entry": entry(&k, "spam", 2, None)}))
+        .await
+        .unwrap();
+    assert!(
+        next(&mut eb, "entry", Duration::from_secs(2))
+            .await
+            .is_none(),
+        "the server is not told"
+    );
+    let held = b.command(&json!({"cmd": "entries"})).await.unwrap();
+    assert_eq!(held["entries"].as_array().unwrap().len(), 0);
+    a.shutdown().await;
+    b.shutdown().await;
+}
