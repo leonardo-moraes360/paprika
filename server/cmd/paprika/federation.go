@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/ed25519"
 	"database/sql"
 	"errors"
@@ -32,7 +33,12 @@ const federationRisks = `Federação (F2P): o que você liga
   Ele recebe tráfego da internet; ponha um proxy reverso com TLS (ou um túnel) na frente.
 - Quem segue uma biblioteca guarda as versões que já recebeu. Retirar (withdraw) avisa e responde 410,
   mas não apaga cópias que já saíram. Não existe remoção central.
-- Conteúdo de fora é não confiável: pode trazer instruções para agentes e licenças diferentes.
+- A caixa de entrada (inbox) aceita atividades assinadas de qualquer servidor: pedidos para seguir, novas
+  versões das bibliotecas que você segue. Bloqueie domínios ou atores com paprika federation block.
+- Seguir uma biblioteca de fora faz este Paprika buscar documentos e pacotes naquele servidor, que vê o
+  seu endereço (público ou IP). Só https e só endereços públicos são buscados.
+- Conteúdo de fora é não confiável: pode trazer instruções para agentes e licenças diferentes. Bibliotecas
+  que chegam de fora ficam só leitura e só aceitam versões assinadas pela mesma chave.
 - Para desligar: paprika federation off (o listener para de responder na hora) ou PAPRIKA_FEDERATION=off.
 `
 
@@ -46,6 +52,7 @@ type federationOptions struct {
 	License string
 	Author  string
 	Yes     bool
+	Kind    string
 }
 
 func newFederationCmd(h handlers) *cobra.Command {
@@ -54,7 +61,7 @@ func newFederationCmd(h handlers) *cobra.Command {
 		Short: "Liga, desliga e publica bibliotecas na federação ActivityPub (F2P, opt-in)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return usageError{message: "uso: paprika federation consent|off|status|publish|withdraw (veja paprika federation --help)"}
+			return usageError{message: "uso: paprika federation consent|off|status|publish|withdraw|follow|unfollow|poll|block|unblock (veja paprika federation --help)"}
 		},
 	}
 	sub := func(use, short, long string, nargs int, extra func(*cobra.Command, *federationOptions)) *cobra.Command {
@@ -71,8 +78,11 @@ func newFederationCmd(h handlers) *cobra.Command {
 			},
 			RunE: func(cmd *cobra.Command, args []string) error {
 				o.Action = strings.Fields(use)[0]
-				if nargs == 1 {
+				switch nargs {
+				case 1:
 					o.Library = args[0]
+				case 2:
+					o.Kind, o.Library = args[0], args[1]
 				}
 				return h.federation(o)
 			},
@@ -101,6 +111,16 @@ func newFederationCmd(h handlers) *cobra.Command {
 				c.Flags().StringVar(&o.Author, "author", "", "Nome do autor nos pacotes")
 			}),
 		sub("withdraw ID_DA_BIBLIOTECA", "Retira uma biblioteca da federação (responde 410)", "", 1, nil),
+		sub("follow @HANDLE@SERVIDOR", "Segue uma biblioteca publicada em outro servidor",
+			"Acha o ator pelo WebFinger, traz a versão mais nova pelo outbox (só leitura, checada pela assinatura)\n"+
+				"e passa a receber as próximas: por Follow, quando serve --federation-listen está ligado com endereço\n"+
+				"público, ou lendo o outbox a cada 30 minutos enquanto serve roda, sem endereço público.", 1, nil),
+		sub("unfollow @HANDLE@SERVIDOR", "Deixa de seguir (a biblioteca fica, só leitura)", "", 1, nil),
+		sub("poll", "Lê agora o outbox de todas as bibliotecas seguidas", "", 0, nil),
+		sub("block domain|actor VALOR", "Bloqueia um domínio (e subdomínios) ou um ator",
+			"Recusa as atividades do domínio ou do ator, tira eles dos seguidores das suas bibliotecas e para de\n"+
+				"seguir o que eles publicam.", 2, nil),
+		sub("unblock domain|actor VALOR", "Desfaz um bloqueio", "", 2, nil),
 	)
 	return cmd
 }
@@ -143,8 +163,86 @@ func runFederation(o federationOptions, stdin io.Reader, stdout, stderr io.Write
 		}
 		fmt.Fprintf(stderr, "%q retirada: @%s responde 410 Gone a partir de agora; cópias que já saíram não são apagadas\n", f.Name, f.Handle)
 		return nil
+	case "follow", "unfollow", "poll":
+		return federationFollow(conn, o, stdout, stderr)
+	case "block", "unblock":
+		var err error
+		if o.Action == "block" {
+			err = server.Block(conn, o.Kind, o.Library)
+		} else {
+			err = server.Unblock(conn, o.Kind, o.Library)
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stderr, "%s: %s %s\n", map[string]string{"block": "bloqueado", "unblock": "desbloqueado"}[o.Action], o.Kind, o.Library)
+		return nil
 	}
-	return usageError{message: "uso: paprika federation consent|off|status|publish|withdraw"}
+	return usageError{message: "uso: paprika federation consent|off|status|publish|withdraw|follow|unfollow|poll|block|unblock"}
+}
+
+// federationFollow follows, unfollows or reads the outboxes now, from the command line. It needs a current consent.
+func federationFollow(conn *sql.DB, o federationOptions, stdout, stderr io.Writer) error {
+	if federationLocked() {
+		return errors.New("a federação está travada desligada nesta instância (PAPRIKA_FEDERATION=off)")
+	}
+	if c, err := server.ReadFederationConsent(conn); err != nil {
+		return err
+	} else if !c.Current() {
+		return errors.New("a federação não foi ligada; leia os riscos e aceite com paprika federation consent")
+	}
+	if o.Action == "unfollow" {
+		if err := server.UnfollowLibrary(conn, o.Library); err != nil {
+			return err
+		}
+		fmt.Fprintf(stderr, "deixou de seguir %s; a biblioteca fica aqui, só leitura (o Undo sai com serve)\n", o.Library)
+		return nil
+	}
+	src := &server.FederationSource{DB: func() *sql.DB { return conn }}
+	var h *ap.Handler
+	if raw := os.Getenv("PAPRIKA_FEDERATION_URL"); raw != "" {
+		base, err := ap.ParseBase(raw)
+		if err != nil {
+			return fmt.Errorf("PAPRIKA_FEDERATION_URL: %w", err)
+		}
+		h = &ap.Handler{Base: base, Source: src}
+	}
+	fed, err := newFederation(src, h)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	if o.Action == "poll" {
+		libs, err := server.ListFollowing(conn)
+		if err != nil {
+			return err
+		}
+		total := 0
+		for _, l := range libs {
+			if l.State == "unfollow" || l.WithdrawnAt != 0 {
+				continue
+			}
+			n, err := fed.Poll(ctx, conn, l.Actor)
+			if err != nil {
+				fmt.Fprintf(stderr, "%s: %v\n", l.Acct, err)
+			}
+			total += n
+		}
+		fmt.Fprintf(stderr, "%d versão(ões) nova(s)\n", total)
+		return nil
+	}
+	l, n, err := fed.FollowLibrary(ctx, conn, o.Library)
+	if err != nil {
+		return err
+	}
+	how := "lendo o outbox a cada 30 minutos enquanto serve roda"
+	if h != nil {
+		how = "por Follow, quando serve --federation-listen estiver ligado"
+	}
+	fmt.Fprintf(stderr, "seguindo %s (%d versão(ões) trazida(s)); as próximas chegam %s\n", l.Acct, n, how)
+	fmt.Fprintln(stdout, l.LibraryID)
+	return nil
 }
 
 func federationError(id string, err error) error {
@@ -208,7 +306,20 @@ func federationStatus(conn *sql.DB, stdout io.Writer) error {
 	if c != nil {
 		consent = jsonv.NewObject("by", c.By, "at", float64(c.At), "version", float64(c.Version), "current", c.Current())
 	}
-	out := jsonv.NewObject("on", c.Current() && !federationLocked(), "locked", federationLocked(), "consent", consent, "libraries", jsonv.FromGo(libs))
+	following, err := server.ListFollowing(conn)
+	if err != nil {
+		return err
+	}
+	blocks, err := server.ListBlocks(conn)
+	if err != nil {
+		return err
+	}
+	queued, err := server.QueuedDeliveries(conn)
+	if err != nil {
+		return err
+	}
+	out := jsonv.NewObject("on", c.Current() && !federationLocked(), "locked", federationLocked(), "consent", consent,
+		"libraries", jsonv.FromGo(libs), "following", jsonv.FromGo(following), "blocks", jsonv.FromGo(blocks), "queuedDeliveries", float64(queued))
 	_, err = fmt.Fprintln(stdout, jsonv.Stringify(out, "  "))
 	return err
 }
@@ -240,7 +351,27 @@ func (r *serverRun) startFederation(addr string, encrypted bool) error {
 			return errors.New("--federation-listen: a federação não foi ligada; leia os riscos e aceite com paprika federation consent")
 		}
 	}
-	src := &server.FederationSource{
+	src := r.federationSource()
+	h := &ap.Handler{Base: base, Source: src, Log: logf}
+	fed, err := newFederation(src, h)
+	if err != nil {
+		return err
+	}
+	h.Inbox = fed
+	l, err := ap.Listen(addr, h)
+	if err != nil {
+		return fmt.Errorf("--federation-listen: %w", err)
+	}
+	r.federation = l
+	r.startFederationWorker(fed)
+	logf(fmt.Sprintf("federação: listener em %s · público em %s (só rotas ActivityPub; o app e o MCP seguem locais)", l.Addr, base))
+	return nil
+}
+
+// federationSource reads the open store; it answers as locked while the database is locked, federation is locked off
+// or the consent is not current, so paprika federation off stops everything at once.
+func (r *serverRun) federationSource() *server.FederationSource {
+	return &server.FederationSource{
 		DB: func() *sql.DB {
 			r.keyMu.Lock()
 			s := r.store
@@ -263,11 +394,42 @@ func (r *serverRun) startFederation(addr string, encrypted bool) error {
 			return key, rs, err
 		},
 	}
-	l, err := ap.Listen(addr, &ap.Handler{Base: base, Source: src, Log: logf})
+}
+
+// newFederation builds the side that talks to other servers. h is nil without a public address.
+func newFederation(src *server.FederationSource, h *ap.Handler) (*server.Federation, error) {
+	allow, err := ap.ParseAllow(os.Getenv("PAPRIKA_FEDERATION_ALLOW_PRIVATE"))
 	if err != nil {
-		return fmt.Errorf("--federation-listen: %w", err)
+		return nil, fmt.Errorf("PAPRIKA_FEDERATION_ALLOW_PRIVATE: %w", err)
 	}
-	r.federation = l
-	logf(fmt.Sprintf("federação: listener em %s · público em %s (só rotas ActivityPub; o app e o MCP seguem locais)", l.Addr, base))
+	return &server.Federation{
+		Source: src,
+		AP:     h,
+		Client: &ap.Client{HTTP: ap.NewHTTPClient(allow, nil), UserAgent: "Paprika/" + server.Version + " (+https://paprikaspice.org)"},
+		Log:    logf,
+	}, nil
+}
+
+// startFederationWorker runs the delivery queue and the outbox reads until shutdown.
+func (r *serverRun) startFederationWorker(fed *server.Federation) {
+	if r.federationStop != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r.federationStop = cancel
+	go fed.Run(ctx)
+}
+
+// startFollowWorker reads the outboxes of the libraries followed from here when the listener is off: without a public
+// address there is no inbox, so new versions come by reading. It does nothing until a consent is current.
+func (r *serverRun) startFollowWorker() error {
+	if federationLocked() {
+		return nil
+	}
+	fed, err := newFederation(r.federationSource(), nil)
+	if err != nil {
+		return err
+	}
+	r.startFederationWorker(fed)
 	return nil
 }

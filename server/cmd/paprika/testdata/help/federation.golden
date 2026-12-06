@@ -5,10 +5,15 @@ Uso:
   paprika federation [comando]
 
 Comandos:
+  block       Bloqueia um domínio (e subdomínios) ou um ator
   consent     Mostra os riscos e liga a federação depois do seu aceite
+  follow      Segue uma biblioteca publicada em outro servidor
   off         Desliga a federação (apaga o aceite)
+  poll        Lê agora o outbox de todas as bibliotecas seguidas
   publish     Publica uma biblioteca local como ator @handle@domínio
   status      Mostra o aceite e as bibliotecas publicadas fora
+  unblock     Desfaz um bloqueio
+  unfollow    Deixa de seguir (a biblioteca fica, só leitura)
   withdraw    Retira uma biblioteca da federação (responde 410)
 
 Opções:

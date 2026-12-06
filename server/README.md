@@ -45,7 +45,7 @@ or over stdio:
 | `paprika lib export LIBRARY_ID [--db F] [--version N] [-o FILE] [--license SPDX] [--author NAME] [--key K]` | Writes a published library version as a signed `.paprika-lib` package ([Library packages](#library-packages)) |
 | `paprika lib import FILE.paprika-lib [--db F] [--accept-new-key]` | Checks a library package and adds its library, or a new version of a library from outside |
 | `paprika lib rotate-key [--db F] [--key K]` | Replaces the publisher key, with the old one signing the handover |
-| `paprika federation consent\|off\|status\|publish ID --handle H\|withdraw ID [--db F]` | Federation over ActivityPub, opt-in: accept the risks, turn it off, see it, publish or withdraw a library ([federation](../docs/en-US/federation.md)); `serve --federation-listen ADDR` starts the listener |
+| `paprika federation consent\|off\|status\|publish ID --handle H\|withdraw ID\|follow @H@S\|unfollow @H@S\|poll\|block domain\|actor V\|unblock domain\|actor V [--db F]` | Federation over ActivityPub, opt-in: accept the risks, turn it off, see it, publish or withdraw a library, follow or unfollow a library on another server, read the followed outboxes now, block or unblock a domain or an actor ([federation](../docs/en-US/federation.md)); `serve --federation-listen ADDR` starts the listener |
 
 Every command has its own `--help` (`paprika serve --help`, `paprika help export`). Flags may come before or after positionals. `paprika version` and `-v`/`--version` print the version. Help text is in Portuguese for now.
 

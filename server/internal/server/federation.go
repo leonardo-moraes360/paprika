@@ -19,8 +19,9 @@ import (
 )
 
 // FederationConsentVersion is the version of the consent text for federation (ADR 0020 section 7). Raising it, when
-// what federation exposes changes, turns federation off until a person accepts again.
-const FederationConsentVersion = 1
+// what federation exposes changes, turns federation off until a person accepts again. Version 2 (PAP-A-170) adds the
+// inbox and fetching from other servers.
+const FederationConsentVersion = 2
 
 const federationConsentKey = "federation.consent"
 
@@ -134,16 +135,24 @@ func PublishOutside(db *sql.DB, id, handle, license, author string) (FederatedLi
 	if _, err := actorKey(db, id); err != nil {
 		return FederatedLibrary{}, err
 	}
+	profile, err := libraryProfile(db, id)
+	if err != nil {
+		return FederatedLibrary{}, err
+	}
+	// Followers are told only about what comes after: the versions already published are in the outbox.
 	now := time.Now().UnixMilli()
-	if _, err := db.Exec(`INSERT INTO federated_libraries(library_id, handle, license, author, published_at) VALUES (?,?,?,?,?)
-		ON CONFLICT(library_id) DO UPDATE SET handle = excluded.handle, license = excluded.license, author = excluded.author, withdrawn_at = NULL`,
-		id, handle, license, author, now); err != nil {
+	if _, err := db.Exec(`INSERT INTO federated_libraries(library_id, handle, license, author, published_at, announced_version, announced_profile)
+		VALUES (?,?,?,?,?,(SELECT MAX(version) FROM library_versions WHERE library_id = ?),?)
+		ON CONFLICT(library_id) DO UPDATE SET handle = excluded.handle, license = excluded.license, author = excluded.author,
+		withdrawn_at = NULL, announced_version = excluded.announced_version, announced_profile = excluded.announced_profile`,
+		id, handle, license, author, now, id, profile); err != nil {
 		return FederatedLibrary{}, err
 	}
 	return federatedLibrary(db, id)
 }
 
-// WithdrawOutside withdraws library id: its actor and objects answer 410 Gone from now on.
+// WithdrawOutside withdraws library id: its actor and objects answer 410 Gone from now on, and the delivery worker tells
+// its followers (Delete).
 func WithdrawOutside(db *sql.DB, id string) (FederatedLibrary, error) {
 	res, err := db.Exec(`UPDATE federated_libraries SET withdrawn_at = ? WHERE library_id = ? AND withdrawn_at IS NULL`, time.Now().UnixMilli(), id)
 	if err != nil {
@@ -301,6 +310,9 @@ func (f *FederationSource) Library(ctx context.Context, handle string) (*ap.Libr
 		return nil, err
 	}
 	lib.PublishedAt = time.UnixMilli(published)
+	if lib.Followers, err = FollowerCount(ctx, db, lib.ID); err != nil {
+		return nil, err
+	}
 	return &lib, nil
 }
 

@@ -39,6 +39,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(8, &goose.GoFunc{RunTx: agentTokensTable}, nil),
 	goose.NewGoMigration(9, &goose.GoFunc{RunTx: libraryOriginsTable}, nil),
 	goose.NewGoMigration(10, &goose.GoFunc{RunTx: federationTables}, nil),
+	goose.NewGoMigration(11, &goose.GoFunc{RunTx: federationExchangeTables}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -395,4 +396,69 @@ func connect(db *sql.DB) error {
 func isBusy(err error) bool {
 	s := err.Error()
 	return strings.Contains(s, "SQLITE_BUSY") || strings.Contains(s, "database is locked")
+}
+
+// federationExchangeTables hold what federation exchanges with other servers (PAP-A-170): who follows each library
+// published here, which libraries this instance follows, the cache of remote actors and their keys, the delivery
+// queue and the blocks. announced_* on federated_libraries record what the followers were already told.
+func federationExchangeTables(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS federation_followers (
+  library_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  actor      TEXT NOT NULL,              -- the follower's actor URI
+  inbox      TEXT NOT NULL,              -- where to deliver: its shared inbox when it has one
+  paprika    INTEGER NOT NULL DEFAULT 0, -- 1 when its server is a Paprika: it gets the LibraryVersion, others the Note
+  follow_id  TEXT NOT NULL,              -- id of its Follow, for Undo
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (library_id, actor)
+);
+CREATE TABLE IF NOT EXISTS federation_following (
+  actor        TEXT PRIMARY KEY,         -- the followed library actor's URI
+  acct         TEXT NOT NULL,            -- handle@host as typed
+  inbox        TEXT NOT NULL DEFAULT '',
+  outbox       TEXT NOT NULL DEFAULT '',
+  state        TEXT NOT NULL,            -- new | pending | accepted | rejected | polling | unfollow
+  follow_id    TEXT NOT NULL DEFAULT '',
+  library_id   TEXT,                     -- the local copy, once a version came in
+  last_version INTEGER NOT NULL DEFAULT 0,
+  last_error   TEXT NOT NULL DEFAULT '',
+  polled_at    INTEGER NOT NULL DEFAULT 0,
+  withdrawn_at INTEGER,                  -- the author withdrew it (Delete); the copy stays, read-only
+  created_at   INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS federation_actors (
+  uri        TEXT PRIMARY KEY,
+  inbox      TEXT NOT NULL,
+  shared_inbox TEXT NOT NULL DEFAULT '',
+  outbox     TEXT NOT NULL DEFAULT '',
+  key_id     TEXT NOT NULL DEFAULT '',
+  public_pem TEXT NOT NULL DEFAULT '',
+  software   TEXT NOT NULL DEFAULT '',   -- NodeInfo software name of its server, '' until asked
+  fetched_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS federation_actors_key ON federation_actors(key_id);
+CREATE TABLE IF NOT EXISTS federation_deliveries (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor      TEXT NOT NULL,              -- the local actor that signs: "instance" or a library id
+  inbox      TEXT NOT NULL,
+  body       TEXT NOT NULL,
+  attempts   INTEGER NOT NULL DEFAULT 0,
+  next_at    INTEGER NOT NULL,
+  last_error TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS federation_deliveries_next ON federation_deliveries(next_at);
+CREATE TABLE IF NOT EXISTS federation_blocks (
+  kind       TEXT NOT NULL CHECK (kind IN ('domain', 'actor')),
+  value      TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (kind, value)
+)`)
+	if err != nil {
+		return err
+	}
+	return addColumns(ctx, tx, []columnAdd{
+		{"federated_libraries", "announced_version", `ALTER TABLE federated_libraries ADD COLUMN announced_version INTEGER NOT NULL DEFAULT 0`},
+		{"federated_libraries", "announced_profile", `ALTER TABLE federated_libraries ADD COLUMN announced_profile TEXT NOT NULL DEFAULT ''`},
+	})
 }

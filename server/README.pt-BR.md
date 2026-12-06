@@ -45,7 +45,7 @@ ou via stdio:
 | `paprika lib export ID_DA_BIBLIOTECA [--db F] [--version N] [-o ARQUIVO] [--license SPDX] [--author NOME] [--key K]` | Grava uma versão publicada de biblioteca como pacote `.paprika-lib` assinado ([Pacotes de biblioteca](#pacotes-de-biblioteca)) |
 | `paprika lib import ARQUIVO.paprika-lib [--db F] [--accept-new-key]` | Confere um pacote de biblioteca e adiciona a biblioteca, ou uma versão nova de uma biblioteca de fora |
 | `paprika lib rotate-key [--db F] [--key K]` | Troca a chave de publicador, com a antiga assinando a passagem |
-| `paprika federation consent\|off\|status\|publish ID --handle H\|withdraw ID [--db F]` | Federação por ActivityPub, opt-in: aceitar os riscos, desligar, ver, publicar ou retirar uma biblioteca ([federação](../docs/pt-BR/federacao.md)); `serve --federation-listen ENDEREÇO` sobe o listener |
+| `paprika federation consent\|off\|status\|publish ID --handle H\|withdraw ID\|follow @H@S\|unfollow @H@S\|poll\|block domain\|actor V\|unblock domain\|actor V [--db F]` | Federação por ActivityPub, opt-in: aceitar os riscos, desligar, ver, publicar ou retirar uma biblioteca, seguir ou deixar de seguir uma biblioteca de outro servidor, ler agora os outboxes seguidos, bloquear ou desbloquear um domínio ou um ator ([federação](../docs/pt-BR/federacao.md)); `serve --federation-listen ENDEREÇO` sobe o listener |
 
 Cada comando tem seu próprio `--help` (`paprika serve --help`, `paprika help export`). As flags podem vir antes ou depois dos posicionais. `paprika version` e `-v`/`--version` imprimem a versão. O texto de ajuda segue em português por enquanto.
 

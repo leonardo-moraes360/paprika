@@ -1,0 +1,10 @@
+Acha o ator pelo WebFinger, traz a versão mais nova pelo outbox (só leitura, checada pela assinatura)
+e passa a receber as próximas: por Follow, quando serve --federation-listen está ligado com endereço
+público, ou lendo o outbox a cada 30 minutos enquanto serve roda, sem endereço público.
+
+Uso:
+  paprika federation follow @HANDLE@SERVIDOR [flags]
+
+Opções:
+      --db string   Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help        Mostra a ajuda
