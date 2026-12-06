@@ -332,3 +332,92 @@ func TestImportSpriteBatchGrid(t *testing.T) {
 		}
 	}
 }
+
+func makeUpscaledTestPNG(t *testing.T, baseW, baseH, scale int, frames int) []byte {
+	t.Helper()
+	w, h := baseW*scale*frames, baseH*scale
+	pixels := map[[2]int]color.NRGBA{}
+	pal := []color.NRGBA{
+		{24, 20, 37, 255},
+		{228, 59, 68, 255},
+		{254, 174, 52, 255},
+		{99, 199, 77, 255},
+		{0, 149, 233, 255},
+	}
+	for f := range frames {
+		xOff := f * baseW * scale
+		for by := 1; by < baseH-1; by++ {
+			for bx := 1; bx < baseW-1; bx++ {
+				var c color.NRGBA
+				if bx == 1 || bx == baseW-2 || by == 1 || by == baseH-2 {
+					c = pal[0]
+				} else {
+					c = pal[1+((bx/2+by/2+f)%4)]
+				}
+				for sy := range scale {
+					for sx := range scale {
+						px := c
+						// Add slight per-frame color drift to exercise shared OKLab quantization
+						if f > 0 && px.R > 30 && px.R < 250 {
+							px.R += uint8(f * 2)
+						}
+						pixels[[2]int{xOff + bx*scale + sx, by*scale + sy}] = px
+					}
+				}
+			}
+		}
+	}
+	return pngOf(t, w, h, pixels)
+}
+
+func TestImportSpritePixelateMCP(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+
+	// 2-frame sheet where each frame is 12x12 pixel art upscaled 4x -> 48x48 per cell (96x48 sheet)
+	sheet := spriteDataURL("image/png", makeUpscaledTestPNG(t, 12, 12, 4, 2))
+	r, text := callTool(t, m, "import_sprite", obj(
+		"src", sheet,
+		"name", "PixelatedHero",
+		"slice", obj("width", 48.0, "height", 48.0),
+		"pixelate", obj("mode", "auto_grid", "maxColors", 6.0, "sharedPalette", true, "cleanAlpha", true),
+	))
+	if r == nil {
+		t.Fatal(text)
+	}
+	sc := r.Obj("structuredContent")
+	if sc.Num("gridWidth") != 12 || sc.Num("gridHeight") != 12 || sc.Num("frames") != 2 || sc.Str("colorMode") != "indexed" {
+		t.Fatalf("unexpected auto_grid summary: %v", sc)
+	}
+	if sc.Num("paletteSize") > 7 { // index 0 transparent + <= 6 opaque colors
+		t.Fatalf("shared palette exceeded maxColors=6: paletteSize=%v", sc.Num("paletteSize"))
+	}
+	pix := sc.Obj("pixelate")
+	if pix == nil || pix.Str("mode") != "auto_grid" || pix.Num("detectedStepX") != 4 || pix.Num("detectedStepY") != 4 {
+		t.Fatalf("unexpected pixelate metadata: %v", pix)
+	}
+
+	// Explicit palette + pixelate defaults paletteMatch to nearest
+	rPal, text := callTool(t, m, "import_sprite", obj(
+		"src", sheet,
+		"slice", obj("width", 48.0, "height", 48.0),
+		"palette", []any{"#181425", "#e43b44", "#feae34"},
+		"pixelate", obj("mode", "pixeloe", "targetWidth", 12.0, "targetHeight", 12.0),
+	))
+	if rPal == nil {
+		t.Fatal(text)
+	}
+	palSC := rPal.Obj("structuredContent")
+	if palSC.Num("gridWidth") != 12 || palSC.Num("paletteSize") != 4 || palSC.Str("colorMode") != "indexed" {
+		t.Fatalf("unexpected pixeloe + explicit palette summary: %v", palSC)
+	}
+
+	// Reject pixelate on .aseprite and reject k_centroid without target dimensions
+	ase := spriteDataURL("application/octet-stream", asetest.Encode(importAse(), asetest.Options{}))
+	if rBad, errText := callTool(t, m, "import_sprite", obj("src", ase, "pixelate", obj("mode", "auto_grid"))); rBad != nil || !strings.Contains(errText, "pixelate does not apply to an .aseprite file") {
+		t.Fatalf("expected aseprite rejection, got r=%v err=%q", rBad, errText)
+	}
+	if rBad, errText := callTool(t, m, "import_sprite", obj("src", sheet, "pixelate", obj("mode", "k_centroid"))); rBad != nil || !strings.Contains(errText, "requires targetWidth") {
+		t.Fatalf("expected k_centroid targetWidth error, got r=%v err=%q", rBad, errText)
+	}
+}
