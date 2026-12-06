@@ -309,9 +309,10 @@ type sheetRigBone struct {
 }
 
 type sheetRig struct {
-	Bones    []sheetRigBone            `json:"bones"`
-	Bindings map[string]string         `json:"bindings"`
-	Poses    map[string]map[string]any `json:"poses"`
+	RotationFilter string                    `json:"rotationFilter,omitempty"`
+	Bones          []sheetRigBone            `json:"bones"`
+	Bindings       map[string]string         `json:"bindings"`
+	Poses          map[string]map[string]any `json:"poses"`
 }
 
 func spriteSheetRig(doc *core.Document, sprite *core.Node, frames []int) *sheetRig {
@@ -374,7 +375,7 @@ func spriteSheetRig(doc *core.Document, sprite *core.Node, frames []int) *sheetR
 			}
 		}
 	}
-	return &sheetRig{Bones: bones, Bindings: bindings, Poses: poses}
+	return &sheetRig{RotationFilter: rig.Str("rotationFilter"), Bones: bones, Bindings: bindings, Poses: poses}
 }
 
 func spriteSheet(doc *core.Document, sprite *core.Node, run spriteRun, durations []int, w, h int, base string, o SpriteOptions, img func(int) (*image.NRGBA, error)) (SpriteResult, error) {

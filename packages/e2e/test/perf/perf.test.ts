@@ -258,6 +258,15 @@ describe("perf: worst-case document", () => {
       spriteRaster(rigDoc, "rspr", f);
       rigScrub.push(performance.now() - t);
     }
+    const rotRigDoc = applyOps(rigDoc, [
+      { op: "update", id: "rspr", props: { rig: { bones: rigBones, poses: rigPoses, rotationFilter: "rotsprite" } } } as never,
+    ]).doc;
+    const rotRigScrub: number[] = [];
+    for (let f = 0; f < 24; f++) {
+      const t = performance.now();
+      spriteRaster(rotRigDoc, "rspr", f);
+      rotRigScrub.push(performance.now() - t);
+    }
     const onionScrub: number[] = [];
     for (let f = 0; f < 24; f++) {
       const t = performance.now();
@@ -339,10 +348,11 @@ describe("perf: worst-case document", () => {
       ws.close();
       const strokeMs = median(stroke.slice(1));
       const strokeBytes = median(bytes.slice(1));
-      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), rigScrubMedianMs: median(rigScrub), rigScrubP95Ms: percentile(rigScrub, 0.95), onionMedianMs: median(onionScrub), onionP95Ms: percentile(onionScrub, 0.95), auditMs: auditRuns, reframeMs: reframeRuns, interpMs: interpRuns, strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95), recolorMs: recolor, recolorWsBytes: recolorBytes };
+      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), rigScrubMedianMs: median(rigScrub), rigScrubP95Ms: percentile(rigScrub, 0.95), rotSpriteMedianMs: median(rotRigScrub), rotSpriteP95Ms: percentile(rotRigScrub, 0.95), onionMedianMs: median(onionScrub), onionP95Ms: percentile(onionScrub, 0.95), auditMs: auditRuns, reframeMs: reframeRuns, interpMs: interpRuns, strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95), recolorMs: recolor, recolorWsBytes: recolorBytes };
       assertWithinBudgets([
         record("spriteScrubFrameMs", percentile(scrub, 0.95)),
         record("spriteRigScrubFrameMs", percentile(rigScrub, 0.95)),
+        record("spriteRotSpriteFrameMs", percentile(rotRigScrub, 0.95)),
         record("spriteOnionFrameMs", percentile(onionScrub, 0.95)),
         record("spriteAuditMs", median(auditRuns)),
         record("spriteReframeMs", median(reframeRuns)),

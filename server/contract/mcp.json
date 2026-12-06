@@ -17057,7 +17057,7 @@
     {
       "name": "set_rig",
       "title": "Set sprite rig",
-      "description": "Creates, updates or clears a cutout skeleton rig on a sprite (ADR 0022) and binds sprite_layer children to bones, in one undo step. Each bone has an id, name, optional parentId (null for root bones), rest joint position (x, y: grid coordinates for roots, parent-local offset for children), rest rotation in degrees (clockwise in screen space) and length. Replacing bones preserves existing frame poses for bone ids that remain and clears bindings/poses for removed bones. Pass bindings {layerId: boneId | null} to bind or unbind layers. Pass clear: true to remove the rig and unbind every layer. Returns the bones, bindings and computed worldRest joint and tip positions.",
+      "description": "Creates, updates or clears a cutout skeleton rig on a sprite (ADR 0022, ADR 0024) and binds sprite_layer children to bones, in one undo step. Each bone has an id, name, optional parentId (null for root bones), rest joint position (x, y: grid coordinates for roots, parent-local offset for children), rest rotation in degrees (clockwise in screen space) and length. Replacing bones preserves existing frame poses for bone ids that remain and clears bindings/poses for removed bones. Pass rotationFilter ('nearest' or 'rotsprite') to control how rotated cels are sampled both live and when baked (RotSprite uses 3× Scale3x/AdvMAME3x upsampling before nearest rotation). Pass bindings {layerId: boneId | null} to bind or unbind layers. Pass clear: true to remove the rig and unbind every layer. Returns the bones, bindings, rotationFilter and computed worldRest joint and tip positions.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -17134,8 +17134,16 @@
               ]
             }
           },
+          "rotationFilter": {
+            "description": "Sampling filter for rotated cutout layers, used identically by live spriteRaster and bake_rig: 'nearest' (default) or 'rotsprite' (Scale3x/AdvMAME3x 3× upsample before nearest inverse rotation).",
+            "type": "string",
+            "enum": [
+              "nearest",
+              "rotsprite"
+            ]
+          },
           "clear": {
-            "description": "When true, removes the rig from the sprite and unbinds all layers. Cannot be combined with bones or bindings.",
+            "description": "When true, removes the rig from the sprite and unbinds all layers. Cannot be combined with bones, bindings or rotationFilter.",
             "type": "boolean"
           },
           "label": {
@@ -17171,6 +17179,13 @@
           },
           "hasRig": {
             "type": "boolean"
+          },
+          "rotationFilter": {
+            "type": "string",
+            "enum": [
+              "nearest",
+              "rotsprite"
+            ]
           },
           "bones": {
             "type": "array",
@@ -17412,6 +17427,13 @@
           "hasRig": {
             "type": "boolean"
           },
+          "rotationFilter": {
+            "type": "string",
+            "enum": [
+              "nearest",
+              "rotsprite"
+            ]
+          },
           "bones": {
             "type": "array",
             "items": {
@@ -17464,7 +17486,7 @@
     {
       "name": "bake_rig",
       "title": "Bake sprite rig to cels",
-      "description": "Bakes live skeletal FK poses into editable pixel cels (preserving palette indexes in indexed mode and raw RGBA in rgba mode) in one undo step, producing pixel-for-pixel identical output to live spriteRaster so pixels can be hand-retouched. Linked cels pointing at modified frames are unlinked first. Baking all frames clears the rig and layer bindings unless keepRig is true; baking a subset of frames keeps the rig by default and clears only the baked frames' poses.",
+      "description": "Bakes live skeletal FK poses into editable pixel cels (preserving palette indexes in indexed mode and raw RGBA in rgba mode) in one undo step, producing pixel-for-pixel identical output to live spriteRaster (when no post-processing is requested) so pixels can be hand-retouched. Supports rotationFilter ('nearest' or 'rotsprite', defaulting to the rig's rotationFilter) and optional non-destructive post-processing: cleanupOrphans removes isolated 1×1 orphan pixels created by rotation; postOutline adds a dedicated 'Outline' sprite_layer behind the baked composite; smear draws bone-tip motion arcs between consecutive frames onto a dedicated 'Smear' sprite_layer on top. Linked cels pointing at modified frames are unlinked first. Baking all frames clears the rig and layer bindings unless keepRig is true; baking a subset of frames keeps the rig by default and clears only the baked frames' poses.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -17488,6 +17510,104 @@
           "keepRig": {
             "description": "Keep the rig after baking (clearing only baked frames' poses). Defaults to false when baking all frames, true when baking a subset.",
             "type": "boolean"
+          },
+          "rotationFilter": {
+            "description": "Optional override for rotated cel sampling during bake ('nearest' or 'rotsprite'). Defaults to the rig's rotationFilter ('nearest' if unset).",
+            "type": "string",
+            "enum": [
+              "nearest",
+              "rotsprite"
+            ]
+          },
+          "cleanupOrphans": {
+            "description": "When true, removes isolated 1×1 pixels (zero 4-connected opaque neighbors) introduced on rotated cutout cels after baking.",
+            "type": "boolean"
+          },
+          "postOutline": {
+            "description": "Optional silhouette outline pass over the baked composite, emitted non-destructively onto a new 'Outline' sprite_layer at index 0 (behind all other layers).",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "color": {
+                "description": "Outline color: palette index, palette name, hex color or $token (must match an entry in indexed mode).",
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                ]
+              },
+              "connectivity": {
+                "description": "Neighbor connectivity for the 1 px outer contour: 4 (default, crisp pixel-art outline) or 8 (includes diagonal corners).",
+                "type": "integer",
+                "enum": [
+                  4,
+                  8
+                ]
+              }
+            },
+            "required": [
+              "color"
+            ]
+          },
+          "smear": {
+            "description": "Optional bone-tip motion smear arcs between consecutive frames, emitted non-destructively onto a new 'Smear' sprite_layer on top.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "boneId": {
+                  "description": "Id of the bone whose tip trajectory is trailed between frames.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "color": {
+                  "description": "Smear color: palette index, palette name, hex color or $token.",
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  ]
+                },
+                "thickness": {
+                  "description": "Brush diameter in grid pixels for the smear arc (1 to 8, default 1).",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8
+                },
+                "frames": {
+                  "description": "Optional subset of baked frame indexes on which to draw this bone's smear. Omit to apply on every baked frame with a previous frame.",
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 512,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 511
+                  }
+                }
+              },
+              "required": [
+                "boneId",
+                "color"
+              ]
+            }
           },
           "label": {
             "description": "Undo history label for this change.",
@@ -17535,6 +17655,15 @@
           "rigCleared": {
             "type": "boolean"
           },
+          "orphansRemoved": {
+            "type": "integer"
+          },
+          "outlineLayerId": {
+            "type": "string"
+          },
+          "smearLayerId": {
+            "type": "string"
+          },
           "workspaceId": {
             "type": "string"
           },
@@ -17554,7 +17683,8 @@
           "spriteId",
           "bakedFrames",
           "bakedLayers",
-          "rigCleared"
+          "rigCleared",
+          "orphansRemoved"
         ]
       },
       "annotations": {

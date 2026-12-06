@@ -299,4 +299,15 @@ export const BUDGETS: Record<string, Budget> = {
     enforce: true,
     ticket: "PAP-A-193",
   },
+  spriteRotSpriteFrameMs: {
+    id: "spriteRotSpriteFrameMs",
+    scenario: "sprite",
+    label: "spriteRaster of one rigged frame with rotationFilter: rotsprite, 256×256, 8 rotated 64×64 cutout layers on an 8-bone FK chain (p95 of 24 frames)",
+    unit: "ms",
+    kind: "exact",
+    limit: 24,
+    today: "6 ms p95 in Node on worst-case 256×256 8-layer × 24-frame rigged sprite (Scale3x/AdvMAME3x upsample + tight transformed bounds)",
+    enforce: true,
+    ticket: "PAP-A-194",
+  },
 };

@@ -98,6 +98,17 @@ func applyBonePosePatch(cur *jsonv.Object, patch *jsonv.Object, replace bool, bo
 	return next, nil
 }
 
+func rigColorValue(doc *core.Document, sprite *core.Node, raw any) ([]byte, error) {
+	bpp := core.SpriteBytesPerPixel(sprite)
+	var transp []byte
+	if bpp == 4 {
+		transp = []byte{0, 0, 0, 0}
+	} else if tv, ok := sprite.Get("transparentIndex"); ok && tv != nil {
+		transp = []byte{byte(tv.(float64))}
+	}
+	return (spriteTarget{sprite: sprite, bpp: bpp, transparent: transp}).colorValue(doc, raw)
+}
+
 func registerRigTools(k spriteToolKit) {
 	k.add("set_rig", z.Object(
 		z.Field{Name: "id", Schema: z.String().Min(1)},
@@ -111,6 +122,7 @@ func registerRigTools(k spriteToolKit) {
 			z.Field{Name: "length", Schema: z.Optional(z.Number().Min(0).Max(core.SpriteMaxGrid))},
 		)).Max(core.SpriteMaxBones))},
 		z.Field{Name: "bindings", Schema: z.Optional(z.Record(z.String().Min(1), z.Nullable(core.BoneIDSchema)))},
+		z.Field{Name: "rotationFilter", Schema: z.Optional(z.Enum("nearest", "rotsprite"))},
 		z.Field{Name: "clear", Schema: z.Optional(z.Bool())},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
@@ -124,11 +136,11 @@ func registerRigTools(k spriteToolKit) {
 		}
 		id := sprite.Str("id")
 		clearing := a.Bool("clear")
-		if clearing && (a.Has("bones") || a.Has("bindings")) {
-			return nil, fmt.Errorf("clear cannot be combined with bones or bindings")
+		if clearing && (a.Has("bones") || a.Has("bindings") || a.Has("rotationFilter")) {
+			return nil, fmt.Errorf("clear cannot be combined with bones, bindings or rotationFilter")
 		}
-		if !clearing && !a.Has("bones") && !a.Has("bindings") {
-			return nil, fmt.Errorf("nothing to change: pass bones, bindings or clear")
+		if !clearing && !a.Has("bones") && !a.Has("bindings") && !a.Has("rotationFilter") {
+			return nil, fmt.Errorf("nothing to change: pass bones, bindings, rotationFilter or clear")
 		}
 		var ops []any
 		if clearing {
@@ -164,7 +176,8 @@ func registerRigTools(k spriteToolKit) {
 					bones = append(bones, bo)
 				}
 				poses := jsonv.NewObject()
-				if curRig := sprite.Obj("rig"); curRig != nil {
+				curRig := sprite.Obj("rig")
+				if curRig != nil {
 					if curPoses := curRig.Obj("poses"); curPoses != nil {
 						for _, fKey := range curPoses.Keys() {
 							fp := curPoses.Obj(fKey)
@@ -180,9 +193,17 @@ func registerRigTools(k spriteToolKit) {
 						}
 					}
 				}
-				ops = append(ops, jsonv.NewObject("op", "update", "id", id, "props", jsonv.NewObject(
-					"rig", jsonv.NewObject("bones", bones, "poses", sortedPoseObject(poses)),
-				)))
+				rigObj := jsonv.NewObject("bones", bones, "poses", sortedPoseObject(poses))
+				rf := ""
+				if a.Has("rotationFilter") {
+					rf = a.Str("rotationFilter")
+				} else if curRig != nil && curRig.Has("rotationFilter") {
+					rf = curRig.Str("rotationFilter")
+				}
+				if rf != "" {
+					rigObj.Set("rotationFilter", rf)
+				}
+				ops = append(ops, jsonv.NewObject("op", "update", "id", id, "props", jsonv.NewObject("rig", rigObj)))
 				for _, lid := range sprite.Strings("children") {
 					if explicitBindings[lid] {
 						continue
@@ -191,11 +212,22 @@ func registerRigTools(k spriteToolKit) {
 						ops = append(ops, jsonv.NewObject("op", "update", "id", lid, "props", jsonv.NewObject("boneId", nil)))
 					}
 				}
-			} else if curRig := sprite.Obj("rig"); curRig != nil {
-				for _, raw := range curRig.Arr("bones") {
-					if bo, ok := raw.(*jsonv.Object); ok {
-						nextBoneSet[bo.Str("id")] = true
+			} else {
+				curRig := sprite.Obj("rig")
+				if curRig != nil {
+					for _, raw := range curRig.Arr("bones") {
+						if bo, ok := raw.(*jsonv.Object); ok {
+							nextBoneSet[bo.Str("id")] = true
+						}
 					}
+				}
+				if a.Has("rotationFilter") {
+					if curRig == nil || len(curRig.Arr("bones")) == 0 {
+						return nil, fmt.Errorf("sprite %q has no rig; define bones with set_rig first", id)
+					}
+					nextRig := curRig.Spread()
+					nextRig.Set("rotationFilter", a.Str("rotationFilter"))
+					ops = append(ops, jsonv.NewObject("op", "update", "id", id, "props", jsonv.NewObject("rig", nextRig)))
 				}
 			}
 			if b := a.Obj("bindings"); b != nil {
@@ -229,6 +261,13 @@ func registerRigTools(k spriteToolKit) {
 			"bindings", spriteBindings(head.Doc, after),
 			"worldRest", worldRest,
 		)
+		if rig != nil {
+			rf := rig.Str("rotationFilter")
+			if rf == "" {
+				rf = "nearest"
+			}
+			out.Set("rotationFilter", rf)
+		}
 		k.stamp(out, head)
 		return jsonResult(out), nil
 	})
@@ -328,10 +367,12 @@ func registerRigTools(k spriteToolKit) {
 		}
 		sort.Ints(touchedFrames)
 
+		nextRig := jsonv.NewObject("bones", jsonv.Clone(rig.Arr("bones")), "poses", sortedPoseObject(nextPoses))
+		if rig.Has("rotationFilter") {
+			nextRig.Set("rotationFilter", rig.Str("rotationFilter"))
+		}
 		ops := []any{
-			jsonv.NewObject("op", "update", "id", id, "props", jsonv.NewObject(
-				"rig", jsonv.NewObject("bones", jsonv.Clone(rig.Arr("bones")), "poses", sortedPoseObject(nextPoses)),
-			)),
+			jsonv.NewObject("op", "update", "id", id, "props", jsonv.NewObject("rig", nextRig)),
 		}
 		linkedCels := 0
 		if a.Has("linkCelsFrom") {
@@ -430,6 +471,13 @@ func registerRigTools(k spriteToolKit) {
 			"poses", posesOut,
 			"worldRest", worldRest,
 		)
+		if rig != nil {
+			rf := rig.Str("rotationFilter")
+			if rf == "" {
+				rf = "nearest"
+			}
+			out.Set("rotationFilter", rf)
+		}
 		if framePtr != nil {
 			out.Set("frame", float64(*framePtr))
 			if rig != nil {
@@ -445,6 +493,18 @@ func registerRigTools(k spriteToolKit) {
 		z.Field{Name: "id", Schema: z.String().Min(1)},
 		z.Field{Name: "frames", Schema: z.Optional(z.Array(z.Int().Min(0).Max(core.SpriteMaxFrames - 1)).Min(1).Max(core.SpriteMaxFrames))},
 		z.Field{Name: "keepRig", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "rotationFilter", Schema: z.Optional(z.Enum("nearest", "rotsprite"))},
+		z.Field{Name: "cleanupOrphans", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "postOutline", Schema: z.Optional(z.Object(
+			z.Field{Name: "color", Schema: spriteColorSchema()},
+			z.Field{Name: "connectivity", Schema: z.Optional(z.Int().Min(4).Max(8))},
+		))},
+		z.Field{Name: "smear", Schema: z.Optional(z.Array(z.Object(
+			z.Field{Name: "boneId", Schema: core.BoneIDSchema},
+			z.Field{Name: "color", Schema: spriteColorSchema()},
+			z.Field{Name: "thickness", Schema: z.Optional(z.Int().Min(1).Max(8))},
+			z.Field{Name: "frames", Schema: z.Optional(z.Array(z.Int().Min(0).Max(core.SpriteMaxFrames - 1)).Min(1).Max(core.SpriteMaxFrames))},
+		)).Min(1).Max(core.SpriteMaxBones))},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
 		doc, err := k.docOf(a)
@@ -456,7 +516,10 @@ func registerRigTools(k spriteToolKit) {
 			return nil, err
 		}
 		id := sprite.Str("id")
-		opts := core.BakeRigOptions{}
+		opts := core.BakeRigOptions{
+			RotationFilter: a.Str("rotationFilter"),
+			CleanupOrphans: a.Bool("cleanupOrphans"),
+		}
 		if a.Has("frames") {
 			raw := a.Arr("frames")
 			frames := make([]int, len(raw))
@@ -468,6 +531,50 @@ func registerRigTools(k spriteToolKit) {
 		if a.Has("keepRig") {
 			kr := a.Bool("keepRig")
 			opts.KeepRig = &kr
+		}
+		if po := a.Obj("postOutline"); po != nil {
+			rawCol, _ := po.Get("color")
+			colVal, err := rigColorValue(doc, sprite, rawCol)
+			if err != nil {
+				return nil, fmt.Errorf("postOutline.color: %w", err)
+			}
+			conn := 4
+			if po.Has("connectivity") {
+				conn = int(po.Num("connectivity"))
+				if conn != 4 && conn != 8 {
+					return nil, fmt.Errorf("postOutline.connectivity must be 4 or 8")
+				}
+			}
+			opts.PostOutline = &core.BakeRigPostOutlineOption{Color: colVal, Connectivity: conn}
+		}
+		if a.Has("smear") {
+			rawSmears := a.Arr("smear")
+			smears := make([]core.BakeRigSmearOption, 0, len(rawSmears))
+			for i, raw := range rawSmears {
+				so := raw.(*jsonv.Object)
+				rawCol, _ := so.Get("color")
+				colVal, err := rigColorValue(doc, sprite, rawCol)
+				if err != nil {
+					return nil, fmt.Errorf("smear[%d].color: %w", i, err)
+				}
+				sm := core.BakeRigSmearOption{
+					BoneID: so.Str("boneId"),
+					Color:  colVal,
+				}
+				if so.Has("thickness") {
+					sm.Thickness = int(so.Num("thickness"))
+				}
+				if so.Has("frames") {
+					rf := so.Arr("frames")
+					frames := make([]int, len(rf))
+					for j, v := range rf {
+						frames[j] = int(v.(float64))
+					}
+					sm.Frames = frames
+				}
+				smears = append(smears, sm)
+			}
+			opts.Smear = smears
 		}
 		plan, err := core.BakeRigOps(doc, id, opts)
 		if err != nil {
@@ -487,7 +594,14 @@ func registerRigTools(k spriteToolKit) {
 			"bakedFrames", bakedFrames,
 			"bakedLayers", jsonv.FromGo(plan.BakedLayers),
 			"rigCleared", plan.RigCleared,
+			"orphansRemoved", float64(plan.OrphansRemoved),
 		)
+		if plan.OutlineLayerID != "" {
+			out.Set("outlineLayerId", plan.OutlineLayerID)
+		}
+		if plan.SmearLayerID != "" {
+			out.Set("smearLayerId", plan.SmearLayerID)
+		}
 		k.stamp(out, head)
 		return jsonResult(out), nil
 	})

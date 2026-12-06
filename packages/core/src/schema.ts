@@ -629,9 +629,12 @@ export const SpriteCel = z
 
 export const SpriteFrameKey = z.string().regex(/^(0|[1-9][0-9]{0,2})$/, "a cel key is a frame index (0, 1, 2...)");
 
+export const SpriteRigRotationFilter = z.enum(["nearest", "rotsprite"]);
+
 export const SpriteRig = z.object({
   bones: z.array(SpriteBone).max(SPRITE_MAX_BONES).default([]),
   poses: z.record(SpriteFrameKey, SpriteFramePose).default({}),
+  rotationFilter: SpriteRigRotationFilter.optional(),
 });
 
 export const SpriteNode = z

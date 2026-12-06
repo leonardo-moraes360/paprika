@@ -476,3 +476,115 @@ describe("interpolateRigOps", () => {
     expect(() => interpolateRigOps(doc, "hero", { from: 0, to: 3 })).toThrow("at least 2 keyframes");
   });
 });
+
+describe("RotSprite rotation filter and post-bake cleanup (ADR 0024)", () => {
+  function makeSwordDoc(rotationFilter?: "nearest" | "rotsprite"): Document {
+    // 4x6 blade + 4x4 torso overlapping at shoulder so postOutline has an internal joint seam to avoid
+    const bladePx = new Array(2 * 6).fill(1);
+    const torsoPx = new Array(4 * 4).fill(2);
+    return applyOps(createDocument("Sword", "sw1"), [
+      {
+        op: "create",
+        node: {
+          type: "sprite",
+          id: "knight",
+          gridWidth: 20,
+          gridHeight: 20,
+          palette: [
+            { color: "#00000000" },
+            { color: "#ff0000" }, // 1 blade
+            { color: "#00ff00" }, // 2 torso
+            { color: "#111111" }, // 3 outline
+            { color: "#ffffff" }, // 4 smear
+          ],
+          frames: [{ duration: 100 }, { duration: 100 }],
+          rig: {
+            bones: [
+              { id: "torso", name: "Torso", parentId: null, x: 10, y: 10, rotation: 0, length: 4 },
+              { id: "sword", name: "Sword", parentId: "torso", x: 1, y: -1, rotation: -90, length: 6 },
+            ],
+            poses: {
+              "0": { sword: { rotation: 0 } },
+              "1": { sword: { rotation: 45 } },
+            },
+            ...(rotationFilter ? { rotationFilter } : {}),
+          },
+          children: [
+            {
+              type: "sprite_layer",
+              id: "torso-l",
+              name: "Torso",
+              boneId: "torso",
+              cels: { "0": cel(8, 8, 4, 4, torsoPx), "1": { link: 0 } },
+            },
+            {
+              type: "sprite_layer",
+              id: "sword-l",
+              name: "Sword",
+              boneId: "sword",
+              cels: { "0": cel(10, 4, 2, 6, bladePx), "1": { link: 0 } },
+            },
+          ],
+        } as never,
+      },
+    ]).doc;
+  }
+
+  it("preserves exact live-equals-baked parity when rig.rotationFilter is rotsprite", () => {
+    const doc = makeSwordDoc("rotsprite");
+    const live0 = [...spriteRaster(doc, "knight", 0).data];
+    const live1 = [...spriteRaster(doc, "knight", 1).data];
+    // frameComposer matches spriteRaster on rotated rotsprite frame
+    const comp1 = frameComposer(doc, "knight", 1);
+    expect([...comp1.data]).toEqual(live1);
+
+    const plan = bakeRigOps(doc, "knight");
+    expect(plan.orphansRemoved).toBe(0);
+    expect(plan.outlineLayerId).toBeNull();
+    expect(plan.smearLayerId).toBeNull();
+    const res = applyOps(doc, plan.ops as never);
+    expect([...spriteRaster(res.doc, "knight", 0).data]).toEqual(live0);
+    expect([...spriteRaster(res.doc, "knight", 1).data]).toEqual(live1);
+
+    const undone = applyOps(res.doc, res.inverse);
+    expect(undone.doc.nodes).toEqual(doc.nodes);
+  });
+
+  it("creates non-destructive Outline and Smear layers and cleans up orphan specks in one undo step", () => {
+    // Add an isolated 1px speck to sword layer at (5,6) so it lands as a single isolated pixel after +45° rotation
+    const base = makeSwordDoc("rotsprite");
+    const withSpeck = applyOps(base, [
+      { op: "paint", id: "sword-l", frame: 0, runs: [{ x: 5, y: 6, values: [1] }] },
+    ]).doc;
+
+    const plan = bakeRigOps(withSpeck, "knight", {
+      cleanupOrphans: true,
+      postOutline: { color: [3], connectivity: 4 },
+      smear: [{ boneId: "sword", color: [4], thickness: 1 }],
+    });
+    expect(plan.orphansRemoved).toBeGreaterThanOrEqual(1);
+    expect(plan.outlineLayerId).toBe("knight-outline");
+    expect(plan.smearLayerId).toBe("knight-smear");
+
+    const res = applyOps(withSpeck, plan.ops as never);
+    const knight = res.doc.nodes.knight as SpriteNode;
+    // Original torso-l and sword-l layers are kept intact; Outline is at bottom (index 0), Smear at top (last)
+    expect(knight.children[0]).toBe("knight-outline");
+    expect(knight.children[knight.children.length - 1]).toBe("knight-smear");
+    expect(knight.children).toContain("torso-l");
+    expect(knight.children).toContain("sword-l");
+
+    // Outline pixel at (7,8) (exterior left of torso at x=8..11, y=8..11) is #111111; interior torso pixel (9,9) stays #00ff00
+    expect(pixelAt(res.doc, "knight", 1, 7, 8)).toEqual([0x11, 0x11, 0x11, 255]);
+    expect(pixelAt(res.doc, "knight", 1, 9, 9)).toEqual([0, 255, 0, 255]);
+
+    // Smear layer has pixels on frame 1 (none on frame 0)
+    const smearNode = res.doc.nodes["knight-smear"]!;
+    expect(smearNode.type === "sprite_layer" && smearNode.cels["0"]).toBeUndefined();
+    expect(smearNode.type === "sprite_layer" && smearNode.cels["1"]).toBeDefined();
+
+    // Single undo removes Outline + Smear layers and restores rig + original cels
+    const undone = applyOps(res.doc, res.inverse);
+    expect(undone.doc.nodes).toEqual(withSpeck.nodes);
+  });
+});

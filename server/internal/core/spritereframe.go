@@ -442,7 +442,11 @@ func ReframeSpriteOps(doc *Document, spriteID string, opts ReframeSpriteOptions)
 			}
 		}
 		if len(shiftedRootBones) > 0 {
-			spriteProps.Set("rig", jsonv.NewObject("bones", nextBones, "poses", jsonv.Clone(rig.Obj("poses"))))
+			nextRig := jsonv.NewObject("bones", nextBones, "poses", jsonv.Clone(rig.Obj("poses")))
+			if rf := rig.Str("rotationFilter"); rf != "" {
+				nextRig.Set("rotationFilter", rf)
+			}
+			spriteProps.Set("rig", nextRig)
 		}
 	}
 	ops = append(ops, jsonv.NewObject("op", "update", "id", spriteID, "props", spriteProps))
