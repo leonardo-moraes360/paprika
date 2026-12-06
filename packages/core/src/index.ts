@@ -35,5 +35,6 @@ export * from "./sprite.js";
 export * from "./spriteOps.js";
 export * from "./spriteRig.js";
 export * from "./spriteAnim.js";
+export * from "./spriteReframe.js";
 export * from "./designSystem.js";
 export * from "./designLint.js";

@@ -4830,6 +4830,543 @@
     },
     "error": "sprite \"hero\" has no tag \"missing\" (tags: walk, idle)"
    }
+  ],
+  "reframes": [
+   {
+    "doc": "sprites",
+    "id": "hero",
+    "options": {
+     "scale": 1.5,
+     "anchor": "bottom"
+    },
+    "result": {
+     "ops": [
+      {
+       "op": "update",
+       "id": "hero",
+       "props": {
+        "gridWidth": 6,
+        "gridHeight": 6,
+        "width": 96,
+        "x": -6,
+        "height": 96,
+        "y": -44
+       }
+      },
+      {
+       "op": "update",
+       "id": "hero-base",
+       "props": {
+        "cels": {
+         "0": {
+          "x": 1,
+          "y": 4,
+          "w": 4,
+          "h": 2,
+          "data": "AACBAQACgAAAAw=="
+         },
+         "1": {
+          "link": 0
+         },
+         "2": {
+          "x": 2,
+          "y": 5,
+          "w": 3,
+          "h": 1,
+          "data": "AgQFCQ=="
+         }
+        }
+       }
+      },
+      {
+       "op": "update",
+       "id": "hero-ink",
+       "props": {
+        "cels": {
+         "0": {
+          "x": 1,
+          "y": 4,
+          "w": 2,
+          "h": 1,
+          "data": "AQMB"
+         },
+         "2": {
+          "x": 4,
+          "y": 4,
+          "w": 2,
+          "h": 2,
+          "data": "gAGAAw=="
+         }
+        }
+       }
+      },
+      {
+       "op": "update",
+       "id": "hero-ref",
+       "props": {
+        "cels": {
+         "0": {
+          "x": 1,
+          "y": 4,
+          "w": 4,
+          "h": 2,
+          "data": "hgE="
+         }
+        }
+       }
+      },
+      {
+       "op": "update",
+       "id": "hero-off",
+       "props": {
+        "cels": {
+         "1": {
+          "x": 1,
+          "y": 4,
+          "w": 1,
+          "h": 1,
+          "data": "AAM="
+         }
+        }
+       }
+      }
+     ],
+     "oldWidth": 4,
+     "oldHeight": 2,
+     "newWidth": 6,
+     "newHeight": 6,
+     "offsetX": 1,
+     "offsetY": 4,
+     "shiftedLayers": [
+      "hero-base",
+      "hero-ink",
+      "hero-ref",
+      "hero-off"
+     ],
+     "shiftedRootBones": [],
+     "croppedPixels": 0
+    }
+   },
+   {
+    "doc": "rigged",
+    "id": "puppet",
+    "options": {
+     "scale": 1.5,
+     "anchor": "center"
+    },
+    "result": {
+     "ops": [
+      {
+       "op": "update",
+       "id": "puppet",
+       "props": {
+        "gridWidth": 18,
+        "gridHeight": 18,
+        "width": 144,
+        "x": -24,
+        "height": 144,
+        "y": -24,
+        "rig": {
+         "bones": [
+          {
+           "id": "hip",
+           "name": "Hip",
+           "parentId": null,
+           "x": 9,
+           "y": 9,
+           "rotation": 0,
+           "length": 3
+          },
+          {
+           "id": "arm",
+           "name": "Arm",
+           "parentId": "hip",
+           "x": 2,
+           "y": -1,
+           "rotation": 0,
+           "length": 3
+          }
+         ],
+         "poses": {
+          "1": {
+           "hip": {
+            "dx": 1,
+            "dy": 0,
+            "rotation": 90
+           }
+          },
+          "2": {
+           "hip": {
+            "dx": 0,
+            "dy": -1,
+            "rotation": 15
+           },
+           "arm": {
+            "rotation": -37.5
+           }
+          }
+         }
+        }
+       }
+      },
+      {
+       "op": "update",
+       "id": "puppet-body",
+       "props": {
+        "cels": {
+         "0": {
+          "x": 7,
+          "y": 7,
+          "w": 4,
+          "h": 4,
+          "data": "gwGAAIABgACDAQ=="
+         },
+         "1": {
+          "link": 0
+         },
+         "2": {
+          "link": 0
+         }
+        }
+       }
+      },
+      {
+       "op": "update",
+       "id": "puppet-arm",
+       "props": {
+        "cels": {
+         "0": {
+          "x": 11,
+          "y": 8,
+          "w": 3,
+          "h": 2,
+          "data": "gAIBAwKAAw=="
+         },
+         "1": {
+          "link": 0
+         },
+         "2": {
+          "link": 0
+         }
+        }
+       }
+      }
+     ],
+     "oldWidth": 12,
+     "oldHeight": 12,
+     "newWidth": 18,
+     "newHeight": 18,
+     "offsetX": 3,
+     "offsetY": 3,
+     "shiftedLayers": [
+      "puppet-body",
+      "puppet-arm"
+     ],
+     "shiftedRootBones": [
+      "hip"
+     ],
+     "croppedPixels": 0
+    }
+   },
+   {
+    "doc": "sprites",
+    "id": "hero",
+    "options": {
+     "gridWidth": 6,
+     "gridHeight": 6,
+     "anchor": "center",
+     "fill": {
+      "kind": "color",
+      "value": [
+       1
+      ]
+     }
+    },
+    "result": {
+     "ops": [
+      {
+       "op": "update",
+       "id": "hero",
+       "props": {
+        "gridWidth": 6,
+        "gridHeight": 6,
+        "width": 96,
+        "x": -6,
+        "height": 96,
+        "y": -12
+       }
+      },
+      {
+       "op": "update",
+       "id": "hero-base",
+       "props": {
+        "cels": {
+         "0": {
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 6,
+          "data": "iwEAAIMBAAKAAAADiwE="
+         },
+         "1": {
+          "link": 0
+         },
+         "2": {
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 6,
+          "data": "iwGCAIABAwAEBQmLAQ=="
+         }
+        }
+       }
+      },
+      {
+       "op": "update",
+       "id": "hero-ink",
+       "props": {
+        "cels": {
+         "0": {
+          "x": 1,
+          "y": 2,
+          "w": 2,
+          "h": 1,
+          "data": "AQMB"
+         },
+         "2": {
+          "x": 4,
+          "y": 2,
+          "w": 2,
+          "h": 2,
+          "data": "gAGAAw=="
+         }
+        }
+       }
+      },
+      {
+       "op": "update",
+       "id": "hero-ref",
+       "props": {
+        "cels": {
+         "0": {
+          "x": 1,
+          "y": 2,
+          "w": 4,
+          "h": 2,
+          "data": "hgE="
+         }
+        }
+       }
+      },
+      {
+       "op": "update",
+       "id": "hero-off",
+       "props": {
+        "cels": {
+         "1": {
+          "x": 1,
+          "y": 2,
+          "w": 1,
+          "h": 1,
+          "data": "AAM="
+         }
+        }
+       }
+      }
+     ],
+     "oldWidth": 4,
+     "oldHeight": 2,
+     "newWidth": 6,
+     "newHeight": 6,
+     "offsetX": 1,
+     "offsetY": 2,
+     "shiftedLayers": [
+      "hero-base",
+      "hero-ink",
+      "hero-ref",
+      "hero-off"
+     ],
+     "shiftedRootBones": [],
+     "croppedPixels": 0
+    }
+   },
+   {
+    "doc": "sprites",
+    "id": "hero",
+    "options": {
+     "gridWidth": 6,
+     "gridHeight": 6,
+     "anchor": "top-left",
+     "fill": {
+      "kind": "edge-extend"
+     }
+    },
+    "result": {
+     "ops": [
+      {
+       "op": "update",
+       "id": "hero",
+       "props": {
+        "gridWidth": 6,
+        "gridHeight": 6,
+        "width": 96,
+        "x": 10,
+        "height": 96,
+        "y": 20
+       }
+      },
+      {
+       "op": "update",
+       "id": "hero-base",
+       "props": {
+        "cels": {
+         "0": {
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 6,
+          "data": "AACDAQACgACBAwACgACBAwACgACBAwACgACBAwACgACBAw=="
+         },
+         "1": {
+          "link": 0
+         },
+         "2": {
+          "x": 1,
+          "y": 1,
+          "w": 5,
+          "h": 5,
+          "data": "AQQFgQkBBAWBCQEEBYEJAQQFgQkBBAWBCQ=="
+         }
+        }
+       }
+      }
+     ],
+     "oldWidth": 4,
+     "oldHeight": 2,
+     "newWidth": 6,
+     "newHeight": 6,
+     "offsetX": 0,
+     "offsetY": 0,
+     "shiftedLayers": [
+      "hero-base"
+     ],
+     "shiftedRootBones": [],
+     "croppedPixels": 0
+    }
+   },
+   {
+    "doc": "sprites",
+    "id": "hero",
+    "options": {
+     "gridWidth": 2,
+     "gridHeight": 2,
+     "anchor": "top-left"
+    },
+    "error": "reframe to 2×2 (anchor \"top-left\", offset 0,0) would crop 13 opaque pixel(s) (occupied bounds x:0..4, y:0..1); pass allowCrop: true to crop"
+   },
+   {
+    "doc": "sprites",
+    "id": "hero",
+    "options": {
+     "gridWidth": 2,
+     "gridHeight": 2,
+     "anchor": "top-left",
+     "allowCrop": true
+    },
+    "result": {
+     "ops": [
+      {
+       "op": "update",
+       "id": "hero",
+       "props": {
+        "gridWidth": 2,
+        "gridHeight": 2,
+        "width": 32,
+        "x": 10,
+        "height": 32,
+        "y": 20
+       }
+      },
+      {
+       "op": "update",
+       "id": "hero-base",
+       "props": {
+        "cels": {
+         "0": {
+          "x": 0,
+          "y": 0,
+          "w": 2,
+          "h": 2,
+          "data": "AwABAgA="
+         },
+         "1": {
+          "link": 0
+         },
+         "2": {
+          "x": 1,
+          "y": 1,
+          "w": 1,
+          "h": 1,
+          "data": "AAQ="
+         }
+        }
+       }
+      },
+      {
+       "op": "update",
+       "id": "hero-ink",
+       "props": {
+        "cels": {
+         "0": {
+          "x": 0,
+          "y": 0,
+          "w": 2,
+          "h": 1,
+          "data": "AQMB"
+         }
+        }
+       }
+      },
+      {
+       "op": "update",
+       "id": "hero-ref",
+       "props": {
+        "cels": {
+         "0": {
+          "x": 0,
+          "y": 0,
+          "w": 2,
+          "h": 2,
+          "data": "ggE="
+         }
+        }
+       }
+      }
+     ],
+     "oldWidth": 4,
+     "oldHeight": 2,
+     "newWidth": 2,
+     "newHeight": 2,
+     "offsetX": 0,
+     "offsetY": 0,
+     "shiftedLayers": [
+      "hero-base",
+      "hero-ink",
+      "hero-ref"
+     ],
+     "shiftedRootBones": [],
+     "croppedPixels": 13
+    }
+   },
+   {
+    "doc": "sprites",
+    "id": "hero",
+    "options": {
+     "scale": 1.5,
+     "gridWidth": 8
+    },
+    "error": "pass scale or gridWidth/gridHeight, not both"
+   }
   ]
  },
  "strokeCases": [

@@ -17799,6 +17799,182 @@
       }
     },
     {
+      "name": "reframe_sprite",
+      "title": "Reframe sprite canvas",
+      "description": "Resizes a sprite's pixel grid without resampling (anchored canvas resize) in one undo step, shifting all layer cels by exact integer offsets, shifting FK rig root bones in lockstep, and preserving the sprite's on-page pixelScale so existing pixels stay stationary. Refuses cropping opaque pixels unless allowCrop is true.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id of the sprite (or one of its layers).",
+            "type": "string",
+            "minLength": 1
+          },
+          "scale": {
+            "description": "Scale factor (1 to 3) to expand the grid. Cannot be combined with gridWidth/gridHeight.",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "square": {
+            "description": "When scale is used, make the target grid square based on the longer side (default true). Set false to preserve aspect ratio.",
+            "type": "boolean"
+          },
+          "gridWidth": {
+            "description": "Explicit target grid width in pixels (1 to 1024). Defaults to current gridWidth when gridHeight is set.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024
+          },
+          "gridHeight": {
+            "description": "Explicit target grid height in pixels (1 to 1024). Defaults to current gridHeight when gridWidth is set.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024
+          },
+          "anchor": {
+            "description": "Where the existing artwork anchors inside the new grid (default center).",
+            "type": "string",
+            "enum": [
+              "center",
+              "top",
+              "bottom",
+              "left",
+              "right",
+              "top-left",
+              "top-right",
+              "bottom-left",
+              "bottom-right"
+            ]
+          },
+          "fill": {
+            "description": "How newly added border pixels are filled: \"transparent\" (default), \"edge-extend\", a palette index, or a color string (\"#rrggbb\", \"#rrggbbaa\", \"$token\").",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            ]
+          },
+          "fillLayerId": {
+            "description": "Optional sprite_layer id to receive solid or edge-extend border fill (defaults to the bottom non-reference layer).",
+            "type": "string",
+            "minLength": 1
+          },
+          "allowCrop": {
+            "description": "Allow shrinking that crops opaque pixels outside the new grid (default false).",
+            "type": "boolean"
+          },
+          "label": {
+            "description": "Name of the undo entry",
+            "type": "string",
+            "maxLength": 120
+          },
+          "batch": {
+            "description": "Group several writes into one undo step: pass the same string on each call",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "workspaceId": {
+            "description": "Workspace to read or write. Omit it to use the active workspace (the human's canvas). Does not switch the canvas.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "created": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "integer"
+          },
+          "spriteId": {
+            "type": "string"
+          },
+          "oldWidth": {
+            "type": "integer"
+          },
+          "oldHeight": {
+            "type": "integer"
+          },
+          "newWidth": {
+            "type": "integer"
+          },
+          "newHeight": {
+            "type": "integer"
+          },
+          "offsetX": {
+            "type": "integer"
+          },
+          "offsetY": {
+            "type": "integer"
+          },
+          "shiftedLayers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shiftedRootBones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "croppedPixels": {
+            "type": "integer"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "created",
+          "version",
+          "spriteId",
+          "oldWidth",
+          "oldHeight",
+          "newWidth",
+          "newHeight",
+          "offsetX",
+          "offsetY",
+          "shiftedLayers",
+          "shiftedRootBones",
+          "croppedPixels"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "create_library",
       "title": "Create library",
       "description": "Creates a component library (ADR 0007): a document of kind library, listed apart from workspaces (list_libraries) and shown under Libraries in the overview. It behaves like a workspace: pass its id as workspaceId to draw in it, then mark frames with create_component. It starts with one page, \"Components\", returned as pageId. Nothing reaches other workspaces until publish_library makes a version. With fromWorkspace and pages it moves those pages into the new library instead (Move to a new library): same node ids, published as v1, loaded by that workspace, whose components become instances of the linked copies (returned under move).",

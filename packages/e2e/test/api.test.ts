@@ -214,7 +214,7 @@ describe("API: MCP", () => {
         "rename_workspace", "render_screenshot", "resize_image", "analyze_image", "compare_reference", "fit_to_reference", "trace_image", "propose_tokens", "set_assets", "set_tokens", "get_design_system", "set_design_rules", "set_workspace_cover", "unarchive_workspace", "undo", "ungroup_nodes", "update_nodes",
         "duplicate_nodes",
         "create_sprite", "paint_pixels", "get_pixels", "set_palette", "edit_frames", "export_sprite", "import_sprite",
-        "set_rig", "pose_rig", "get_rig", "bake_rig", "preview_animation",
+        "set_rig", "pose_rig", "get_rig", "bake_rig", "preview_animation", "reframe_sprite",
         "claim_pin", "list_pins", "reply_pin", "resolve_pin", "update_pin", "wait_for_pins",
         "create_library", "list_libraries", "publish_library", "search_components", "get_component",
         "load_library", "unload_library", "get_library_updates", "update_library",
@@ -1747,6 +1747,27 @@ describe("API: MCP", () => {
     expect(prev.structuredContent.paletteFlicker).toMatchObject({ oscillatingPixels: 0, singleFrameColorCount: 0 });
     expect(prev.structuredContent.loopSeam).toMatchObject({ fromFrame: 1, toFrame: 0, changedPixels: 0, changedRatio: 0 });
     expect(prev.content.some((b) => b.type === "image" && b.mimeType === "image/png")).toBe(true);
+
+    // Reframe sprite with scale + anchor shifts cels & FK root bone in one undo step (ADR 0024)
+    const reframed = (await call(client, "reframe_sprite", { id: spriteId, scale: 1.5, anchor: "bottom" })) as WithStruct;
+    expect(reframed.isError, textOf(reframed)).toBeFalsy();
+    expect(reframed.structuredContent).toMatchObject({
+      spriteId,
+      oldWidth: 8,
+      oldHeight: 8,
+      newWidth: 12,
+      newHeight: 12,
+      offsetX: 2,
+      offsetY: 4,
+      shiftedRootBones: ["root"],
+      croppedPixels: 0,
+    });
+    const reframedRig = (await call(client, "get_rig", { id: spriteId })) as WithStruct;
+    expect((reframedRig.structuredContent.bones as { x: number; y: number }[])[0]).toMatchObject({ x: 4, y: 6 });
+    const badCrop = await call(client, "reframe_sprite", { id: spriteId, gridWidth: 4, gridHeight: 4, anchor: "top-left" });
+    expect(badCrop.isError).toBe(true);
+    expect(textOf(badCrop)).toContain("allowCrop: true");
+    await call(client, "undo", {});
 
     const godot = (await call(client, "export_sprite", { id: spriteId, format: "sheet", json: "godot", scale: 2 })) as WithStruct;
     expect(godot.isError, textOf(godot)).toBeFalsy();

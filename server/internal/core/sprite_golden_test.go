@@ -349,4 +349,72 @@ func TestGoldenSpriteAnim(t *testing.T) {
 		}
 		eq(t, label, jsonv.Stringify(got.ToObject(), ""), jsonv.Stringify(c.Obj("result"), ""))
 	}
+	for i, v := range ac.Arr("reframes") {
+		c := v.(*jsonv.Object)
+		label := "reframe " + c.Str("doc") + "/" + c.Str("id") + "#" + jsonv.FormatNumber(float64(i))
+		ro := c.Obj("options")
+		opts := ReframeSpriteOptions{
+			Anchor:    ro.Str("anchor"),
+			AllowCrop: ro.Bool("allowCrop"),
+		}
+		if ro.Has("scale") {
+			v := ro.Num("scale")
+			opts.Scale = &v
+		}
+		if ro.Has("square") {
+			v := ro.Bool("square")
+			opts.Square = &v
+		}
+		if ro.Has("gridWidth") {
+			v := int(ro.Num("gridWidth"))
+			opts.GridWidth = &v
+		}
+		if ro.Has("gridHeight") {
+			v := int(ro.Num("gridHeight"))
+			opts.GridHeight = &v
+		}
+		if fo := ro.Obj("fill"); fo != nil {
+			f := &SpriteReframeFill{Kind: fo.Str("kind"), LayerID: fo.Str("layerId")}
+			if fo.Has("value") {
+				f.Value = bytesOf(fo.Arr("value"))
+			}
+			opts.Fill = f
+		}
+		got, err := ReframeSpriteOps(docs[c.Str("doc")], c.Str("id"), opts)
+		if c.Has("error") {
+			if err == nil {
+				t.Errorf("%s: expected error %q", label, c.Str("error"))
+				continue
+			}
+			eq(t, label, err.Error(), c.Str("error"))
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", label, err)
+			continue
+		}
+		out := jsonv.NewObject(
+			"ops", got.Ops,
+			"oldWidth", float64(got.OldWidth),
+			"oldHeight", float64(got.OldHeight),
+			"newWidth", float64(got.NewWidth),
+			"newHeight", float64(got.NewHeight),
+			"offsetX", float64(got.OffsetX),
+			"offsetY", float64(got.OffsetY),
+			"shiftedLayers", jsonv.FromGo(got.ShiftedLayers),
+			"shiftedRootBones", jsonv.FromGo(got.ShiftedRootBones),
+			"croppedPixels", float64(got.CroppedPixels),
+		)
+		eq(t, label, jsonv.Stringify(out, ""), jsonv.Stringify(c.Obj("result"), ""))
+		// Also verify applying and undoing the reframed ops round-trips to the exact original document!
+		applied, err := ApplyOps(docs[c.Str("doc")], got.Ops)
+		if err != nil {
+			t.Fatalf("%s apply: %v", label, err)
+		}
+		undone, err := ApplyOps(applied.Doc, applied.Inverse)
+		if err != nil {
+			t.Fatalf("%s undo: %v", label, err)
+		}
+		eq(t, label+" undo", jsonv.Stringify(Nodes(undone.Doc), ""), jsonv.Stringify(Nodes(docs[c.Str("doc")]), ""))
+	}
 }
