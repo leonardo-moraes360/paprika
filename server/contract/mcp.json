@@ -17569,7 +17569,7 @@
     {
       "name": "preview_animation",
       "title": "Preview sprite animation filmstrip",
-      "description": "Renders a labeled contact-sheet filmstrip PNG of a sprite animation cycle (on checkerboard transparency, with frame numbers and durations, optional FK rig bone overlay and optional onion skinning) and returns animation timing, tag summaries, rig status and static transition diagnostics (consecutive playback steps with identical pixels). Read-only.",
+      "description": "Renders a labeled contact-sheet filmstrip PNG of a sprite animation cycle (on checkerboard transparency, with frame numbers and durations, optional FK rig bone overlay and optional onion skinning) and returns animation timing, tag summaries, rig status and temporal audit diagnostics (staticTransitions, clippedEdges, pivotDrift, areaStability, paletteFlicker and loopSeam). Read-only.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -17745,6 +17745,27 @@
               "type": "object"
             }
           },
+          "clippedEdges": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pivotDrift": {
+            "type": "object"
+          },
+          "areaStability": {
+            "type": "object"
+          },
+          "paletteFlicker": {
+            "type": "object"
+          },
+          "loopSeam": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "path": {
             "type": "string"
           }
@@ -17762,7 +17783,12 @@
           "playOrder",
           "showRig",
           "tags",
-          "staticTransitions"
+          "staticTransitions",
+          "clippedEdges",
+          "pivotDrift",
+          "areaStability",
+          "paletteFlicker",
+          "loopSeam"
         ]
       },
       "annotations": {

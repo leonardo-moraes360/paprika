@@ -266,4 +266,15 @@ export const BUDGETS: Record<string, Budget> = {
     enforce: true,
     ticket: "PAP-A-116",
   },
+  spriteAuditMs: {
+    id: "spriteAuditMs",
+    scenario: "sprite",
+    label: "spriteAuditAnimation across 24 frames, 256×256, 8 layers (median of 3 runs)",
+    unit: "ms",
+    kind: "exact",
+    limit: 800,
+    today: "461 ms median in Node on worst-case 256×256 8-layer × 24-frame sprite (24 composed frames + single-pass temporal audit)",
+    enforce: true,
+    ticket: "PAP-A-191",
+  },
 };

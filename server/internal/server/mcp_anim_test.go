@@ -68,10 +68,25 @@ func TestPreviewAnimationAndDiagnostics(t *testing.T) {
 	if len(got.Arr("staticTransitions")) != 1 {
 		t.Fatalf("expected 1 static transition (0->1), got %v", got.Arr("staticTransitions"))
 	}
+	if len(got.Arr("clippedEdges")) != 3 {
+		t.Fatalf("expected clipped edges on frames 0, 1 and 2, got %v", got.Arr("clippedEdges"))
+	}
+	if got.Obj("pivotDrift") == nil || got.Obj("pivotDrift").Num("baseYRange") != 0 || got.Obj("pivotDrift").Num("maxCenterStep") != 3 {
+		t.Fatalf("unexpected pivotDrift: %v", got.Obj("pivotDrift"))
+	}
+	if got.Obj("areaStability") == nil || got.Obj("areaStability").Num("areaRatio") != 1 {
+		t.Fatalf("unexpected areaStability: %v", got.Obj("areaStability"))
+	}
+	if got.Obj("paletteFlicker") == nil || got.Obj("paletteFlicker").Num("oscillatingPixels") != 0 || got.Obj("paletteFlicker").Num("singleFrameColorCount") != 1 {
+		t.Fatalf("unexpected paletteFlicker: %v", got.Obj("paletteFlicker"))
+	}
+	if seam := got.Obj("loopSeam"); seam == nil || seam.Num("fromFrame") != 1 || seam.Num("toFrame") != 0 || seam.Num("changedPixels") != 0 {
+		t.Fatalf("unexpected loopSeam: %v", seam)
+	}
 	if got.Obj("onion") == nil || got.Obj("onion").Num("before") != 1 {
 		t.Fatalf("expected onion summary, got %v", got)
 	}
-	if !strings.Contains(text, "filmstrip: 4 frame(s)") || !strings.Contains(text, "1 static transition(s)") {
+	if !strings.Contains(text, "filmstrip: 4 frame(s)") || !strings.Contains(text, "1 static transition(s)") || !strings.Contains(text, "3 clipped frame(s)") {
 		t.Fatalf("unexpected text summary: %q", text)
 	}
 	// First content item must be a valid PNG image.
@@ -99,6 +114,9 @@ func TestPreviewAnimationAndDiagnostics(t *testing.T) {
 	got2 := r2.Obj("structuredContent")
 	if got2.Bool("loop") || got2.Num("repeat") != 1 || got2.Str("path") == "" {
 		t.Fatalf("stop tag preview %v", got2)
+	}
+	if seam2, ok := got2.Get("loopSeam"); !ok || seam2 != nil {
+		t.Fatalf("expected nil loopSeam for one-shot tag, got %v", seam2)
 	}
 }
 

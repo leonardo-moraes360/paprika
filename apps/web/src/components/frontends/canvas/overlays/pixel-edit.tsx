@@ -241,6 +241,7 @@ export function PixelEditOverlay() {
       opacity: s?.opacity ?? 0.35,
       tint: s?.tint ?? true,
       loop: s?.loop ?? false,
+      includeCurrent: false,
       ...(s?.loop && tag ? { tag } : {}),
     });
   }, [doc, pixel, grid, sprite]);
