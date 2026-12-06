@@ -5,11 +5,16 @@ Uso:
   paprika explore [comando]
 
 Comandos:
+  block       Bloqueia um publicador (ed25519:…) ou uma biblioteca (<publicador>/<biblioteca>)
+  blocklist   Assina, lista e deixa de assinar listas de bloqueio assinadas
+  blocks      Lista os bloqueios: os seus e os das listas que você assina
   consent     Mostra os riscos e liga o Explorar depois do seu aceite
   list        Lista as bibliotecas que este Paprika ouviu no tópico
   off         Desliga o Explorar (apaga o aceite)
   publish     Anuncia uma biblioteca local no Explorar
+  search      Busca nas bibliotecas que este Paprika ouviu (índice local, funciona offline)
   status      Mostra o aceite, as bibliotecas anunciadas e quantas entradas este Paprika conhece
+  unblock     Tira um bloqueio seu (os de uma lista saem com a lista)
   withdraw    Para de anunciar uma biblioteca (as entradas expiram em 7 dias)
 
 Opções:

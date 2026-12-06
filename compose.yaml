@@ -33,6 +33,11 @@ services:
       PAPRIKA_FEDERATION_LISTEN: ${PAPRIKA_FEDERATION_LISTEN:-}
       PAPRIKA_FEDERATION_URL: ${PAPRIKA_FEDERATION_URL:-}
       PAPRIKA_FEDERATION: ${PAPRIKA_FEDERATION:-}
+      # Explore (Community, PAP-A-171/172), off by default: see docs/en-US/explore.md. It only joins the gossip topic
+      # after `paprika explore consent`; PAPRIKA_EXPLORE=off locks it off, PAPRIKA_EXPLORE_BOOTSTRAP lists the nodes
+      # to join through.
+      PAPRIKA_EXPLORE: ${PAPRIKA_EXPLORE:-}
+      PAPRIKA_EXPLORE_BOOTSTRAP: ${PAPRIKA_EXPLORE_BOOTSTRAP:-}
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -77,6 +82,32 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # A standing Explore node (PAP-A-172), only with --profile explore-node: what the project's bootstrap node runs, and
+  # what anyone can run to help the topic. It holds and passes on signed entries; it has no database, no canvas and no
+  # API, and its only port is Iroh's UDP. It uses the paprika image (docker compose build first); its address is printed
+  # once at start (docker compose logs explore-node).
+  explore-node:
+    profiles: [explore-node]
+    image: paprika:local
+    entrypoint: ["/app/paprika-sync"]
+    command: ["--explore", "--node", "--data", "/data/explore-node", "--bind", "0.0.0.0:4779"]
+    ports:
+      - "4779:4779/udp"
+    volumes:
+      - explore-node-data:/data
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 64
+    cpus: 0.5
+    healthcheck:
+      disable: true
+    stop_grace_period: 10s
+
 volumes:
   paprika-data:
   federation-caddy:
+  explore-node-data:

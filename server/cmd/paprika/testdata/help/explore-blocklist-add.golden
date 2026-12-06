@@ -1,0 +1,10 @@
+O serve busca a lista em seguida e a cada 24 horas; só aceita a lista assinada pela chave dada e
+nunca uma mais velha que a que já tem.
+
+Uso:
+  paprika explore blocklist add URL [flags]
+
+Opções:
+      --db string    Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help         Mostra a ajuda
+      --key string   Chave que assina a lista (ed25519:…), obrigatória

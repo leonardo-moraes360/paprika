@@ -41,6 +41,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(10, &goose.GoFunc{RunTx: federationTables}, nil),
 	goose.NewGoMigration(11, &goose.GoFunc{RunTx: federationExchangeTables}, nil),
 	goose.NewGoMigration(12, &goose.GoFunc{RunTx: exploreTables}, nil),
+	goose.NewGoMigration(13, &goose.GoFunc{RunTx: exploreIndex}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -495,5 +496,44 @@ CREATE TABLE IF NOT EXISTS explore_entries (
   PRIMARY KEY (publisher, library)
 );
 CREATE INDEX IF NOT EXISTS explore_entries_expires ON explore_entries(expires)`)
+	return err
+}
+
+// exploreIndex (PAP-A-172) indexes the heard entries for search and keeps the blocks: the person's own and the ones
+// from signed block lists they subscribe to (source is the list URL, empty for their own).
+func exploreIndex(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+CREATE VIRTUAL TABLE IF NOT EXISTS explore_entries_fts USING fts5(
+  name, description, tags, content = 'explore_entries', content_rowid = 'rowid',
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS explore_entries_fts_insert AFTER INSERT ON explore_entries BEGIN
+  INSERT INTO explore_entries_fts(rowid, name, description, tags) VALUES (new.rowid, new.name, new.description, new.tags);
+END;
+CREATE TRIGGER IF NOT EXISTS explore_entries_fts_delete AFTER DELETE ON explore_entries BEGIN
+  INSERT INTO explore_entries_fts(explore_entries_fts, rowid, name, description, tags) VALUES ('delete', old.rowid, old.name, old.description, old.tags);
+END;
+CREATE TRIGGER IF NOT EXISTS explore_entries_fts_update AFTER UPDATE ON explore_entries BEGIN
+  INSERT INTO explore_entries_fts(explore_entries_fts, rowid, name, description, tags) VALUES ('delete', old.rowid, old.name, old.description, old.tags);
+  INSERT INTO explore_entries_fts(rowid, name, description, tags) VALUES (new.rowid, new.name, new.description, new.tags);
+END;
+INSERT INTO explore_entries_fts(explore_entries_fts) VALUES ('rebuild');
+CREATE TABLE IF NOT EXISTS explore_blocklists (
+  url        TEXT PRIMARY KEY,           -- https URL of the signed list
+  key        TEXT NOT NULL,              -- ed25519:<base64url> that must sign it
+  name       TEXT NOT NULL DEFAULT '',
+  added_at   INTEGER NOT NULL,
+  fetched_at INTEGER NOT NULL DEFAULT 0,
+  issued     INTEGER NOT NULL DEFAULT 0, -- the list's own time; an older one is refused
+  last_error TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS explore_blocks (
+  kind     TEXT NOT NULL,                -- publisher | library (value publisher/library)
+  value    TEXT NOT NULL,
+  source   TEXT NOT NULL DEFAULT '',     -- '' for the person's own, else the list URL
+  reason   TEXT NOT NULL DEFAULT '',
+  added_at INTEGER NOT NULL,
+  PRIMARY KEY (kind, value, source)
+)`)
 	return err
 }
