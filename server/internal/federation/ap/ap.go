@@ -1,6 +1,7 @@
-// Package ap serves the read side of ActivityPub federation (PAP-A-169, ADR 0020 section 3): WebFinger, NodeInfo,
-// the instance actor, one Service actor per library published outside, their outboxes with a LibraryVersion and a
-// preview Note per version, and the signed packages. It runs on its own listener and serves nothing else.
+// Package ap speaks ActivityPub for federation (ADR 0020 section 3). The listener (PAP-A-169) serves WebFinger,
+// NodeInfo, the instance actor, one Service actor per library published outside, their outboxes with a LibraryVersion
+// and a preview Note per version, and the signed packages; it runs on its own listener and serves nothing else. The
+// inboxes (PAP-A-170) check each activity's HTTP signature and hand it to a Receiver; Client fetches and delivers.
 package ap
 
 import (
@@ -52,6 +53,7 @@ type Library struct {
 	Description  string
 	PublicKeyPEM string // the actor's RSA public key, PKIX PEM
 	PublishedAt  time.Time
+	Followers    int
 }
 
 // Version is one published version of such a library.
@@ -84,7 +86,9 @@ type Source interface {
 type Handler struct {
 	Base   *url.URL
 	Source Source
-	Log    func(string)
+	// Inbox takes the activities sent to the inboxes; nil answers 501.
+	Inbox Receiver
+	Log   func(string)
 }
 
 func (h *Handler) host() string { return h.Base.Host }
@@ -103,9 +107,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	if r.Method == http.MethodPost {
 		if strings.HasSuffix(p, "/inbox") {
-			// PAP-A-170 brings the inbox; until then nothing sent here is read.
-			r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
-			writeError(w, http.StatusNotImplemented, "this instance does not take activities yet")
+			h.inbox(w, r)
 			return
 		}
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -151,7 +153,20 @@ func (h *Handler) webfinger(ctx context.Context, w http.ResponseWriter, r *http.
 		writeError(w, http.StatusBadRequest, "resource must be acct:handle@host")
 		return
 	}
-	if !strings.EqualFold(host, h.host()) || !HandleRe.MatchString(handle) {
+	if !strings.EqualFold(host, h.host()) {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	if strings.EqualFold(handle, h.host()) {
+		// The instance actor is acct:host@host, as on Mastodon; GoToSocial looks it up before trusting its key.
+		id := h.InstanceURL()
+		writeJSON(w, jrdJSON, map[string]any{
+			"subject": "acct:" + h.host() + "@" + h.host(), "aliases": []string{id},
+			"links": []any{map[string]any{"rel": "self", "type": ActivityJSON, "href": id}},
+		})
+		return
+	}
+	if !HandleRe.MatchString(handle) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -243,7 +258,12 @@ func (h *Handler) library(ctx context.Context, w http.ResponseWriter, r *http.Re
 	case sub == "outbox":
 		h.outbox(ctx, w, lib)
 	case sub == "followers", sub == "following", sub == "featured":
-		writeJSON(w, ActivityJSON, map[string]any{"@context": asContext, "id": id + "/" + sub, "type": "OrderedCollection", "totalItems": 0, "orderedItems": []any{}})
+		// Who follows is not listed, as Mastodon does when an account hides its network; only the count is.
+		total := 0
+		if sub == "followers" {
+			total = lib.Followers
+		}
+		writeJSON(w, ActivityJSON, map[string]any{"@context": asContext, "id": id + "/" + sub, "type": "OrderedCollection", "totalItems": total, "orderedItems": []any{}})
 	case strings.HasPrefix(sub, "versions/"):
 		h.version(ctx, w, r, lib, strings.TrimPrefix(sub, "versions/"))
 	default:
@@ -265,8 +285,12 @@ func (h *Handler) tombstone(w http.ResponseWriter, id string) {
 }
 
 func (h *Handler) actor(w http.ResponseWriter, lib *Library) {
+	writeJSON(w, ActivityJSON, h.actorObject(lib))
+}
+
+func (h *Handler) actorObject(lib *Library) map[string]any {
 	id := h.libraryURL(lib.Handle)
-	writeJSON(w, ActivityJSON, map[string]any{
+	return map[string]any{
 		"@context":                  []any{asContext, secContext, Namespace},
 		"id":                        id,
 		"type":                      "Service",
@@ -285,7 +309,7 @@ func (h *Handler) actor(w http.ResponseWriter, lib *Library) {
 		"indexable":                 false,
 		"endpoints":                 map[string]any{"sharedInbox": h.abs("/fed/inbox")},
 		"publicKey":                 map[string]any{"id": id + "#main-key", "owner": id, "publicKeyPem": lib.PublicKeyPEM},
-	})
+	}
 }
 
 func paragraphs(s string) string {

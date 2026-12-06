@@ -32,11 +32,20 @@
 --root	-	string	""
 [paprika federation]
 --help	-h	bool	"false"
+[paprika federation block]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
 [paprika federation consent]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
 --i-understand-the-risks	-	bool	"false"
+[paprika federation follow]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
 [paprika federation off]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika federation poll]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
 [paprika federation publish]
@@ -46,6 +55,12 @@
 --help	-h	bool	"false"
 --license	-	string	""
 [paprika federation status]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika federation unblock]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika federation unfollow]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
 [paprika federation withdraw]

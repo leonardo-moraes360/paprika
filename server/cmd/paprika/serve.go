@@ -142,7 +142,8 @@ type serverRun struct {
 	keyMu sync.Mutex
 	dbKey []byte
 
-	federation *ap.Listener
+	federation     *ap.Listener
+	federationStop context.CancelFunc
 }
 
 func (r *serverRun) key() []byte {
@@ -183,6 +184,9 @@ func (r *serverRun) startUI() error {
 const shutdownGrace = 5 * time.Second
 
 func (r *serverRun) shutdown() {
+	if r.federationStop != nil {
+		r.federationStop()
+	}
 	if r.federation != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 		_ = r.federation.Shutdown(ctx)
@@ -366,6 +370,9 @@ func runServe(o serveOptions) error {
 			r.shutdown()
 			return err
 		}
+	} else if err := r.startFollowWorker(); err != nil {
+		r.shutdown()
+		return err
 	}
 	<-ctx.Done()
 	stop()

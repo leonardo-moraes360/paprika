@@ -120,3 +120,58 @@ func TestFederationConsentPublishAndListener(t *testing.T) {
 		t.Fatal("locked off: no consent")
 	}
 }
+
+func TestFederationFollowAndBlockCommands(t *testing.T) {
+	fixedEnv(t)
+	db := filepath.Join(t.TempDir(), "paprika.db")
+	fed := func(o federationOptions) (string, string, error) {
+		var out, errOut bytes.Buffer
+		o.DB = db
+		err := runFederation(o, strings.NewReader(""), &out, &errOut)
+		return out.String(), errOut.String(), err
+	}
+	if _, _, err := fed(federationOptions{Action: "follow", Library: "marca@example.org"}); err == nil || !strings.Contains(err.Error(), "consent") {
+		t.Fatalf("follow needs the consent: %v", err)
+	}
+	if _, _, err := fed(federationOptions{Action: "consent", Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing on the loopback is fetched: the address is not public.
+	if _, _, err := fed(federationOptions{Action: "follow", Library: "marca@127.0.0.1:1"}); err == nil || !strings.Contains(err.Error(), "not public") {
+		t.Fatalf("loopback refused: %v", err)
+	}
+	if _, _, err := fed(federationOptions{Action: "follow", Library: "sem-servidor"}); err == nil {
+		t.Fatal("handle@host required")
+	}
+	if _, _, err := fed(federationOptions{Action: "unfollow", Library: "marca@example.org"}); err == nil {
+		t.Fatal("not followed")
+	}
+	if _, msg, err := fed(federationOptions{Action: "block", Kind: "domain", Library: "Spam.Example"}); err != nil || !strings.Contains(msg, "bloqueado") {
+		t.Fatalf("block: %s %v", msg, err)
+	}
+	if _, _, err := fed(federationOptions{Action: "block", Kind: "server", Library: "x"}); err == nil {
+		t.Fatal("kind is domain or actor")
+	}
+	if _, msg, err := fed(federationOptions{Action: "poll"}); err != nil || !strings.Contains(msg, "0 versão") {
+		t.Fatalf("poll with nothing followed: %s %v", msg, err)
+	}
+	out, _, err := fed(federationOptions{Action: "status"})
+	var status map[string]any
+	if err != nil || json.Unmarshal([]byte(out), &status) != nil {
+		t.Fatalf("status: %s %v", out, err)
+	}
+	if b := status["blocks"].([]any); len(b) != 1 || b[0].(map[string]any)["value"] != "spam.example" || status["queuedDeliveries"] != 0.0 {
+		t.Fatalf("status blocks: %v", status)
+	}
+	if _, _, err := fed(federationOptions{Action: "unblock", Kind: "domain", Library: "spam.example"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PAPRIKA_FEDERATION_ALLOW_PRIVATE", "nope")
+	if _, _, err := fed(federationOptions{Action: "follow", Library: "marca@example.org"}); err == nil || !strings.Contains(err.Error(), "ALLOW_PRIVATE") {
+		t.Fatalf("bad allow list: %v", err)
+	}
+	t.Setenv("PAPRIKA_FEDERATION", "off")
+	if _, _, err := fed(federationOptions{Action: "poll"}); err == nil {
+		t.Fatal("locked off")
+	}
+}

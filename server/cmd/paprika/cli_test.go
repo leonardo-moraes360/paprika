@@ -26,6 +26,7 @@ func fixedEnv(t *testing.T) {
 	t.Setenv("USER", "tester")
 	t.Setenv("PAPRIKA_FEDERATION_LISTEN", "")
 	t.Setenv("PAPRIKA_FEDERATION", "")
+	t.Setenv("PAPRIKA_FEDERATION_ALLOW_PRIVATE", "")
 }
 
 func checkGolden(t *testing.T, name, got string) {

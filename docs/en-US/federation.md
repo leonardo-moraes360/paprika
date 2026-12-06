@@ -4,7 +4,7 @@
 
 Paprika can publish component libraries to the fediverse over ActivityPub, so other Paprika instances can follow and install them, and people on Mastodon or GoToSocial can follow a library and see its new versions ([ADR 0020](adr/0020-community-federation.md)). It is **off by default** and stays off until a person reads what it exposes and turns it on.
 
-This page covers the part that exists today (PAP-A-169): the listener, publishing a library outside, and how to expose it safely. Receiving follows and activities (the inbox), the interface and the MCP tools come with PAP-A-170, PAP-A-173 and PAP-A-175.
+This page covers the part that exists today: the listener and publishing a library outside (PAP-A-169), following and being followed (PAP-A-170), and how to expose it safely. The interface and the MCP tools come with PAP-A-173 and PAP-A-175.
 
 ## What it exposes
 
@@ -16,7 +16,8 @@ This page covers the part that exists today (PAP-A-169): the listener, publishin
 - Anyone on the internet can read what you publish outside: the library's name, description, version notes and packages. Publishing is per library, and a library that came from outside is never published again from here.
 - Each library actor has its own RSA-2048 key (Mastodon and GoToSocial do not accept ed25519 actor keys). The keys are kept in the database, so they are encrypted at rest with login. The packages are signed with your publisher key (`<db>.publisher-key`, see the [server README](../../server/README.md#library-packages)).
 - Withdrawing a library makes its URLs answer `410 Gone`. Copies that already left are not deleted anywhere, and there is no central takedown.
-- Until PAP-A-170, `POST` to an inbox answers `501`: following from Mastodon is not accepted yet. Reading works: a Paprika instance can read the outbox, and Mastodon can look up the actor.
+- The **inboxes** take activities from any server, each one checked by its HTTP signature against the sender's key (fetched once and cached). People on Mastodon or GoToSocial follow a library and see each new version as a post; another Paprika gets the `LibraryVersion` and installs the package. Block a domain or an actor with `paprika federation block`.
+- **Following** a library on another server makes this instance fetch documents and packages from that server, which sees your address. Only `https` URLs on public addresses are fetched, so a remote document cannot point Paprika at your local network.
 
 ## Turning it on
 
@@ -33,9 +34,33 @@ This page covers the part that exists today (PAP-A-169): the listener, publishin
 4. **Put TLS in front** (see below). The public URL must be `https://`, except `localhost` and `*.test` for tests.
 
 Other commands:
-- `paprika federation status` shows whether it is on, the consent, and the libraries published outside.
+- `paprika federation status` shows whether it is on, the consent, the libraries published outside, the libraries followed, the blocks and how many deliveries wait.
 - `paprika federation withdraw <library id>` withdraws one library.
 - `paprika federation off` turns federation off. The listener stops answering at once (`503`) and does not start again until a new consent.
+
+## Being followed
+
+With the listener on, a library published outside can be followed like any account: search for `@brand@fed.example.org` on Mastodon or GoToSocial and follow it. Paprika accepts at once (the library actor does not ask for approval).
+
+- Every new version you publish (`publish_library`) reaches the followers within seconds: a `Create` with the `LibraryVersion` for another Paprika, with the preview `Note` for everyone else.
+- A new name or description goes out as an `Update`. Withdrawing the library sends a `Delete`; Mastodon and GoToSocial then drop the account and its posts.
+- Deliveries wait in a queue in the database and are tried again with a growing wait (30 seconds, doubling up to 12 hours) for about two days. A server that answers 4xx (other than 408 and 429) is not tried again.
+- `GET /fed/libraries/<handle>/followers` shows how many follow, never who.
+
+## Following a library
+
+`paprika federation follow @brand@fed.example.org` finds the library's actor, brings its newest version at once (read-only, checked by its signature as any [package](../../server/README.md#library-packages)) and keeps it up to date:
+
+- **With a public address** (`serve --federation-listen` and `PAPRIKA_FEDERATION_URL`), `serve` sends a `Follow` signed by the instance actor and new versions arrive through the inbox. The outbox is also read once a day, in case a delivery was lost.
+- **Without one**, nothing is sent: while `serve` runs it reads the library's outbox every 30 minutes. `paprika federation poll` reads them all now.
+
+`paprika federation unfollow @brand@fed.example.org` stops following (an `Undo` goes out when there is a public address). The library stays here, read-only, with its source. When the author withdraws a library, `status` shows it as withdrawn and the copy stays.
+
+A version is only installed when it is signed by the key the library already follows, or by one it handed over to ([trust](adr/0020-community-federation.md)); anything else is refused and shows as `lastError` in `status`.
+
+## Blocking
+
+`paprika federation block domain spam.example` refuses every activity from that domain and its subdomains, drops its accounts from your followers and stops following its libraries. `paprika federation block actor https://spam.example/users/x` does the same for one actor. `unblock` undoes either. Blocks are checked before any key is fetched.
 
 ## Exposing it
 
@@ -61,3 +86,5 @@ The listener enforces its own limits:
 - `nosniff` and `default-src 'none'` on every answer.
 
 Answers are cacheable for 5 minutes, packages for an hour.
+
+`PAPRIKA_FEDERATION_ALLOW_PRIVATE` (a comma separated list of CIDR ranges, for example `172.16.0.0/12`) lets the instance fetch from those private ranges. It exists for a local lab ([`server/internal/federation/lab`](../../server/internal/federation/lab)); leave it unset otherwise.
