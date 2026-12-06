@@ -312,7 +312,9 @@ pub struct ExploreNode(Arc<Inner>);
 impl ExploreNode {
     pub async fn start(cfg: Config, out: UnboundedSender<Value>) -> Result<Self> {
         let dir = cfg.data.join("explore");
-        std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .with_context(|| format!("creating {}", dir.display()))?;
         // An identity of its own: the team node id never shows on the public topic.
         let key = crate::keys::load_or_create(&dir)?;
         let lookup = MemoryLookup::new();
