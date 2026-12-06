@@ -288,4 +288,15 @@ export const BUDGETS: Record<string, Budget> = {
     enforce: true,
     ticket: "PAP-A-192",
   },
+  spriteRigInterpolateMs: {
+    id: "spriteRigInterpolateMs",
+    scenario: "sprite",
+    label: "interpolateRigOps across 24 frames on an 8-bone FK chain with ease-in-out, loop and lockBones (median of 5 runs)",
+    unit: "ms",
+    kind: "exact",
+    limit: 10,
+    today: "<1 ms median in Node across 24 frames on an 8-bone FK chain (materializes directly into rig.poses)",
+    enforce: true,
+    ticket: "PAP-A-193",
+  },
 };

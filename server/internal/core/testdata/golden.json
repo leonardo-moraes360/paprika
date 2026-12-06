@@ -5367,6 +5367,144 @@
     },
     "error": "pass scale or gridWidth/gridHeight, not both"
    }
+  ],
+  "interpolations": [
+   {
+    "doc": "rigged",
+    "id": "puppet",
+    "options": {
+     "keyframes": {
+      "0": {
+       "root": {
+        "dx": 0,
+        "rotation": 350
+       }
+      },
+      "2": {
+       "root": {
+        "dx": 4,
+        "rotation": 10
+       }
+      }
+     },
+     "easing": "linear",
+     "lockBones": [
+      "arm"
+     ]
+    },
+    "error": "frame 0 references unknown bone \"root\""
+   },
+   {
+    "doc": "rigged",
+    "id": "puppet",
+    "options": {
+     "keyframes": {
+      "0": {},
+      "2": {
+       "root": {
+        "dy": -4,
+        "rotation": 40
+       }
+      }
+     },
+     "easing": "ease-in-out"
+    },
+    "error": "frame 2 references unknown bone \"root\""
+   },
+   {
+    "doc": "rigged",
+    "id": "puppet",
+    "options": {
+     "keyframes": {
+      "0": {},
+      "1": {
+       "root": {
+        "dy": -2,
+        "rotation": 20
+       }
+      }
+     },
+     "easing": "overshoot",
+     "loop": true
+    },
+    "error": "frame 1 references unknown bone \"root\""
+   },
+   {
+    "doc": "rigged",
+    "id": "puppet",
+    "options": {
+     "easing": "ease-out"
+    },
+    "result": {
+     "ops": [
+      {
+       "op": "update",
+       "id": "puppet",
+       "props": {
+        "rig": {
+         "bones": [
+          {
+           "id": "hip",
+           "name": "Hip",
+           "parentId": null,
+           "x": 6,
+           "y": 6,
+           "rotation": 0,
+           "length": 3
+          },
+          {
+           "id": "arm",
+           "name": "Arm",
+           "parentId": "hip",
+           "x": 2,
+           "y": -1,
+           "rotation": 0,
+           "length": 3
+          }
+         ],
+         "poses": {
+          "1": {
+           "hip": {
+            "dx": 1,
+            "rotation": 90
+           }
+          },
+          "2": {
+           "hip": {
+            "dy": -1,
+            "rotation": 15
+           },
+           "arm": {
+            "rotation": -37.5
+           }
+          }
+         }
+        }
+       }
+      }
+     ],
+     "keyframeIndices": [
+      1,
+      2
+     ],
+     "interpolatedFrames": [],
+     "touchedFrames": [
+      1,
+      2
+     ],
+     "linkedCels": 0
+    }
+   },
+   {
+    "doc": "rigged",
+    "id": "puppet",
+    "options": {
+     "lockBones": [
+      "missing"
+     ]
+    },
+    "error": "lockBones references unknown bone \"missing\""
+   }
   ]
  },
  "strokeCases": [

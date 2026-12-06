@@ -5,6 +5,7 @@ import {
   createDocument,
   encodeCel,
   frameComposer,
+  interpolateRigOps,
   rigLayerTransforms,
   rigWorldBones,
   spriteFrameDoc,
@@ -331,5 +332,147 @@ describe("bakeRigOps", () => {
 
     const undone = applyOps(after, res.inverse);
     expect(undone.doc.nodes).toEqual(doc.nodes);
+  });
+});
+
+describe("interpolateRigOps", () => {
+  function makeCycleDoc(): Document {
+    return applyOps(createDocument("Cycle", "cyc1"), [
+      {
+        op: "create",
+        node: {
+          type: "sprite",
+          id: "hero",
+          gridWidth: 16,
+          gridHeight: 16,
+          palette: [{ color: "#00000000" }, { color: "#ff0000" }, { color: "#00ff00" }],
+          frames: Array.from({ length: 8 }, () => ({ duration: 100 })),
+          tags: [
+            { name: "walk", from: 0, to: 5, direction: "forward" },
+            { name: "attack", from: 6, to: 7, direction: "forward" },
+          ],
+          rig: {
+            bones: [
+              { id: "torso", name: "Torso", parentId: null, x: 8, y: 10, rotation: 0, length: 4 },
+              { id: "head", name: "Head", parentId: "torso", x: 0, y: -4, rotation: 0, length: 3 },
+              { id: "arm", name: "Arm", parentId: "torso", x: 2, y: -2, rotation: 0, length: 3 },
+            ],
+            poses: {
+              "7": { arm: { rotation: 90 } },
+            },
+          },
+          children: [
+            {
+              type: "sprite_layer",
+              id: "torso-layer",
+              boneId: "torso",
+              cels: { "0": cel(7, 8, 2, 3, [1, 1, 1, 1, 1, 1]) },
+            },
+            {
+              type: "sprite_layer",
+              id: "head-layer",
+              boneId: "head",
+              cels: { "0": cel(7, 4, 2, 2, [2, 2, 2, 2]) },
+            },
+          ],
+        } as never,
+      },
+    ]).doc;
+  }
+
+  it("interpolates sparse keyframes with shortest-angle, loop wrap, lockBones (fixed-head), and linkCelsFrom", () => {
+    const doc = makeCycleDoc();
+    const plan = interpolateRigOps(doc, "hero", {
+      tag: "walk",
+      keyframes: {
+        "0": { torso: { dy: 0, rotation: 0 }, arm: { rotation: 350 } },
+        "3": { torso: { dy: -3, rotation: 30 }, arm: { rotation: 10 } },
+      },
+      easing: "linear",
+      loop: true,
+      lockBones: ["head"],
+      linkCelsFrom: 0,
+    });
+    expect(plan.keyframeIndices).toEqual([0, 3]);
+    expect(plan.interpolatedFrames).toEqual([1, 2, 4, 5]);
+    expect(plan.touchedFrames).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(plan.linkedCels).toBe(10); // 2 bound layers × 5 frames (1..5)
+
+    const applied = applyOps(doc, plan.ops as never);
+    const hero = applied.doc.nodes.hero as SpriteNode;
+    const rig = hero.rig!;
+
+    // Frame 1: t=1/3 -> torso dy=-1, rot=10; arm shortest-angle 350 -> 10 (+20° delta) -> 356.6667
+    expect(rig.poses["1"]?.torso).toEqual({ dy: -1, rotation: 10 });
+    expect(rig.poses["1"]?.arm?.rotation).toBe(356.6667);
+    // Frame 4: loop wrap 3 -> 6 (0) at t=1/3 -> torso dy=-2, rot=20
+    expect(rig.poses["4"]?.torso).toEqual({ dy: -2, rotation: 20 });
+    // Frame 5: t=2/3 back to 0 -> torso dy=-1, rot=10
+    expect(rig.poses["5"]?.torso).toEqual({ dy: -1, rotation: 10 });
+    // Untouched attack frame 7 preserved!
+    expect(rig.poses["7"]).toEqual({ arm: { rotation: 90 } });
+
+    // lockBones=["head"]: world rotation of head stays exactly 0° across all frames 0..5 even while torso tilts 0..30°!
+    for (let f = 0; f <= 5; f++) {
+      const world = rigWorldBones(rig, f);
+      const head = world.find((b) => b.id === "head")!;
+      expect(head.rotation).toBe(0);
+    }
+
+    // Undo restores exact original document
+    const undone = applyOps(applied.doc, applied.inverse);
+    expect(undone.doc.nodes).toEqual(doc.nodes);
+  });
+
+  it("supports easing curves (ease-in, ease-out, ease-in-out, overshoot)", () => {
+    const doc = makeCycleDoc();
+    const run = (easing: "linear" | "ease-in" | "ease-out" | "ease-in-out" | "overshoot") => {
+      const plan = interpolateRigOps(doc, "hero", {
+        from: 0,
+        to: 4,
+        keyframes: { "0": {}, "4": { torso: { dy: -10 } } },
+        easing,
+      });
+      const after = applyOps(doc, plan.ops as never).doc.nodes.hero as SpriteNode;
+      return [1, 2, 3].map((f) => after.rig!.poses[String(f)]?.torso?.dy ?? 0);
+    };
+    expect(run("linear")).toEqual([-2.5, -5, -7.5]);
+    expect(run("ease-in")).toEqual([-0.625, -2.5, -5.625]);
+    expect(run("ease-out")).toEqual([-4.375, -7.5, -9.375]);
+    expect(run("ease-in-out")).toEqual([-1.25, -5, -8.75]);
+    // Overshoot exceeds -10 before settling at -10 on frame 4
+    const over = run("overshoot");
+    expect(over[2]!).toBeLessThan(-10);
+  });
+
+  it("reads existing poses when keyframes is omitted (with implicit rest at from when only 1 pose exists)", () => {
+    const base = makeCycleDoc();
+    const withOne = applyOps(base, [
+      {
+        op: "update",
+        id: "hero",
+        props: {
+          rig: {
+            bones: (base.nodes.hero as SpriteNode).rig!.bones,
+            poses: { "2": { torso: { dy: -4 } } },
+          },
+        },
+      },
+    ]).doc;
+    const plan = interpolateRigOps(withOne, "hero", { from: 0, to: 3, loop: true });
+    expect(plan.keyframeIndices).toEqual([0, 2]);
+    expect(plan.interpolatedFrames).toEqual([1, 3]);
+    const after = applyOps(withOne, plan.ops as never).doc.nodes.hero as SpriteNode;
+    expect(after.rig!.poses["1"]?.torso?.dy).toBe(-2);
+    expect(after.rig!.poses["3"]?.torso?.dy).toBe(-2);
+  });
+
+  it("validates errors cleanly", () => {
+    const doc = makeCycleDoc();
+    expect(() => interpolateRigOps(doc, "torso-layer")).toThrow("is not a sprite");
+    expect(() => interpolateRigOps(doc, "hero", { tag: "walk", from: 0 })).toThrow("not both");
+    expect(() => interpolateRigOps(doc, "hero", { tag: "missing" })).toThrow('no tag "missing"');
+    expect(() => interpolateRigOps(doc, "hero", { from: 0, to: 3, lockBones: ["ghost"] })).toThrow('unknown bone "ghost"');
+    expect(() => interpolateRigOps(doc, "hero", { from: 0, to: 3 })).toThrow("at least 2 keyframes");
   });
 });
