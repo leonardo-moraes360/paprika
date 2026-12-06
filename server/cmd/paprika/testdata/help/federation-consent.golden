@@ -1,0 +1,10 @@
+Mostra o que a federação expõe e pede que você digite "entendo os riscos". O aceite fica registrado
+no banco (quem, quando e a versão do texto); só então serve --federation-listen sobe o listener.
+
+Uso:
+  paprika federation consent [flags]
+
+Opções:
+      --db string                Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help                     Mostra a ajuda
+      --i-understand-the-risks   Aceita sem perguntar (para scripts); o texto dos riscos ainda é mostrado

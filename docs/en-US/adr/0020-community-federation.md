@@ -2,7 +2,7 @@
 
 # ADR 0020: Community and federation (signed library packages, ActivityPub, discovery by gossip)
 
-- **Status:** Proposed (the maintainer chose the direction on 2026-12-04, see Decisions; the details below wait for review; the spike, PAP-A-166, is done: [results](../research/community-federation.md))
+- **Status:** Accepted (the maintainer, 2026-12-06; direction chosen on 2026-12-04, see Decisions; spike PAP-A-166: [results](../research/community-federation.md))
 - **Date:** 2026-12-04
 - **Backlog:** PAP-A-165 (this ADR) to PAP-A-176, section AJ
 - **Code today:** `apps/web/src/components/frontends/overview/sidebar.tsx` (Community section: **Explore** and **Federations (F2P)** disabled, "soon"), `apps/web/src/components/frontends/import-dialog/source-tab.tsx` (source "From another team through federation (F2P)", "soon"), `crates/sync` (Iroh 1.5, ed25519 keys, signed envelopes), `server/internal/team`
@@ -61,6 +61,7 @@ Where a library came from belongs to the library, not to each load: a `library_o
 - **Delivery.** A queue with retries and backoff, a cache of remote keys, a rate limit and a 1 MiB body cap on the inbox, blocks by domain and by actor.
 - **No public address.** An instance still follows by reading the actor's outbox from time to time, without sending `Follow`.
 - **Roles.** In team mode only admins turn the listener on and publish outside ([ADR 0018](0018-team-roles.md)); editors and admins follow and install.
+- **First slice (PAP-A-169).** The listener serves WebFinger, NodeInfo, the instance actor (`/fed/actor`), library actors (`/fed/libraries/<handle>`), outboxes (newest 40 versions, each as `Create(LibraryVersion)` and `Create(Note)`), the objects and the packages, built on demand and signed by the publisher key. The actors' RSA keys live in the database (`federation_keys`, encrypted at rest with login). Until the interface (PAP-A-173) the consent screen is `paprika federation consent`, which shows the risks and asks for the phrase; publishing outside is `paprika federation publish --handle`. The inbox answers 501 until PAP-A-170. [Federation](../federation.md) covers turning it on and exposing it.
 
 ## 4. Explore by gossip (D2)
 

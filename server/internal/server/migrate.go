@@ -38,6 +38,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(7, &goose.GoFunc{RunTx: profileTable}, nil),
 	goose.NewGoMigration(8, &goose.GoFunc{RunTx: agentTokensTable}, nil),
 	goose.NewGoMigration(9, &goose.GoFunc{RunTx: libraryOriginsTable}, nil),
+	goose.NewGoMigration(10, &goose.GoFunc{RunTx: federationTables}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -98,6 +99,26 @@ CREATE TABLE IF NOT EXISTS library_origins (
   publisher  TEXT NOT NULL,              -- ed25519:<base64url> of the key that signs its versions
   added_at   INTEGER NOT NULL,           -- Unix ms
   updated_at INTEGER NOT NULL            -- Unix ms of the last version or key change
+)`)
+	return err
+}
+
+// federationTables hold the libraries published outside over ActivityPub and the RSA keys of their actors
+// (PAP-A-169). Withdrawing a library keeps its row so its URLs answer 410 Gone.
+func federationTables(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS federated_libraries (
+  library_id   TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  handle       TEXT NOT NULL UNIQUE,     -- the actor's preferredUsername: @handle@domain
+  license      TEXT NOT NULL DEFAULT '', -- SPDX expression carried by its packages
+  author       TEXT NOT NULL DEFAULT '',
+  published_at INTEGER NOT NULL,         -- Unix ms
+  withdrawn_at INTEGER                   -- Unix ms; its objects then answer 410
+);
+CREATE TABLE IF NOT EXISTS federation_keys (
+  actor       TEXT PRIMARY KEY,          -- "instance" or a library id
+  private_pem TEXT NOT NULL,             -- RSA-2048 PKCS#8 PEM, for HTTP Signatures
+  created_at  INTEGER NOT NULL
 )`)
 	return err
 }

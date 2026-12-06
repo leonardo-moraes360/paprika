@@ -1,0 +1,8 @@
+Retira uma biblioteca da federação (responde 410)
+
+Uso:
+  paprika federation withdraw ID_DA_BIBLIOTECA [flags]
+
+Opções:
+      --db string   Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help        Mostra a ajuda
