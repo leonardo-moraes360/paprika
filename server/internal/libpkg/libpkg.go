@@ -32,6 +32,7 @@ const (
 	SnapshotName = "snapshot.json"
 	SummaryName  = "summary.json"
 	keyPrefix    = "ed25519:"
+	maxRotations = 32
 	hashPrefix   = "blake3:"
 )
 
@@ -63,7 +64,74 @@ type Manifest struct {
 	License     string            `json:"license,omitempty"`
 	Author      string            `json:"author,omitempty"`
 	Publisher   string            `json:"publisher"`
+	Rotations   []Rotation        `json:"rotations,omitempty"`
 	Parts       map[string]string `json:"parts"`
+}
+
+// Rotation says that the publisher key From handed over to the key To: From signs the statement (PAP-A-168). A
+// package carries the chain of its publisher's rotations, oldest first, so a Paprika that knows an older key can
+// follow it to the key that signed the package.
+type Rotation struct {
+	From      string `json:"from"`
+	To        string `json:"to"`
+	Signature string `json:"signature"`
+}
+
+func rotationStatement(from, to string) []byte {
+	return []byte(Format + " rotation\nfrom " + from + "\nto " + to + "\n")
+}
+
+// Rotate makes the statement by which old hands its publisher identity over to next.
+func Rotate(old ed25519.PrivateKey, next ed25519.PublicKey) Rotation {
+	from, to := PublisherID(old.Public().(ed25519.PublicKey)), PublisherID(next)
+	return Rotation{From: from, To: to, Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(old, rotationStatement(from, to)))}
+}
+
+func (r Rotation) verify() error {
+	from, err := ParsePublisher(r.From)
+	if err != nil {
+		return err
+	}
+	if _, err := ParsePublisher(r.To); err != nil {
+		return err
+	}
+	sig, err := base64.StdEncoding.DecodeString(r.Signature)
+	if err != nil || !ed25519.Verify(from, rotationStatement(r.From, r.To), sig) {
+		return fmt.Errorf("the rotation from %s is not signed by that key", r.From)
+	}
+	return nil
+}
+
+// checkChain verifies each rotation and that they link, oldest first, up to the publisher.
+func checkChain(rs []Rotation, publisher string) error {
+	if len(rs) > maxRotations {
+		return fmt.Errorf("more than %d key rotations", maxRotations)
+	}
+	for i, r := range rs {
+		if err := r.verify(); err != nil {
+			return err
+		}
+		if i > 0 && rs[i-1].To != r.From {
+			return errors.New("the key rotations do not follow each other")
+		}
+	}
+	if len(rs) > 0 && rs[len(rs)-1].To != publisher {
+		return errors.New("the last key rotation does not end at the publisher")
+	}
+	return nil
+}
+
+// Succeeds says whether the package's publisher is known as key, directly or through its rotations.
+func (p *Package) Succeeds(key string) bool {
+	if key == p.Manifest.Publisher {
+		return true
+	}
+	for _, r := range p.Manifest.Rotations {
+		if r.From == key {
+			return true
+		}
+	}
+	return false
 }
 
 type Package struct {
@@ -82,7 +150,8 @@ func KeyFingerprint(pub ed25519.PublicKey) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-func parsePublisher(s string) (ed25519.PublicKey, error) {
+// ParsePublisher reads an "ed25519:<base64url>" publisher id.
+func ParsePublisher(s string) (ed25519.PublicKey, error) {
 	raw, ok := strings.CutPrefix(s, keyPrefix)
 	if !ok {
 		return nil, fmt.Errorf("publisher %q is not an %s key", s, strings.TrimSuffix(keyPrefix, ":"))
@@ -124,6 +193,9 @@ func (m Manifest) check() error {
 func Build(m Manifest, snapshot, summary []byte, key ed25519.PrivateKey) ([]byte, error) {
 	m.Format = Format
 	m.Publisher = PublisherID(key.Public().(ed25519.PublicKey))
+	if err := checkChain(m.Rotations, m.Publisher); err != nil {
+		return nil, err
+	}
 	content := map[string][]byte{SnapshotName: snapshot, SummaryName: summary}
 	m.Parts = map[string]string{}
 	for _, name := range parts {
@@ -207,13 +279,16 @@ func Open(raw []byte) (*Package, error) {
 	if err := m.check(); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNotPackage, err)
 	}
-	pub, err := parsePublisher(m.Publisher)
+	pub, err := ParsePublisher(m.Publisher)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNotPackage, err)
 	}
 	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(files[SigName])))
 	if err != nil || !ed25519.Verify(pub, manifest, sig) {
 		return nil, ErrBadSignature
+	}
+	if err := checkChain(m.Rotations, m.Publisher); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrBadSignature, err)
 	}
 	if len(m.Parts) != len(parts) {
 		return nil, fmt.Errorf("%w: manifest lists %d parts, want %d", ErrNotPackage, len(m.Parts), len(parts))

@@ -49,8 +49,13 @@
 --out	-o	string	""
 --version	-	int64	"0"
 [paprika lib import]
+--accept-new-key	-	bool	"false"
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
+[paprika lib rotate-key]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--key	-	string	""
 [paprika list]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"

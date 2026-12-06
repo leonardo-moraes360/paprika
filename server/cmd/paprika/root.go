@@ -55,6 +55,7 @@ type handlers struct {
 	keyFile    func(keyFileOptions) error
 	libExport  func(libExportOptions) error
 	libImport  func(libImportOptions) error
+	libRotate  func(libRotateOptions) error
 }
 
 func defaultHandlers() handlers {
@@ -70,6 +71,7 @@ func defaultHandlers() handlers {
 		keyFile:    func(o keyFileOptions) error { return runKeyFile(o, os.Stdin, os.Stderr) },
 		libExport:  func(o libExportOptions) error { return runLibExport(o, os.Stdin, os.Stdout, os.Stderr) },
 		libImport:  func(o libImportOptions) error { return runLibImport(o, os.Stdin, os.Stdout, os.Stderr) },
+		libRotate:  func(o libRotateOptions) error { return runLibRotate(o, os.Stdout, os.Stderr) },
 	}
 }
 

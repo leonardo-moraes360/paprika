@@ -75,8 +75,40 @@ func TestLibExportThenImport(t *testing.T) {
 		t.Fatalf("import prints the library id: %q %v", out.String(), err)
 	}
 	errOut.Reset()
-	if code := execute([]string{"lib", "import", pkg, "--db", dst}, &out, &errOut); code == 0 || !strings.Contains(errOut.String(), "PAP-A-168") {
-		t.Fatalf("a second import of the same library is refused: %d %s", code, errOut.String())
+	if err := runLibImport(libImportOptions{DB: dst, File: pkg}, none, &out, &errOut); err != nil || !strings.Contains(errOut.String(), "já estava aqui") {
+		t.Fatalf("the same package again changes nothing: %v %s", err, errOut.String())
+	}
+	if err := runLibImport(libImportOptions{DB: db, File: pkg}, none, &out, &errOut); err == nil {
+		t.Fatal("a package never replaces the local library it came from")
+	}
+
+	// A new key without a rotation asks first; after a rotation the library follows it.
+	stranger := filepath.Join(home, "stranger.key")
+	strangerPkg := filepath.Join(home, "stranger"+libpkg.Ext)
+	if err := runLibExport(libExportOptions{DB: db, Library: lib, Out: strangerPkg, Key: stranger}, none, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	err = runLibImport(libImportOptions{DB: dst, File: strangerPkg}, none, &out, &errOut)
+	if err == nil || !strings.Contains(err.Error(), "--accept-new-key") {
+		t.Fatalf("another key asks for --accept-new-key: %v", err)
+	}
+	errOut.Reset()
+	if err := runLibRotate(libRotateOptions{DB: db}, &out, &errOut); err != nil || !strings.Contains(errOut.String(), "passou o posto") {
+		t.Fatalf("rotate: %v %s", err, errOut.String())
+	}
+	if err := runLibExport(libExportOptions{DB: db, Library: lib, Out: pkg}, none, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	errOut.Reset()
+	if err := runLibImport(libImportOptions{DB: dst, File: pkg}, none, &out, &errOut); err != nil || !strings.Contains(errOut.String(), "agora segue a chave") {
+		t.Fatalf("the rotated key is followed: %v %s", err, errOut.String())
+	}
+	errOut.Reset()
+	if err := runLibImport(libImportOptions{DB: dst, File: strangerPkg, AcceptNewKey: true}, none, &out, &errOut); err != nil {
+		t.Fatalf("with --accept-new-key: %v", err)
+	}
+	if err := runLibExport(libExportOptions{DB: dst, Library: lib, Out: filepath.Join(other, "x"+libpkg.Ext)}, none, &out, &errOut); err == nil || !strings.Contains(err.Error(), "veio de fora") {
+		t.Fatalf("a library from outside is not exported again: %v", err)
 	}
 
 	raw[len(raw)/2] ^= 0xff

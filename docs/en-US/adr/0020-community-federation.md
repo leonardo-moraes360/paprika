@@ -49,7 +49,7 @@ The package is signed with a publisher key made on first use and kept next to th
 
 ## 2. Where a library came from, and trust
 
-`library_loads` gains `source` (`local`, `activitypub:<actor URI>`, `explore:<entry id>`, `file`) and the publisher key's fingerprint. A library from outside is read-only in the whole consumer: **Open in library** opens it read-only. A new version is accepted only when signed by the same key, or by a rotation that the previous key signed; any other key change asks for an explicit confirmation.
+Where a library came from belongs to the library, not to each load: a `library_origins` row (`source`: `file`, `activitypub:<actor URI>` or `explore:<entry id>`; the publisher key it follows; when it came and last changed) marks a library from outside, and a local library has none. Every workspace that loads it sees the same origin. A library from outside is read-only in the whole consumer: the server refuses any change to it (ops, undo, rename, description, publish) with 403, it is never exported again under another key, and the interface shows it read-only (PAP-A-173). A new version is accepted only when signed by the same key, or by a key that the previous one handed over to: the manifest carries the publisher's chain of rotations (`rotations`, each signed by the key it leaves; `paprika lib rotate-key` makes one). Any other key change asks for an explicit confirmation (`--accept-new-key`). A version number already here with other content, or one older than the latest, is refused (PAP-A-168).
 
 ## 3. Federation over ActivityPub (D1)
 

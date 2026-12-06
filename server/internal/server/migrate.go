@@ -37,6 +37,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(6, &goose.GoFunc{RunTx: libraryLoadConflict}, nil),
 	goose.NewGoMigration(7, &goose.GoFunc{RunTx: profileTable}, nil),
 	goose.NewGoMigration(8, &goose.GoFunc{RunTx: agentTokensTable}, nil),
+	goose.NewGoMigration(9, &goose.GoFunc{RunTx: libraryOriginsTable}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -83,6 +84,20 @@ CREATE TABLE IF NOT EXISTS agent_tokens (
   expires_at   INTEGER,
   last_used_at INTEGER,
   revoked_at   INTEGER
+)`)
+	return err
+}
+
+// libraryOriginsTable records where a library from outside came from and which key signs it (PAP-A-168). A library
+// with a row here is read-only; a local library has none.
+func libraryOriginsTable(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS library_origins (
+  library_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  source     TEXT NOT NULL,              -- file | activitypub:<actor URI> | explore:<entry id>
+  publisher  TEXT NOT NULL,              -- ed25519:<base64url> of the key that signs its versions
+  added_at   INTEGER NOT NULL,           -- Unix ms
+  updated_at INTEGER NOT NULL            -- Unix ms of the last version or key change
 )`)
 	return err
 }

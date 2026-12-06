@@ -7,6 +7,7 @@ Uso:
 Comandos:
   export      Exporta uma versão publicada como pacote assinado
   import      Importa um pacote de biblioteca depois de conferir a assinatura
+  rotate-key  Troca a chave de publicador, com a antiga assinando a passagem
 
 Opções:
   -h, --help   Mostra a ajuda

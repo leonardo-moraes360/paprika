@@ -130,6 +130,7 @@ func recordingHandlers(rec *recorded) handlers {
 		exportKey:  func(o exportKeyOptions) error { *rec = recorded{"export-key", o}; return nil },
 		libExport:  func(o libExportOptions) error { *rec = recorded{"lib export", o}; return nil },
 		libImport:  func(o libImportOptions) error { *rec = recorded{"lib import", o}; return nil },
+		libRotate:  func(o libRotateOptions) error { *rec = recorded{"lib rotate-key", o}; return nil },
 	}
 }
 
@@ -239,6 +240,16 @@ func TestExistingInvocationsParseToTheSameOptions(t *testing.T) {
 			name: "lib import",
 			args: []string{"lib", "import", "a.paprika-lib"},
 			want: recorded{"lib import", libImportOptions{DB: "paprika.db", File: "a.paprika-lib"}},
+		},
+		{
+			name: "lib import accepting a new key",
+			args: []string{"lib", "import", "a.paprika-lib", "--accept-new-key"},
+			want: recorded{"lib import", libImportOptions{DB: "paprika.db", File: "a.paprika-lib", AcceptNewKey: true}},
+		},
+		{
+			name: "lib rotate-key",
+			args: []string{"lib", "rotate-key", "--db", "x.db", "--key", "k"},
+			want: recorded{"lib rotate-key", libRotateOptions{DB: "x.db", Key: "k"}},
 		},
 		{
 			name: "restore",

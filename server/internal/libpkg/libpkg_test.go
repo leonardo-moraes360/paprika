@@ -243,3 +243,73 @@ func TestPublisherKeyFile(t *testing.T) {
 		t.Fatal("garbage is not a key")
 	}
 }
+
+func TestRotationChain(t *testing.T) {
+	k1, k2, k3 := testKey(t), testKey(t), testKey(t)
+	id := func(k ed25519.PrivateKey) string { return PublisherID(k.Public().(ed25519.PublicKey)) }
+	chain := []Rotation{Rotate(k1, k2.Public().(ed25519.PublicKey)), Rotate(k2, k3.Public().(ed25519.PublicKey))}
+	m := testManifest()
+	m.Rotations = chain
+	raw, err := Build(m, []byte("{}"), []byte("{}"), k3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Open(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Succeeds(id(k1)) || !p.Succeeds(id(k2)) || !p.Succeeds(id(k3)) || p.Succeeds(id(testKey(t))) {
+		t.Fatal("the chain reaches k3 from k1 and k2, and from nothing else")
+	}
+	if _, err := Build(m, []byte("{}"), []byte("{}"), k2); err == nil {
+		t.Fatal("a chain that does not end at the signer is refused")
+	}
+	m.Rotations = []Rotation{chain[1], chain[0]}
+	if _, err := Build(m, []byte("{}"), []byte("{}"), k3); err == nil {
+		t.Fatal("rotations out of order are refused")
+	}
+	forged := Rotate(testKey(t), k3.Public().(ed25519.PublicKey))
+	forged.From = id(k1)
+	m.Rotations = []Rotation{forged}
+	if _, err := Build(m, []byte("{}"), []byte("{}"), k3); err == nil {
+		t.Fatal("a rotation k1 did not sign is refused")
+	}
+	// A package whose manifest names a forged rotation, signed by the new key: Open refuses it.
+	good := testManifest()
+	good.Rotations = []Rotation{Rotate(k1, k3.Public().(ed25519.PublicKey))}
+	raw, _ = Build(good, []byte("{}"), []byte("{}"), k3)
+	fake := Rotate(testKey(t), k3.Public().(ed25519.PublicKey))
+	tampered := rewriteManifest(t, raw, k3, `"signature": "`+good.Rotations[0].Signature, `"signature": "`+fake.Signature)
+	if _, err := Open(tampered); !errors.Is(err, ErrBadSignature) {
+		t.Fatalf("a forged rotation inside a signed manifest: %v", err)
+	}
+}
+
+func TestRotateKeyFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x"+KeySuffix)
+	k1, _, err := LoadOrCreateKey(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rs, err := LoadRotations(p); err != nil || rs != nil {
+		t.Fatalf("no rotations yet: %v %v", rs, err)
+	}
+	old, k2, err := RotateKey(p)
+	if err != nil || !old.Equal(k1) {
+		t.Fatalf("rotate: %v", err)
+	}
+	if cur, _ := LoadKey(p); !cur.Equal(k2) {
+		t.Fatal("the key file now holds the new key")
+	}
+	if prev, _ := LoadKey(p + PrevSuffix); !prev.Equal(k1) {
+		t.Fatal("the old key is kept")
+	}
+	_, k3, err := RotateKey(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs, _ := LoadRotations(p)
+	if err := checkChain(rs, PublisherID(k3.Public().(ed25519.PublicKey))); err != nil || len(rs) != 2 {
+		t.Fatalf("the chain grows and links: %d %v", len(rs), err)
+	}
+}
