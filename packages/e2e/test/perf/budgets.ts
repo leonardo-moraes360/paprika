@@ -310,4 +310,15 @@ export const BUDGETS: Record<string, Budget> = {
     enforce: true,
     ticket: "PAP-A-194",
   },
+  spritePixelateMs: {
+    id: "spritePixelateMs",
+    scenario: "sprite",
+    label: "POST /api/sprite/import?pixelate=auto_grid on an 8-frame 256×256 PNG sheet (2048×256 -> 64×64 × 8 frames, shared 24-color OKLab palette, median of 3 runs)",
+    unit: "ms",
+    kind: "exact",
+    limit: 150,
+    today: "33 ms median end-to-end (HTTP + PNG decode + 8-frame slice + auto_grid + k-centroid + shared 24-color OKLab k-means + cel encode)",
+    enforce: true,
+    ticket: "PAP-A-195",
+  },
 };

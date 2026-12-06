@@ -26,6 +26,7 @@ import (
 	"github.com/leonardo-moraes360/paprika/server/internal/core"
 	"github.com/leonardo-moraes360/paprika/server/internal/export"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/leonardo-moraes360/paprika/server/internal/vision"
 	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
 )
 
@@ -964,6 +965,24 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			send(c.Writer, 413, errBody(fmt.Sprintf("the file is over %d bytes", MaxImportImageBytes)), "")
 			return
 		}
+		if pixMode := c.Query("pixelate"); pixMode != "" {
+			opts, err := spriteImportPixelateQuery(c, pixMode)
+			if err != nil {
+				send(c.Writer, 400, errBody(err.Error()), "")
+				return
+			}
+			node, warnings, pixMeta, err := pixelatedSpriteNode(data, spriteRasterImportName(c.Query("name")), opts)
+			if err != nil {
+				send(c.Writer, 422, errBody(err.Error()), "")
+				return
+			}
+			out := jsonv.NewObject("node", node, "warnings", jsonv.FromGo(warnings))
+			if pixMeta != nil {
+				out.Set("pixelate", pixMeta)
+			}
+			send(c.Writer, 200, out, "")
+			return
+		}
 		node, warnings, err := asepriteSpriteNode(data, spriteImportName(c.Query("name")))
 		if err != nil {
 			send(c.Writer, 422, errBody(err.Error()), "")
@@ -1800,6 +1819,128 @@ func spriteExportQuery(c *gin.Context) (export.SpriteOptions, string, error) {
 	}
 	o.Onion = onion
 	return o, part, nil
+}
+
+func spriteRasterImportName(raw string) string {
+	name := strings.TrimSpace(raw)
+	for _, ext := range []string{".png", ".jpg", ".jpeg", ".webp"} {
+		if len(name) > len(ext) && strings.EqualFold(name[len(name)-len(ext):], ext) {
+			name = name[:len(name)-len(ext)]
+			break
+		}
+	}
+	if r := []rune(name); len(r) > 200 {
+		name = string(r[:200])
+	}
+	return name
+}
+
+func spriteImportPixelateQuery(c *gin.Context, mode string) (httpPixelateImportOpts, error) {
+	if mode == "1" || mode == "true" {
+		mode = vision.PixelateAutoGrid
+	}
+	opts := httpPixelateImportOpts{
+		pixelate: vision.PixelateOptions{Mode: mode},
+	}
+	parseInt := func(key string, minV, maxV int) (int, bool, error) {
+		raw := c.Query(key)
+		if raw == "" {
+			return 0, false, nil
+		}
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < minV || n > maxV {
+			return 0, false, fmt.Errorf("%s must be a whole number from %d to %d", key, minV, maxV)
+		}
+		return n, true, nil
+	}
+	parseBool := func(key string) (*bool, error) {
+		raw := c.Query(key)
+		if raw == "" {
+			return nil, nil
+		}
+		b, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%s must be true or false", key)
+		}
+		return &b, nil
+	}
+	if v, ok, err := parseInt("targetWidth", 1, core.SpriteMaxGrid); err != nil {
+		return opts, err
+	} else if ok {
+		opts.pixelate.TargetWidth = v
+	}
+	if v, ok, err := parseInt("targetHeight", 1, core.SpriteMaxGrid); err != nil {
+		return opts, err
+	} else if ok {
+		opts.pixelate.TargetHeight = v
+	}
+	if b, err := parseBool("cleanAlpha"); err != nil {
+		return opts, err
+	} else if b != nil {
+		opts.pixelate.CleanAlpha = b
+	}
+	if v, ok, err := parseInt("alphaThreshold", 1, 255); err != nil {
+		return opts, err
+	} else if ok {
+		opts.pixelate.AlphaThreshold = v
+	}
+	if v, ok, err := parseInt("maxColors", 2, core.SpriteMaxPalette-1); err != nil {
+		return opts, err
+	} else if ok {
+		opts.pixelate.MaxColors = v
+	}
+	if b, err := parseBool("sharedPalette"); err != nil {
+		return opts, err
+	} else if b != nil {
+		opts.pixelate.SharedPalette = b
+	}
+	if raw := c.Query("outlineWeight"); raw != "" {
+		f, err := strconv.ParseFloat(raw, 64)
+		if err != nil || f < 0 || f > 1 {
+			return opts, errors.New("outlineWeight must be a number from 0 to 1")
+		}
+		opts.pixelate.OutlineWeight = f
+	}
+	if raw := c.Query("colorMode"); raw != "" {
+		switch raw {
+		case "auto", "indexed", "rgba":
+			opts.colorMode = raw
+		default:
+			return opts, errors.New("colorMode must be auto, indexed or rgba")
+		}
+	}
+	if v, ok, err := parseInt("duration", 1, 65_535); err != nil {
+		return opts, err
+	} else if ok {
+		opts.duration = float64(v)
+	}
+	sw, hasSW, err := parseInt("sliceWidth", 1, 4096)
+	if err != nil {
+		return opts, err
+	}
+	sh, hasSH, err := parseInt("sliceHeight", 1, 4096)
+	if err != nil {
+		return opts, err
+	}
+	if hasSW || hasSH {
+		if !hasSW || !hasSH {
+			return opts, errors.New("sliceWidth and sliceHeight must be passed together")
+		}
+		sm, _, err := parseInt("sliceMargin", 0, 4096)
+		if err != nil {
+			return opts, err
+		}
+		sp, _, err := parseInt("sliceSpacing", 0, 4096)
+		if err != nil {
+			return opts, err
+		}
+		sc, _, err := parseInt("sliceCount", 1, core.SpriteMaxFrames)
+		if err != nil {
+			return opts, err
+		}
+		opts.slice = &sheetSlice{w: sw, h: sh, margin: sm, spacing: sp, count: sc}
+	}
+	return opts, nil
 }
 
 func spriteImportName(raw string) string {

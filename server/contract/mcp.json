@@ -16465,7 +16465,7 @@
     {
       "name": "import_sprite",
       "title": "Import sprite",
-      "description": "Imports pixel art as an editable sprite (layers, frames, palette, tags) in one undo step. src is an Aseprite file (.aseprite/.ase, indexed, RGBA or grayscale): layers, cels (clipped to the canvas), linked cels, frame durations, the palette with names, tags with direction and repeat, layer visibility, opacity and reference flag are kept; groups are flattened (a hidden group hides its layers), and tilemap layers, tilesets, slices, blend modes, cel opacity and cel z-index are skipped or imported as normal, each named in warnings. src can also be one PNG (one frame, or a sprite sheet cut with slice) or a list of PNGs of the same size (one frame each); colorMode auto builds an indexed palette (index 0 transparent, colors in order of first use) when the frames use at most 255 colors, and palette maps the frames onto a given palette (a list of colors or a GIMP .gpl) so sprites share the project palette without set_palette and remap. Each file is capped at 3500000 bytes. Placement as in create_sprite; pixelScale defaults to the smallest whole scale that makes the longer side at least 256 px. Returns spriteId, layerIds, the grid size, colorMode, frames, paletteSize, tag names and warnings; read the pixels back with get_pixels. To bring in several sprites at once, pass items instead of src (one entry per sprite) and grid {columns, gap} to lay them out: one call, one undo step, and the result lists spriteIds and one summary per sprite.",
+      "description": "Imports pixel art as an editable sprite (layers, frames, palette, tags) in one undo step. src is an Aseprite file (.aseprite/.ase, indexed, RGBA or grayscale): layers, cels (clipped to the canvas), linked cels, frame durations, the palette with names, tags with direction and repeat, layer visibility, opacity and reference flag are kept; groups are flattened (a hidden group hides its layers), and tilemap layers, tilesets, slices, blend modes, cel opacity and cel z-index are skipped or imported as normal, each named in warnings. src can also be one PNG (one frame, or a sprite sheet cut with slice) or a list of PNGs of the same size (one frame each); with pixelate (ADR 0024), PNG/JPEG/WebP inputs are downscaled and cleaned in pure Go using auto_grid (native pixel step recovery + k-centroid), k_centroid, or pixeloe (high-contrast outline preservation), with binary cleanAlpha and shared OKLab palette quantization across all frames to prevent frame-to-frame flicker. colorMode auto builds an indexed palette (index 0 transparent, colors in order of first use) when the frames use at most 255 colors, and palette maps the frames onto a given palette (a list of colors or a GIMP .gpl) so sprites share the project palette without set_palette and remap. Each file is capped at 3500000 bytes. Placement as in create_sprite; pixelScale defaults to the smallest whole scale that makes the longer side at least 256 px. Returns spriteId, layerIds, the grid size, colorMode, frames, paletteSize, tag names, warnings and optional pixelate metadata; read the pixels back with get_pixels. To bring in several sprites at once, pass items instead of src (one entry per sprite) and grid {columns, gap} to lay them out: one call, one undo step, and the result lists spriteIds and one summary per sprite.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -16502,12 +16502,12 @@
               "width": {
                 "type": "integer",
                 "minimum": 1,
-                "maximum": 1024
+                "maximum": 4096
               },
               "height": {
                 "type": "integer",
                 "minimum": 1,
-                "maximum": 1024
+                "maximum": 4096
               },
               "margin": {
                 "type": "integer",
@@ -16594,7 +16594,61 @@
               "exact",
               "nearest"
             ],
-            "description": "With palette: exact (default) refuses colors outside it and lists them; nearest maps each to the closest entry (OKLab, alpha counted) and lists them in warnings"
+            "description": "With palette: exact (default, or nearest when pixelate is used) refuses colors outside it and lists them; nearest maps each to the closest entry (OKLab, alpha counted) and lists them in warnings"
+          },
+          "pixelate": {
+            "type": "object",
+            "description": "Raster only (PNG, JPEG, WebP): recover a clean pixel grid, remove semi-transparent fringes and quantize across frames in pure Go before building the sprite (ADR 0024).",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "auto_grid",
+                  "k_centroid",
+                  "pixeloe"
+                ],
+                "description": "Grid recovery / downscale mode: 'auto_grid' (default: detects native pixel step via gradient projection + k-centroid cell sampling), 'k_centroid' (cell 2-means downscale to targetWidth/targetHeight), or 'pixeloe' (local high-contrast outline and highlight preservation before downscaling)."
+              },
+              "targetWidth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024,
+                "description": "Target sprite grid width in pixels (1..1024). Required (or targetHeight) for k_centroid and pixeloe; optional override for auto_grid."
+              },
+              "targetHeight": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024,
+                "description": "Target sprite grid height in pixels (1..1024). Inferred from aspect ratio when only targetWidth is set."
+              },
+              "cleanAlpha": {
+                "type": "boolean",
+                "description": "When true (default), snaps alpha to binary 0 or 255 using alphaThreshold so semi-transparent fringes are removed."
+              },
+              "alphaThreshold": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255,
+                "description": "Alpha cutoff (1..255, default 128) used when cleanAlpha is true."
+              },
+              "maxColors": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 255,
+                "description": "Maximum opaque palette colors for OKLab k-means quantization (2..255, default 24). Ignored when an explicit palette is supplied."
+              },
+              "sharedPalette": {
+                "type": "boolean",
+                "description": "When true (default), extracts one shared OKLab palette across every frame in the sheet/list before indexing to eliminate frame-to-frame quantization flicker."
+              },
+              "outlineWeight": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Outline/highlight preservation strength for mode 'pixeloe' (0..1, default 0.5)."
+              }
+            },
+            "additionalProperties": false
           },
           "tags": {
             "type": "array",
@@ -16675,12 +16729,12 @@
                   "width": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 1024
+                    "maximum": 4096
                   },
                   "height": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 1024
+                    "maximum": 4096
                   },
                   "margin": {
                     "type": "integer",
@@ -16870,6 +16924,10 @@
           },
           "pixelScale": {
             "type": "integer"
+          },
+          "pixelate": {
+            "type": "object",
+            "description": "Present when pixelate was used: mode, targetWidth, targetHeight, paletteColors, and detectedStepX/detectedStepY for auto_grid."
           },
           "spriteIds": {
             "type": "array",

@@ -1865,6 +1865,55 @@ describe("API: MCP", () => {
     await call(client, "delete_nodes", { ids });
   });
 
+  it("pixel art: import_sprite com pixelate (auto_grid + sharedPalette OKLab) via MCP e HTTP /api/sprite/import (ADR 0024)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const pal: [number, number, number][] = [
+      [24, 20, 37],
+      [228, 59, 68],
+      [254, 174, 52],
+      [99, 199, 77],
+      [0, 149, 233],
+    ];
+    // 2 frames of 12x12 pixel art upscaled 4x -> 96x48 PNG sheet
+    const png = encodePng(96, 48, (x, y) => {
+      const f = Math.floor(x / 48);
+      const bx = Math.floor((x % 48) / 4);
+      const by = Math.floor(y / 4);
+      const base = bx === 0 || bx === 11 || by === 0 || by === 11 ? pal[0]! : pal[1 + ((Math.floor(bx / 2) + Math.floor(by / 2) + f) % 4)]!;
+      return [Math.min(255, base[0] + f * 2), base[1], base[2]];
+    });
+    const dataUrl = `data:image/png;base64,${png.toString("base64")}`;
+    const imported = (await call(client, "import_sprite", {
+      src: dataUrl,
+      name: "PixelatedSheet",
+      slice: { width: 48, height: 48 },
+      pixelate: { mode: "auto_grid", maxColors: 6, sharedPalette: true, cleanAlpha: true },
+    })) as WithStruct;
+    expect(imported.isError, textOf(imported)).toBeFalsy();
+    expect(imported.structuredContent).toMatchObject({
+      gridWidth: 12,
+      gridHeight: 12,
+      frames: 2,
+      colorMode: "indexed",
+      pixelate: { mode: "auto_grid", targetWidth: 12, targetHeight: 12, detectedStepX: 4, detectedStepY: 4 },
+    });
+    expect(imported.structuredContent.paletteSize as number).toBeLessThanOrEqual(7);
+    await call(client, "delete_nodes", { ids: [imported.structuredContent.spriteId] });
+
+    // Also verify HTTP POST /api/sprite/import?pixelate=auto_grid
+    const res = await fetch(`${srv.url}/api/sprite/import?name=HttpSheet.png&pixelate=auto_grid&sliceWidth=48&sliceHeight=48&maxColors=6`, {
+      method: "POST",
+      body: new Uint8Array(png),
+    });
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { node: { name: string; gridWidth: number; gridHeight: number; frames: unknown[] }; pixelate: { detectedStepX: number; detectedStepY: number } };
+    expect(json.node.name).toBe("HttpSheet");
+    expect(json.node.gridWidth).toBe(12);
+    expect(json.node.gridHeight).toBe(12);
+    expect(json.node.frames).toHaveLength(2);
+    expect(json.pixelate).toMatchObject({ detectedStepX: 4, detectedStepY: 4 });
+  });
+
   it("entradas estritas: padding de 2 valores, argumentos desconhecidos, get_nodes parcial, export_image svg", async () => {
     const c = client;
     const ok = await call(c, "create_nodes", {
