@@ -30,6 +30,27 @@
 --help	-h	bool	"false"
 --out	-o	string	""
 --root	-	string	""
+[paprika federation]
+--help	-h	bool	"false"
+[paprika federation consent]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--i-understand-the-risks	-	bool	"false"
+[paprika federation off]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika federation publish]
+--author	-	string	""
+--db	-	string	"paprika.db"
+--handle	-	string	""
+--help	-h	bool	"false"
+--license	-	string	""
+[paprika federation status]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika federation withdraw]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
 [paprika import]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
@@ -81,6 +102,7 @@
 --desktop-stdin	-	bool	"false"
 --doc	-	string	""
 --exit-on-stdin-close	-	bool	"false"
+--federation-listen	-	string	""
 --help	-h	bool	"false"
 --host	-	string	"127.0.0.1"
 --insecure-no-auth	-	bool	"false"

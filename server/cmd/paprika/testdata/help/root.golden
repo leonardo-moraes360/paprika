@@ -8,6 +8,7 @@ Comandos:
   backup      Faz um backup criptografado do banco e do time
   completion  Gera o script de autocompletar para o shell
   export      Exporta o documento como .paprika.json
+  federation  Liga, desliga e publica bibliotecas na federação ActivityPub (F2P, opt-in)
   help        Mostra a ajuda de um comando
   import      Importa um documento .paprika.json para o banco
   key-file    Grava o arquivo de chave para o servidor subir destravado (serve --key-file)

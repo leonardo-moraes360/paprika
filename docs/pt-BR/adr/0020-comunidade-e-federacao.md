@@ -2,7 +2,7 @@
 
 # ADR 0020: Comunidade e federação (pacotes assinados de biblioteca, ActivityPub e descoberta por gossip)
 
-- **Status:** Proposto (o mantenedor escolheu a direção em 2026-12-04, ver Decisões; os detalhes abaixo esperam revisão; o spike, PAP-A-166, está feito: [resultados](../research/comunidade-e-federacao.md))
+- **Status:** Aceito (o mantenedor, 2026-12-06; direção escolhida em 2026-12-04, ver Decisões; spike PAP-A-166: [resultados](../research/comunidade-e-federacao.md))
 - **Data:** 2026-12-04
 - **Backlog:** PAP-A-165 (este ADR) a PAP-A-176, seção AJ
 - **Código hoje:** `apps/web/src/components/frontends/overview/sidebar.tsx` (seção Comunidade: **Explorar** e **Federações (F2P)** desabilitados, "em breve"), `apps/web/src/components/frontends/import-dialog/source-tab.tsx` (origem "De outro time pela federação (F2P)", "em breve"), `crates/sync` (Iroh 1.5, chaves ed25519, envelopes assinados), `server/internal/team`
@@ -61,6 +61,7 @@ De onde veio uma biblioteca é da biblioteca, não de cada carregamento: uma lin
 - **Entrega.** Fila com novas tentativas e espera crescente, cache de chaves remotas, limite de taxa e teto de 1 MiB no corpo do inbox, bloqueio por domínio e por ator.
 - **Sem endereço público.** A instância ainda segue lendo o outbox do ator de tempos em tempos, sem mandar `Follow`.
 - **Papéis.** No modo time, só admins ligam o listener e publicam para fora ([ADR 0018](0018-papeis-no-time.md)); editores e admins seguem e instalam.
+- **Primeira fatia (PAP-A-169).** O listener serve WebFinger, NodeInfo, o ator da instância (`/fed/actor`), os atores de biblioteca (`/fed/libraries/<handle>`), os outboxes (as 40 versões mais novas, cada uma como `Create(LibraryVersion)` e `Create(Note)`), os objetos e os pacotes, montados na hora e assinados pela chave de publicador. As chaves RSA dos atores ficam no banco (`federation_keys`, cifradas em repouso com o login). Até a interface (PAP-A-173), a tela de consentimento é o `paprika federation consent`, que mostra os riscos e pede a frase; publicar fora é `paprika federation publish --handle`. A inbox responde 501 até o PAP-A-170. [Federação](../federacao.md) explica como ligar e expor.
 
 ## 4. Explorar por gossip (D2)
 

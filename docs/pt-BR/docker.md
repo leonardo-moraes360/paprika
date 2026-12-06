@@ -54,6 +54,10 @@ PAPRIKA_TEAM_NAME=Ana docker compose -f compose.yaml -f compose.team.yaml up -d 
 - **Sidecar.** O `paprika-sync` fica em `/app/paprika-sync`. Se o servidor disser que não o encontra na imagem, a imagem está quebrada ou foi customizada.
 - **Voltar ao local.** `docker compose up -d` (sem o segundo arquivo) sobe o servidor sem `--team`; os dados do time continuam no volume.
 
+### Federação (opt-in)
+
+O `compose.yaml` passa `PAPRIKA_FEDERATION_LISTEN`, `PAPRIKA_FEDERATION_URL` e `PAPRIKA_FEDERATION` ao servidor e tem um serviço opcional `federation-proxy` (Caddy, `caddy:2.11.9-alpine` fixado por digest) que só sobe com `--profile federation` e põe TLS na frente do listener de federação (TCP 4778 dentro da rede, nunca publicado no host; o UDP 4778 do time é outro socket). Nada federa até `docker compose exec paprika /app/paprika federation consent`. Passos e riscos: [federação](federacao.md).
+
 ### Dados, porta, exposição
 
 - **Dados.** O banco SQLite é `/data/paprika.db` dentro do container (`PAPRIKA_DB`); `/data` é um volume, então documentos, tokens e o histórico de desfazer/refazer sobrevivem a `docker rm` e a atualizações da imagem. Faça backup com `paprika export` (abaixo) ou copiando o volume.

@@ -170,7 +170,8 @@ func partHash(b []byte) string {
 	return hashPrefix + hex.EncodeToString(sum[:])
 }
 
-func (m Manifest) check() error {
+// Check validates the fields of a manifest that do not depend on the parts.
+func (m Manifest) Check() error {
 	switch {
 	case m.Format != Format:
 		return fmt.Errorf("format %q, want %q", m.Format, Format)
@@ -201,7 +202,7 @@ func Build(m Manifest, snapshot, summary []byte, key ed25519.PrivateKey) ([]byte
 	for _, name := range parts {
 		m.Parts[name] = partHash(content[name])
 	}
-	if err := m.check(); err != nil {
+	if err := m.Check(); err != nil {
 		return nil, err
 	}
 	manifest, err := json.MarshalIndent(m, "", "  ")
@@ -276,7 +277,7 @@ func Open(raw []byte) (*Package, error) {
 	if err := dec.Decode(&m); err != nil {
 		return nil, fmt.Errorf("%w: %s: %v", ErrNotPackage, ManifestName, err)
 	}
-	if err := m.check(); err != nil {
+	if err := m.Check(); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNotPackage, err)
 	}
 	pub, err := ParsePublisher(m.Publisher)

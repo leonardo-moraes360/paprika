@@ -1,0 +1,8 @@
+Desliga a federação: o listener para de responder na hora e não sobe mais até um novo aceite.
+
+Uso:
+  paprika federation off [flags]
+
+Opções:
+      --db string   Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help        Mostra a ajuda

@@ -24,6 +24,8 @@ func fixedEnv(t *testing.T) {
 	t.Setenv("PAPRIKA_BACKUP_TO", "")
 	t.Setenv("PAPRIKA_BACKUP_DIR", "")
 	t.Setenv("USER", "tester")
+	t.Setenv("PAPRIKA_FEDERATION_LISTEN", "")
+	t.Setenv("PAPRIKA_FEDERATION", "")
 }
 
 func checkGolden(t *testing.T, name, got string) {

@@ -54,6 +54,10 @@ PAPRIKA_TEAM_NAME=Ana docker compose -f compose.yaml -f compose.team.yaml up -d 
 - **Sidecar.** `paprika-sync` is at `/app/paprika-sync`. If the server says it cannot find it in the image, the image is broken or custom.
 - **Back to local.** `docker compose up -d` (without the second file) starts the server without `--team`; the team data stays in the volume.
 
+### Federation (opt-in)
+
+`compose.yaml` passes `PAPRIKA_FEDERATION_LISTEN`, `PAPRIKA_FEDERATION_URL` and `PAPRIKA_FEDERATION` to the server, and has an optional `federation-proxy` service (Caddy, `caddy:2.11.9-alpine` pinned by digest) that runs only with `--profile federation` and puts TLS in front of the federation listener (TCP 4778 inside the network, never published on the host; the team's UDP 4778 is another socket). Nothing federates until `docker compose exec paprika /app/paprika federation consent`. Steps and risks: [federation](federation.md).
+
 ### Data, port, exposure
 
 - **Data.** The SQLite database is `/data/paprika.db` inside the container (`PAPRIKA_DB`); `/data` is a volume, so documents, tokens and the undo/redo history survive `docker rm` and image upgrades. Back it up with `paprika export` (below) or by copying the volume.

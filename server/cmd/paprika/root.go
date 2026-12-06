@@ -56,6 +56,7 @@ type handlers struct {
 	libExport  func(libExportOptions) error
 	libImport  func(libImportOptions) error
 	libRotate  func(libRotateOptions) error
+	federation func(federationOptions) error
 }
 
 func defaultHandlers() handlers {
@@ -72,6 +73,7 @@ func defaultHandlers() handlers {
 		libExport:  func(o libExportOptions) error { return runLibExport(o, os.Stdin, os.Stdout, os.Stderr) },
 		libImport:  func(o libImportOptions) error { return runLibImport(o, os.Stdin, os.Stdout, os.Stderr) },
 		libRotate:  func(o libRotateOptions) error { return runLibRotate(o, os.Stdout, os.Stderr) },
+		federation: func(o federationOptions) error { return runFederation(o, os.Stdin, os.Stdout, os.Stderr) },
 	}
 }
 
@@ -153,6 +155,7 @@ func newRootCmd(h handlers) *cobra.Command {
 		newRestoreCmd(h),
 		newKeyFileCmd(h),
 		newLibCmd(h),
+		newFederationCmd(h),
 		newVersionCmd(),
 	)
 	root.InitDefaultCompletionCmd()
