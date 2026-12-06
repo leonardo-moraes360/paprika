@@ -40,12 +40,12 @@ In short: gossip says what exists, ActivityPub delivers the versions, and both c
 
 A published version can be exported as a `.paprika-lib` file, format `paprika-lib/1`: a deterministic zip with
 
-- `manifest.json`: library id, version, name, description, SPDX license, author, the publisher's ed25519 public key, a BLAKE3 hash per part;
+- `manifest.json`: library id, version, name, description, notes, SPDX license, author, the publisher's ed25519 public key, a BLAKE3 hash per part;
+- `signature`: ed25519 over the manifest;
 - `snapshot.json`: the ADR 0007 version snapshot, unchanged;
-- `thumbs/`, `fonts/`;
-- `signature`: ed25519 over the manifest.
+- `summary.json`: the version's change summary, unchanged.
 
-The key is the member key in team mode or, without a team, a publisher key made on first use and kept in the data volume (mode 0600). Import checks the signature and every hash before touching SQLite, sanitizes SVG and HTML the way paste does, enforces a size cap, and writes through `applyOps` like any import. Export and import by file are useful on their own and are the first slice.
+The package is signed with a publisher key made on first use and kept next to the database, `<db>.publisher-key` (mode 0600, refused when others can read it), in team mode too: the member key lives in the sync sidecar and rotates, and a library's publisher should not change when a team rotates its keys. It moves into the keystore with login (PAP-A-182). Import checks the signature and every hash before touching SQLite, validates the snapshot against the document schema, refuses what would make Paprika fetch from outside (images and assets on another server, SVG images, `url()` and `@import` in any text value), enforces a size cap (64 MiB per package, 128 MiB per part once unpacked), and writes the library like a team peer writes a synced version. Export and import by file are useful on their own and are the first slice: `paprika lib export` and `paprika lib import` (PAP-A-167). Thumbnails come with the preview `Note` (PAP-A-169) and fonts with fonts in exports (PAP-A-154..156), as new parts of the same format. Until PAP-A-168 knows where a library came from, an import never touches a library that is already there.
 
 ## 2. Where a library came from, and trust
 

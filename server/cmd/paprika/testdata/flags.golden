@@ -38,6 +38,19 @@
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
 --out	-	string	""
+[paprika lib]
+--help	-h	bool	"false"
+[paprika lib export]
+--author	-	string	""
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--key	-	string	""
+--license	-	string	""
+--out	-o	string	""
+--version	-	int64	"0"
+[paprika lib import]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
 [paprika list]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"

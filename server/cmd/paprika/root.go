@@ -53,6 +53,8 @@ type handlers struct {
 	restore    func(restoreOptions) error
 	exportKey  func(exportKeyOptions) error
 	keyFile    func(keyFileOptions) error
+	libExport  func(libExportOptions) error
+	libImport  func(libImportOptions) error
 }
 
 func defaultHandlers() handlers {
@@ -66,6 +68,8 @@ func defaultHandlers() handlers {
 		restore:    func(o restoreOptions) error { return runRestore(o, os.Stdin, os.Stderr) },
 		exportKey:  func(o exportKeyOptions) error { return runExportKey(o, os.Stdin, os.Stdout, os.Stderr) },
 		keyFile:    func(o keyFileOptions) error { return runKeyFile(o, os.Stdin, os.Stderr) },
+		libExport:  func(o libExportOptions) error { return runLibExport(o, os.Stdin, os.Stdout, os.Stderr) },
+		libImport:  func(o libImportOptions) error { return runLibImport(o, os.Stdin, os.Stdout, os.Stderr) },
 	}
 }
 
@@ -146,6 +150,7 @@ func newRootCmd(h handlers) *cobra.Command {
 		newBackupCmd(h),
 		newRestoreCmd(h),
 		newKeyFileCmd(h),
+		newLibCmd(h),
 		newVersionCmd(),
 	)
 	root.InitDefaultCompletionCmd()

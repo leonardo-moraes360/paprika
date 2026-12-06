@@ -40,12 +40,12 @@ Em resumo: o gossip diz o que existe, o ActivityPub entrega as versões, e os do
 
 Uma versão publicada pode ser exportada como arquivo `.paprika-lib`, formato `paprika-lib/1`: um zip determinístico com
 
-- `manifest.json`: id da biblioteca, versão, nome, descrição, licença SPDX, autor, chave pública ed25519 do publicador, hash BLAKE3 de cada parte;
+- `manifest.json`: id da biblioteca, versão, nome, descrição, notas, licença SPDX, autor, chave pública ed25519 do publicador, hash BLAKE3 de cada parte;
+- `signature`: ed25519 sobre o manifesto;
 - `snapshot.json`: o snapshot de versão do ADR 0007, sem mudança;
-- `thumbs/`, `fonts/`;
-- `signature`: ed25519 sobre o manifesto.
+- `summary.json`: o resumo de mudanças da versão, sem mudança.
 
-A chave é a chave de membro no modo time ou, sem time, uma chave de publicador criada no primeiro uso e guardada no volume de dados (modo 0600). O import confere a assinatura e cada hash antes de tocar no SQLite, saneia SVG e HTML como o colar faz, aplica um teto de tamanho e grava pelo `applyOps` como qualquer import. Exportar e importar por arquivo já é útil sozinho e é a primeira fatia.
+O pacote é assinado com uma chave de publicador criada no primeiro uso e guardada ao lado do banco, `<db>.publisher-key` (modo 0600, recusada quando outros podem ler), também no modo time: a chave de membro vive no sidecar de sync e é rotacionada, e o publicador de uma biblioteca não deve mudar quando o time troca de chave. Ela vai para o chaveiro com o login (PAP-A-182). O import confere a assinatura e cada hash antes de tocar no SQLite, valida o snapshot contra o schema do documento, recusa o que faria o Paprika buscar algo fora (imagens e assets em outro servidor, imagens SVG, `url()` e `@import` em qualquer texto), aplica um teto de tamanho (64 MiB por pacote, 128 MiB por parte descompactada) e grava a biblioteca como um par do time grava uma versão sincronizada. Exportar e importar por arquivo já é útil sozinho e é a primeira fatia: `paprika lib export` e `paprika lib import` (PAP-A-167). As miniaturas chegam com a `Note` de prévia (PAP-A-169) e as fontes com fontes nos exports (PAP-A-154..156), como partes novas do mesmo formato. Até o PAP-A-168 saber de onde veio uma biblioteca, um import nunca mexe numa biblioteca que já existe.
 
 ## 2. De onde veio a biblioteca, e confiança
 

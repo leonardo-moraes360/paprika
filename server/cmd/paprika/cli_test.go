@@ -128,6 +128,8 @@ func recordingHandlers(rec *recorded) handlers {
 		backup:     func(o backupOptions) error { *rec = recorded{"backup", o}; return nil },
 		restore:    func(o restoreOptions) error { *rec = recorded{"restore", o}; return nil },
 		exportKey:  func(o exportKeyOptions) error { *rec = recorded{"export-key", o}; return nil },
+		libExport:  func(o libExportOptions) error { *rec = recorded{"lib export", o}; return nil },
+		libImport:  func(o libImportOptions) error { *rec = recorded{"lib import", o}; return nil },
 	}
 }
 
@@ -227,6 +229,16 @@ func TestExistingInvocationsParseToTheSameOptions(t *testing.T) {
 			name: "backup export-key",
 			args: []string{"backup", "export-key", "--db", "x.db"},
 			want: recorded{"export-key", exportKeyOptions{DB: "x.db"}},
+		},
+		{
+			name: "lib export",
+			args: []string{"lib", "export", "lib_1", "--db", "x.db", "--version", "2", "-o", "a.paprika-lib", "--license", "MIT", "--author", "Ana", "--key", "k"},
+			want: recorded{"lib export", libExportOptions{DB: "x.db", Library: "lib_1", Version: 2, Out: "a.paprika-lib", License: "MIT", Author: "Ana", Key: "k"}},
+		},
+		{
+			name: "lib import",
+			args: []string{"lib", "import", "a.paprika-lib"},
+			want: recorded{"lib import", libImportOptions{DB: "paprika.db", File: "a.paprika-lib"}},
 		},
 		{
 			name: "restore",
