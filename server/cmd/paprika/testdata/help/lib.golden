@@ -1,0 +1,14 @@
+Exporta e importa bibliotecas como pacote assinado (.paprika-lib)
+
+Uso:
+  paprika lib [flags]
+  paprika lib [comando]
+
+Comandos:
+  export      Exporta uma versão publicada como pacote assinado
+  import      Importa um pacote de biblioteca depois de conferir a assinatura
+
+Opções:
+  -h, --help   Mostra a ajuda
+
+Use "paprika lib [comando] --help" para saber mais sobre um comando.

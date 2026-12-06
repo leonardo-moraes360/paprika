@@ -59,7 +59,7 @@ Este repositório usa o [toolbelt](https://github.com/leonardo-moraes360/toolbel
 
 ## CLI
 
-O binário `paprika` usa [Cobra](https://cobra.dev/): um comando por subcomando (`serve`, `mcp`, `import`, `export`, `list`, `version`), cada um com suas flags e `paprika <comando> --help`.
+O binário `paprika` usa [Cobra](https://cobra.dev/): um comando por subcomando (`serve`, `mcp`, `import`, `export`, `list`, `backup`, `restore`, `key-file`, `lib`, `version`), cada um com suas flags e `paprika <comando> --help`.
 
 ```bash
 server/bin/paprika --help

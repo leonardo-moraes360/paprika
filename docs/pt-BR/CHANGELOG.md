@@ -6,6 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Pacotes de biblioteca** (PAP-A-167): `paprika lib export` grava uma versão publicada de biblioteca como arquivo `.paprika-lib` assinado e `paprika lib import` a adiciona em outro Paprika depois de conferir a assinatura, cada hash e que nada nela busca algo fora. O primeiro export cria uma chave de publicador ao lado do banco (`<db>.publisher-key`): guarde uma cópia.
 ## 0.6.0 - 2026-12-05
 
 A sexta versão. O que ela traz:
