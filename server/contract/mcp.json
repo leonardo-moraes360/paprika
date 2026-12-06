@@ -18408,6 +18408,44 @@
                 "type": "boolean",
                 "description": "True when the library changed since its latest version: publish_library makes a new one"
               },
+              "readOnly": {
+                "type": "boolean",
+                "description": "True for a library from outside: it changes only with a new version from its publisher"
+              },
+              "origin": {
+                "type": "object",
+                "description": "Where a library from outside came from; absent for a local library",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "description": "file, activitypub:<actor URI> or explore:<entry id>"
+                  },
+                  "publisher": {
+                    "type": "string",
+                    "description": "The key that signs its versions, ed25519:<base64url>"
+                  },
+                  "keyFingerprint": {
+                    "type": "string",
+                    "description": "Short fingerprint of that key (hex)"
+                  },
+                  "addedAt": {
+                    "type": "number",
+                    "description": "When it was imported, Unix ms"
+                  },
+                  "updatedAt": {
+                    "type": "number",
+                    "description": "Its last new version or key change, Unix ms"
+                  }
+                },
+                "required": [
+                  "source",
+                  "publisher",
+                  "keyFingerprint",
+                  "addedAt",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              },
               "loadedBy": {
                 "type": "integer",
                 "minimum": -9007199254740991,
@@ -18483,6 +18521,7 @@
               "version",
               "publishedAt",
               "unpublishedChanges",
+              "readOnly",
               "loadedBy",
               "loaded",
               "loadedVersion",
@@ -18641,6 +18680,44 @@
                   "type": "boolean",
                   "description": "True when the library changed since its latest version: publish_library makes a new one"
                 },
+                "readOnly": {
+                  "type": "boolean",
+                  "description": "True for a library from outside: it changes only with a new version from its publisher"
+                },
+                "origin": {
+                  "type": "object",
+                  "description": "Where a library from outside came from; absent for a local library",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "file, activitypub:<actor URI> or explore:<entry id>"
+                    },
+                    "publisher": {
+                      "type": "string",
+                      "description": "The key that signs its versions, ed25519:<base64url>"
+                    },
+                    "keyFingerprint": {
+                      "type": "string",
+                      "description": "Short fingerprint of that key (hex)"
+                    },
+                    "addedAt": {
+                      "type": "number",
+                      "description": "When it was imported, Unix ms"
+                    },
+                    "updatedAt": {
+                      "type": "number",
+                      "description": "Its last new version or key change, Unix ms"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "publisher",
+                    "keyFingerprint",
+                    "addedAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                },
                 "loadedBy": {
                   "type": "integer",
                   "minimum": -9007199254740991,
@@ -18716,6 +18793,7 @@
                 "version",
                 "publishedAt",
                 "unpublishedChanges",
+                "readOnly",
                 "loadedBy",
                 "loaded",
                 "loadedVersion",
@@ -19341,6 +19419,44 @@
                 "type": "boolean",
                 "description": "True when the library changed since its latest version: publish_library makes a new one"
               },
+              "readOnly": {
+                "type": "boolean",
+                "description": "True for a library from outside: it changes only with a new version from its publisher"
+              },
+              "origin": {
+                "type": "object",
+                "description": "Where a library from outside came from; absent for a local library",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "description": "file, activitypub:<actor URI> or explore:<entry id>"
+                  },
+                  "publisher": {
+                    "type": "string",
+                    "description": "The key that signs its versions, ed25519:<base64url>"
+                  },
+                  "keyFingerprint": {
+                    "type": "string",
+                    "description": "Short fingerprint of that key (hex)"
+                  },
+                  "addedAt": {
+                    "type": "number",
+                    "description": "When it was imported, Unix ms"
+                  },
+                  "updatedAt": {
+                    "type": "number",
+                    "description": "Its last new version or key change, Unix ms"
+                  }
+                },
+                "required": [
+                  "source",
+                  "publisher",
+                  "keyFingerprint",
+                  "addedAt",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              },
               "loadedBy": {
                 "type": "integer",
                 "minimum": -9007199254740991,
@@ -19416,6 +19532,7 @@
               "version",
               "publishedAt",
               "unpublishedChanges",
+              "readOnly",
               "loadedBy",
               "loaded",
               "loadedVersion",

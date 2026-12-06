@@ -1,5 +1,6 @@
 pub mod crdt;
 pub mod envelope;
+pub mod explore;
 pub mod keys;
 pub mod node;
 pub mod proto;

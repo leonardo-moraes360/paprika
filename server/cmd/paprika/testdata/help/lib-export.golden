@@ -1,0 +1,16 @@
+Exporta uma versão publicada da biblioteca (a mais recente, sem --version) como pacote paprika-lib/1:
+um zip com o manifesto, a assinatura ed25519 do publicador e o snapshot da versão.
+Na primeira vez cria a chave de publicador em <db>.publisher-key (0600): quem importar
+seus pacotes reconhece você por ela, então guarde uma cópia fora deste computador.
+
+Uso:
+  paprika lib export ID_DA_BIBLIOTECA [flags]
+
+Opções:
+      --author string    Nome do autor, como aparece para quem importa
+      --db string        Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help             Mostra a ajuda
+      --key string       Chave de publicador (ed25519, PEM); sem ela, <db>.publisher-key
+      --license string   Licença em expressão SPDX (ex.: MIT, CC-BY-4.0)
+  -o, --out string       Arquivo de saída; sem ele, <id>-v<versão>.paprika-lib
+      --version int      Versão publicada; sem ela, a mais recente

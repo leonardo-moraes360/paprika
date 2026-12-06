@@ -250,6 +250,13 @@ func (s *RunningServer) close() {
 	}
 }
 
+func (s *RunningServer) LoginState() string {
+	if s.env == nil || s.env.lg == nil {
+		return ""
+	}
+	return s.env.lg.State()
+}
+
 func (s *RunningServer) Close() error {
 	s.close()
 	return s.server.Close()
@@ -357,6 +364,9 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			ln.Close()
 			return nil, fmt.Errorf("arquivo de chave: %w", err)
 		}
+	}
+	if lg != nil && opts.Login.Desktop != nil {
+		lg.startDesktop(opts.Login.Desktop.Key)
 	}
 	if msg := chromiumStartup(opts.Shot); msg != "" {
 		logf(msg)

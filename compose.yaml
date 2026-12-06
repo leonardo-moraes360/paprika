@@ -27,6 +27,12 @@ services:
       PAPRIKA_TOKEN: ${PAPRIKA_TOKEN:-}
       PAPRIKA_MCP_TOKEN: ${PAPRIKA_MCP_TOKEN:-}
       PAPRIKA_IMPORT_DIRS: ${PAPRIKA_IMPORT_DIRS:-/import:/data}
+      # Federation (F2P, PAP-A-169), off by default: see docs/en-US/federation.md. The listener only starts after
+      # `paprika federation consent`; it listens inside the container and is reached only through the
+      # federation-proxy service below (docker compose --profile federation up -d).
+      PAPRIKA_FEDERATION_LISTEN: ${PAPRIKA_FEDERATION_LISTEN:-}
+      PAPRIKA_FEDERATION_URL: ${PAPRIKA_FEDERATION_URL:-}
+      PAPRIKA_FEDERATION: ${PAPRIKA_FEDERATION:-}
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -49,5 +55,28 @@ services:
       retries: 3
     stop_grace_period: 15s
 
+  # Optional TLS in front of the federation listener (PAP-A-169), only with --profile federation. Caddy gets a
+  # certificate for PAPRIKA_FEDERATION_DOMAIN (which must point at this host, ports 80 and 443 open) and forwards
+  # to the listener; the canvas, /api, /ws and /mcp are not on that listener, so they stay unreachable from outside.
+  federation-proxy:
+    profiles: [federation]
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    command: ["caddy", "reverse-proxy", "--from", "${PAPRIKA_FEDERATION_DOMAIN:-localhost}", "--to", "paprika:4778"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - federation-caddy:/data
+    depends_on: [paprika]
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   paprika-data:
+  federation-caddy:

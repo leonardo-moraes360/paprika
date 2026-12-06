@@ -59,6 +59,7 @@ type LoginOptions struct {
 	Open     func(key []byte) (*Store, TeamRoutes, error)
 	Encrypt  func(ctx context.Context, key []byte) (*Store, TeamRoutes, string, error)
 	VaultKey []byte
+	Desktop  *DesktopOptions
 }
 
 type Vault interface {
@@ -149,6 +150,7 @@ type login struct {
 	totpLast  int64
 	totpDraft []byte
 	argon2    chan struct{}
+	desktop   *desktop
 }
 
 func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(string)) *login {
@@ -173,6 +175,7 @@ func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(str
 		sessions: map[[32]byte]*session{},
 		tries:    map[string]*attempts{},
 		argon2:   make(chan struct{}, concurrentArgon2),
+		desktop:  newDesktop(opts.Desktop),
 	}
 	if store != nil {
 		l.store.Store(store)
@@ -299,6 +302,9 @@ func (l *login) check(w http.ResponseWriter, r *http.Request) bool {
 	p := r.URL.Path
 	if !isAPIPath(p) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if l.desktopLink(w, r) {
+				return false
+			}
 			l.maybeClaimSetup(w, r)
 		}
 		return true
@@ -352,7 +358,7 @@ func remoteHost(r *http.Request) string {
 }
 
 func (l *login) maybeClaimSetup(w http.ResponseWriter, r *http.Request) {
-	if !loopbackRemote(r) {
+	if !loopbackRemote(r) || (l.desktop != nil && !l.windowOK(r)) {
 		return
 	}
 	l.mu.Lock()
@@ -402,11 +408,12 @@ func (l *login) unlocked() {
 	}
 }
 
-func (l *login) issueSession(w http.ResponseWriter, r *http.Request) {
+func (l *login) issueSession(w http.ResponseWriter, r *http.Request) string {
 	value := randomToken()
 	now := l.now()
 	l.sessions[hashOf(value)] = &session{id: sessionID(), agent: userAgent(r), from: remoteHost(r), created: now, lastSeen: now}
 	setCookie(w, SessionCookie, value, int(sessionMax/time.Second))
+	return value
 }
 
 func (l *login) dropOtherSessions(r *http.Request) {
@@ -519,6 +526,7 @@ func (l *login) stateBody(r *http.Request) *jsonv.Object {
 		}
 		setup.Set("pending", l.pending != nil && mine && l.pending.owner == owner)
 		setup.Set("minPassword", float64(keystore.MinPassword))
+		setup.Set("plainDatabase", l.encrypt != nil && !l.encrypted)
 		body.Set("setup", setup)
 	}
 	if st == StateUnlocked && l.personLocked(r) {
@@ -528,6 +536,9 @@ func (l *login) stateBody(r *http.Request) *jsonv.Object {
 		}
 		body.Set("encryption", l.encryptionBody())
 		body.Set("twoFactor", l.ks.Key(TOTPKey) != nil)
+	}
+	if l.windowOK(r) {
+		body.Set("desktop", l.desktopBodyLocked())
 	}
 	return body
 }
@@ -574,6 +585,7 @@ func (l *login) routes(r gin.IRoutes) {
 			send(c.Writer, http.StatusMethodNotAllowed, errBody("method not allowed"), "")
 			return
 		}
+		l.desktopSession(c.Writer, c.Request)
 		send(c.Writer, http.StatusOK, l.stateBody(c.Request), "")
 	})
 	r.Any("/api/auth/setup", l.handleSetup)
@@ -585,6 +597,7 @@ func (l *login) routes(r gin.IRoutes) {
 	r.Any("/api/auth/recovery-codes", l.handleRecoveryCodes)
 	r.Any("/api/auth/encrypt", l.handleEncrypt)
 	l.twoFactorRoutes(r)
+	l.desktopRoutes(r)
 	r.Any("/api/auth/plain-copy/delete", l.handleDeletePlainCopy)
 	l.agentRoutes(r)
 	l.sessionRoutes(r)
@@ -735,6 +748,7 @@ type unlockInput struct {
 	Code        string `json:"code"`
 	NewPassword string `json:"newPassword"`
 	TOTP        string `json:"totp"`
+	Remember    *bool  `json:"remember"`
 }
 
 func (l *login) sealed() (*keystore.Sealed, error) {
@@ -792,9 +806,9 @@ func (l *login) handleUnlock(c *gin.Context) {
 	}
 	l.succeeded(host)
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	if l.ks == nil {
 		if err := l.prepareLocked(ks); err != nil {
+			l.mu.Unlock()
 			ks.Wipe()
 			send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
 			return
@@ -806,7 +820,16 @@ func (l *login) handleUnlock(c *gin.Context) {
 		ks.Wipe()
 	}
 	l.issueSession(c.Writer, c.Request)
-	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateUnlocked, "recoveryCodesLeft", float64(l.ks.CodesLeft())), "")
+	body := jsonv.NewObject("state", StateUnlocked, "recoveryCodesLeft", float64(l.ks.CodesLeft()))
+	vault, drop := l.windowVaultLocked(c.Request, in.Remember)
+	l.mu.Unlock()
+	switch {
+	case vault != nil:
+		body.Set("remembered", l.remember(vault))
+	case drop:
+		body.Set("remembered", l.forget() != nil)
+	}
+	send(c.Writer, http.StatusOK, body, "")
 }
 
 func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
@@ -880,6 +903,10 @@ func (l *login) prepareLocked(ks *keystore.Keystore) error {
 }
 
 func (l *login) unlockWithKeyFile(key []byte) error {
+	return l.unlockWithVaultKey(key, "login: destravado pelo arquivo de chave; o navegador ainda pede a senha")
+}
+
+func (l *login) unlockWithVaultKey(key []byte, done string) error {
 	sealed, err := keystore.Load(l.path)
 	if err != nil {
 		return err
@@ -899,7 +926,7 @@ func (l *login) unlockWithKeyFile(key []byte) error {
 		return err
 	}
 	l.ks = ks
-	l.logf("login: destravado pelo arquivo de chave; o navegador ainda pede a senha")
+	l.logf(done)
 	l.unlocked()
 	return nil
 }

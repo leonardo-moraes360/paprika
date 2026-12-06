@@ -18,7 +18,7 @@ export type AgentTokenEntry = {
 
 export type SessionEntry = { id: string; agent: string; from: string; createdAt: string; lastSeenAt: string; current: boolean };
 
-export type SettingsFailure = { kind: "wrong-password" | "weak-password" | "rate-limited" | "conflict" | "other"; message?: string; retryAfter?: number };
+export type SettingsFailure = { kind: "wrong-password" | "wrong-code" | "weak-password" | "rate-limited" | "conflict" | "other"; message?: string; retryAfter?: number };
 
 /** A step that went through gives its value; a refused one, what to show. */
 export type Outcome<T = undefined> = { ok: true; value: T } | { ok: false; failure: SettingsFailure };
@@ -43,6 +43,12 @@ export type BackupStatus = {
   last?: { at: string; ok: boolean; file?: string; size?: number; error?: string };
 };
 
+/** `plainCopy`: the file name of the plain copy the migration left next to the database. */
+export type EncryptionSummary = { state: "plain" | "encrypted" | "migrating"; canEncrypt: boolean; plainCopy?: string };
+
+/** "Remember on this computer" (PAP-A-189); only the desktop app window gets it. */
+export type ComputerSummary = { keychain: "macos" | "windows" | "secret-service" | "none"; remembered: boolean };
+
 export type SettingsProps = {
   section: SettingsSection;
   onSectionChange: (section: SettingsSection) => void;
@@ -56,6 +62,19 @@ export type SettingsProps = {
   recoveryCodesTotal: number;
   onChangePassword: (current: string, next: string) => Promise<Outcome>;
   onRegenerateCodes: (password: string) => Promise<Outcome<string[]>>;
+  /** Two-step verification (PAP-A-188); `undefined` while unknown. */
+  twoFactor?: boolean;
+  onStartTwoFactor: () => Promise<Outcome<{ secret: string; uri: string }>>;
+  onEnableTwoFactor: (code: string) => Promise<Outcome>;
+  onDisableTwoFactor: (password: string) => Promise<Outcome>;
+  /** Encryption at rest (PAP-A-187); absent when the server does not report it. */
+  encryption?: EncryptionSummary;
+  onEncrypt: (password: string) => Promise<Outcome>;
+  onDeletePlainCopy: () => Promise<Outcome>;
+  /** The "This computer" card; absent outside the desktop app. */
+  computer?: ComputerSummary;
+  onRememberHere: (password: string) => Promise<Outcome>;
+  onForgetHere: () => Promise<Outcome>;
   sessions?: readonly SessionEntry[];
   sessionsError?: string | null;
   onEndSession: (id: string) => Promise<Outcome>;

@@ -1,0 +1,12 @@
+Publica fora uma biblioteca local já publicada: vira o ator @handle@domínio no listener de federação,
+com as versões no outbox e os pacotes assinados. Uma biblioteca que veio de fora não é publicada de novo.
+
+Uso:
+  paprika federation publish ID_DA_BIBLIOTECA [flags]
+
+Opções:
+      --author string    Nome do autor nos pacotes
+      --db string        Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+      --handle string    Nome do ator (1 a 30 letras minúsculas, dígitos ou _)
+  -h, --help             Mostra a ajuda
+      --license string   Licença em expressão SPDX (ex.: MIT, CC-BY-4.0)

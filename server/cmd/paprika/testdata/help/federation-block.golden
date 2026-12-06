@@ -1,0 +1,9 @@
+Recusa as atividades do domínio ou do ator, tira eles dos seguidores das suas bibliotecas e para de
+seguir o que eles publicam.
+
+Uso:
+  paprika federation block domain|actor VALOR [flags]
+
+Opções:
+      --db string   Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help        Mostra a ajuda

@@ -89,6 +89,10 @@ type Options struct {
 	Format  string
 	Stderr  io.Writer
 	Keys    *KeySource
+	// Explore starts the sidecar in Explore mode (PAP-A-171): the gossip topic and the blob store, with an identity of
+	// its own, no team and no keys. Bootstrap lists the nodes to join through.
+	Explore   bool
+	Bootstrap []string
 }
 
 func Start(ctx context.Context, opts Options, onEvent func(Event)) (*Sidecar, error) {
@@ -99,17 +103,28 @@ func Start(ctx context.Context, opts Options, onEvent func(Event)) (*Sidecar, er
 			return nil, err
 		}
 	}
-	args := []string{"--data", opts.DataDir, "--name", opts.Name}
+	args := []string{"--data", opts.DataDir}
+	if opts.Explore {
+		if opts.Keys != nil {
+			return nil, errors.New("explore mode runs without the team keys")
+		}
+		args = append(args, "--explore")
+		for _, b := range opts.Bootstrap {
+			args = append(args, "--bootstrap", b)
+		}
+	} else {
+		args = append(args, "--name", opts.Name)
+	}
 	if opts.NoRelay {
 		args = append(args, "--no-relay")
 	}
 	if opts.Bind != "" {
 		args = append(args, "--bind", opts.Bind)
 	}
-	if opts.App != "" {
+	if opts.App != "" && !opts.Explore {
 		args = append(args, "--app", opts.App)
 	}
-	if opts.Format != "" {
+	if opts.Format != "" && !opts.Explore {
 		args = append(args, "--format", opts.Format)
 	}
 	var keyLine []byte

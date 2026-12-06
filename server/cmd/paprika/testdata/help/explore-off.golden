@@ -1,0 +1,8 @@
+Desliga o Explorar: o serve sai do tópico em segundos e não volta até um novo aceite.
+
+Uso:
+  paprika explore off [flags]
+
+Opções:
+      --db string   Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help        Mostra a ajuda

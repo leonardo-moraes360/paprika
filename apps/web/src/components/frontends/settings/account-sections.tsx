@@ -10,9 +10,10 @@ import { SecretField } from "@/components/ui/secret-field";
 import { Tag } from "@/components/ui/tag";
 import { TextField } from "@/components/ui/text-field";
 import { copyText } from "@/lib/copy-text";
+import { TwoFactorPairing } from "../_shared";
 import { deviceLabel, initialsOf } from "./model";
 import { Card, useFailureText, useWhen } from "./parts";
-import type { SettingsFailure, SettingsProps } from "./types";
+import type { ComputerSummary, EncryptionSummary, Outcome, SettingsFailure, SettingsProps } from "./types";
 
 type ProfileProps = Pick<SettingsProps, "profileName" | "onRenameProfile" | "deviceFingerprint">;
 
@@ -98,17 +99,35 @@ type SecurityProps = Pick<
   | "onEndSession"
   | "onEndOtherSessions"
   | "onLockNow"
+  | "twoFactor"
+  | "onStartTwoFactor"
+  | "onEnableTwoFactor"
+  | "onDisableTwoFactor"
+  | "encryption"
+  | "onEncrypt"
+  | "onDeletePlainCopy"
+  | "computer"
+  | "onRememberHere"
+  | "onForgetHere"
 > & { now: number };
 
 export function SecuritySection(props: SecurityProps) {
   const id = useId();
   return (
     <div className="flex flex-col gap-4">
+      {props.encryption ? <EncryptionCard id={`${id}-crypto`} encryption={props.encryption} onEncrypt={props.onEncrypt} onDeletePlainCopy={props.onDeletePlainCopy} /> : null}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <PasswordCard id={`${id}-password`} minPassword={props.minPassword} onChangePassword={props.onChangePassword} />
         <div className="flex flex-col gap-4">
           <CodesCard id={`${id}-codes`} left={props.recoveryCodesLeft} total={props.recoveryCodesTotal} onRegenerate={props.onRegenerateCodes} />
-          <TwoFactorCard id={`${id}-2fa`} />
+          <TwoFactorCard
+            id={`${id}-2fa`}
+            on={props.twoFactor}
+            onStart={props.onStartTwoFactor}
+            onEnable={props.onEnableTwoFactor}
+            onDisable={props.onDisableTwoFactor}
+          />
+          {props.computer ? <ComputerCard id={`${id}-computer`} computer={props.computer} onRemember={props.onRememberHere} onForget={props.onForgetHere} /> : null}
         </div>
       </div>
       <SessionsCard id={`${id}-sessions`} {...props} />
@@ -300,13 +319,258 @@ function CodesCard({ id, left, total, onRegenerate }: { id: string; left: number
   );
 }
 
-function TwoFactorCard({ id }: { id: string }) {
+function TwoFactorCard({
+  id,
+  on,
+  onStart,
+  onEnable,
+  onDisable,
+}: {
+  id: string;
+  on?: boolean;
+  onStart: SettingsProps["onStartTwoFactor"];
+  onEnable: SettingsProps["onEnableTwoFactor"];
+  onDisable: SettingsProps["onDisableTwoFactor"];
+}) {
   const { t } = useTranslation();
+  const failureText = useFailureText();
+  const [pairing, setPairing] = useState<{ secret: string; uri: string }>();
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<SettingsFailure>();
+  const run = async (step: () => Promise<Outcome<unknown>>, after?: () => void) => {
+    setPending(true);
+    setFailure(undefined);
+    const result = await step();
+    setPending(false);
+    if (result.ok) after?.();
+    else setFailure(result.failure);
+    return result;
+  };
+  const cancel = () => {
+    setPairing(undefined);
+    setCode("");
+    setFailure(undefined);
+  };
+  const start = () =>
+    run(async () => {
+      const result = await onStart();
+      if (result.ok) setPairing(result.value);
+      return result;
+    });
+  const enable = (event: FormEvent) => {
+    event.preventDefault();
+    if (code.length === 6 && !pending) void run(() => onEnable(code), cancel);
+  };
+  const disable = (event: FormEvent) => {
+    event.preventDefault();
+    if (password && !pending) void run(() => onDisable(password), () => setPassword(""));
+  };
+  const busy = { "data-pending": pending ? "" : undefined, pendingAnnouncement: t("frontends.settings.working") };
+  if (pairing)
+    return (
+      <Card labelledBy={id} title={t("frontends.settings.security.twoFactorSetup")}>
+        <form className="flex flex-col gap-3.5" onSubmit={enable} noValidate>
+          <TwoFactorPairing
+            secret={pairing.secret}
+            uri={pairing.uri}
+            code={code}
+            onCodeChange={setCode}
+            error={failureText(failure)}
+            labels={{
+              qr: t("frontends.settings.security.twoFactorQr"),
+              scan: t("frontends.settings.security.twoFactorScan"),
+              byHand: t("frontends.settings.security.twoFactorByHand"),
+              copy: t("frontends.settings.security.twoFactorCopy"),
+              copied: t("frontends.settings.copied"),
+              code: t("frontends.settings.security.twoFactorCode"),
+              codeHint: t("frontends.settings.security.twoFactorCodeHint"),
+            }}
+          />
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" onClick={cancel}>
+              {t("frontends.settings.cancel")}
+            </Button>
+            <Button size="sm" type="submit" disabled={code.length !== 6 || pending} {...busy}>
+              {t("frontends.settings.security.twoFactorEnable")}
+            </Button>
+          </div>
+        </form>
+      </Card>
+    );
+  const state = on ? <Tag tone="green">{t("frontends.settings.security.twoFactorOn")}</Tag> : <Tag>{t("frontends.settings.security.twoFactorOff")}</Tag>;
   return (
-    <Card labelledBy={id} title={t("frontends.settings.security.twoFactor")} description={t("frontends.settings.security.twoFactorText")}>
-      <div>
-        <Tag>{t("frontends.settings.security.twoFactorSoon")}</Tag>
-      </div>
+    <Card labelledBy={id} title={t("frontends.settings.security.twoFactor")} description={on ? t("frontends.settings.security.twoFactorOnText") : t("frontends.settings.security.twoFactorText")} aside={on === undefined ? null : state}>
+      {on ? (
+        <form className="flex flex-col gap-3" onSubmit={disable} noValidate>
+          <SecretField
+            label={t("frontends.settings.security.twoFactorPassword")}
+            toggleLabel={t("frontends.settings.security.show")}
+            value={password}
+            onValueChange={setPassword}
+            autoComplete="current-password"
+            error={failureText(failure)}
+          />
+          <Button type="submit" variant="destructive" disabled={!password || pending} {...busy}>
+            {t("frontends.settings.security.twoFactorDisable")}
+          </Button>
+        </form>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {failure ? <InlineNotice tone="error">{failureText(failure)}</InlineNotice> : null}
+          <Button variant="secondary" disabled={pending || on === undefined} onClick={() => void start()} {...busy}>
+            {t("frontends.settings.security.twoFactorStart")}
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function EncryptionCard({
+  id,
+  encryption,
+  onEncrypt,
+  onDeletePlainCopy,
+}: {
+  id: string;
+  encryption: EncryptionSummary;
+  onEncrypt: SettingsProps["onEncrypt"];
+  onDeletePlainCopy: SettingsProps["onDeletePlainCopy"];
+}) {
+  const { t } = useTranslation();
+  const failureText = useFailureText();
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<SettingsFailure>();
+  const run = async (step: () => Promise<Outcome>) => {
+    setPending(true);
+    setFailure(undefined);
+    const result = await step();
+    setPending(false);
+    if (result.ok) setPassword("");
+    else setFailure(result.failure);
+  };
+  const encrypt = (event: FormEvent) => {
+    event.preventDefault();
+    if (password && !pending) void run(() => onEncrypt(password));
+  };
+  const plain = encryption.state === "plain";
+  const migrating = encryption.state === "migrating" || (pending && plain);
+  let text = t("frontends.settings.security.cryptoOk");
+  if (plain) text = t("frontends.settings.security.cryptoPlain");
+  else if (encryption.plainCopy) text = t("frontends.settings.security.cryptoCopy", { file: encryption.plainCopy });
+  if (migrating) text = t("frontends.settings.security.cryptoRunning");
+  const busy = { "data-pending": pending ? "" : undefined, pendingAnnouncement: t("frontends.settings.working") };
+  return (
+    <Card
+      labelledBy={id}
+      title={t("frontends.settings.security.crypto")}
+      description={text}
+      aside={<Tag tone={plain ? "yellow" : "green"}>{plain ? t("frontends.settings.security.cryptoPlainTag") : t("frontends.settings.security.cryptoOkTag")}</Tag>}
+    >
+      {plain && encryption.canEncrypt ? (
+        <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={encrypt} noValidate>
+          <SecretField
+            label={t("frontends.settings.security.cryptoPassword")}
+            toggleLabel={t("frontends.settings.security.show")}
+            value={password}
+            onValueChange={setPassword}
+            autoComplete="current-password"
+            error={failureText(failure)}
+            fieldClassName="min-w-0 flex-1"
+          />
+          <Button type="submit" disabled={!password || pending} {...busy}>
+            {t("frontends.settings.security.cryptoEncrypt")}
+          </Button>
+        </form>
+      ) : null}
+      {!plain && encryption.plainCopy ? (
+        <div className="flex flex-col gap-2">
+          {failure ? <InlineNotice tone="error">{failureText(failure)}</InlineNotice> : null}
+          <Button variant="destructive" className="self-start" disabled={pending} onClick={() => void run(onDeletePlainCopy)} {...busy}>
+            {t("frontends.settings.security.cryptoDelete")}
+          </Button>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+function ComputerCard({
+  id,
+  computer,
+  onRemember,
+  onForget,
+}: {
+  id: string;
+  computer: ComputerSummary;
+  onRemember: SettingsProps["onRememberHere"];
+  onForget: SettingsProps["onForgetHere"];
+}) {
+  const { t } = useTranslation();
+  const failureText = useFailureText();
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<SettingsFailure>();
+  const run = async (step: () => Promise<Outcome>) => {
+    setPending(true);
+    setFailure(undefined);
+    const result = await step();
+    setPending(false);
+    if (result.ok) setPassword("");
+    else setFailure(result.failure);
+  };
+  const remember = (event: FormEvent) => {
+    event.preventDefault();
+    if (password && !pending) void run(() => onRemember(password));
+  };
+  const kind = computer.keychain;
+  const none = kind === "none";
+  const keychain = kind === "none" ? "" : t(`frontends.settings.security.keychain.${kind}`);
+  let text = t("frontends.settings.security.computerOff", { keychain });
+  let tag = <Tag>{t("frontends.settings.security.computerOffTag")}</Tag>;
+  if (none) {
+    text = t("frontends.settings.security.computerNone");
+    tag = <Tag tone="yellow">{t("frontends.settings.security.computerNoneTag")}</Tag>;
+  } else if (computer.remembered) {
+    text = t("frontends.settings.security.computerOn", { keychain });
+    tag = <Tag tone="green">{t("frontends.settings.security.computerOnTag")}</Tag>;
+  }
+  const busy = { "data-pending": pending ? "" : undefined, pendingAnnouncement: t("frontends.settings.working") };
+  if (none || computer.remembered)
+    return (
+      <Card labelledBy={id} title={t("frontends.settings.security.computer")} description={text} aside={tag}>
+        <div className="flex flex-col gap-2">
+          {failure ? <InlineNotice tone="error">{failureText(failure)}</InlineNotice> : null}
+          {none ? (
+            <Button variant="secondary" disabled>
+              {t("frontends.settings.security.computerRemember")}
+            </Button>
+          ) : (
+            <Button variant="destructive" disabled={pending} onClick={() => void run(onForget)} {...busy}>
+              {t("frontends.settings.security.computerForget")}
+            </Button>
+          )}
+        </div>
+      </Card>
+    );
+  return (
+    <Card labelledBy={id} title={t("frontends.settings.security.computer")} description={text} aside={tag}>
+      <form className="flex flex-col gap-3" onSubmit={remember} noValidate>
+        <SecretField
+          label={t("frontends.settings.security.computerPassword")}
+          toggleLabel={t("frontends.settings.security.show")}
+          value={password}
+          onValueChange={setPassword}
+          autoComplete="current-password"
+          error={failureText(failure)}
+        />
+        <Button type="submit" variant="secondary" disabled={!password || pending} {...busy}>
+          {t("frontends.settings.security.computerRemember")}
+        </Button>
+      </form>
     </Card>
   );
 }

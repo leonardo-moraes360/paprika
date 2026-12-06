@@ -1,0 +1,14 @@
+Importa um pacote paprika-lib/1: confere a assinatura do publicador e o hash de cada parte,
+recusa conteúdo que buscaria algo fora do documento (imagens em outro servidor, SVG, url() em CSS)
+e só então cria a biblioteca, só leitura, com a versão que o pacote traz. Um pacote de uma biblioteca
+que já veio de fora acrescenta a versão nova quando é assinado pela mesma chave (ou por uma chave
+para a qual ela passou o posto, numa rotação assinada); outra chave só com --accept-new-key.
+Uma biblioteca local nunca é substituída.
+
+Uso:
+  paprika lib import ARQUIVO.paprika-lib [flags]
+
+Opções:
+      --accept-new-key   Aceita uma versão assinada por outra chave, sem rotação da chave anterior (confira com o publicador antes)
+      --db string        Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help             Mostra a ajuda

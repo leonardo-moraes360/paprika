@@ -2,7 +2,7 @@
 
 # Paprika desktop (prototype)
 
-A Tauri 2 shell that starts the `paprika` Go server as a sidecar and opens the web app in a window. This is the prototype from the [desktop spike](../../docs/en-US/research/desktop-tauri.md); the decision is [ADR 0017](../../docs/en-US/adr/0017-desktop-app-tauri.md) (Proposed). It is not part of the pnpm workspace or `pnpm build`; CI builds it only at a release.
+A Tauri 2 shell that starts the `paprika` Go server as a sidecar and opens the web app in a window. This is the prototype from the [desktop spike](../../docs/en-US/research/desktop-tauri.md); the decision is [ADR 0017](../../docs/en-US/adr/0017-desktop-app-tauri.md) (Accepted). It is not part of the pnpm workspace or `pnpm build`; CI builds it only at a release.
 
 ## Build (Linux)
 
@@ -26,7 +26,10 @@ pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage
 - `PAPRIKA_DESKTOP_PATH=/w/<id>` opens a workspace directly.
 
 - The server runs with `--exit-on-stdin-close`: it shuts down cleanly when the shell exits or dies.
-- Access token (PAP-A-178): the shell keeps a random token in `access-token` (mode 0600) in the app data folder, hands it to the server on the first line of stdin (`--token-stdin`) and opens the window with `?token=`, so `/api`, `/ws`, `/mcp` and the app need it. Agents send `Authorization: Bearer <contents of access-token>`.
+- Login (ADR 0021, D3): the server runs with `--login`. The first launch opens the first setup in the window; later launches open the unlock screen. An older plain database goes through the encryption step at the end of the setup (PAP-A-187).
+- Access token (PAP-A-178): the shell keeps a random token in `access-token` (mode 0600) in the app data folder and hands it to the server on the first line of stdin (`--token-stdin`). Agents can send `Authorization: Bearer <contents of access-token>` once the owner has unlocked; per-agent tokens from Settings › Agents are the better choice.
+- The window (PAP-A-189): the second line of stdin (`--desktop-stdin`) carries a secret that is new on every launch, the keychain the OS offers and the remembered key, if any. The window opens with `?desktop=<secret>`, which the server swaps for a cookie, so only the app window can claim the first setup and use **Remember on this computer**. Other browsers on the same computer still need the password.
+- Remember on this computer (PAP-A-189): off by default. When it is on, the vault key lives in the OS keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux) under `org.paprikaspice.desktop` / `vault-key`. The server asks the shell to store or delete it on its stdout (`paprika-desktop/1 {…}` lines) and the shell answers on stdin; the key never goes to disk, the logs or the web page. A remembered key that no longer opens the keystore is deleted and the window asks for the password. On Linux without a Secret Service the option is shown disabled.
 - On Linux without a DRM render node (or with `LIBGL_ALWAYS_SOFTWARE=1`) the window opens with `?transition=simple`, the open transition without View Transitions (F1 in the spike).
 
 Known gaps (F3–F5 in the spike): no `paprika-render` bundled, no updater, no UI for the MCP URL.

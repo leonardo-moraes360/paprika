@@ -2,7 +2,9 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { RecoveryScreen, SetupBusyScreen, SetupCodesScreen, SetupExpiredScreen, SetupProfileScreen, UnlockScreen } from "./auth-screens";
-import { codesFile, countdown, isShownCode, normalizeCode, passwordStrength } from "./model";
+import { codesFile, countdown, isShownCode, normalizeCode, onboardingSteps, passwordStrength } from "./model";
+import { AgentStepScreen, BackupStepScreen, EncryptDoneScreen, EncryptFailedScreen, EncryptStepScreen, TwoFactorCodeScreen, TwoFactorStepScreen } from "./onboarding-screens";
+import type { AuthFailure } from "./types";
 
 const codes = ["7KQ2M-X9D4F-R8T1V-H3NCP", "B5W8Z-0QJ6K-M2R7X-T4YVA", "N3F9C-K1P5H-W7D2Q-G8ZXM", "Q6T4V-R2M8B-Y5K1J-C9WHD", "H8X1Z-D4N7Q-P3V6F-K2BTR", "M2C5Y-W9G3T-J7R4K-X1QNE"];
 
@@ -105,6 +107,30 @@ describe("UnlockScreen", () => {
     expect(await screen.findByText("Wrong password.")).toBeInTheDocument();
   });
 
+  it("offers Remember on this computer only in the desktop app and sends the choice", async () => {
+    const user = userEvent.setup();
+    const onUnlock = vi.fn(() => Promise.resolve(undefined));
+    const { rerender } = render(<UnlockScreen variant="locked" remember={{ keychain: "macos", checked: false, failed: false }} onUnlock={onUnlock} onUseCode={vi.fn()} />);
+    const box = screen.getByRole("checkbox", { name: "Remember on this computer" });
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/macOS Keychain/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Password"), "a long owner password");
+    await user.click(box);
+    expect(box).toBeChecked();
+    expect(box).toHaveAttribute("data-checked");
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    expect(onUnlock).toHaveBeenCalledWith("a long owner password", true);
+    rerender(<UnlockScreen variant="locked" remember={{ keychain: "none", checked: false, failed: true }} onUnlock={onUnlock} onUseCode={vi.fn()} />);
+    expect(screen.getByRole("checkbox", { name: "Remember on this computer" })).toBeDisabled();
+    expect(screen.getByText("The remembered key did not work")).toBeInTheDocument();
+    expect(screen.getByText(/no Secret Service running/)).toBeInTheDocument();
+  });
+
+  it("has no Remember box in a browser", () => {
+    render(<UnlockScreen variant="signin" onUnlock={vi.fn()} onUseCode={vi.fn()} />);
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
   it("counts down a 429 and gives the button back at zero", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -172,5 +198,104 @@ describe("setup states", () => {
     render(<SetupExpiredScreen onReload={onReload} />);
     await user.click(screen.getByRole("button", { name: "I restarted it: reload" }));
     expect(onReload).toHaveBeenCalled();
+  });
+});
+
+const steps = onboardingSteps(true);
+
+describe("onboarding steps", () => {
+  it("adds the optional steps, and the encryption last for an old plain database", () => {
+    expect(onboardingSteps(false)).toEqual(["profile", "codes", "twoFactor", "backup", "agent"]);
+    expect(steps.at(-1)).toBe("encrypt");
+  });
+
+  it("welcomes an old plain database with the migration text and the encrypt step", () => {
+    render(<SetupProfileScreen minPassword={12} steps={steps} variant="migration" onSubmit={vi.fn(() => Promise.resolve(undefined))} />);
+    expect(screen.getByRole("heading", { name: "Protect this Paprika" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Setup steps" }).children).toHaveLength(6);
+    expect(screen.getByText("Encrypt")).toBeInTheDocument();
+  });
+
+  it("turns on two-step verification with six digits, or skips it", async () => {
+    const user = userEvent.setup();
+    const onEnable = vi.fn(() => Promise.resolve<AuthFailure | undefined>({ kind: "wrong-totp" }));
+    const onSkip = vi.fn();
+    render(<TwoFactorStepScreen steps={steps} secret="AAAABBBBCCCCDDDD" uri="otpauth://totp/Paprika:Leonardo" onEnable={onEnable} onSkip={onSkip} />);
+    expect(screen.getByText("AAAA BBBB CCCC DDDD")).toBeInTheDocument();
+    const enable = screen.getByRole("button", { name: "Turn on and continue" });
+    await user.type(screen.getByLabelText("6-digit code"), "48210");
+    expect(enable).toBeDisabled();
+    await user.type(screen.getByLabelText("6-digit code"), "5");
+    await user.click(enable);
+    expect(onEnable).toHaveBeenCalledWith("482105");
+    expect(screen.getByLabelText("6-digit code")).toHaveAccessibleDescription(/Wrong or expired code/);
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(onSkip).toHaveBeenCalled();
+  });
+
+  it("runs the first backup when a destination is set and explains how to set one otherwise", async () => {
+    const user = userEvent.setup();
+    const onRun = vi.fn(() => Promise.resolve(undefined));
+    const { unmount } = render(<BackupStepScreen steps={steps} destination="s3://estudio/paprika" docsUrl="https://example.test" onRun={onRun} onSkip={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Make the first backup" }));
+    expect(onRun).toHaveBeenCalled();
+    unmount();
+    render(<BackupStepScreen steps={steps} docsUrl="https://example.test" onRun={onRun} onSkip={vi.fn()} />);
+    expect(screen.getByRole("link", { name: "How to set it up" })).toHaveAttribute("href", "https://example.test");
+    expect(screen.queryByRole("button", { name: "Make the first backup" })).not.toBeInTheDocument();
+  });
+
+  it("creates the first agent token and shows its configuration once", async () => {
+    const user = userEvent.setup();
+    const onCreate = vi.fn(() => Promise.resolve({ token: "ppk_TESTTOKEN" }));
+    const onFinish = vi.fn();
+    render(<AgentStepScreen steps={steps} mcpUrl="http://127.0.0.1:4777/mcp" onCreate={onCreate} onFinish={onFinish} />);
+    await user.type(screen.getByLabelText("Agent name"), "Claude");
+    await user.click(screen.getByRole("button", { name: "Create the token" }));
+    expect(onCreate).toHaveBeenCalledWith("Claude");
+    expect(screen.getByText(/Bearer ppk_TESTTOKEN/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Finish" }));
+    expect(onFinish).toHaveBeenCalled();
+  });
+
+  it("encrypts, then offers to open the workspaces and delete the plain copy", async () => {
+    const user = userEvent.setup();
+    const onEncrypt = vi.fn();
+    const { unmount } = render(<EncryptStepScreen steps={steps} onEncrypt={onEncrypt} />);
+    await user.click(screen.getByRole("button", { name: "Encrypt now" }));
+    expect(onEncrypt).toHaveBeenCalled();
+    unmount();
+    const onDeleteCopy = vi.fn(() => Promise.resolve(undefined));
+    render(<EncryptDoneScreen plainCopy="paprika.db.plain-20261205T140200Z.bak" importedAgent onOpen={vi.fn()} onDeleteCopy={onDeleteCopy} />);
+    expect(screen.getByText("Agent imported")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete the plain copy" }));
+    expect(onDeleteCopy).toHaveBeenCalled();
+    expect(screen.getByText("Deleted")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete the plain copy" })).not.toBeInTheDocument();
+  });
+
+  it("shows where the migration stopped and that nothing was lost", async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    render(<EncryptFailedScreen error="disk full" onRetry={onRetry} />);
+    expect(screen.getByText("disk full")).toBeInTheDocument();
+    expect(screen.getByText("Nothing was lost")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalled();
+  });
+});
+
+describe("TwoFactorCodeScreen", () => {
+  it("unlocks with the code and offers a recovery code for a lost phone", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn(() => Promise.resolve<AuthFailure | undefined>({ kind: "wrong-totp" }));
+    const onUseCode = vi.fn();
+    render(<TwoFactorCodeScreen onSubmit={onSubmit} onUseCode={onUseCode} />);
+    await user.type(screen.getByLabelText("6-digit code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    expect(onSubmit).toHaveBeenCalledWith("123456");
+    expect(screen.getByLabelText("6-digit code")).toHaveAccessibleDescription(/Wrong or expired code/);
+    await user.click(screen.getByRole("button", { name: "Lost the phone: use a recovery code" }));
+    expect(onUseCode).toHaveBeenCalled();
   });
 });

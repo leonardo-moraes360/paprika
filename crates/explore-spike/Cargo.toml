@@ -1,0 +1,18 @@
+[package]
+name = "paprika-explore-spike"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+description = "PAP-A-166 spike: Explore entries over iroh-gossip and library packages over iroh-blobs, with the Iroh 1.5 that paprika-sync uses. Not shipped."
+publish = false
+
+[dependencies]
+iroh = "1.5"
+iroh-gossip = "0.103"
+iroh-blobs = "0.105"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+n0-future = "*"
+rand = "*"

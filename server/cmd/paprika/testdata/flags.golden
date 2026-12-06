@@ -24,12 +24,71 @@
 [paprika completion zsh]
 --help	-h	bool	"false"
 --no-descriptions	-	bool	"false"
+[paprika explore]
+--help	-h	bool	"false"
+[paprika explore consent]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--i-understand-the-risks	-	bool	"false"
+[paprika explore list]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika explore off]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika explore publish]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--license	-	string	""
+--tags	-	stringSlice	"[]"
+[paprika explore status]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika explore withdraw]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
 [paprika export]
 --db	-	string	"paprika.db"
 --doc	-	string	""
 --help	-h	bool	"false"
 --out	-o	string	""
 --root	-	string	""
+[paprika federation]
+--help	-h	bool	"false"
+[paprika federation block]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika federation consent]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--i-understand-the-risks	-	bool	"false"
+[paprika federation follow]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika federation off]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika federation poll]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika federation publish]
+--author	-	string	""
+--db	-	string	"paprika.db"
+--handle	-	string	""
+--help	-h	bool	"false"
+--license	-	string	""
+[paprika federation status]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika federation unblock]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika federation unfollow]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika federation withdraw]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
 [paprika import]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
@@ -38,6 +97,24 @@
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
 --out	-	string	""
+[paprika lib]
+--help	-h	bool	"false"
+[paprika lib export]
+--author	-	string	""
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--key	-	string	""
+--license	-	string	""
+--out	-o	string	""
+--version	-	int64	"0"
+[paprika lib import]
+--accept-new-key	-	bool	"false"
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika lib rotate-key]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--key	-	string	""
 [paprika list]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
@@ -60,8 +137,10 @@
 --backup-every	-	duration	"24h0m0s"
 --backup-to	-	string	""
 --db	-	string	"paprika.db"
+--desktop-stdin	-	bool	"false"
 --doc	-	string	""
 --exit-on-stdin-close	-	bool	"false"
+--federation-listen	-	string	""
 --help	-h	bool	"false"
 --host	-	string	"127.0.0.1"
 --insecure-no-auth	-	bool	"false"

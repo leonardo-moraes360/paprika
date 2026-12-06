@@ -24,6 +24,13 @@ func fixedEnv(t *testing.T) {
 	t.Setenv("PAPRIKA_BACKUP_TO", "")
 	t.Setenv("PAPRIKA_BACKUP_DIR", "")
 	t.Setenv("USER", "tester")
+	t.Setenv("PAPRIKA_FEDERATION_LISTEN", "")
+	t.Setenv("PAPRIKA_FEDERATION", "")
+	t.Setenv("PAPRIKA_FEDERATION_ALLOW_PRIVATE", "")
+	t.Setenv("PAPRIKA_EXPLORE", "")
+	t.Setenv("PAPRIKA_EXPLORE_BOOTSTRAP", "")
+	t.Setenv("PAPRIKA_EXPLORE_BIND", "")
+	t.Setenv("PAPRIKA_EXPLORE_NO_RELAY", "")
 }
 
 func checkGolden(t *testing.T, name, got string) {
@@ -128,6 +135,9 @@ func recordingHandlers(rec *recorded) handlers {
 		backup:     func(o backupOptions) error { *rec = recorded{"backup", o}; return nil },
 		restore:    func(o restoreOptions) error { *rec = recorded{"restore", o}; return nil },
 		exportKey:  func(o exportKeyOptions) error { *rec = recorded{"export-key", o}; return nil },
+		libExport:  func(o libExportOptions) error { *rec = recorded{"lib export", o}; return nil },
+		libImport:  func(o libImportOptions) error { *rec = recorded{"lib import", o}; return nil },
+		libRotate:  func(o libRotateOptions) error { *rec = recorded{"lib rotate-key", o}; return nil },
 	}
 }
 
@@ -227,6 +237,26 @@ func TestExistingInvocationsParseToTheSameOptions(t *testing.T) {
 			name: "backup export-key",
 			args: []string{"backup", "export-key", "--db", "x.db"},
 			want: recorded{"export-key", exportKeyOptions{DB: "x.db"}},
+		},
+		{
+			name: "lib export",
+			args: []string{"lib", "export", "lib_1", "--db", "x.db", "--version", "2", "-o", "a.paprika-lib", "--license", "MIT", "--author", "Ana", "--key", "k"},
+			want: recorded{"lib export", libExportOptions{DB: "x.db", Library: "lib_1", Version: 2, Out: "a.paprika-lib", License: "MIT", Author: "Ana", Key: "k"}},
+		},
+		{
+			name: "lib import",
+			args: []string{"lib", "import", "a.paprika-lib"},
+			want: recorded{"lib import", libImportOptions{DB: "paprika.db", File: "a.paprika-lib"}},
+		},
+		{
+			name: "lib import accepting a new key",
+			args: []string{"lib", "import", "a.paprika-lib", "--accept-new-key"},
+			want: recorded{"lib import", libImportOptions{DB: "paprika.db", File: "a.paprika-lib", AcceptNewKey: true}},
+		},
+		{
+			name: "lib rotate-key",
+			args: []string{"lib", "rotate-key", "--db", "x.db", "--key", "k"},
+			want: recorded{"lib rotate-key", libRotateOptions{DB: "x.db", Key: "k"}},
 		},
 		{
 			name: "restore",

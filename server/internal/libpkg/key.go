@@ -1,0 +1,142 @@
+package libpkg
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"runtime"
+)
+
+// KeySuffix names the publisher key next to the database: <db>.publisher-key. It moves into the keystore with
+// login (PAP-A-182); until then it is a file only its owner reads.
+const KeySuffix = ".publisher-key"
+
+// ErrKeyMode means the publisher key file can be read by other users of the machine.
+var ErrKeyMode = errors.New("the publisher key can be read by other users: chmod 600 it")
+
+// LoadOrCreateKey reads the ed25519 publisher key at path (PKCS#8 in PEM), or makes one there with mode 0600 when
+// there is none. created says it was made now.
+func LoadOrCreateKey(path string) (key ed25519.PrivateKey, created bool, err error) {
+	key, err = LoadKey(path)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return key, false, err
+	}
+	_, key, err = ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, false, err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, false, err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, false, err
+	}
+	_, werr := f.Write(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	if err := errors.Join(werr, f.Close()); err != nil {
+		_ = os.Remove(path)
+		return nil, false, err
+	}
+	return key, true, nil
+}
+
+// LoadKey reads the ed25519 publisher key at path, refusing a file other users can read.
+func LoadKey(path string) (ed25519.PrivateKey, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		return nil, ErrKeyMode
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	block, _ := pem.Decode(raw)
+	if block == nil || block.Type != "PRIVATE KEY" {
+		return nil, fmt.Errorf("%s: not a PEM private key", path)
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	key, ok := parsed.(ed25519.PrivateKey)
+	if !ok {
+		return nil, fmt.Errorf("%s: the publisher key must be ed25519", path)
+	}
+	return key, nil
+}
+
+// RotationsSuffix names the file next to the publisher key with the chain of rotations that led to it.
+const RotationsSuffix = ".rotations"
+
+// PrevSuffix names where RotateKey keeps the key it replaced.
+const PrevSuffix = ".prev"
+
+// LoadRotations reads the chain of rotations kept next to the key at keyPath; none when the key was never rotated.
+func LoadRotations(keyPath string) ([]Rotation, error) {
+	raw, err := os.ReadFile(keyPath + RotationsSuffix)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var rs []Rotation
+	if err := json.Unmarshal(raw, &rs); err != nil {
+		return nil, fmt.Errorf("%s: %w", keyPath+RotationsSuffix, err)
+	}
+	return rs, nil
+}
+
+// RotateKey replaces the publisher key at keyPath with a new one that the old one hands over to. The old key stays in
+// <key>.prev and the chain grows in <key>.rotations, which every later export carries.
+func RotateKey(keyPath string) (old, next ed25519.PrivateKey, err error) {
+	if old, err = LoadKey(keyPath); err != nil {
+		return nil, nil, err
+	}
+	rs, err := LoadRotations(keyPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(rs) >= maxRotations {
+		return nil, nil, fmt.Errorf("the key was already rotated %d times", maxRotations)
+	}
+	if _, err := os.Stat(keyPath + PrevSuffix); err == nil {
+		if err := os.Remove(keyPath + PrevSuffix); err != nil {
+			return nil, nil, err
+		}
+	}
+	tmp := keyPath + ".next"
+	_ = os.Remove(tmp)
+	next, _, err = LoadOrCreateKey(tmp)
+	if err != nil {
+		return nil, nil, err
+	}
+	rs = append(rs, Rotate(old, next.Public().(ed25519.PublicKey)))
+	chain, err := json.MarshalIndent(rs, "", "  ")
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := os.WriteFile(keyPath+RotationsSuffix+".tmp", chain, 0o600); err != nil {
+		return nil, nil, err
+	}
+	if err := os.Rename(keyPath, keyPath+PrevSuffix); err != nil {
+		return nil, nil, err
+	}
+	if err := os.Rename(tmp, keyPath); err != nil {
+		return nil, nil, err
+	}
+	if err := os.Rename(keyPath+RotationsSuffix+".tmp", keyPath+RotationsSuffix); err != nil {
+		return nil, nil, err
+	}
+	return old, next, nil
+}

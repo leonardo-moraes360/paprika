@@ -59,7 +59,7 @@ This repository uses [toolbelt](https://github.com/leonardo-moraes360/toolbelt) 
 
 ## CLI
 
-The `paprika` binary is built on [Cobra](https://cobra.dev/): one command per subcommand (`serve`, `mcp`, `import`, `export`, `list`, `version`), each with its own flags and `paprika <command> --help`.
+The `paprika` binary is built on [Cobra](https://cobra.dev/): one command per subcommand (`serve`, `mcp`, `import`, `export`, `list`, `backup`, `restore`, `key-file`, `lib`, `version`), each with its own flags and `paprika <command> --help`.
 
 ```bash
 server/bin/paprika --help

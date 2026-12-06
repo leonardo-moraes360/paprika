@@ -86,6 +86,34 @@
       },
       {
         "title": [
+          "Federation",
+          "Federação"
+        ],
+        "src": [
+          "docs/en-US/federation.md",
+          "docs/pt-BR/federacao.md"
+        ],
+        "out": [
+          "federation.html",
+          "federacao.html"
+        ]
+      },
+      {
+        "title": [
+          "Explore",
+          "Explorar"
+        ],
+        "src": [
+          "docs/en-US/explore.md",
+          "docs/pt-BR/explorar.md"
+        ],
+        "out": [
+          "explore.html",
+          "explorar.html"
+        ]
+      },
+      {
+        "title": [
           "Visual verification",
           "Verificação visual"
         ],
