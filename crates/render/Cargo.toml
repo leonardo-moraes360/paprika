@@ -22,7 +22,7 @@ vello = { version = "0.12", default-features = false, features = ["wgpu"] }
 vello_cpu = { version = "0.4", default-features = false, features = ["std", "u8_pipeline", "text"] }
 vello_common = { version = "0.4", default-features = false, features = ["std"] }
 skrifa = { version = "0.50", default-features = false, features = ["std"] }
-wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "webgpu"] }
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "webgpu"] }
 
 tonic = { version = "0.14", optional = true, default-features = false, features = ["transport", "codegen", "router"] }
 tonic-prost = { version = "0.14", optional = true }
