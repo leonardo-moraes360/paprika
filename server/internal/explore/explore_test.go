@@ -168,3 +168,69 @@ func TestExploreRetriesASidecarThatWillNotStart(t *testing.T) {
 		t.Fatal("tries again after the wait")
 	}
 }
+
+func TestExploreBlocklistReachesTheSidecar(t *testing.T) {
+	ctx := context.Background()
+	pub := newNode(t, nil)
+	lib := publishLibrary(t, pub.store)
+	if err := server.PublishToExplore(pub.store.DB(), lib, nil, "MIT"); err != nil {
+		t.Fatal(err)
+	}
+	pub.svc.Tick(ctx)
+	sub := newNode(t, []string{string(pub.svc.Addr())})
+	sub.svc.Tick(ctx)
+	var entries []server.ExploreEntry
+	eventually(t, "the entry on the consumer", func() bool {
+		entries, _ = server.ListExploreEntries(sub.store.DB(), time.Now())
+		return len(entries) == 1
+	})
+
+	// The project's list, offered by default, blocks the publisher.
+	_, listKey, _ := ed25519.GenerateKey(rand.Reader)
+	listURL := "https://lists.example.org/paprika.json"
+	signed, err := server.SignBlocklist(server.Blocklist{Name: "projeto", Issued: time.Now().Unix(),
+		Entries: []server.ExploreBlock{{Kind: server.BlockPublisher, Value: entries[0].Publisher, Reason: "teste"}}}, listKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetched := 0
+	sub.svc.FetchList = func(_ context.Context, url string) ([]byte, error) {
+		fetched++
+		if url != listURL {
+			t.Errorf("fetched %s", url)
+		}
+		return signed, nil
+	}
+	sub.svc.DefaultBlocklists = []server.BlocklistSubscription{{URL: listURL, Key: libpkg.PublisherID(listKey.Public().(ed25519.PublicKey))}}
+	sub.svc.Tick(ctx)
+	if got, _ := server.ListExploreEntries(sub.store.DB(), time.Now()); len(got) != 0 {
+		t.Fatalf("blocked entries leave the index: %v", got)
+	}
+	res, err := sub.svc.side.Call(ctx, map[string]any{"cmd": "entries"})
+	if err != nil || strings.Contains(string(res), lib) {
+		t.Fatalf("the sidecar dropped it too: %s %v", res, err)
+	}
+	sub.svc.Tick(ctx)
+	if fetched != 1 {
+		t.Fatalf("fetched again before a day: %d", fetched)
+	}
+	// Removed by the person, the default list is not offered again.
+	if err := server.UnsubscribeBlocklist(sub.store.DB(), listURL); err != nil {
+		t.Fatal(err)
+	}
+	sub.svc.Tick(ctx)
+	if ls, _ := server.ListBlocklists(sub.store.DB()); len(ls) != 0 {
+		t.Fatalf("offered again: %v", ls)
+	}
+}
+
+func TestBootstrapEnv(t *testing.T) {
+	old := DefaultBootstrap
+	t.Cleanup(func() { DefaultBootstrap = old })
+	DefaultBootstrap = []string{"project"}
+	for env, want := range map[string]string{"": "project", "a b": "a b", "a default": "a project"} {
+		if got := strings.Join(Bootstrap(env), " "); got != want {
+			t.Errorf("%q: %q, want %q", env, got, want)
+		}
+	}
+}

@@ -1,0 +1,9 @@
+O que o bloqueio esconde sai do índice, não é guardado de novo e o nó deste Paprika para de reanunciar.
+
+Uso:
+  paprika explore block publisher|library VALOR [flags]
+
+Opções:
+      --db string       Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help            Mostra a ajuda
+      --reason string   Motivo, para você lembrar (até 200 caracteres)

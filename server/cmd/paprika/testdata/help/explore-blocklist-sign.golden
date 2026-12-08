@@ -1,0 +1,11 @@
+Lê {"name": …, "entries": [{"kind": "publisher"|"library", "value": …, "reason": …}]}, marca a
+hora e grava a lista assinada. Quem assina a lista prende a chave impressa na saída.
+
+Uso:
+  paprika explore blocklist sign ARQUIVO [flags]
+
+Opções:
+      --db string       Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help            Mostra a ajuda
+      --key string      Chave ed25519 (PEM) que assina a lista, obrigatória; use uma chave só para a lista
+  -o, --output string   Arquivo de saída (sem ele, a saída padrão)

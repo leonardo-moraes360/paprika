@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,13 +39,18 @@ type Service struct {
 	Now     func() time.Time
 	// Every is how often the service looks at the consent and the announcements (10 s when zero).
 	Every time.Duration
+	// FetchList fetches a subscribed block list (https only, public addresses). Nil leaves the lists as they are.
+	FetchList func(ctx context.Context, url string) ([]byte, error)
+	// DefaultBlocklists are subscribed once, when Explore first runs; a person can remove them.
+	DefaultBlocklists []server.BlocklistSubscription
 
-	mu        sync.Mutex
-	side      *team.Sidecar
-	neighbors int
-	failures  int
-	retryAt   time.Time
-	prunedAt  time.Time
+	mu         sync.Mutex
+	side       *team.Sidecar
+	neighbors  int
+	failures   int
+	retryAt    time.Time
+	prunedAt   time.Time
+	sentBlocks string // the blocks the running sidecar has, to send them again only when they change
 }
 
 func (s *Service) now() time.Time {
@@ -98,9 +105,16 @@ func (s *Service) Tick(ctx context.Context) {
 		s.stop()
 		return
 	}
+	if err := server.OfferDefaultBlocklists(db, s.DefaultBlocklists, s.now()); err != nil {
+		s.logf("listas de bloqueio padrão: %v", err)
+	}
+	s.refreshBlocklists(ctx, db)
 	side, err := s.ensure(ctx)
 	if err != nil || side == nil {
 		return
+	}
+	if err := s.sendBlocks(ctx, db, side); err != nil {
+		s.logf("bloqueios: %v", err)
 	}
 	ids, err := server.DueExploreAnnouncements(db, s.now())
 	if err != nil {
@@ -151,7 +165,7 @@ func (s *Service) ensure(ctx context.Context) (*team.Sidecar, error) {
 	}
 	s.failures = 0
 	s.mu.Lock()
-	s.side = side
+	s.side, s.sentBlocks = side, ""
 	s.mu.Unlock()
 	s.logf("no tópico como %s", side.ID)
 	return side, nil
@@ -160,7 +174,7 @@ func (s *Service) ensure(ctx context.Context) (*team.Sidecar, error) {
 func (s *Service) stop() {
 	s.mu.Lock()
 	side := s.side
-	s.side, s.neighbors = nil, 0
+	s.side, s.neighbors, s.sentBlocks = nil, 0, ""
 	s.mu.Unlock()
 	if side != nil {
 		side.Close()
@@ -279,4 +293,82 @@ func (s *Service) Fetch(ctx context.Context, ticket, path string, max int64) err
 	}
 	_, err := side.Call(ctx, map[string]any{"cmd": "fetch_blob", "ticket": ticket, "path": path, "max": max})
 	return err
+}
+
+// refreshBlocklists fetches the subscribed lists that are due and applies them.
+func (s *Service) refreshBlocklists(ctx context.Context, db *sql.DB) {
+	if s.FetchList == nil {
+		return
+	}
+	due, err := server.DueBlocklists(db, s.now())
+	if err != nil {
+		s.logf("%v", err)
+		return
+	}
+	for _, l := range due {
+		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		raw, err := s.FetchList(cctx, l.URL)
+		cancel()
+		if err != nil {
+			_ = server.FailBlocklist(db, l.URL, err, s.now())
+			s.logf("lista de bloqueio %s: %v", l.URL, err)
+			continue
+		}
+		got, err := server.ApplyBlocklist(db, l.URL, raw, s.now())
+		if err != nil {
+			s.logf("lista de bloqueio %s: %v", l.URL, err)
+			continue
+		}
+		s.logf("lista de bloqueio %q: %d bloqueios", got.Name, len(got.Entries))
+	}
+}
+
+// sendBlocks hands the blocks to the sidecar when they changed, so it drops what they hide and does not pass it on.
+func (s *Service) sendBlocks(ctx context.Context, db *sql.DB, side *team.Sidecar) error {
+	pubs, libs, err := server.BlockedPublishers(db)
+	if err != nil {
+		return err
+	}
+	sig := strings.Join(pubs, ",") + "|" + strings.Join(libs, ",")
+	s.mu.Lock()
+	same := s.sentBlocks == sig
+	s.mu.Unlock()
+	if same {
+		return nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if _, err := side.Call(cctx, map[string]any{"cmd": "block", "publishers": pubs, "libraries": libs}); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.sentBlocks = sig
+	s.mu.Unlock()
+	return nil
+}
+
+// DefaultBootstrap lists the nodes a new instance joins the topic through: the project's bootstrap node (decision D6
+// of ADR 0020) once it runs. Empty until then; PAPRIKA_EXPLORE_BOOTSTRAP adds or replaces nodes.
+var DefaultBootstrap = []string{}
+
+// DefaultBlocklists lists the block lists subscribed by default: the project's list once it is published. Empty until
+// then.
+var DefaultBlocklists = []server.BlocklistSubscription{}
+
+// Bootstrap resolves PAPRIKA_EXPLORE_BOOTSTRAP: empty means the defaults; otherwise the listed nodes replace them, and
+// the word "default" among them brings the defaults back.
+func Bootstrap(env string) []string {
+	fields := strings.Fields(env)
+	if len(fields) == 0 {
+		return slices.Clone(DefaultBootstrap)
+	}
+	out := []string{}
+	for _, f := range fields {
+		if f == "default" {
+			out = append(out, DefaultBootstrap...)
+		} else {
+			out = append(out, f)
+		}
+	}
+	return out
 }

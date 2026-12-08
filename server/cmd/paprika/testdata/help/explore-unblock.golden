@@ -1,0 +1,8 @@
+Tira um bloqueio seu (os de uma lista saem com a lista)
+
+Uso:
+  paprika explore unblock publisher|library VALOR [flags]
+
+Opções:
+      --db string   Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help        Mostra a ajuda

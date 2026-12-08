@@ -58,6 +58,8 @@ PAPRIKA_TEAM_NAME=Ana docker compose -f compose.yaml -f compose.team.yaml up -d 
 
 `compose.yaml` passes `PAPRIKA_FEDERATION_LISTEN`, `PAPRIKA_FEDERATION_URL` and `PAPRIKA_FEDERATION` to the server, and has an optional `federation-proxy` service (Caddy, `caddy:2.11.9-alpine` pinned by digest) that runs only with `--profile federation` and puts TLS in front of the federation listener (TCP 4778 inside the network, never published on the host; the team's UDP 4778 is another socket). Nothing federates until `docker compose exec paprika /app/paprika federation consent`. Steps and risks: [federation](federation.md).
 
+It also passes `PAPRIKA_EXPLORE` and `PAPRIKA_EXPLORE_BOOTSTRAP` (Explore, off until `paprika explore consent`), and has an optional `explore-node` service, only with `--profile explore-node`: a standing Explore node (`paprika-sync --explore --node`) from the same image, UDP 4779 published, its own volume, no database and no API. Build the image first (`docker compose build`). See [explore](explore.md#running-a-standing-node).
+
 ### Data, port, exposure
 
 - **Data.** The SQLite database is `/data/paprika.db` inside the container (`PAPRIKA_DB`); `/data` is a volume, so documents, tokens and the undo/redo history survive `docker rm` and image upgrades. Back it up with `paprika export` (below) or by copying the volume.

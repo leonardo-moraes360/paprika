@@ -4,7 +4,7 @@
 
 Explore lets Paprika instances find each other's component libraries without a central server: each instance that turns it on joins a public gossip topic over Iroh, announces the libraries its owner chooses as small signed entries, and keeps the entries it hears ([ADR 0020](adr/0020-community-federation.md), section 4). It is **off by default**, separate from [federation](federation.md), and stays off until a person reads what it exposes and turns it on.
 
-This page covers what exists today (PAP-A-171): the gossip node in `paprika-sync`, announcing and withdrawing libraries, and the entries kept locally. Search, block lists and the project's bootstrap node come with PAP-A-172; installing from Explore, the interface and the MCP tools with PAP-A-173 to PAP-A-175.
+This page covers what exists today: the gossip node in `paprika-sync`, announcing and withdrawing libraries, the entries kept locally (PAP-A-171), searching them, blocking and signed block lists, and running a standing node (PAP-A-172). Installing from Explore, the interface and the MCP tools come with PAP-A-173 to PAP-A-175.
 
 ## What it exposes
 
@@ -28,22 +28,47 @@ This page covers what exists today (PAP-A-171): the gossip node in `paprika-sync
 Other commands:
 - `paprika explore status` shows whether it is on, the consent, the libraries you announce and how many entries this instance holds.
 - `paprika explore list` lists the entries heard on the topic that have not expired.
+- `paprika explore search botões --tag ui` searches them (see below).
 - `paprika explore withdraw <library id>` stops announcing a library; entries that already left expire within 7 days.
+
+## Searching
+
+`paprika explore search [words…] [--tag T] [--limit N]` searches the entries this instance heard and that have not expired. Words match as prefixes, without accents, in the name, the description and the tags; the name weighs most. Without words it lists the newest first. The index (SQLite FTS5) is local: searching sends nothing anywhere and works offline.
+
+## Blocking
+
+- `paprika explore block publisher ed25519:… [--reason …]` hides everything a publisher key signs; `paprika explore block library ed25519:…/<library id>` hides one library. What a block hides leaves the index at once, is not stored again, and this instance's node stops announcing it to others. `unblock` lifts one of your blocks; `blocks` lists them all.
+- **Signed block lists** let someone you trust keep blocks for you. `paprika explore blocklist add https://… --key ed25519:…` subscribes to a list pinned to the key that signs it. `serve` fetches it at once and every 24 hours, over https from public addresses only, and refuses a list signed by another key, tampered with, or older than the one it holds (so a stale copy cannot lift blocks). `blocklist list` shows each list, when it came and its last error; `blocklist remove` drops a list and its blocks; your own blocks stay.
+- To publish a list: write `{"name": "…", "entries": [{"kind": "publisher", "value": "ed25519:…", "reason": "spam"}]}` and sign it with a key kept for the list, `paprika explore blocklist sign list.json --key list.pem -o list.signed.json`. Publish the file over https and give people its URL and the key printed by the command.
+- The project's list is subscribed by default once it is published, and can be removed; it is not offered again after that. It does not exist yet.
+- A block works on this instance: gossip itself still carries a message past a node for a moment, but a blocked entry is never stored, searched, shown or announced again here.
 
 ## Joining the topic
 
-A node only hears what its neighbours pass on, so it must reach at least one node already on the topic. Until the project's bootstrap node exists (PAP-A-172), set `PAPRIKA_EXPLORE_BOOTSTRAP` to one or more node ids (or addresses as JSON), separated by spaces. Other settings:
+A node only hears what its neighbours pass on, so it must reach at least one node already on the topic. The built-in list will hold the project's bootstrap node once it runs (it is empty today). `PAPRIKA_EXPLORE_BOOTSTRAP` replaces the list with one or more node ids (or addresses as JSON), separated by spaces; the word `default` among them keeps the built-in ones. Other settings:
 
 | Variable | Meaning |
 | --- | --- |
 | `PAPRIKA_EXPLORE` | `off` locks Explore off |
-| `PAPRIKA_EXPLORE_BOOTSTRAP` | Nodes to join through, separated by spaces |
+| `PAPRIKA_EXPLORE_BOOTSTRAP` | Nodes to join through, separated by spaces, in place of the built-in list (`default` keeps it) |
 | `PAPRIKA_EXPLORE_BIND` | Local UDP address of the sidecar (default: any) |
 | `PAPRIKA_EXPLORE_NO_RELAY` | `1` turns off Iroh's relays (direct connections only; the IP is always seen) |
+
+## Running a standing node
+
+A standing node holds and passes on entries for everyone, so a newcomer has somewhere to join and entries outlive their authors' downtime. It is what the project's bootstrap node runs, and anyone can run one:
+
+```bash
+paprika-sync --explore --node --data /var/lib/paprika-explore --bind 0.0.0.0:4779
+```
+
+It prints its address once (`{"t":"ready","mode":"explore-node","id":…,"addr":…}`), the value others put in `PAPRIKA_EXPLORE_BOOTSTRAP`, keeps its key and entries in `--data`, and stops on SIGINT or SIGTERM. It has no database, canvas or API; its only port is Iroh's UDP. In Docker: `docker compose build && docker compose --profile explore-node up -d explore-node` (UDP 4779 published), then `docker compose logs explore-node` for the address.
 
 ## How it works
 
 - **Topic.** The SHA-256 of `paprika/explore/1`, over `iroh-gossip`.
 - **Entry.** JSON with the fields above, the time and an expiry (at most 30 days, 7 by default). The signature is ed25519 over `paprika-explore/1\n` followed by the entry's bytes, so a signature made for anything else does not verify.
 - **Persistence.** Each node keeps the entries it heard (in the sidecar and in SQLite, table `explore_entries`), sends a sample of them to new neighbours and again every hour. Only the newest version of each (publisher, library) is kept. Expired entries are removed every hour.
+- **Search.** SQLite FTS5 over `explore_entries` (migration 13), kept in step by triggers; expired and blocked entries never show.
+- **Blocks.** Signed lists use the domain `paprika-blocklist/1\n` and the same ed25519 key format; the server hands the current blocks to the sidecar, which drops what they hide.
 - **Packages.** Over `iroh-blobs` by ticket. Whoever fetches checks the package's signature and that its publisher is the key that signed the entry.

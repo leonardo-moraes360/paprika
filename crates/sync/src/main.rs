@@ -9,12 +9,12 @@ use paprika_sync::node::{Config, KeyInput, Node};
 use paprika_sync::proto::{APP_VERSION, FORMAT_VERSION};
 
 fn usage() -> &'static str {
-    "usage: paprika-sync --data DIR [--name NAME] [--no-relay] [--bind ADDR] [--app SEMVER] [--format paprika/N] [--key-stdin]\n       paprika-sync --explore --data DIR [--no-relay] [--bind ADDR] [--bootstrap PEER]..."
+    "usage: paprika-sync --data DIR [--name NAME] [--no-relay] [--bind ADDR] [--app SEMVER] [--format paprika/N] [--key-stdin]\n       paprika-sync --explore --data DIR [--no-relay] [--bind ADDR] [--bootstrap PEER]... [--node]"
 }
 
 enum Mode {
     Team(Config, bool),
-    Explore(explore::Config),
+    Explore(explore::Config, bool),
 }
 
 fn parse_args() -> Result<Mode> {
@@ -27,6 +27,7 @@ fn parse_args() -> Result<Mode> {
     let mut key_stdin = false;
     let mut explore = false;
     let mut bootstrap = vec![];
+    let mut serve_node = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -39,6 +40,7 @@ fn parse_args() -> Result<Mode> {
             "--key-stdin" => key_stdin = true,
             "--explore" => explore = true,
             "--bootstrap" => bootstrap.push(args.next().unwrap_or_default()),
+            "--node" => serve_node = true,
             "--version" => {
                 println!("paprika-sync {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
@@ -57,12 +59,18 @@ fn parse_args() -> Result<Mode> {
         if key_stdin {
             bail!("--explore runs without the team keys");
         }
-        return Ok(Mode::Explore(explore::Config {
-            data,
-            relay,
-            bind,
-            bootstrap,
-        }));
+        return Ok(Mode::Explore(
+            explore::Config {
+                data,
+                relay,
+                bind,
+                bootstrap,
+            },
+            serve_node,
+        ));
+    }
+    if serve_node {
+        bail!("--node is for --explore");
     }
     if !bootstrap.is_empty() {
         bail!("--bootstrap is for --explore");
@@ -86,7 +94,8 @@ fn parse_args() -> Result<Mode> {
 async fn main() -> Result<()> {
     let (mut cfg, key_stdin) = match parse_args()? {
         Mode::Team(cfg, key_stdin) => (cfg, key_stdin),
-        Mode::Explore(cfg) => return run_explore(cfg).await,
+        Mode::Explore(cfg, true) => return run_explore_node(cfg).await,
+        Mode::Explore(cfg, false) => return run_explore(cfg).await,
     };
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     if key_stdin {
@@ -141,6 +150,48 @@ async fn main() -> Result<()> {
     let _ = out_tx.send(Value::Null);
     let _ = writer.await;
     Ok(())
+}
+
+/// A standing explore node (`--explore --node`), as the project's bootstrap node runs: no stdio protocol, it holds and
+/// relays entries until SIGINT or SIGTERM. It prints the ready line once, so the operator can publish its address, and
+/// writes warnings to stderr.
+async fn run_explore_node(cfg: explore::Config) -> Result<()> {
+    let (out_tx, mut out_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let node = ExploreNode::start(cfg, out_tx).await?;
+    println!(
+        "{}",
+        json!({"t": "ready", "mode": "explore-node", "id": node.id().to_string(), "addr": node.addr()})
+    );
+    loop {
+        tokio::select! {
+            Some(v) = out_rx.recv() => {
+                match v.get("t").and_then(Value::as_str) {
+                    Some("warn") => eprintln!("{}", v.get("message").and_then(Value::as_str).unwrap_or_default()),
+                    Some("neighbors") => eprintln!("neighbors: {}", v.get("count").unwrap_or(&Value::Null)),
+                    _ => {}
+                }
+            }
+            _ = tokio::signal::ctrl_c() => break,
+            _ = terminated() => break,
+        }
+    }
+    node.shutdown().await;
+    Ok(())
+}
+
+#[cfg(unix)]
+async fn terminated() {
+    match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        Ok(mut s) => {
+            s.recv().await;
+        }
+        Err(_) => std::future::pending().await,
+    }
+}
+
+#[cfg(not(unix))]
+async fn terminated() {
+    std::future::pending::<()>().await
 }
 
 /// Explore mode: the same stdio protocol (one JSON object per line, `reply` per command, events with `t`) over an
