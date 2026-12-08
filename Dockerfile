@@ -35,7 +35,7 @@ ADD --checksum=sha256:43abf6e720fb7bc53c591b0862605c7d323d0a9d2dd33bcac07b062e13
     https://registry.npmjs.org/pnpm/-/pnpm-${PNPM_VERSION}.tgz /pnpm.tgz
 
 # ------------------------------------------------------------------ WASM renderer (crates/render)
-FROM rust:1.100-slim-trixie@sha256:3b199fd6db7d709274df56565b8f4003f9e30d7bfcff9d53148c86053b7855e2 AS wasm
+FROM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS wasm
 ARG WASM_BINDGEN_VERSION=0.2.130
 RUN --mount=type=bind,from=wasm-bindgen-tgz,source=/wasm-bindgen.tgz,target=/tmp/wasm-bindgen.tgz \
     tar -xzf /tmp/wasm-bindgen.tgz -C /usr/local/bin --strip-components=1 \
@@ -65,7 +65,7 @@ RUN touch src/lib.rs \
 # ------------------------------------------------------------------ team sync sidecar (crates/sync)
 # Static musl binary, so it needs no libc next to it (ADR 0004). Symbols stripped and build paths
 # remapped through cargo's environment, so crates/sync/Cargo.toml stays as it is.
-FROM rust:1.100-slim-trixie@sha256:3b199fd6db7d709274df56565b8f4003f9e30d7bfcff9d53148c86053b7855e2 AS sync
+FROM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS sync
 ENV CARGO_PROFILE_RELEASE_STRIP=symbols \
     RUSTFLAGS="--remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/src=/src"
 # hadolint ignore=DL3008
@@ -87,7 +87,7 @@ RUN touch src/lib.rs src/main.rs \
 # ------------------------------------------------------------------ render sidecar (crates/render, ADR 0012)
 # paprika-render: the vello_cpu painter behind an internal gRPC API on a Unix socket. Static musl
 # binary like paprika-sync; build.rs compiles proto/render/v1/render.proto with protox (no protoc).
-FROM rust:1.100-slim-trixie@sha256:3b199fd6db7d709274df56565b8f4003f9e30d7bfcff9d53148c86053b7855e2 AS render
+FROM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS render
 ENV CARGO_PROFILE_RELEASE_STRIP=symbols \
     RUSTFLAGS="--remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/src=/src"
 # hadolint ignore=DL3008
