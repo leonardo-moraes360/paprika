@@ -215,11 +215,11 @@ await rpc("initialize", {
 const ws = await call("list_workspaces", {});
 const list = ws.workspaces ?? ws;
 const existing = (Array.isArray(list) ? list : []).find((w) => /PAP-B-052|i18n/i.test(w.name ?? ""));
-if (existing) await call("open_workspace", { id: existing.id });
+if (existing) await call("manage_workspace", { action: "open", id: existing.id });
 else {
   const created = await call("create_workspace", { name: "PAP-B-052 i18n" });
   const id = created.workspace?.id ?? created.id;
-  await call("open_workspace", { id });
+  await call("manage_workspace", { action: "open", id });
 }
 
 const page = await call("create_page", { name: "PAP-B-052" });

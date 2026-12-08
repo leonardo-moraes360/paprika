@@ -29,11 +29,31 @@ export function toneFor(actor: string, given: Readonly<Record<string, AgentColor
   return tones[distance % tones.length]!;
 }
 
-const readTools = new Set(["get_nodes", "find_nodes", "get_document_outline", "get_design_guide", "path_info", "render_screenshot", "lint_design", "export_code", "get_history", "list_workspaces", "get_selection", "export_image"]);
+const readTools = new Set([
+  "get_nodes",
+  "find_nodes",
+  "get_document_outline",
+  "get_design_guide",
+  "path_info",
+  "propose_tokens",
+  "analyze_image",
+  "compare_reference",
+  "search_components",
+  "wait_for_pins",
+  "render_screenshot",
+  "lint_design",
+  "export_code",
+  "export_image",
+  "export_sprite",
+  "preview_animation",
+  "get_history",
+  "list_workspaces",
+  "get_selection",
+]);
 
 /** The tool says whether the agent is reading or writing (the same rule as the old app). */
 export function toolActivity(tool: string): AgentActivity {
-  return readTools.has(tool) || /^(get_|find_|list_|lint_|export_|render_)/.test(tool) ? "reading" : "writing";
+  return readTools.has(tool) || /^(get_|find_|list_|lint_|export_|render_|search_)/.test(tool) ? "reading" : "writing";
 }
 
 type NodeMap = Record<string, { parentId?: string | null; type: string } | undefined>;

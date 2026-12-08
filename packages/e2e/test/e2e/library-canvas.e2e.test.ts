@@ -216,7 +216,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: biblioteca aberta no canvas (ADR 000
     await expect.poll(() => dialog.count(), POLL).toBe(0);
     await expect.poll(() => page.getByText("Marca Paprika atualizada para a v2").count(), POLL).toBe(1);
     await expect.poll(() => page.getByRole("region", { name: "Marca Paprika · v2" }).count(), POLL).toBe(1);
-    const ups = structured(await agent.callTool({ name: "get_library_updates", arguments: { workspaceId: ws } })).libraries;
+    const ups = structured(await agent.callTool({ name: "list_libraries", arguments: { includeUpdates: true, workspaceId: ws } })).updates;
     expect(ups[0]).toMatchObject({ libraryId: lib, current: 2 });
     await page.close();
   }, 60_000);

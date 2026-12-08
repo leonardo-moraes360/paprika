@@ -1,0 +1,264 @@
+package server
+
+import (
+	"context"
+	"encoding/base64"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+)
+
+func TestLegacyAliasesHiddenFromToolsListAndAllWork(t *testing.T) {
+	m, s, dir := importImageSetup(t)
+	ctx := context.Background()
+
+	expectedAliases := []string{
+		"show_all", "unlock_all",
+		"align_nodes", "distribute_nodes",
+		"wrap_nodes", "ungroup_nodes",
+		"undo", "redo",
+		"create_folder", "rename_folder",
+		"open_workspace", "rename_workspace", "move_workspace", "archive_workspace", "unarchive_workspace",
+		"claim_pin", "reply_pin", "resolve_pin", "update_pin",
+		"detach_instance", "detach_tokens",
+		"place_reference", "preview_animation", "get_library_updates",
+	}
+	if len(m.aliases) != len(expectedAliases) {
+		t.Fatalf("registered %d aliases, want %d", len(m.aliases), len(expectedAliases))
+	}
+	listed := map[string]bool{}
+	for _, tl := range mcpContract.Tools {
+		listed[tl.(*jsonv.Object).Str("name")] = true
+	}
+	for _, name := range expectedAliases {
+		if _, inTools := m.tools[name]; inTools {
+			t.Errorf("alias %q must not be registered in m.tools", name)
+		}
+		if listed[name] {
+			t.Errorf("alias %q must not be advertised in tools/list", name)
+		}
+		if !m.hasTool(name) {
+			t.Errorf("m.hasTool(%q) = false, want true", name)
+		}
+	}
+
+	// Setup scene for node/group/arrange/reveal/detach/undo/redo aliases.
+	callText(t, m, "set_tokens", obj("tokens", obj("brand", "#112233")))
+	callText(t, m, "create_nodes", obj("nodes", []any{
+		obj("type", "frame", "id", "screen", "width", 300.0, "height", 200.0, "children", []any{
+			obj("type", "rect", "id", "a", "x", 10.0, "y", 20.0, "width", 40.0, "height", 20.0, "fill", "$brand"),
+			obj("type", "rect", "id", "b", "x", 80.0, "y", 50.0, "width", 20.0, "height", 40.0),
+			obj("type", "rect", "id", "c", "x", 160.0, "y", 10.0, "width", 30.0, "height", 10.0, "visible", false, "locked", true),
+		}),
+	}))
+
+	// show_all, unlock_all, reveal_nodes(all)
+	if out, isErr := callText(t, m, "show_all", obj()); isErr || !strings.Contains(out, `"c"`) {
+		t.Fatalf("show_all: %v %s", isErr, out)
+	}
+	if out, isErr := callText(t, m, "unlock_all", obj()); isErr || core.GetNode(s.Doc(), "c").Bool("locked") {
+		t.Fatalf("unlock_all: %v %s", isErr, out)
+	}
+
+	// align_nodes, distribute_nodes
+	if out, isErr := callText(t, m, "align_nodes", obj("ids", []any{"a", "b", "c"}, "edge", "left")); isErr {
+		t.Fatalf("align_nodes: %s", out)
+	}
+	if out, isErr := callText(t, m, "distribute_nodes", obj("ids", []any{"a", "b", "c"}, "axis", "vertical")); isErr {
+		t.Fatalf("distribute_nodes: %s", out)
+	}
+
+	// wrap_nodes, group_nodes, ungroup_nodes
+	if out, isErr := callText(t, m, "wrap_nodes", obj("ids", []any{"a", "b"}, "id", "wf")); isErr || !strings.Contains(out, `"frame": "wf"`) {
+		t.Fatalf("wrap_nodes: %v %s", isErr, out)
+	}
+	if out, isErr := callText(t, m, "group_nodes", obj("ids", []any{"a", "b"}, "id", "g1")); isErr {
+		t.Fatalf("group_nodes: %s", out)
+	}
+	if out, isErr := callText(t, m, "ungroup_nodes", obj("ids", []any{"g1"})); isErr {
+		t.Fatalf("ungroup_nodes: %s", out)
+	}
+
+	// undo, redo via both legacy Handle and modern HandleModern
+	if res := m.Handle(ctx, obj("jsonrpc", "2.0", "id", 1.0, "method", "tools/call", "params", obj("name", "undo"))); res.Obj("error") != nil || res.Obj("result").Bool("isError") {
+		t.Fatalf("legacy Handle undo: %s", jsonv.Stringify(res, ""))
+	}
+	modernRedo, code := m.HandleModern(ctx, obj(
+		"jsonrpc", "2.0", "id", 2.0, "method", "tools/call",
+		"params", obj("name", "redo", "_meta", obj(metaProtocolVersion, "2026-07-28", metaClientCapabilities, obj())),
+	))
+	if code != 200 || modernRedo.Obj("error") != nil || modernRedo.Obj("result").Bool("isError") {
+		t.Fatalf("modern HandleModern redo: %d %s", code, jsonv.Stringify(modernRedo, ""))
+	}
+
+	// detach_tokens, detach_instance
+	if out, isErr := callText(t, m, "detach_tokens", obj("ids", []any{"a"})); isErr {
+		t.Fatalf("detach_tokens: %s", out)
+	}
+	callText(t, m, "create_component", obj("id", "wf"))
+	callText(t, m, "create_instance", obj("componentId", "wf", "id", "inst1"))
+	if out, isErr := callText(t, m, "detach_instance", obj("ids", []any{"inst1"})); isErr {
+		t.Fatalf("detach_instance: %s", out)
+	}
+
+	// place_reference
+	if r := m.CallTool(ctx, "place_reference", obj("src", filepath.Join(dir, "pixel.png"), "frameId", "screen"), true); r.Bool("isError") {
+		t.Fatalf("place_reference: %s", jsonv.Stringify(r, ""))
+	}
+
+	// preview_animation
+	sp := newSprite(t, m, "frames", 2.0)
+	if r := m.CallTool(ctx, "preview_animation", obj("id", sp.Str("spriteId")), true); r.Bool("isError") {
+		t.Fatalf("preview_animation: %s", jsonv.Stringify(r, ""))
+	}
+
+	// create_folder, rename_folder
+	fRes := m.CallTool(ctx, "create_folder", obj("name", "Alpha"), true)
+	if fRes.Bool("isError") {
+		t.Fatalf("create_folder: %s", jsonv.Stringify(fRes, ""))
+	}
+	fid := fRes.Obj("structuredContent").Obj("folder").Str("id")
+	if r := m.CallTool(ctx, "rename_folder", obj("id", fid, "name", "Beta"), true); r.Bool("isError") {
+		t.Fatalf("rename_folder: %s", jsonv.Stringify(r, ""))
+	}
+
+	// open_workspace, rename_workspace, move_workspace, archive_workspace, unarchive_workspace
+	w2 := m.CallTool(ctx, "create_workspace", obj("name", "Two"), true).Obj("structuredContent").Obj("workspace").Str("id")
+	for _, tc := range []struct {
+		tool string
+		args *jsonv.Object
+	}{
+		{"open_workspace", obj("id", w2)},
+		{"rename_workspace", obj("id", w2, "name", "Two Renamed")},
+		{"move_workspace", obj("id", w2, "folderId", fid)},
+		{"archive_workspace", obj("id", w2)},
+		{"unarchive_workspace", obj("id", w2)},
+	} {
+		if r := m.CallTool(ctx, tc.tool, tc.args, true); r.Bool("isError") {
+			t.Fatalf("%s: %s", tc.tool, jsonv.Stringify(r, ""))
+		}
+	}
+
+	// claim_pin, reply_pin, update_pin, resolve_pin
+	mainWS := s.DocID()
+	p, err := s.CreatePin(mainWS, NewPin{Text: "check it"}, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := m.CallTool(ctx, "claim_pin", obj("id", p.ID), true); r.Bool("isError") {
+		t.Fatalf("claim_pin: %s", jsonv.Stringify(r, ""))
+	}
+	if r := m.CallTool(ctx, "reply_pin", obj("id", p.ID, "text", "working"), true); r.Bool("isError") {
+		t.Fatalf("reply_pin: %s", jsonv.Stringify(r, ""))
+	}
+	if r := m.CallTool(ctx, "update_pin", obj("id", p.ID, "nodeId", "a"), true); r.Bool("isError") {
+		t.Fatalf("update_pin: %s", jsonv.Stringify(r, ""))
+	}
+	if r := m.CallTool(ctx, "resolve_pin", obj("id", p.ID, "reply", "done"), true); r.Bool("isError") {
+		t.Fatalf("resolve_pin: %s", jsonv.Stringify(r, ""))
+	}
+
+	// get_library_updates
+	if r := m.CallTool(ctx, "get_library_updates", obj(), true); r.Bool("isError") || r.Obj("structuredContent").Arr("libraries") == nil {
+		t.Fatalf("get_library_updates: %s", jsonv.Stringify(r, ""))
+	}
+}
+
+func TestWithOpenPinsOnlyOnDocumentWrites(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	ctx := context.Background()
+
+	// Create a library with a published component so we can test library tools too.
+	lib := m.CallTool(ctx, "create_library", obj("name", "UI Kit"), true).Obj("structuredContent").Obj("library").Str("id")
+	callText(t, m, "create_nodes", obj("workspaceId", lib, "nodes", []any{obj("type", "frame", "id", "btn", "width", 80.0, "height", 32.0)}))
+	callText(t, m, "create_component", obj("workspaceId", lib, "id", "btn"))
+
+	// Create an open pin in the active workspace AND in the library.
+	if _, err := s.CreatePin("", NewPin{Text: "fix spacing"}, "user"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreatePin(lib, NewPin{Text: "lib pin"}, "user"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Non-document-write tools carrying "version" MUST NOT get openPins injected.
+	for _, tc := range []struct {
+		tool string
+		args *jsonv.Object
+	}{
+		{"get_design_system", obj()},
+		{"publish_library", obj("libraryId", lib)},
+		{"get_component", obj("libraryId", lib, "key", "btn")},
+		{"load_library", obj("libraryId", lib)},
+		{"manage_workspace", obj("action", "open", "id", s.DocID())},
+	} {
+		r := m.CallTool(ctx, tc.tool, tc.args, true)
+		if r.Bool("isError") {
+			t.Fatalf("%s failed: %s", tc.tool, jsonv.Stringify(r, ""))
+		}
+		if sc := r.Obj("structuredContent"); sc != nil && sc.Has("openPins") {
+			t.Errorf("%s must not carry openPins, got %s", tc.tool, jsonv.Stringify(sc, ""))
+		}
+	}
+
+	// Actual document writes (which call stamp -> changes) DO carry openPins.
+	w := m.CallTool(ctx, "create_nodes", obj("nodes", []any{obj("type", "rect", "id", "r1", "width", 10.0, "height", 10.0)}), true)
+	if w.Bool("isError") || w.Obj("structuredContent").Num("openPins") != 1 {
+		t.Fatalf("create_nodes should carry openPins=1, got %s", jsonv.Stringify(w, ""))
+	}
+}
+
+func TestLegacyToolsListCursorAndUXFixes(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	ctx := context.Background()
+
+	// Legacy tools/list cursor check.
+	bad := m.Handle(ctx, obj("jsonrpc", "2.0", "id", 1.0, "method", "tools/list", "params", obj("cursor", "page2")))
+	if bad.Obj("error") == nil || bad.Obj("error").Num("code") != codeInvalidParams {
+		t.Fatalf("non-empty cursor should fail -32602: %s", jsonv.Stringify(bad, ""))
+	}
+	badType := m.Handle(ctx, obj("jsonrpc", "2.0", "id", 2.0, "method", "tools/list", "params", obj("cursor", 123.0)))
+	if badType.Obj("error") == nil || badType.Obj("error").Num("code") != codeInvalidParams {
+		t.Fatalf("non-string cursor should fail -32602: %s", jsonv.Stringify(badType, ""))
+	}
+	emptyCursor := m.Handle(ctx, obj("jsonrpc", "2.0", "id", 3.0, "method", "tools/list", "params", obj("cursor", "")))
+	if emptyCursor.Obj("error") != nil {
+		t.Fatalf("empty cursor should succeed: %s", jsonv.Stringify(emptyCursor, ""))
+	}
+
+	// #278: get_design_guide accepts and ignores optional workspaceId.
+	if _, isErr := callText(t, m, "get_design_guide", obj("workspaceId", "any-id")); isErr {
+		t.Fatal("get_design_guide should accept optional workspaceId")
+	}
+
+	// #247: set_workspace_cover accepts workspaceId as alias for id.
+	png1x1 := base64.StdEncoding.EncodeToString(core.EncodePNG(1, 1, []byte{255, 0, 0, 255}))
+	if out, isErr := callText(t, m, "set_workspace_cover", obj("workspaceId", s.DocID(), "image", png1x1)); isErr {
+		t.Fatalf("set_workspace_cover with workspaceId failed: %s", out)
+	}
+	if _, isErr := callText(t, m, "set_workspace_cover", obj("clear", true)); !isErr {
+		t.Fatal("set_workspace_cover without id or workspaceId should fail")
+	}
+
+	// reveal_nodes kind="all" reveals both hidden and locked nodes in one step.
+	callText(t, m, "create_nodes", obj("nodes", []any{
+		obj("type", "rect", "id", "h1", "visible", false),
+		obj("type", "rect", "id", "l1", "locked", true),
+		obj("type", "rect", "id", "b1", "visible", false, "locked", true),
+	}))
+	rev := m.CallTool(ctx, "reveal_nodes", obj("kind", "all"), true)
+	if rev.Bool("isError") {
+		t.Fatalf("reveal_nodes all: %s", jsonv.Stringify(rev, ""))
+	}
+	if ids := rev.Obj("structuredContent").Strings("ids"); len(ids) != 3 {
+		t.Fatalf("reveal_nodes all ids = %v, want 3 unique ids", ids)
+	}
+	if !core.GetNode(s.Doc(), "h1").Bool("visible") || core.GetNode(s.Doc(), "l1").Bool("locked") || !core.GetNode(s.Doc(), "b1").Bool("visible") || core.GetNode(s.Doc(), "b1").Bool("locked") {
+		t.Fatal("reveal_nodes all did not clear hidden and locked")
+	}
+}

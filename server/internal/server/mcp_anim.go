@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"strconv"
 	"strings"
@@ -149,173 +148,113 @@ func defaultPreviewScale(gw, gh int) int {
 	return max(1, min(16, (64+side-1)/side))
 }
 
-func registerAnimTools(k spriteToolKit) {
-	k.add("preview_animation", z.Object(
-		z.Field{Name: "id", Schema: z.String().Min(1)},
-		z.Field{Name: "tag", Schema: z.Optional(z.String().Min(1).Max(100))},
-		z.Field{Name: "scale", Schema: z.Optional(z.Int().Min(1).Max(64))},
-		z.Field{Name: "columns", Schema: z.Optional(z.Int().Min(1).Max(64))},
-		z.Field{Name: "playOrder", Schema: z.Default(z.Bool(), true)},
-		z.Field{Name: "showRig", Schema: z.Optional(z.Bool())},
-		z.Field{Name: "onion", Schema: onionFieldSchema()},
-		z.Field{Name: "path", Schema: z.Optional(z.String().Min(1).Max(500))},
-		workspaceID(),
-	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
-		doc, err := k.docOf(a)
-		if err != nil {
-			return nil, err
-		}
-		sprite, err := spriteOf(doc, a.Str("id"))
-		if err != nil {
-			return nil, err
-		}
-		id := sprite.Str("id")
-		tag := a.Str("tag")
-		seq, err := core.SpritePlaySequence(doc, id, tag)
-		if err != nil {
-			return nil, err
-		}
-		onion, err := parseOnionArg(a)
-		if err != nil {
-			return nil, err
-		}
-		gw, gh := int(sprite.Num("gridWidth")), int(sprite.Num("gridHeight"))
-		scale := int(a.Num("scale"))
-		if scale == 0 {
-			scale = defaultPreviewScale(gw, gh)
-		}
-		showRig := sprite.Obj("rig") != nil && len(sprite.Obj("rig").Arr("bones")) > 0
-		if a.Has("showRig") {
-			showRig = a.Bool("showRig")
-		}
-		playOrder := a.Bool("playOrder")
-		base := spriteBaseName(sprite.Str("name"))
-		res, err := export.ExportSprite(doc, id, base, export.SpriteOptions{
-			Format:    export.SpriteFilmstrip,
-			Tag:       tag,
-			Scale:     scale,
-			Columns:   int(a.Num("columns")),
-			PlayOrder: playOrder,
-			ShowRig:   showRig,
-			Onion:     onion,
-		})
-		if err != nil {
-			return nil, err
-		}
+func addSpriteAuditDetails(doc *core.Document, sprite *core.Node, tag string, playOrder, showRig bool, scale int, onion *core.SpriteOnionOptions, res export.SpriteResult, sc *jsonv.Object) (string, error) {
+	id := sprite.Str("id")
+	seq, err := core.SpritePlaySequence(doc, id, tag)
+	if err != nil {
+		return "", err
+	}
 
-		// Compute deterministic temporal audit diagnostics along the inspected sequence (ADR 0024).
-		audit, err := core.SpriteAuditAnimation(doc, id, core.SpriteAuditOptions{
-			Tag:       tag,
-			PlayOrder: &playOrder,
-		})
-		if err != nil {
-			return nil, err
-		}
-		auditObj := audit.ToObject()
-		framesToCheck := audit.Frames
-
-		// Summarize all tags on the sprite.
-		tagsOut := []any{}
-		for _, raw := range sprite.Arr("tags") {
-			t, ok := raw.(*jsonv.Object)
-			if !ok {
-				continue
-			}
-			ts, err := core.SpritePlaySequence(doc, id, t.Str("name"))
-			if err != nil {
-				continue
-			}
-			seqArr := make([]any, len(ts.Frames))
-			for i, f := range ts.Frames {
-				seqArr[i] = float64(f)
-			}
-			to := jsonv.NewObject(
-				"name", t.Str("name"),
-				"from", t.Num("from"),
-				"to", t.Num("to"),
-				"direction", ts.Tag.Direction,
-				"loop", ts.Loop,
-				"totalDurationMs", float64(ts.TotalDurationMs),
-				"fps", ts.FPS,
-				"sequence", seqArr,
-			)
-			if ts.Repeat != nil {
-				to.Set("repeat", float64(*ts.Repeat))
-			}
-			tagsOut = append(tagsOut, to)
-		}
-
-		framesOut := auditObj.Arr("frames")
-		staticTransitions := auditObj.Arr("staticTransitions")
-		loopSeamVal, _ := auditObj.Get("loopSeam")
-		sc := jsonv.NewObject(
-			"spriteId", id,
-			"width", float64(res.Width),
-			"height", float64(res.Height),
-			"scale", float64(scale),
-			"frames", framesOut,
-			"frameCount", float64(len(framesToCheck)),
-			"totalDurationMs", float64(seq.TotalDurationMs),
-			"fps", seq.FPS,
-			"loop", seq.Loop,
-			"playOrder", playOrder,
-			"showRig", showRig,
-			"tags", tagsOut,
-			"staticTransitions", staticTransitions,
-			"clippedEdges", auditObj.Arr("clippedEdges"),
-			"pivotDrift", auditObj.Obj("pivotDrift"),
-			"areaStability", auditObj.Obj("areaStability"),
-			"paletteFlicker", auditObj.Obj("paletteFlicker"),
-			"loopSeam", loopSeamVal,
-		)
-		if seq.Repeat != nil {
-			sc.Set("repeat", float64(*seq.Repeat))
-		}
-		if tag != "" {
-			sc.Set("tag", tag)
-		}
-		if onion != nil {
-			sc.Set("onion", onionSummaryObject(onion))
-		}
-		if rig := sprite.Obj("rig"); rig != nil && len(rig.Arr("bones")) > 0 {
-			posed := 0
-			if p := rig.Obj("poses"); p != nil {
-				posed = p.Len()
-			}
-			sc.Set("rig", jsonv.NewObject("bones", float64(len(rig.Arr("bones"))), "posedFrames", float64(posed)))
-		}
-
-		pngData := res.Files[0].Data
-		summary := fmt.Sprintf("filmstrip: %d frame(s), %dms total (%.4g fps), %d×%d px (scale %d×)", len(framesToCheck), seq.TotalDurationMs, seq.FPS, res.Width, res.Height, scale)
-		if tag != "" {
-			summary += fmt.Sprintf(", tag %q", tag)
-		}
-		if len(staticTransitions) > 0 {
-			summary += fmt.Sprintf(", %d static transition(s)", len(staticTransitions))
-		}
-		if len(audit.ClippedEdges) > 0 {
-			summary += fmt.Sprintf(", %d clipped frame(s)", len(audit.ClippedEdges))
-		}
-		if audit.PaletteFlicker.OscillatingPixels > 0 {
-			summary += fmt.Sprintf(", %d flickering pixel(s)", audit.PaletteFlicker.OscillatingPixels)
-		}
-		if audit.PivotDrift.BaseYRange > 0 {
-			summary += fmt.Sprintf(", baseY drift %d px", audit.PivotDrift.BaseYRange)
-		}
-		if rel := a.Str("path"); rel != "" {
-			abs, err := writeScreenshot(k.dbPath(), rel, pngData)
-			if err != nil {
-				return nil, err
-			}
-			sc.Set("path", abs)
-			return jsonv.NewObject("content", []any{jsonv.NewObject("type", "text", "text", summary+"\nsaved: "+abs)}, "structuredContent", sc), nil
-		}
-		return jsonv.NewObject("content", []any{
-			jsonv.NewObject("type", "image", "data", base64.StdEncoding.EncodeToString(pngData), "mimeType", "image/png"),
-			jsonv.NewObject("type", "text", "text", summary),
-		}, "structuredContent", sc), nil
+	// Compute deterministic temporal audit diagnostics along the inspected sequence.
+	audit, err := core.SpriteAuditAnimation(doc, id, core.SpriteAuditOptions{
+		Tag:       tag,
+		PlayOrder: &playOrder,
 	})
+	if err != nil {
+		return "", err
+	}
+	auditObj := audit.ToObject()
+	framesToCheck := audit.Frames
+	staticTransitions := auditObj.Arr("staticTransitions")
+	loopSeamVal, _ := auditObj.Get("loopSeam")
 
+	tagsOut := []any{}
+	for _, raw := range sprite.Arr("tags") {
+		t, ok := raw.(*jsonv.Object)
+		if !ok {
+			continue
+		}
+		ts, err := core.SpritePlaySequence(doc, id, t.Str("name"))
+		if err != nil {
+			continue
+		}
+		seqArr := make([]any, len(ts.Frames))
+		for i, f := range ts.Frames {
+			seqArr[i] = float64(f)
+		}
+		to := jsonv.NewObject(
+			"name", t.Str("name"),
+			"from", t.Num("from"),
+			"to", t.Num("to"),
+			"direction", ts.Tag.Direction,
+			"loop", ts.Loop,
+			"totalDurationMs", float64(ts.TotalDurationMs),
+			"fps", ts.FPS,
+			"sequence", seqArr,
+		)
+		if ts.Repeat != nil {
+			to.Set("repeat", float64(*ts.Repeat))
+		}
+		tagsOut = append(tagsOut, to)
+	}
+
+	seqOut := make([]any, len(framesToCheck))
+	for i, f := range framesToCheck {
+		seqOut[i] = float64(f)
+	}
+	sc.Set("spriteId", id)
+	sc.Set("scale", float64(scale))
+	sc.Set("sequence", seqOut)
+	sc.Set("frameCount", float64(len(framesToCheck)))
+	sc.Set("totalDurationMs", float64(seq.TotalDurationMs))
+	sc.Set("fps", seq.FPS)
+	sc.Set("loop", seq.Loop)
+	sc.Set("playOrder", playOrder)
+	sc.Set("showRig", showRig)
+	sc.Set("tags", tagsOut)
+	sc.Set("staticTransitions", staticTransitions)
+	sc.Set("clippedEdges", auditObj.Arr("clippedEdges"))
+	sc.Set("pivotDrift", auditObj.Obj("pivotDrift"))
+	sc.Set("areaStability", auditObj.Obj("areaStability"))
+	sc.Set("paletteFlicker", auditObj.Obj("paletteFlicker"))
+	sc.Set("loopSeam", loopSeamVal)
+	if seq.Repeat != nil {
+		sc.Set("repeat", float64(*seq.Repeat))
+	}
+	if tag != "" {
+		sc.Set("tag", tag)
+	}
+	if onion != nil {
+		sc.Set("onion", onionSummaryObject(onion))
+	}
+	if rig := sprite.Obj("rig"); rig != nil && len(rig.Arr("bones")) > 0 {
+		posed := 0
+		if p := rig.Obj("poses"); p != nil {
+			posed = p.Len()
+		}
+		sc.Set("rig", jsonv.NewObject("bones", float64(len(rig.Arr("bones"))), "posedFrames", float64(posed)))
+	}
+
+	summary := fmt.Sprintf("filmstrip: %d frame(s), %dms total (%.4g fps), %d×%d px (scale %d×)", len(framesToCheck), seq.TotalDurationMs, seq.FPS, res.Width, res.Height, scale)
+	if tag != "" {
+		summary += fmt.Sprintf(", tag %q", tag)
+	}
+	if len(staticTransitions) > 0 {
+		summary += fmt.Sprintf(", %d static transition(s)", len(staticTransitions))
+	}
+	if len(audit.ClippedEdges) > 0 {
+		summary += fmt.Sprintf(", %d clipped frame(s)", len(audit.ClippedEdges))
+	}
+	if audit.PaletteFlicker.OscillatingPixels > 0 {
+		summary += fmt.Sprintf(", %d flickering pixel(s)", audit.PaletteFlicker.OscillatingPixels)
+	}
+	if audit.PivotDrift.BaseYRange > 0 {
+		summary += fmt.Sprintf(", baseY drift %d px", audit.PivotDrift.BaseYRange)
+	}
+	return summary, nil
+}
+
+func registerSpriteAnimTools(k spriteToolKit) {
 	k.add("reframe_sprite", z.Object(
 		z.Field{Name: "id", Schema: z.String().Min(1)},
 		z.Field{Name: "scale", Schema: z.Optional(z.Number().Min(1).Max(3))},
