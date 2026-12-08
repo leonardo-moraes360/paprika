@@ -55,6 +55,7 @@ describe("infra files run everything", () => {
   const infraFiles = [
     ".github/workflows/ci.yml",
     ".github/scripts/ci-plan.mjs",
+    ".github/codeql/codeql-config.yml",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
@@ -127,7 +128,7 @@ describe("each area selects its jobs", () => {
     assert.equal(p.rust, false);
   });
 
-  it("packages/e2e runs both suites but no unit test and no fixture check", () => {
+  it("packages/e2e runs both suites but no unit test, fixture check or CodeQL", () => {
     const p = plan(["packages/e2e/test/api.test.ts"]);
     assert.equal(p.unit, false);
     assert.equal(p.ts, true);
@@ -135,7 +136,8 @@ describe("each area selects its jobs", () => {
     assert.equal(p.golden, false);
     assert.equal(p.go, false);
     assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }, { suite: "api" }]);
-    assert.deepEqual(JSON.parse(p.codeql_matrix), ["javascript-typescript"]);
+    assert.equal(p.codeql, false);
+    assert.deepEqual(JSON.parse(p.codeql_matrix), []);
   });
 
   it("the removed TypeScript server path is no longer an area", () => {
