@@ -461,7 +461,14 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
         if (fromCache === message.id) fromCache = null;
         const result = applyDelta(current.doc, message, owned);
         current = record(current, result.doc, message, result.created, touchedNodes(result.doc, result));
-        if (message.loaded && current.loadedPages !== null) current = { ...current, loadedPages: message.loaded };
+        // A delta only carries `loaded` when the server is tracking this connection in partial-page mode (including a resume from a
+        // full-document cache whose `loadedPages` was `null`): adopt it whenever the tab opted into partial pages, so `ensurePage`
+        // asks for pages created afterwards instead of assuming every page is loaded.
+        if (message.loaded && pagesEnabled) {
+          const loaded = message.loaded;
+          const loadingPages = current.loadingPages.length === 0 ? current.loadingPages : current.loadingPages.filter((id) => !loaded.includes(id));
+          current = { ...current, loadedPages: loaded, loadingPages };
+        }
       }
       // Who is where: every presence of the frame, in order, in the same update as the document (one commit per region, not one per message).
       if (presences.length > 0) {

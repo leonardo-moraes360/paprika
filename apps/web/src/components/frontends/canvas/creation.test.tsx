@@ -123,6 +123,20 @@ describe("drawing a node with a creation tool", () => {
     expect(t.getByTestId("shape-text-editor")).toHaveFocus();
   });
 
+  it("keeps a freshly created shape's pending text editor open across an unrelated document update", async () => {
+    const t = mount({ tool: "diamond" });
+    fireEvent.pointerDown(t.viewport, { button: 0, ...t.at(700, 450), pointerId: 1 });
+    fireEvent.pointerUp(window, { ...t.at(700, 450), pointerId: 1 });
+    await flush();
+    // An unrelated change arrives before the new shape's own delta flushes.
+    const { doc: interim } = applyOps(everyKindDocument(), [{ op: "update", id: "home", props: { name: "Home updated" } } as unknown as Op]);
+    act(() => t.feed.update({ doc: interim }));
+    await flush();
+    const { doc } = applyOps(interim, ops(t.onApply));
+    act(() => t.feed.update({ doc }));
+    expect(t.getByTestId("shape-text-editor")).toHaveFocus();
+  });
+
   it("puts the node in the frame under the pointer, in that frame's coordinates", async () => {
     const t = mount({ tool: "ellipse" });
     // `home` is at (100, 80) on the page; the pointer is on it at (150, 120).

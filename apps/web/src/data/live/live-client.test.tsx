@@ -1039,6 +1039,27 @@ describe("pages (ADR 0008)", () => {
     expect(rig.client.store.state.doc?.nodes.r1).toBeUndefined();
   });
 
+  it("a delta with loaded switches a full document into partial mode so subsequent pages are requested", async () => {
+    const rig = createLiveRig();
+    const socket = await rig.connect();
+    rig.deliver(docMessage(paged() as never, 1));
+    expect(rig.client.store.state.loadedPages).toBeNull();
+    rig.deliver(deltaMessage(paged() as never, 2, { loaded: ["p1"] }));
+    expect(rig.client.store.state.loadedPages).toEqual(["p1"]);
+    rig.client.showPage("p2");
+    expect(socket.sentOf("page")).toEqual([{ type: "page", pageId: "p2", reqId: expect.any(String) }]);
+  });
+
+  it("a tab that opts out ignores loaded on deltas and never asks for pages", async () => {
+    const rig = createLiveRig({ pages: false });
+    const socket = await rig.connect();
+    rig.deliver(docMessage(paged() as never, 1));
+    rig.deliver(deltaMessage(paged() as never, 2, { loaded: ["p1"] }));
+    expect(rig.client.store.state.loadedPages).toBeNull();
+    rig.client.showPage("p2");
+    expect(socket.sentOf("page")).toHaveLength(0);
+  });
+
   it("loadPageOf asks the server for the page of a node the tab does not hold", async () => {
     const rig = createLiveRig();
     const socket = await rig.connect();
