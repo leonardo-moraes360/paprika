@@ -4,6 +4,7 @@ import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect, type NetConnectOpts } from "node:net";
+import { deflateSync } from "node:zlib";
 import WebSocket from "ws";
 import { chromium, type Browser, type Page } from "playwright";
 import { startServer, repoRoot, type ExternalServer } from "../harness.js";
@@ -14,7 +15,7 @@ import { BUDGETS } from "./budgets.js";
 import { evaluate, table, writeReport, type Result } from "./report.js";
 import { buildWorstCase, type WorstCase } from "./synthetic.js";
 import { instrument, longTasks, cdpDelta, mcp, measureFrames, median, percentile } from "./helpers.js";
-import { applyOps, createDocument, encodeCel, frameComposer, spriteOnionRaster, spriteRaster } from "@paprika/core";
+import { applyOps, createDocument, encodeCel, frameComposer, interpolateRigOps, reframeSpriteOps, spriteAuditAnimation, spriteOnionRaster, spriteRaster } from "@paprika/core";
 
 const hasWeb = existsSync(webDist);
 const log = (m: string) => {
@@ -258,11 +259,46 @@ describe("perf: worst-case document", () => {
       spriteRaster(rigDoc, "rspr", f);
       rigScrub.push(performance.now() - t);
     }
+    const rotRigDoc = applyOps(rigDoc, [
+      { op: "update", id: "rspr", props: { rig: { bones: rigBones, poses: rigPoses, rotationFilter: "rotsprite" } } } as never,
+    ]).doc;
+    const rotRigScrub: number[] = [];
+    for (let f = 0; f < 24; f++) {
+      const t = performance.now();
+      spriteRaster(rotRigDoc, "rspr", f);
+      rotRigScrub.push(performance.now() - t);
+    }
     const onionScrub: number[] = [];
     for (let f = 0; f < 24; f++) {
       const t = performance.now();
       spriteOnionRaster(doc, "spr", f, { before: 2, after: 2, opacity: 0.35, tint: true });
       onionScrub.push(performance.now() - t);
+    }
+    const auditRuns: number[] = [];
+    for (let r = 0; r < 3; r++) {
+      const t = performance.now();
+      spriteAuditAnimation(doc, "spr");
+      auditRuns.push(performance.now() - t);
+    }
+    const reframeRuns: number[] = [];
+    for (let r = 0; r < 5; r++) {
+      const t = performance.now();
+      reframeSpriteOps(doc, "spr", { scale: 1.5, anchor: "bottom" });
+      reframeRuns.push(performance.now() - t);
+    }
+    const interpRuns: number[] = [];
+    for (let r = 0; r < 5; r++) {
+      const t = performance.now();
+      interpolateRigOps(rigDoc, "rspr", {
+        keyframes: {
+          "0": { b0: { rotation: 0 }, b1: { rotation: 10 } },
+          "12": { b0: { dy: -4, rotation: 40 }, b1: { rotation: -20 } },
+        },
+        easing: "ease-in-out",
+        loop: true,
+        lockBones: ["b7"],
+      });
+      interpRuns.push(performance.now() - t);
     }
     const starts: number[] = [];
     const moves: number[] = [];
@@ -311,13 +347,69 @@ describe("perf: worst-case document", () => {
       const undo: number[] = [];
       for (let i = 0; i < 3; i++) undo.push((await mcp(srv.url, "undo", {})).ms);
       ws.close();
+
+      // Worst-case pixelate benchmark: 8-frame 256×256 sheet (2048×256 PNG, 4× upscaled 64×64 art -> auto_grid + shared 24-color OKLab palette).
+      const encodePerfPng = (w: number, h: number) => {
+        const raw = Buffer.alloc((w * 3 + 1) * h);
+        for (let y = 0; y < h; y++) {
+          const by = y >> 2;
+          const rowOff = y * (w * 3 + 1) + 1;
+          for (let x = 0; x < w; x++) {
+            const f = x >> 8;
+            const bx = (x & 255) >> 2;
+            const o = rowOff + x * 3;
+            raw[o] = ((bx * 29 + by * 13 + f * 3) & 255);
+            raw[o + 1] = ((bx * 11 + by * 37 + f * 5) & 255);
+            raw[o + 2] = ((bx * 7 + by * 19 + f * 2) & 255);
+          }
+        }
+        const crc = (buf: Buffer) => {
+          let c = ~0;
+          for (const byte of buf) {
+            c ^= byte;
+            for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
+          }
+          return ~c >>> 0;
+        };
+        const chunk = (type: string, data: Buffer) => {
+          const head = Buffer.alloc(8);
+          head.writeUInt32BE(data.length, 0);
+          head.write(type, 4, "latin1");
+          const tail = Buffer.alloc(4);
+          tail.writeUInt32BE(crc(Buffer.concat([head.subarray(4), data])), 0);
+          return Buffer.concat([head, data, tail]);
+        };
+        const ihdr = Buffer.alloc(13);
+        ihdr.writeUInt32BE(w, 0);
+        ihdr.writeUInt32BE(h, 4);
+        ihdr.set([8, 2, 0, 0, 0], 8);
+        return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+      };
+      const pixSheet = encodePerfPng(2048, 256);
+      const pixelateRuns: number[] = [];
+      for (let r = 0; r < 3; r++) {
+        const t = performance.now();
+        const resp = await fetch(`${srv.url}/api/sprite/import?name=PerfSheet.png&pixelate=auto_grid&sliceWidth=256&sliceHeight=256&maxColors=24&sharedPalette=true`, {
+          method: "POST",
+          body: new Uint8Array(pixSheet),
+        });
+        if (!resp.ok) throw new Error(`pixelate perf failed: ${resp.status} ${await resp.text()}`);
+        await resp.json();
+        pixelateRuns.push(performance.now() - t);
+      }
+
       const strokeMs = median(stroke.slice(1));
       const strokeBytes = median(bytes.slice(1));
-      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), rigScrubMedianMs: median(rigScrub), rigScrubP95Ms: percentile(rigScrub, 0.95), onionMedianMs: median(onionScrub), onionP95Ms: percentile(onionScrub, 0.95), strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95), recolorMs: recolor, recolorWsBytes: recolorBytes };
+      notes.sprite = { scrubMedianMs: median(scrub), scrubP95Ms: percentile(scrub, 0.95), rigScrubMedianMs: median(rigScrub), rigScrubP95Ms: percentile(rigScrub, 0.95), rotSpriteMedianMs: median(rotRigScrub), rotSpriteP95Ms: percentile(rotRigScrub, 0.95), onionMedianMs: median(onionScrub), onionP95Ms: percentile(onionScrub, 0.95), auditMs: auditRuns, reframeMs: reframeRuns, interpMs: interpRuns, pixelateMs: pixelateRuns, strokeMs: stroke, strokeWsBytes: bytes, undoMs: undo, layerChars: JSON.stringify(layers[0]!.cels).length, previewStartMs: starts, previewMoveP95Ms: percentile(moves, 0.95), recolorMs: recolor, recolorWsBytes: recolorBytes };
       assertWithinBudgets([
         record("spriteScrubFrameMs", percentile(scrub, 0.95)),
         record("spriteRigScrubFrameMs", percentile(rigScrub, 0.95)),
+        record("spriteRotSpriteFrameMs", percentile(rotRigScrub, 0.95)),
         record("spriteOnionFrameMs", percentile(onionScrub, 0.95)),
+        record("spriteAuditMs", median(auditRuns)),
+        record("spriteReframeMs", median(reframeRuns)),
+        record("spriteRigInterpolateMs", median(interpRuns)),
+        record("spritePixelateMs", median(pixelateRuns)),
         record("spriteStrokeMs", strokeMs),
         record("spriteStrokeWsBytes", strokeBytes),
         record("spritePreviewStartMs", median(starts.slice(1))),

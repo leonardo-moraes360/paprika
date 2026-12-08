@@ -47,6 +47,7 @@ func spriteRigSchema() z.Schema {
 	return z.Object(
 		z.Field{Name: "bones", Schema: z.Default(z.Array(spriteBoneSchema()).Max(SpriteMaxBones), []any{})},
 		z.Field{Name: "poses", Schema: z.Default(z.Record(spriteFrameKeySchema, z.Record(BoneIDSchema, spriteBonePoseSchema())), jsonv.NewObject())},
+		z.Field{Name: "rotationFilter", Schema: z.Optional(z.Enum("nearest", "rotsprite"))},
 	)
 }
 

@@ -214,7 +214,7 @@ describe("API: MCP", () => {
         "rename_workspace", "render_screenshot", "resize_image", "analyze_image", "compare_reference", "fit_to_reference", "trace_image", "propose_tokens", "set_assets", "set_tokens", "get_design_system", "set_design_rules", "set_workspace_cover", "unarchive_workspace", "undo", "ungroup_nodes", "update_nodes",
         "duplicate_nodes",
         "create_sprite", "paint_pixels", "get_pixels", "set_palette", "edit_frames", "export_sprite", "import_sprite",
-        "set_rig", "pose_rig", "get_rig", "bake_rig", "preview_animation",
+        "set_rig", "pose_rig", "get_rig", "bake_rig", "interpolate_rig", "preview_animation", "reframe_sprite",
         "claim_pin", "list_pins", "reply_pin", "resolve_pin", "update_pin", "wait_for_pins",
         "create_library", "list_libraries", "publish_library", "search_components", "get_component",
         "load_library", "unload_library", "get_library_updates", "update_library",
@@ -1695,6 +1695,48 @@ describe("API: MCP", () => {
     const bakedF1 = (await call(client, "get_pixels", { id: spriteId, frame: 1 })) as WithStruct;
     expect(bakedF1.structuredContent.rows).toEqual(liveRows1);
 
+    // Undo bake and verify interpolate_rig with lockBones (fixed-arm) + easing (ADR 0024)
+    await call(client, "undo", {});
+    const interp = (await call(client, "interpolate_rig", {
+      id: spriteId,
+      keyframes: {
+        "0": { root: { rotation: 0 } },
+        "2": { root: { rotation: 40 } },
+      },
+      easing: "linear",
+      lockBones: ["arm"],
+    })) as WithStruct;
+    expect(interp.isError, textOf(interp)).toBeFalsy();
+    expect(interp.structuredContent).toMatchObject({
+      spriteId,
+      keyframeIndices: [0, 2],
+      interpolatedFrames: [1],
+      touchedFrames: [0, 1, 2],
+    });
+    const world1 = (interp.structuredContent.worldPoses as Record<string, { id: string; rotation: number }[]>)["1"]!;
+    expect(world1.find((b) => b.id === "root")?.rotation).toBe(20);
+    expect(world1.find((b) => b.id === "arm")?.rotation).toBe(0);
+
+    // Switch rig to RotSprite, verify live === baked, then test postOutline + smear + cleanupOrphans (ADR 0024)
+    const setRot = (await call(client, "set_rig", { id: spriteId, rotationFilter: "rotsprite" })) as WithStruct;
+    expect(setRot.isError, textOf(setRot)).toBeFalsy();
+    expect(setRot.structuredContent.rotationFilter).toBe("rotsprite");
+    const liveRotF1 = (await call(client, "get_pixels", { id: spriteId, frame: 1 })) as WithStruct;
+    const bakedRot = (await call(client, "bake_rig", { id: spriteId })) as WithStruct;
+    expect(bakedRot.isError, textOf(bakedRot)).toBeFalsy();
+    const bakedRotF1 = (await call(client, "get_pixels", { id: spriteId, frame: 1 })) as WithStruct;
+    expect(bakedRotF1.structuredContent.rows).toEqual(liveRotF1.structuredContent.rows);
+    await call(client, "undo", {});
+    const bakedPost = (await call(client, "bake_rig", {
+      id: spriteId,
+      cleanupOrphans: true,
+      postOutline: { color: "#ff0000", connectivity: 4 },
+      smear: [{ boneId: "arm", color: "#00ff00", thickness: 1, frames: [1, 2] }],
+    })) as WithStruct;
+    expect(bakedPost.isError, textOf(bakedPost)).toBeFalsy();
+    expect(typeof bakedPost.structuredContent.outlineLayerId).toBe("string");
+    expect(typeof bakedPost.structuredContent.smearLayerId).toBe("string");
+
     await call(client, "delete_nodes", { ids: [spriteId] });
   });
 
@@ -1741,7 +1783,33 @@ describe("API: MCP", () => {
       showRig: true,
     });
     expect(prev.structuredContent.staticTransitions).toEqual([{ step: 1, fromFrame: 0, toFrame: 1 }]);
+    expect(prev.structuredContent.clippedEdges).toEqual([]);
+    expect(prev.structuredContent.pivotDrift).toMatchObject({ baseYMin: 2, baseYMax: 2, baseYRange: 0, maxCenterStep: 2 });
+    expect(prev.structuredContent.areaStability).toMatchObject({ emptyFrames: [], minArea: 2, maxArea: 2, areaRatio: 1, heightRatio: 1 });
+    expect(prev.structuredContent.paletteFlicker).toMatchObject({ oscillatingPixels: 0, singleFrameColorCount: 0 });
+    expect(prev.structuredContent.loopSeam).toMatchObject({ fromFrame: 1, toFrame: 0, changedPixels: 0, changedRatio: 0 });
     expect(prev.content.some((b) => b.type === "image" && b.mimeType === "image/png")).toBe(true);
+
+    // Reframe sprite with scale + anchor shifts cels & FK root bone in one undo step (ADR 0024)
+    const reframed = (await call(client, "reframe_sprite", { id: spriteId, scale: 1.5, anchor: "bottom" })) as WithStruct;
+    expect(reframed.isError, textOf(reframed)).toBeFalsy();
+    expect(reframed.structuredContent).toMatchObject({
+      spriteId,
+      oldWidth: 8,
+      oldHeight: 8,
+      newWidth: 12,
+      newHeight: 12,
+      offsetX: 2,
+      offsetY: 4,
+      shiftedRootBones: ["root"],
+      croppedPixels: 0,
+    });
+    const reframedRig = (await call(client, "get_rig", { id: spriteId })) as WithStruct;
+    expect((reframedRig.structuredContent.bones as { x: number; y: number }[])[0]).toMatchObject({ x: 4, y: 6 });
+    const badCrop = await call(client, "reframe_sprite", { id: spriteId, gridWidth: 4, gridHeight: 4, anchor: "top-left" });
+    expect(badCrop.isError).toBe(true);
+    expect(textOf(badCrop)).toContain("allowCrop: true");
+    await call(client, "undo", {});
 
     const godot = (await call(client, "export_sprite", { id: spriteId, format: "sheet", json: "godot", scale: 2 })) as WithStruct;
     expect(godot.isError, textOf(godot)).toBeFalsy();
@@ -1795,6 +1863,55 @@ describe("API: MCP", () => {
     expect(outside.isError).toBe(true);
     expect(textOf(outside)).toContain("1 image color not in the palette: #0000ff");
     await call(client, "delete_nodes", { ids });
+  });
+
+  it("pixel art: import_sprite com pixelate (auto_grid + sharedPalette OKLab) via MCP e HTTP /api/sprite/import (ADR 0024)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const pal: [number, number, number][] = [
+      [24, 20, 37],
+      [228, 59, 68],
+      [254, 174, 52],
+      [99, 199, 77],
+      [0, 149, 233],
+    ];
+    // 2 frames of 12x12 pixel art upscaled 4x -> 96x48 PNG sheet
+    const png = encodePng(96, 48, (x, y) => {
+      const f = Math.floor(x / 48);
+      const bx = Math.floor((x % 48) / 4);
+      const by = Math.floor(y / 4);
+      const base = bx === 0 || bx === 11 || by === 0 || by === 11 ? pal[0]! : pal[1 + ((Math.floor(bx / 2) + Math.floor(by / 2) + f) % 4)]!;
+      return [Math.min(255, base[0] + f * 2), base[1], base[2]];
+    });
+    const dataUrl = `data:image/png;base64,${png.toString("base64")}`;
+    const imported = (await call(client, "import_sprite", {
+      src: dataUrl,
+      name: "PixelatedSheet",
+      slice: { width: 48, height: 48 },
+      pixelate: { mode: "auto_grid", maxColors: 6, sharedPalette: true, cleanAlpha: true },
+    })) as WithStruct;
+    expect(imported.isError, textOf(imported)).toBeFalsy();
+    expect(imported.structuredContent).toMatchObject({
+      gridWidth: 12,
+      gridHeight: 12,
+      frames: 2,
+      colorMode: "indexed",
+      pixelate: { mode: "auto_grid", targetWidth: 12, targetHeight: 12, detectedStepX: 4, detectedStepY: 4 },
+    });
+    expect(imported.structuredContent.paletteSize as number).toBeLessThanOrEqual(7);
+    await call(client, "delete_nodes", { ids: [imported.structuredContent.spriteId] });
+
+    // Also verify HTTP POST /api/sprite/import?pixelate=auto_grid
+    const res = await fetch(`${srv.url}/api/sprite/import?name=HttpSheet.png&pixelate=auto_grid&sliceWidth=48&sliceHeight=48&maxColors=6`, {
+      method: "POST",
+      body: new Uint8Array(png),
+    });
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { node: { name: string; gridWidth: number; gridHeight: number; frames: unknown[] }; pixelate: { detectedStepX: number; detectedStepY: number } };
+    expect(json.node.name).toBe("HttpSheet");
+    expect(json.node.gridWidth).toBe(12);
+    expect(json.node.gridHeight).toBe(12);
+    expect(json.node.frames).toHaveLength(2);
+    expect(json.pixelate).toMatchObject({ detectedStepX: 4, detectedStepY: 4 });
   });
 
   it("entradas estritas: padding de 2 valores, argumentos desconhecidos, get_nodes parcial, export_image svg", async () => {

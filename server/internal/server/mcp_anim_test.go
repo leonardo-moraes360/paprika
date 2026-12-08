@@ -68,10 +68,25 @@ func TestPreviewAnimationAndDiagnostics(t *testing.T) {
 	if len(got.Arr("staticTransitions")) != 1 {
 		t.Fatalf("expected 1 static transition (0->1), got %v", got.Arr("staticTransitions"))
 	}
+	if len(got.Arr("clippedEdges")) != 3 {
+		t.Fatalf("expected clipped edges on frames 0, 1 and 2, got %v", got.Arr("clippedEdges"))
+	}
+	if got.Obj("pivotDrift") == nil || got.Obj("pivotDrift").Num("baseYRange") != 0 || got.Obj("pivotDrift").Num("maxCenterStep") != 3 {
+		t.Fatalf("unexpected pivotDrift: %v", got.Obj("pivotDrift"))
+	}
+	if got.Obj("areaStability") == nil || got.Obj("areaStability").Num("areaRatio") != 1 {
+		t.Fatalf("unexpected areaStability: %v", got.Obj("areaStability"))
+	}
+	if got.Obj("paletteFlicker") == nil || got.Obj("paletteFlicker").Num("oscillatingPixels") != 0 || got.Obj("paletteFlicker").Num("singleFrameColorCount") != 1 {
+		t.Fatalf("unexpected paletteFlicker: %v", got.Obj("paletteFlicker"))
+	}
+	if seam := got.Obj("loopSeam"); seam == nil || seam.Num("fromFrame") != 1 || seam.Num("toFrame") != 0 || seam.Num("changedPixels") != 0 {
+		t.Fatalf("unexpected loopSeam: %v", seam)
+	}
 	if got.Obj("onion") == nil || got.Obj("onion").Num("before") != 1 {
 		t.Fatalf("expected onion summary, got %v", got)
 	}
-	if !strings.Contains(text, "filmstrip: 4 frame(s)") || !strings.Contains(text, "1 static transition(s)") {
+	if !strings.Contains(text, "filmstrip: 4 frame(s)") || !strings.Contains(text, "1 static transition(s)") || !strings.Contains(text, "3 clipped frame(s)") {
 		t.Fatalf("unexpected text summary: %q", text)
 	}
 	// First content item must be a valid PNG image.
@@ -99,6 +114,9 @@ func TestPreviewAnimationAndDiagnostics(t *testing.T) {
 	got2 := r2.Obj("structuredContent")
 	if got2.Bool("loop") || got2.Num("repeat") != 1 || got2.Str("path") == "" {
 		t.Fatalf("stop tag preview %v", got2)
+	}
+	if seam2, ok := got2.Get("loopSeam"); !ok || seam2 != nil {
+		t.Fatalf("expected nil loopSeam for one-shot tag, got %v", seam2)
 	}
 }
 
@@ -167,5 +185,52 @@ func TestRenderScreenshotOnionSkin(t *testing.T) {
 	}
 	if _, _, _, a2 := img.At(2, 0).RGBA(); a2 == 0 {
 		t.Fatal("expected next frame ghost pixel at (2,0)")
+	}
+}
+
+func TestReframeSpriteMCP(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m, "name", "Knight", "gridWidth", 4.0, "gridHeight", 4.0, "frames", 2.0)
+	id := sc.Str("spriteId")
+	layerID := sc.Strings("layerIds")[0]
+	callTool(t, m, "paint_pixels", obj("id", layerID, "frame", 0.0, "points", []any{[]any{0.0, 3.0, 1.0}, []any{3.0, 3.0, 2.0}}))
+	callTool(t, m, "set_rig", obj(
+		"id", id,
+		"bones", []any{obj("id", "root", "name", "Root", "parentId", nil, "x", 2.0, "y", 2.0, "rotation", 0.0, "length", 2.0)},
+		"bindings", obj(layerID, "root"),
+	))
+	callTool(t, m, "pose_rig", obj("id", id, "poses", obj("1", obj("root", obj("dx", 1.0))), "linkCelsFrom", 0.0))
+
+	// Expand 1.5x anchored at bottom -> 6x6, offset (1, 2), root bone shifts to (3, 4)
+	r, text := callTool(t, m, "reframe_sprite", obj("id", id, "scale", 1.5, "anchor", "bottom"))
+	if r == nil {
+		t.Fatal(text)
+	}
+	got := r.Obj("structuredContent")
+	if got.Num("newWidth") != 6 || got.Num("newHeight") != 6 || got.Num("offsetX") != 1 || got.Num("offsetY") != 2 {
+		t.Fatalf("unexpected reframe result: %v", got)
+	}
+	if len(got.Strings("shiftedRootBones")) != 1 || got.Strings("shiftedRootBones")[0] != "root" {
+		t.Fatalf("expected root bone shifted, got %v", got.Strings("shiftedRootBones"))
+	}
+	rigRes, _ := callTool(t, m, "get_rig", obj("id", id))
+	rootBone := rigRes.Obj("structuredContent").Arr("bones")[0].(*jsonv.Object)
+	if rootBone.Num("x") != 3 || rootBone.Num("y") != 4 {
+		t.Fatalf("expected root bone at (3,4), got (%v,%v)", rootBone.Num("x"), rootBone.Num("y"))
+	}
+
+	// Refusing silent crop unless allowCrop: true
+	if bad, msg := callTool(t, m, "reframe_sprite", obj("id", id, "gridWidth", 3.0, "gridHeight", 3.0, "anchor", "top-left")); bad != nil || !strings.Contains(msg, "allowCrop: true") {
+		t.Fatalf("expected crop refusal, got res=%v msg=%q", bad, msg)
+	}
+
+	// Allow crop succeeds and reports croppedPixels
+	rCrop, msgCrop := callTool(t, m, "reframe_sprite", obj("id", id, "gridWidth", 3.0, "gridHeight", 3.0, "anchor", "top-left", "allowCrop", true))
+	if rCrop == nil {
+		t.Fatal(msgCrop)
+	}
+	if rCrop.Obj("structuredContent").Num("croppedPixels") != 2 {
+		t.Fatalf("expected 2 cropped pixels, got %v", rCrop.Obj("structuredContent"))
 	}
 }

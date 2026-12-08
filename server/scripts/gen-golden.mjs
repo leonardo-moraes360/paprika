@@ -13,7 +13,7 @@ const {
   parseColor, contrastRatio, Op, Document, groupOps, ungroupOps, addPageOps, duplicateOps, combinePathsOps, alignOps, distributeOps, wrapOps, revealOps, importSVG, importHTML, exportSVG,
   diagramOps, shapeOutline, tailwindClassesFor, layout, displayList, measureText, FONT_AVG, normalizePath, pathOrigin,
   pathToSubpaths, subpathsToPath, moveAnchor, moveHandle, pathEditProps, anchorByFlatIndex, roundPathCorners, shapePath, repeatOps, outlineStrokeOps,
-  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc, rigWorldBones, bakeRigOps, spritePlaySequence, spriteOnionRaster, spriteOnionFrameDoc,
+  encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc, rigWorldBones, bakeRigOps, interpolateRigOps, spritePlaySequence, spriteOnionRaster, spriteOnionFrameDoc, spriteAuditAnimation, reframeSpriteOps,
 } = core;
 
 const json = (v) => JSON.stringify(v, null, 2);
@@ -1866,10 +1866,24 @@ spriteRasters.push({ doc: "sprites", id: "hero", frame: 1.5, error: err(() => sp
 
 const spriteFrames = [0, 1, 2, 3, 9].map((frame) => ({ frame, html: renderHTML(spriteFrameDoc(docs.sprites, frame)).html }));
 const riggedFrames = [0, 1, 2].map((frame) => ({ frame, html: renderHTML(spriteFrameDoc(docs.rigged, frame)).html }));
+const riggedRotSpriteDoc = applyOps(docs.rigged, [
+  { op: "update", id: "puppet", props: { rig: { ...docs.rigged.nodes.puppet.rig, rotationFilter: "rotsprite" } } },
+]).doc;
 const spriteRigCases = {
   worldBones: [undefined, 0, 1, 2].map((frame) => ({ frame: frame ?? null, bones: rigWorldBones(docs.rigged.nodes.puppet.rig, frame) })),
   bakeAll: bakeRigOps(docs.rigged, "puppet"),
   bakeSubset: bakeRigOps(docs.rigged, "puppet", { frames: [1], keepRig: true }),
+  rotSpriteRasters: [0, 1, 2].map((frame) => {
+    const r = spriteRaster(riggedRotSpriteDoc, "puppet", frame);
+    return { frame, width: r.width, height: r.height, data: [...r.data] };
+  }),
+  bakeRotSprite: bakeRigOps(riggedRotSpriteDoc, "puppet", { rotationFilter: "rotsprite" }),
+  bakePostProcess: bakeRigOps(riggedRotSpriteDoc, "puppet", {
+    rotationFilter: "rotsprite",
+    cleanupOrphans: true,
+    postOutline: { color: [1], connectivity: 4 },
+    smear: [{ boneId: "arm", color: [2], thickness: 1, frames: [1, 2] }],
+  }),
   rigOps: [
     ["rigged", [{ op: "sprite_frames", id: "puppet", action: "insert", at: 1, count: 1 }]],
     ["rigged", [{ op: "sprite_frames", id: "puppet", action: "duplicate", at: 1, count: 1 }]],
@@ -1903,6 +1917,8 @@ const spriteAnimCases = {
   }),
   onions: [
     { doc: "sprites", id: "hero", frame: 1, options: { before: 1, after: 1, opacity: 0.35, tint: true } },
+    { doc: "sprites", id: "hero", frame: 1, options: { before: 1, after: 1, opacity: 0.35, tint: true, includeCurrent: false } },
+    { doc: "sprites", id: "hero", frame: 0, options: { before: 0, after: 0, includeCurrent: false } },
     { doc: "sprites", id: "hero", frame: 0, options: { before: 2, after: 2, opacity: 0.5, tint: false, loop: true } },
     { doc: "sprites", id: "hero", frame: 0, options: { before: 1, after: 1, tag: "walk", loop: true, beforeColor: "#f90", afterColor: "#09f" } },
     { doc: "rigged", id: "puppet", frame: 1, options: { before: 1, after: 1, opacity: 0.4, tint: true } },
@@ -1919,6 +1935,39 @@ const spriteAnimCases = {
     { doc: "sprites", frame: 1, options: { before: 1, after: 1, opacity: 0.35, tint: true } },
     { doc: "rigged", frame: 1, options: { before: 1, after: 1, opacity: 0.4, tint: true } },
   ].map((c) => ({ ...c, html: renderHTML(spriteOnionFrameDoc(docs[c.doc], c.frame, c.options)).html })),
+  audits: [
+    { doc: "sprites", id: "hero", options: {} },
+    { doc: "sprites", id: "hero", options: { tag: "walk" } },
+    { doc: "sprites", id: "hero", options: { tag: "walk", playOrder: false } },
+    { doc: "sprites", id: "hero", options: { tag: "idle" } },
+    { doc: "rigged", id: "puppet", options: {} },
+    { doc: "sprites", id: "hero", options: { tag: "missing" } },
+  ].map((c) => {
+    const r = err(() => spriteAuditAnimation(docs[c.doc], c.id, c.options));
+    return r.ok ? { ...c, result: r.value } : { ...c, error: r.error };
+  }),
+  reframes: [
+    { doc: "sprites", id: "hero", options: { scale: 1.5, anchor: "bottom" } },
+    { doc: "rigged", id: "puppet", options: { scale: 1.5, anchor: "center" } },
+    { doc: "sprites", id: "hero", options: { gridWidth: 6, gridHeight: 6, anchor: "center", fill: { kind: "color", value: [1] } } },
+    { doc: "sprites", id: "hero", options: { gridWidth: 6, gridHeight: 6, anchor: "top-left", fill: { kind: "edge-extend" } } },
+    { doc: "sprites", id: "hero", options: { gridWidth: 2, gridHeight: 2, anchor: "top-left" } },
+    { doc: "sprites", id: "hero", options: { gridWidth: 2, gridHeight: 2, anchor: "top-left", allowCrop: true } },
+    { doc: "sprites", id: "hero", options: { scale: 1.5, gridWidth: 8 } },
+  ].map((c) => {
+    const r = err(() => reframeSpriteOps(docs[c.doc], c.id, c.options));
+    return r.ok ? { ...c, result: r.value } : { ...c, error: r.error };
+  }),
+  interpolations: [
+    { doc: "rigged", id: "puppet", options: { keyframes: { "0": { root: { dx: 0, rotation: 350 } }, "2": { root: { dx: 4, rotation: 10 } } }, easing: "linear", lockBones: ["arm"] } },
+    { doc: "rigged", id: "puppet", options: { keyframes: { "0": {}, "2": { root: { dy: -4, rotation: 40 } } }, easing: "ease-in-out" } },
+    { doc: "rigged", id: "puppet", options: { keyframes: { "0": {}, "1": { root: { dy: -2, rotation: 20 } } }, easing: "overshoot", loop: true } },
+    { doc: "rigged", id: "puppet", options: { easing: "ease-out" } },
+    { doc: "rigged", id: "puppet", options: { lockBones: ["missing"] } },
+  ].map((c) => {
+    const r = err(() => interpolateRigOps(docs[c.doc], c.id, c.options));
+    return r.ok ? { ...c, result: r.value } : { ...c, error: r.error };
+  }),
 };
 
 const out = { spriteCodec, spriteRasters, spriteFrames, riggedFrames, spriteRigCases, spriteAnimCases, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
