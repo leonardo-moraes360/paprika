@@ -78,6 +78,9 @@ function OverviewView({
   onOpenNewVersion,
   onOpenSuggestion,
   onOpenSettings,
+  community,
+  onOpenCommunity,
+  renderCommunity,
   className,
 }: OverviewProps) {
   const { t } = useTranslation();
@@ -90,6 +93,7 @@ function OverviewView({
   const requestedView = controlledView ?? innerView;
   const view = requestedView.kind === "libraries" && libraries === undefined ? workspacesView : requestedView;
   const libraryView = view.kind === "libraries";
+  const communityView = view.kind === "federations";
   const archivedView = view.kind === "archived";
   const loading = libraryView ? librariesLoading : workspacesLoading;
   const listError = libraryView ? librariesError : workspacesError;
@@ -296,8 +300,12 @@ function OverviewView({
         onOpenNewVersion={onOpenNewVersion}
         onOpenSuggestion={onOpenSuggestion}
         onOpenSettings={onOpenSettings}
+        community={community}
+        onOpenCommunity={onOpenCommunity}
       />
-      <main aria-labelledby={headingId} aria-busy={loading || undefined} className="flex min-w-0 flex-1 flex-col gap-6 overflow-auto px-10 py-7">
+      <main aria-labelledby={communityView ? undefined : headingId} aria-busy={(!communityView && loading) || undefined} className="flex min-w-0 flex-1 flex-col gap-6 overflow-auto px-10 py-7">
+        {communityView ? renderCommunity?.(view) : (
+        <>
         <div className="flex flex-col gap-3">
           {project ? (
             <Breadcrumb
@@ -416,6 +424,8 @@ function OverviewView({
             if (file && id) void run("cover", () => onChangeCover(id, file));
           }}
         />
+        </>
+        )}
       </main>
       {deleting ? (
         <DeleteDialog

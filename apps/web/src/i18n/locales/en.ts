@@ -9,6 +9,7 @@ import { propertiesPanelEn } from "./frontends/propertiesPanel";
 import { activityEn } from "./frontends/activity";
 import { workspaceNoticeEn } from "./frontends/workspaceNotice";
 import { updateNoticeEn } from "./frontends/updateNotice";
+import { communityEn } from "./frontends/community";
 import { suggestionEn } from "./frontends/suggestion";
 import { authEn } from "./frontends/auth";
 import { settingsEn } from "./frontends/settings";
@@ -69,6 +70,7 @@ export const en = {
     designSystem: designSystemEn,
     workspaceNotice: workspaceNoticeEn,
     updateNotice: updateNoticeEn,
+    community: communityEn,
     suggestion: suggestionEn,
     auth: authEn,
     settings: settingsEn,

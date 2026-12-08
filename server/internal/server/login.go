@@ -292,6 +292,13 @@ func (l *login) authorized(r *http.Request) bool {
 	return l.authorizedLocked(r)
 }
 
+// person says r comes from a signed-in browser session (not a bearer token).
+func (l *login) person(r *http.Request) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.personLocked(r)
+}
+
 func (l *login) personLocked(r *http.Request) bool {
 	return l.ks != nil && l.sessionOKLocked(r)
 }

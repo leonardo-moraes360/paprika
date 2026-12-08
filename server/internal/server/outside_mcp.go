@@ -27,6 +27,12 @@ type Outside struct {
 	Follow func(ctx context.Context, acct string) (FollowedLibrary, int, error)
 	// FetchExplore downloads the package an Explore entry's ticket points at into path, at most max bytes.
 	FetchExplore func(ctx context.Context, ticket, path string, max int64) error
+	// Poll reads a followed library's outbox now and returns how many new versions came.
+	Poll func(ctx context.Context, actor string) (int, error)
+	// Status says how the listener and the Explore node are running, for the app.
+	Status func() RuntimeStatus
+	// ExploreLocked and FederationLocked mean PAPRIKA_EXPLORE=off or PAPRIKA_FEDERATION=off lock the feature off.
+	ExploreLocked, FederationLocked bool
 }
 
 var outsideMu sync.Mutex

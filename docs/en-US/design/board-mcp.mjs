@@ -38,7 +38,10 @@ export async function connectBoard(name, url, workspaceId) {
   const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
   const { StreamableHTTPClientTransport } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
   const client = new Client({ name, version: "0" });
-  await client.connect(new StreamableHTTPClientTransport(new URL(url)));
+  // Com login ligado, /mcp exige um token de agente (ppk_): PAPRIKA_TOKEN o leva no Authorization.
+  const token = process.env.PAPRIKA_TOKEN;
+  const opts = token ? { requestInit: { headers: { Authorization: `Bearer ${token}` } } } : undefined;
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), opts));
   const call = async (tool, a = {}) => {
     const r = await client.callTool({ name: tool, arguments: { workspaceId, ...a } });
     if (r.isError) throw new Error(`${tool}: ${textOf(r).slice(0, 800)}`);

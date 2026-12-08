@@ -2,6 +2,7 @@ import { appPtBR } from "./app";
 import { activityPtBR } from "./frontends/activity";
 import { workspaceNoticePtBR } from "./frontends/workspaceNotice";
 import { updateNoticePtBR } from "./frontends/updateNotice";
+import { communityPtBR } from "./frontends/community";
 import { suggestionPtBR } from "./frontends/suggestion";
 import { authPtBR } from "./frontends/auth";
 import { settingsPtBR } from "./frontends/settings";
@@ -69,6 +70,7 @@ export const ptBR: Translation = {
     designSystem: designSystemPtBR,
     workspaceNotice: workspaceNoticePtBR,
     updateNotice: updateNoticePtBR,
+    community: communityPtBR,
     suggestion: suggestionPtBR,
     auth: authPtBR,
     settings: settingsPtBR,

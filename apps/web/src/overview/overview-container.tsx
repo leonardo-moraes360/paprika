@@ -20,6 +20,9 @@ import { usePersistedState } from "@/lib/use-persisted-state";
 import { agentParts } from "@/lib/user-agent";
 import { useThemePreference } from "@/lib/use-theme-preference";
 import { RegionProfiler } from "@/perf";
+import { ConsentDialog, FederationsPage } from "@/components/frontends/community";
+import { toCommunityStatus, toFederationInfo, toPublishableLibraries } from "@/adapters/community";
+import { useCommunity, useCommunityActions, type CommunityFeature } from "@/data/queries/community";
 import { coverBody } from "./cover-image";
 import { previewFor } from "./workspace-preview";
 import { showOpenFailure } from "./open-failure";
@@ -180,6 +183,35 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
   const language = i18n.resolvedLanguage ?? "en";
   const auth = useAuthState();
   const owner = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated ? auth.data : null;
+  const communityQuery = useCommunity();
+  const communityActions = useCommunityActions();
+  const community = useMemo(() => toCommunityStatus(communityQuery.data), [communityQuery.data]);
+  const [consenting, setConsenting] = useState<CommunityFeature | null>(null);
+  const onConsentChange = useCallback((open: boolean) => {
+    if (!open) setConsenting(null);
+  }, []);
+  const federationInfo = useMemo(() => (communityQuery.data ? toFederationInfo(communityQuery.data) : undefined), [communityQuery.data]);
+  const publishable = useMemo(() => toPublishableLibraries(librariesQuery.data ?? []), [librariesQuery.data]);
+  const onTurnOnFederation = useCallback(() => setConsenting("federation"), []);
+  const renderCommunity = useCallback(
+    () =>
+      federationInfo ? (
+        <FederationsPage
+          info={federationInfo}
+          libraries={publishable}
+          onFollow={communityActions.follow}
+          onUnfollow={communityActions.unfollow}
+          onPoll={communityActions.poll}
+          onPublish={(id, handle, license) => communityActions.publish(id, handle, license, owner?.profile?.name ?? "")}
+          onWithdraw={communityActions.withdraw}
+          onBlock={communityActions.block}
+          onUnblock={communityActions.unblock}
+          onTurnOff={() => communityActions.turnOff("federation")}
+          onTurnOn={onTurnOnFederation}
+        />
+      ) : null,
+    [federationInfo, publishable, communityActions, onTurnOnFederation, owner?.profile?.name],
+  );
   const onOpenSettings = useCallback(() => void navigate({ to: "/settings" }), [navigate]);
   const profile = useMemo(
     () => (owner?.profile ? { name: owner.profile.name, detail: t("app.overview.owner"), initials: initialsOf(owner.profile.name) } : undefined),
@@ -232,6 +264,9 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           profile={profile}
           onOpenProfile={owner ? onOpenSettings : undefined}
           onOpenSettings={owner ? onOpenSettings : undefined}
+          community={community}
+          onOpenCommunity={setConsenting}
+          renderCommunity={renderCommunity}
         />
       </RegionProfiler>
       <RegionProfiler id="overview-notice">
@@ -242,6 +277,17 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
       ) : null}
       {versionInfo?.latest ? <UpdateDialog open={versionDialog === "update"} onOpenChange={onUpdateChange} info={versionInfo} onSkip={setSkipped} /> : null}
       <SuggestionDialog open={versionDialog === "suggest"} onOpenChange={onSuggestionChange} repository={paprikaRepository} environment={suggestionEnvironment} />
+      {consenting && communityQuery.data ? (
+        <ConsentDialog
+          feature={consenting}
+          open
+          onOpenChange={onConsentChange}
+          info={communityQuery.data[consenting]}
+          listening={communityQuery.data.federation.listening}
+          publicUrl={communityQuery.data.federation.publicUrl}
+          onAccept={(version) => communityActions.consent(consenting, version)}
+        />
+      ) : null}
       {opening ? <BrandPattern label={t("app.open.title")} className="fixed inset-0 z-50" /> : null}
     </div>
   );

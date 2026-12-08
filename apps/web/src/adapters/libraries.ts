@@ -22,6 +22,7 @@ export function toLibraryEntry(library: ServerLibrary): LibraryEntry {
       updatedAt: library.updatedAt,
       archived: library.archived,
       cover: library.cover,
+      ...(library.readOnly ? { fromOutside: true } : {}),
     };
     entries.set(library, entry);
   }

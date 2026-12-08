@@ -32,8 +32,16 @@ func TestFederationConsentPublishAndListener(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PAPRIKA_FEDERATION_URL", "http://paprika.test")
-	if err := r.startFederation("127.0.0.1:0", false); err == nil || !strings.Contains(err.Error(), "federation consent") {
-		t.Fatalf("no listener before consent: %v", err)
+	// Before the consent the listener starts but answers nothing; turning federation on (app or CLI) needs no restart.
+	if err := r.startFederation("127.0.0.1:0", false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.shutdown)
+	base := "http://" + r.federation.Addr
+	if res, err := http.Get(base + "/.well-known/webfinger?resource=acct:marca@paprika.test"); err != nil || res.StatusCode == 200 {
+		t.Fatalf("no answer before consent: %v %v", res, err)
+	} else {
+		res.Body.Close()
 	}
 	if _, _, err := fed(federationOptions{Action: "consent"}, "Entendo os riscos\n"); err != nil {
 		t.Fatal(err)
@@ -67,11 +75,6 @@ func TestFederationConsentPublishAndListener(t *testing.T) {
 	}
 	t.Setenv("PAPRIKA_FEDERATION", "")
 	t.Setenv("PAPRIKA_FEDERATION_URL", "http://paprika.test")
-	if err := r.startFederation("127.0.0.1:0", false); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(r.shutdown)
-	base := "http://" + r.federation.Addr
 	getJSON := func(path string) (int, map[string]any) {
 		res, err := http.Get(base + path)
 		if err != nil {

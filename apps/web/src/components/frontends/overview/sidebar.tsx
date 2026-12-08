@@ -1,6 +1,6 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
 import { Archive, Briefcase, Download, Globe, Languages, Layers, Library, Lightbulb, Network, Plus, Settings, Upload } from "lucide-react";
-import { useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar } from "@/components/ui/avatar";
 import { IconButton } from "@/components/ui/icon-button";
@@ -15,7 +15,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { TextField } from "@/components/ui/text-field";
 import { cn, focusRing } from "@/lib/utils";
 import { sameView } from "./model";
-import type { OverviewLanguage, OverviewProfile, OverviewTheme, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
+import type { CommunityStatus, OverviewLanguage, OverviewProfile, OverviewTheme, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
 
 export type SidebarProps = {
   view: OverviewView;
@@ -45,6 +45,8 @@ export type SidebarProps = {
   onOpenNewVersion?: () => void;
   onOpenSuggestion?: () => void;
   onOpenSettings?: () => void;
+  community?: { explore: CommunityStatus; federation: CommunityStatus };
+  onOpenCommunity?: (feature: "explore" | "federation") => void;
 };
 
 export function Sidebar({
@@ -74,6 +76,8 @@ export function Sidebar({
   onOpenNewVersion,
   onOpenSuggestion,
   onOpenSettings,
+  community,
+  onOpenCommunity,
 }: SidebarProps) {
   const { t } = useTranslation();
   const formatForDisplay = useFormatForDisplay();
@@ -222,8 +226,21 @@ export function Sidebar({
       <div className="border-t border-line" />
       <SectionHeader title={t("frontends.overview.sidebar.community")} headingLevel={2} />
       <div className="flex flex-col gap-0.5 px-2.5 pb-2">
-        <NavItem icon={<Globe />} label={t("frontends.overview.sidebar.explore")} trailing={t("frontends.overview.sidebar.soon")} disabled />
-        <NavItem icon={<Network />} label={t("frontends.overview.sidebar.federations")} trailing={t("frontends.overview.sidebar.soon")} disabled />
+        <CommunityItem
+          icon={<Globe />}
+          label={t("frontends.overview.sidebar.explore")}
+          status={community?.explore ?? "soon"}
+          active={false}
+          onClick={onOpenCommunity ? () => onOpenCommunity("explore") : undefined}
+        />
+        <CommunityItem
+          icon={<Network />}
+          label={t("frontends.overview.sidebar.federations")}
+          status={community?.federation ?? "soon"}
+          active={view.kind === "federations"}
+          onClick={onOpenCommunity ? () => (community?.federation === "on" ? onViewChange({ kind: "federations" }) : onOpenCommunity("federation")) : undefined}
+          feminine
+        />
         {onOpenSuggestion ? <NavItem icon={<Lightbulb />} label={t("frontends.overview.sidebar.suggest")} onClick={onOpenSuggestion} /> : null}
       </div>
       <div className="flex-1" />
@@ -303,4 +320,12 @@ export function Sidebar({
       ) : null}
     </aside>
   );
+}
+
+/** Explore or Federations in the sidebar: the trailing text says whether it is on; "soon" items are disabled. */
+function CommunityItem({ icon, label, status, active, onClick, feminine = false }: { icon: ReactNode; label: string; status: CommunityStatus; active: boolean; onClick?: () => void; feminine?: boolean }) {
+  const { t } = useTranslation();
+  const soon = status === "soon" || onClick === undefined;
+  const trailing = soon ? t("frontends.overview.sidebar.soon") : t(`frontends.overview.sidebar.community${status === "on" ? "On" : "Off"}${feminine ? "F" : ""}`);
+  return <NavItem icon={icon} label={label} trailing={trailing} active={active} disabled={soon} onClick={soon ? undefined : onClick} />;
 }

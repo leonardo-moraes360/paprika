@@ -1,6 +1,16 @@
-export type SettingsSection = "profile" | "security" | "agents" | "backups" | "team";
+export type SettingsSection = "profile" | "security" | "agents" | "backups" | "team" | "community";
 
-export const settingsSections: readonly SettingsSection[] = ["profile", "security", "agents", "backups", "team"];
+export const settingsSections: readonly SettingsSection[] = ["profile", "security", "agents", "backups", "team", "community"];
+
+/** One opt-in community feature in Settings > Community (ADR 0020 section 7). */
+export type CommunityFeatureSummary = {
+  on: boolean;
+  locked: boolean;
+  canChange: boolean;
+  consent: { by: string; at: number; version: number; current: boolean } | null;
+  /** Federation: the listener's address ("" without one). */
+  listening?: string;
+};
 
 export type AgentScope = "viewer" | "commenter" | "editor";
 
@@ -95,5 +105,10 @@ export type SettingsProps = {
   onBackupNow: () => Promise<Outcome>;
   /** Where the backup docs live, for "How to set it up". */
   backupDocsUrl: string;
+  /** Settings > Community; `undefined` while loading. Each feature appears only when given. */
+  community?: { explore?: CommunityFeatureSummary; federation?: CommunityFeatureSummary };
+  /** Opens the consent screen of a feature. */
+  onCommunityTurnOn: (feature: "explore" | "federation") => void;
+  onCommunityTurnOff: (feature: "explore" | "federation") => Promise<Outcome>;
   now?: number;
 };

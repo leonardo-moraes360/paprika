@@ -619,6 +619,11 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 	})
 	registerPinRoutes(engine, store)
 	registerLibraryRoutes(engine, store)
+	community := communityEnv{store: store, team: opts.Team}
+	if lg != nil {
+		community.person = lg.person
+	}
+	registerCommunityRoutes(engine, community)
 	engine.Any("/api/workspaces", func(c *gin.Context) {
 		switch c.Request.Method {
 		case http.MethodGet:

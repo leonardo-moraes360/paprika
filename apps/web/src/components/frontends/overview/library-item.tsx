@@ -48,7 +48,12 @@ export const LibraryItem = memo(function LibraryItem({ library, preview, buttons
           </Pill>
         }
         meta={t("frontends.overview.libraries.components", { count: library.components })}
-        detail={inUse ? t("frontends.overview.libraries.loadedBy", { count: library.loadedBy }) : t("frontends.overview.libraries.notLoaded")}
+        detail={[
+          library.fromOutside ? t("frontends.overview.libraries.fromOutside") : "",
+          inUse ? t("frontends.overview.libraries.loadedBy", { count: library.loadedBy }) : t("frontends.overview.libraries.notLoaded"),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         preview={<CoverPreview cover={library.cover} name={name} custom={preview} />}
         archivedLabel={archived ? t("frontends.overview.libraries.archived") : undefined}
         renaming={renaming}

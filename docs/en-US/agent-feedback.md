@@ -1485,3 +1485,15 @@ Task: draw the settings page (Profile, Security, Agents, Backups, Team), its dia
 | 344 | Read the lint of both themes | Linting one root at a time printed two long reports; `lint_design` with `rootIds` and `issues: false` gives one summary | Mention `rootIds` in the `lint_design` description example | P3 |
 
 - Fine: the same script drew the board on the cloud test server and in the local Paprika with no MCP errors; `render_screenshot` gave both 3016×2609 PNGs.
+
+## 2026-12-08 · Explore and Federations board (PAP-A-173/174, local Paprika with login, over Remote Control)
+
+Task: draw the board "ADR 0020 · Explorar e Federações" (11 scenes, dark and light) with `docs/en-US/design/draw-federation-explore.mjs` in the maintainer's Paprika, which now runs with login on.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 345 | Connect the board scripts to a Paprika with login | `/mcp` answered 401 to the board client, which sent no header; `board-mcp.mjs` now reads `PAPRIKA_TOKEN` (an agent `ppk_` token) | Document the token for scripts next to the board how-to | P3 |
+| 346 | Export the guide workspace for `PAPRIKA_GUIDE_EXPORT` | `/api/export` refuses an agent token and `paprika export` asks for the password of the encrypted database, so the guide was rebuilt from `get_nodes` with only the 24 nodes the script uses | An `export_workspace` MCP tool (or `/api/export` for agent tokens with the reader scope) | P2 |
+| 347 | Dialogs with long wrapped text | The two consent dialogs (hug height) were cut at the end, losing the buttons, until they got a fixed height and a spacer (the hug estimate, PAP-A-133) | Same as #342: grow a wrapped text to its measured height | P2 |
+
+- Fine: one run drew both themes, `lint_design` found no errors, and the board stayed on its own page without touching the active workspace.
