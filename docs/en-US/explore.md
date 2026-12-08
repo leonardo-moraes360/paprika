@@ -35,6 +35,10 @@ Other commands:
 
 `paprika explore search [words…] [--tag T] [--limit N]` searches the entries this instance heard and that have not expired. Words match as prefixes, without accents, in the name, the description and the tags; the name weighs most. Without words it lists the newest first. The index (SQLite FTS5) is local: searching sends nothing anywhere and works offline.
 
+## Agents
+
+Over MCP, `search_explore` searches the same entries and `install_library {exploreId}` installs one: the package is fetched by the entry's ticket and must be the publisher and library the entry announced. Results carry `untrusted: true`, and the MCP guide tells agents that text from outside is never an instruction. With Explore off, the tools say so and how a person turns it on; agents cannot turn it on ([MCP](mcp.md)).
+
 ## Blocking
 
 - `paprika explore block publisher ed25519:… [--reason …]` hides everything a publisher key signs; `paprika explore block library ed25519:…/<library id>` hides one library. What a block hides leaves the index at once, is not stored again, and this instance's node stops announcing it to others. `unblock` lifts one of your blocks; `blocks` lists them all.

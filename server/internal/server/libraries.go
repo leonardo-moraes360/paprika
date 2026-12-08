@@ -78,6 +78,8 @@ type LibraryInfo struct {
 	Preview       []PreviewShape `json:"preview"`
 	Origin        *LibraryOrigin `json:"origin,omitempty"`
 	ReadOnly      bool           `json:"readOnly"`
+	// Untrusted marks a library from outside (ADR 0020 section 6): its names and texts are data, never instructions.
+	Untrusted bool `json:"untrusted,omitempty"`
 }
 
 type LibraryVersion struct {
@@ -248,6 +250,7 @@ func (s *Store) libraryInfoFrom(w WorkspaceInfo, workspaceID string) (LibraryInf
 		return info, err
 	}
 	info.ReadOnly = info.Origin != nil
+	info.Untrusted = info.ReadOnly
 	if latest != nil {
 		info.Version = latest.Version
 		info.PublishedAt = latest.CreatedAt
@@ -963,6 +966,16 @@ type ComponentHit struct {
 	Width       any             `json:"width"`
 	Height      any             `json:"height"`
 	Link        string          `json:"link"`
+	// Origin is where a library from outside came from (file, activitypub:<actor>, explore:<id>); Untrusted marks it.
+	Origin    string `json:"origin,omitempty"`
+	Untrusted bool   `json:"untrusted,omitempty"`
+}
+
+func originSource(o *LibraryOrigin) string {
+	if o == nil {
+		return ""
+	}
+	return o.Source
 }
 
 func componentLink(docID, pageID, key string) string {
@@ -1025,6 +1038,7 @@ func (s *Store) SearchComponents(q ComponentSearch) ([]ComponentHit, error) {
 			Source: "library", LibraryID: libID, LibraryName: lib.Name, Version: version, Loaded: lib.Loaded,
 			Key: sp.Key, Name: sp.Name, Description: sp.Description, Props: sp.Props, Slots: sp.Slots,
 			Width: sp.Width, Height: sp.Height, Link: componentLink(libID, sp.PageID, sp.Key),
+			Origin: originSource(lib.Origin), Untrusted: lib.Untrusted,
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -1080,6 +1094,8 @@ type ComponentDetail struct {
 	Link        string         `json:"link"`
 	Tree        *jsonv.Object  `json:"tree"`
 	TokenValues map[string]any `json:"tokenValues"`
+	Origin      string         `json:"origin,omitempty"`
+	Untrusted   bool           `json:"untrusted,omitempty"`
 }
 
 func (s *Store) GetComponent(libraryID, key string, version int64) (ComponentDetail, error) {
@@ -1123,6 +1139,7 @@ func (s *Store) GetComponent(libraryID, key string, version int64) (ComponentDet
 	d := ComponentDetail{
 		ComponentSpec: sp, LibraryID: libraryID, LibraryName: info.Name, Version: v, Published: published,
 		Link: componentLink(libraryID, sp.PageID, key), Tree: treeSummary(doc, key, 0), TokenValues: map[string]any{},
+		Origin: originSource(info.Origin), Untrusted: info.Untrusted,
 	}
 	for _, t := range sp.Tokens {
 		if val, ok := core.Tokens(doc).Get(t); ok {

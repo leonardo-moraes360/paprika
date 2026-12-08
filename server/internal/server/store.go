@@ -1013,6 +1013,7 @@ type Store struct {
 	invalidMu    sync.Mutex
 	invalid      map[string]string
 	libCache     libraryCache
+	outside      Outside
 }
 
 type OpenOptions struct {

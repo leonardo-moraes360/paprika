@@ -35,6 +35,10 @@ Outros comandos:
 
 `paprika explore search [palavras…] [--tag T] [--limit N]` busca nas entradas que esta instância ouviu e que ainda não venceram. As palavras casam como prefixo, sem acento, no nome, na descrição e nas tags; o nome pesa mais. Sem palavras, lista as mais novas primeiro. O índice (FTS5 do SQLite) é local: a busca não manda nada para lugar nenhum e funciona offline.
 
+## Agentes
+
+Pelo MCP, `search_explore` busca nas mesmas entradas e `install_library {exploreId}` instala uma: o pacote é baixado pelo ticket da entrada e tem de ser do publicador e da biblioteca que ela anunciou. Os resultados vêm com `untrusted: true`, e o guia do MCP diz aos agentes que texto de fora nunca é instrução. Com o Explorar desligado, as ferramentas dizem isso e como uma pessoa liga; agentes não ligam ([MCP](mcp.md)).
+
 ## Bloqueando
 
 - `paprika explore block publisher ed25519:… [--reason …]` esconde tudo o que uma chave de publicador assina; `paprika explore block library ed25519:…/<id da biblioteca>` esconde uma biblioteca. O que um bloqueio esconde sai do índice na hora, não é guardado de novo e o nó desta instância para de anunciar para os outros. `unblock` tira um bloqueio seu; `blocks` lista todos.
