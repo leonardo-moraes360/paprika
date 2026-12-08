@@ -1,0 +1,8 @@
+Deixa de assinar uma lista; os bloqueios dela saem junto
+
+Uso:
+  paprika explore blocklist remove URL [flags]
+
+Opções:
+      --db string   Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
+  -h, --help        Mostra a ajuda

@@ -1,0 +1,16 @@
+Assina, lista e deixa de assinar listas de bloqueio assinadas
+
+Uso:
+  paprika explore blocklist [flags]
+  paprika explore blocklist [comando]
+
+Comandos:
+  add         Assina uma lista de bloqueio (https), presa à chave que a assina
+  list        Lista as listas assinadas, quando vieram e o último erro
+  remove      Deixa de assinar uma lista; os bloqueios dela saem junto
+  sign        Assina uma lista de bloqueio para publicar
+
+Opções:
+  -h, --help   Mostra a ajuda
+
+Use "paprika explore blocklist [comando] --help" para saber mais sobre um comando.

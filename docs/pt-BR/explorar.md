@@ -4,7 +4,7 @@
 
 O Explorar deixa instâncias do Paprika encontrarem as bibliotecas de componentes umas das outras sem servidor central: cada instância que liga entra num tópico público de gossip pelo Iroh, anuncia as bibliotecas que a pessoa escolher como entradas pequenas e assinadas, e guarda as entradas que ouve ([ADR 0020](adr/0020-comunidade-e-federacao.md), seção 4). Ele vem **desligado**, é separado da [federação](federacao.md) e continua desligado até uma pessoa ler o que ele expõe e ligar.
 
-Esta página cobre o que existe hoje (PAP-A-171): o nó de gossip no `paprika-sync`, anunciar e retirar bibliotecas e as entradas guardadas localmente. Busca, listas de bloqueio e o nó de entrada do projeto chegam com o PAP-A-172; instalar pelo Explorar, a interface e as ferramentas do MCP, com os PAP-A-173 a PAP-A-175.
+Esta página cobre o que existe hoje: o nó de gossip no `paprika-sync`, anunciar e retirar bibliotecas, as entradas guardadas localmente (PAP-A-171), buscar nelas, bloquear e listas de bloqueio assinadas, e rodar um nó permanente (PAP-A-172). Instalar pelo Explorar, a interface e as ferramentas do MCP chegam com os PAP-A-173 a PAP-A-175.
 
 ## O que ele expõe
 
@@ -28,22 +28,47 @@ Esta página cobre o que existe hoje (PAP-A-171): o nó de gossip no `paprika-sy
 Outros comandos:
 - `paprika explore status` mostra se está ligado, o consentimento, as bibliotecas que você anuncia e quantas entradas esta instância guarda.
 - `paprika explore list` lista as entradas ouvidas no tópico que ainda não venceram.
+- `paprika explore search botões --tag ui` busca nelas (veja abaixo).
 - `paprika explore withdraw <id da biblioteca>` para de anunciar uma biblioteca; as entradas que já saíram vencem em até 7 dias.
+
+## Buscando
+
+`paprika explore search [palavras…] [--tag T] [--limit N]` busca nas entradas que esta instância ouviu e que ainda não venceram. As palavras casam como prefixo, sem acento, no nome, na descrição e nas tags; o nome pesa mais. Sem palavras, lista as mais novas primeiro. O índice (FTS5 do SQLite) é local: a busca não manda nada para lugar nenhum e funciona offline.
+
+## Bloqueando
+
+- `paprika explore block publisher ed25519:… [--reason …]` esconde tudo o que uma chave de publicador assina; `paprika explore block library ed25519:…/<id da biblioteca>` esconde uma biblioteca. O que um bloqueio esconde sai do índice na hora, não é guardado de novo e o nó desta instância para de anunciar para os outros. `unblock` tira um bloqueio seu; `blocks` lista todos.
+- **Listas de bloqueio assinadas** deixam alguém de confiança manter bloqueios por você. `paprika explore blocklist add https://… --key ed25519:…` assina uma lista presa à chave que a assina. O `serve` a busca na hora e a cada 24 horas, por https e só de endereços públicos, e recusa uma lista assinada por outra chave, adulterada ou mais velha que a que já tem (assim uma cópia antiga não tira bloqueios). `blocklist list` mostra cada lista, quando veio e o último erro; `blocklist remove` tira uma lista e os bloqueios dela; os seus ficam.
+- Para publicar uma lista: escreva `{"name": "…", "entries": [{"kind": "publisher", "value": "ed25519:…", "reason": "spam"}]}` e assine com uma chave só da lista, `paprika explore blocklist sign lista.json --key lista.pem -o lista.assinada.json`. Publique o arquivo por https e passe a URL e a chave que o comando imprime.
+- A lista do projeto vem assinada por padrão quando for publicada, e pode ser removida; depois disso não é oferecida de novo. Ela ainda não existe.
+- Um bloqueio vale nesta instância: o próprio gossip ainda leva uma mensagem por um nó por um instante, mas uma entrada bloqueada nunca é guardada, buscada, mostrada ou anunciada de novo aqui.
 
 ## Entrando no tópico
 
-Um nó só ouve o que os vizinhos repassam, então ele precisa alcançar pelo menos um nó que já está no tópico. Até existir o nó de entrada do projeto (PAP-A-172), defina `PAPRIKA_EXPLORE_BOOTSTRAP` com um ou mais ids de nó (ou endereços em JSON), separados por espaço. Outros ajustes:
+Um nó só ouve o que os vizinhos repassam, então ele precisa alcançar pelo menos um nó que já está no tópico. A lista embutida vai ter o nó de entrada do projeto quando ele rodar (hoje está vazia). `PAPRIKA_EXPLORE_BOOTSTRAP` troca a lista por um ou mais ids de nó (ou endereços em JSON), separados por espaço; a palavra `default` entre eles mantém os embutidos. Outros ajustes:
 
 | Variável | Significado |
 | --- | --- |
 | `PAPRIKA_EXPLORE` | `off` trava o Explorar desligado |
-| `PAPRIKA_EXPLORE_BOOTSTRAP` | Nós por onde entrar, separados por espaço |
+| `PAPRIKA_EXPLORE_BOOTSTRAP` | Nós por onde entrar, separados por espaço, no lugar da lista embutida (`default` a mantém) |
 | `PAPRIKA_EXPLORE_BIND` | Endereço UDP local do sidecar (padrão: qualquer) |
 | `PAPRIKA_EXPLORE_NO_RELAY` | `1` desliga os relays do Iroh (só conexão direta; o IP sempre aparece) |
+
+## Rodando um nó permanente
+
+Um nó permanente guarda e repassa entradas para todo mundo, então quem chega tem por onde entrar e as entradas duram além do tempo fora do ar de quem as publicou. É o que o nó de entrada do projeto roda, e qualquer pessoa pode rodar um:
+
+```bash
+paprika-sync --explore --node --data /var/lib/paprika-explore --bind 0.0.0.0:4779
+```
+
+Ele imprime o endereço uma vez (`{"t":"ready","mode":"explore-node","id":…,"addr":…}`), o valor que os outros põem em `PAPRIKA_EXPLORE_BOOTSTRAP`, guarda a chave e as entradas em `--data` e para com SIGINT ou SIGTERM. Não tem banco, canvas nem API; a única porta é o UDP do Iroh. No Docker: `docker compose build && docker compose --profile explore-node up -d explore-node` (UDP 4779 publicado), depois `docker compose logs explore-node` para ver o endereço.
 
 ## Como funciona
 
 - **Tópico.** O SHA-256 de `paprika/explore/1`, pelo `iroh-gossip`.
 - **Entrada.** JSON com os campos acima, a hora e o vencimento (no máximo 30 dias, 7 por padrão). A assinatura é ed25519 sobre `paprika-explore/1\n` seguido dos bytes da entrada, então uma assinatura feita para outra coisa não confere.
 - **Persistência.** Cada nó guarda as entradas que ouviu (no sidecar e no SQLite, tabela `explore_entries`), manda uma amostra delas para vizinhos novos e de novo a cada hora. Só a versão mais nova de cada (publicador, biblioteca) fica. Entradas vencidas saem a cada hora.
+- **Busca.** FTS5 do SQLite sobre `explore_entries` (migração 13), mantido em dia por gatilhos; entradas vencidas e bloqueadas nunca aparecem.
+- **Bloqueios.** Listas assinadas usam o domínio `paprika-blocklist/1\n` e o mesmo formato de chave ed25519; o servidor passa os bloqueios atuais ao sidecar, que descarta o que eles escondem.
 - **Pacotes.** Pelo `iroh-blobs`, por ticket. Quem busca confere a assinatura do pacote e que o publicador dele é a chave que assinou a entrada.

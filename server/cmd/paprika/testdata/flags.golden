@@ -26,6 +26,30 @@
 --no-descriptions	-	bool	"false"
 [paprika explore]
 --help	-h	bool	"false"
+[paprika explore block]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--reason	-	string	""
+[paprika explore blocklist]
+--help	-h	bool	"false"
+[paprika explore blocklist add]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--key	-	string	""
+[paprika explore blocklist list]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika explore blocklist remove]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika explore blocklist sign]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--key	-	string	""
+--output	-o	string	""
+[paprika explore blocks]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
 [paprika explore consent]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
@@ -41,7 +65,15 @@
 --help	-h	bool	"false"
 --license	-	string	""
 --tags	-	stringSlice	"[]"
+[paprika explore search]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+--limit	-	int	"50"
+--tag	-	string	""
 [paprika explore status]
+--db	-	string	"paprika.db"
+--help	-h	bool	"false"
+[paprika explore unblock]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
 [paprika explore withdraw]

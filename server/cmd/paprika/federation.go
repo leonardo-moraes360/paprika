@@ -416,8 +416,20 @@ func (r *serverRun) startFederationWorker(fed *server.Federation) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r.federationStop = cancel
-	go fed.Run(ctx)
+	done := make(chan struct{})
+	// Stopping waits for the tick in progress: a query still running when the store closes keeps its connection open,
+	// and the database is left with its WAL (TestServeExitsCleanlyWhenParentPipesClose).
+	r.federationStop = func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(shutdownGrace + time.Second):
+		}
+	}
+	go func() {
+		defer close(done)
+		fed.Run(ctx)
+	}()
 }
 
 // startFollowWorker reads the outboxes of the libraries followed from here when the listener is off: without a public
