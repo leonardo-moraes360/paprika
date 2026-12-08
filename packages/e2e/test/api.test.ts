@@ -204,23 +204,42 @@ describe("API: MCP", () => {
     expect(tools).toEqual(contract.tools);
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
-        "apply_ops", "archive_workspace", "create_shape_path", "normalize_paths", "round_path_corners", "outline_stroke", "repeat_nodes", "combine_paths", "convert_to_path", "create_component", "create_instance", "create_nodes", "create_page", "create_workspace",
-        "delete_nodes", "delete_workspace", "detach_instance", "detach_tokens", "draw_diagram", "export_code", "export_image", "find_nodes", "get_design_guide",
-        "get_document_outline", "get_history", "get_nodes", "group_nodes", "import_document", "import_html", "import_image", "import_svg",
-        "align_nodes", "distribute_nodes", "wrap_nodes", "show_all", "unlock_all",
-        "get_bounds",
-        "create_folder", "rename_folder", "move_workspace", "place_reference",
-        "lint_design", "list_workspace_ops", "list_workspaces", "move_nodes", "open_workspace", "path_info", "edit_path", "redo", "release_nodes",
-        "rename_workspace", "render_screenshot", "resize_image", "analyze_image", "compare_reference", "fit_to_reference", "trace_image", "propose_tokens", "set_assets", "set_tokens", "get_design_system", "set_design_rules", "set_workspace_cover", "unarchive_workspace", "undo", "ungroup_nodes", "update_nodes",
-        "duplicate_nodes",
-        "create_sprite", "paint_pixels", "get_pixels", "set_palette", "edit_frames", "export_sprite", "import_sprite",
-        "set_rig", "pose_rig", "get_rig", "bake_rig", "interpolate_rig", "preview_animation", "reframe_sprite",
-        "claim_pin", "list_pins", "reply_pin", "resolve_pin", "update_pin", "wait_for_pins",
-        "create_library", "list_libraries", "publish_library", "search_components", "get_component",
-        "load_library", "unload_library", "get_library_updates", "update_library",
+        "act_on_pin", "analyze_image", "apply_ops", "arrange_nodes", "bake_rig",
+        "combine_paths", "compare_reference", "convert_to_path", "create_component", "create_instance",
+        "create_library", "create_nodes", "create_page", "create_shape_path", "create_sprite", "create_workspace",
+        "delete_nodes", "delete_workspace", "detach", "draw_diagram", "duplicate_nodes",
+        "edit_frames", "edit_path", "export_code", "export_image", "export_sprite",
+        "find_nodes", "fit_to_reference",
+        "get_bounds", "get_component", "get_design_guide", "get_design_system", "get_document_outline",
+        "get_history", "get_nodes", "get_pixels", "get_rig", "group_nodes",
+        "import_document", "import_html", "import_image", "import_sprite", "import_svg", "interpolate_rig",
+        "lint_design", "list_libraries", "list_pins", "list_workspace_ops", "list_workspaces", "load_library",
+        "manage_folder", "manage_workspace", "move_nodes",
+        "normalize_paths", "outline_stroke",
+        "paint_pixels", "path_info", "pose_rig", "propose_tokens", "publish_library",
+        "reframe_sprite", "release_nodes", "render_screenshot", "repeat_nodes", "resize_image", "reveal_nodes", "round_path_corners",
+        "search_components", "set_assets", "set_design_rules", "set_palette", "set_rig", "set_tokens",
+        "set_workspace_cover", "step_history",
+        "trace_image", "unload_library", "update_library", "update_nodes", "wait_for_pins",
       ].sort(),
     );
-    for (const t of tools) expect(t.inputSchema.type).toBe("object");
+    for (const t of tools) {
+      expect(t.inputSchema.type).toBe("object");
+      expect("execution" in t, `${t.name} must not have execution`).toBe(false);
+      const ann = (t as { annotations?: Record<string, unknown> }).annotations;
+      expect(ann, `${t.name} missing annotations`).toBeDefined();
+      for (const hint of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] as const) {
+        expect(typeof ann?.[hint], `${t.name}.annotations.${hint}`).toBe("boolean");
+      }
+    }
+    const annOf = (name: string) => (tools.find((t) => t.name === name) as { annotations?: Record<string, boolean> } | undefined)?.annotations;
+    expect(annOf("render_screenshot")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true });
+    expect(annOf("compare_reference")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
+    expect(annOf("export_sprite")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true });
+    expect(annOf("delete_workspace")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
+    expect(annOf("unload_library")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
+    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.readOnlyHint).length).toBe(22);
+    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.openWorldHint).length).toBe(12);
     expect(client.getServerVersion()).toEqual(contract.serverInfo);
     expect(client.getInstructions()).toBe(contract.instructions);
   });
@@ -341,7 +360,7 @@ describe("API: MCP", () => {
         },
       ]
     `);
-    const d = await call(c, "detach_instance", { ids: ["i1"] });
+    const d = await call(c, "detach", { target: "instances", ids: ["i1"] });
     expect(textBody(d)).toMatchInlineSnapshot(`
       "{
         "detached": [
@@ -351,7 +370,7 @@ describe("API: MCP", () => {
         "version": 5
       }"
     `);
-    await call(c, "undo");
+    await call(c, "step_history", { direction: "undo" });
     expect(outlineText(await call(c, "get_document_outline", { rootId: "i1" }))).toMatchInlineSnapshot(`
       "workspace ID "doc" v6 · 6 nodes
       tokens: (none)
@@ -449,7 +468,7 @@ describe("API: MCP", () => {
     });
     expect(made.isError).toBeFalsy();
     await call(c, "create_instance", { componentId: "btn", id: "i1", propValues: { label: "Salvar", pressed: true } });
-    const detached = await call(c, "detach_instance", { ids: ["i1"] });
+    const detached = await call(c, "detach", { target: "instances", ids: ["i1"] });
     expect(detached.isError).toBeFalsy();
     const dumpDoc = await srv.doc();
     const dump = JSON.stringify(Object.values(dumpDoc.nodes).filter((n) => n.id.startsWith("i1")));
@@ -527,7 +546,7 @@ describe("API: MCP", () => {
       ]
     `);
     expect(textOf(await call(c, "group_nodes", { ids: ["g", "f"] }))).toMatch(/same parent/);
-    expect(JSON.parse(textOf(await call(c, "ungroup_nodes", { ids: ["g"] }))).released).toEqual(["a", "b"]);
+    expect(JSON.parse(textOf(await call(c, "group_nodes", { action: "ungroup", ids: ["g"] }))).released).toEqual(["a", "b"]);
     await call(c, "create_nodes", {
       parentId: "f",
       nodes: [
@@ -582,7 +601,7 @@ describe("API: MCP", () => {
     for (const gone of ["bd", "bm", "bh"]) expect(textOf(await call(c, "get_nodes", { ids: [gone] }))).toMatch(/do not exist/);
     const bad = textOf(await call(c, "combine_paths", { operations: [{ op: "union", ids: ["ring", "nope"] }] }));
     expect(bad).toMatch(/operations\[0\] \(union\): nodes do not exist: nope/);
-    await call(c, "undo");
+    await call(c, "step_history", { direction: "undo" });
     expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["bd", "bm", "bh"] }))).map((n: { id: string }) => n.id)).toEqual(["bd", "bm", "bh"]);
   });
 
@@ -676,7 +695,7 @@ describe("API: MCP", () => {
     expect(textOf(await call(c, "set_design_rules", { rules: [{ id: "x", text: "t", check: { kind: "scale", props: ["gap"] } }] }))).toMatch(/scale check needs a collection or tokens/);
     expect(textOf(await call(c, "set_design_rules", { rules: [{ id: "nova" }] }))).toMatch(/needs a text/);
 
-    expect(textOf(await call(c, "undo"))).toMatch(/"undone": true/);
+    expect(textOf(await call(c, "step_history", { direction: "undo" }))).toMatch(/"undone": true/);
     const undone = (await c.callTool({ name: "get_design_system", arguments: {} })) as ToolResult & { structuredContent?: any };
     expect(undone.structuredContent.rules).toEqual([]);
     expect(undone.structuredContent.version).toBe(before.structuredContent.version);
@@ -696,7 +715,7 @@ describe("API: MCP", () => {
     const converted = JSON.parse(textOf(await call(c, "convert_to_path", { ids: ["r"] })));
     expect(converted.created).toContain("r");
     expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["r"] })))[0]).toMatchObject({ type: "path", id: "r", fill: "#112233" });
-    expect(textOf(await call(c, "undo"))).toMatch(/"undone": true/);
+    expect(textOf(await call(c, "step_history", { direction: "undo" }))).toMatch(/"undone": true/);
     expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["r"] })))[0].type).toBe("rect");
     expect((await call(c, "set_assets", { assets: { logo: "https://example.com/a.png" } })).isError).toBeFalsy();
     expect((await call(c, "create_nodes", { parentId: "f", nodes: [{ type: "image", id: "im", src: "$logo", width: 24, height: 24, decorative: true }] })).isError).toBeFalsy();
@@ -748,7 +767,7 @@ describe("API: MCP", () => {
     expect(oval).toMatchObject({ type: "frame", contour: "ellipse", width: 120, height: 60 });
     const svg = textOf(await call(c, "export_code", { rootId: "f", format: "svg" }));
     expect(svg).toContain(star);
-    await call(c, "undo");
+    await call(c, "step_history", { direction: "undo" });
     expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["p", "oval"] })))).toEqual(before);
     const copyRefused = await call(c, "apply_ops", { ops: [{ op: "convert_to_frame", id: "f", adopt: [] }] });
     expect(textOf(copyRefused)).toMatch(/only a rect, ellipse or path can become a frame/);
@@ -766,24 +785,24 @@ describe("API: MCP", () => {
         ],
       }],
     });
-    const aligned = JSON.parse(textOf(await call(c, "align_nodes", { ids: ["a", "b", "c"], edge: "left" })));
+    const aligned = JSON.parse(textOf(await call(c, "arrange_nodes", { action: "align", ids: ["a", "b", "c"], edge: "left" })));
     expect(aligned.created).toEqual([]);
     expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["a", "b", "c"] }))).map((n: { x: number }) => n.x)).toEqual([10, 10, 10]);
-    await call(c, "undo");
+    await call(c, "step_history", { direction: "undo" });
     expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["b"] })))[0].x).toBe(80);
-    expect((await call(c, "distribute_nodes", { ids: ["a", "b"], axis: "horizontal" })).isError).toBe(true);
-    await call(c, "distribute_nodes", { ids: ["a", "b", "c"], axis: "horizontal" });
-    const wrapped = JSON.parse(textOf(await call(c, "wrap_nodes", { ids: ["a", "b"], id: "wf", name: "Caixa" })));
+    expect((await call(c, "arrange_nodes", { action: "distribute", ids: ["a", "b"], axis: "horizontal" })).isError).toBe(true);
+    await call(c, "arrange_nodes", { action: "distribute", ids: ["a", "b", "c"], axis: "horizontal" });
+    const wrapped = JSON.parse(textOf(await call(c, "group_nodes", { action: "wrap", ids: ["a", "b"], id: "wf", name: "Caixa" })));
     expect(wrapped.frame).toBe("wf");
     expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["wf", "a"] })))).toMatchObject([
       { type: "frame", id: "wf", clip: false, fill: "transparent", name: "Caixa" },
       { parentId: "wf" },
     ]);
-    expect(JSON.parse(textOf(await call(c, "show_all", {}))).ids).toEqual(["c"]);
-    expect(JSON.parse(textOf(await call(c, "unlock_all", {}))).ids).toEqual(["c"]);
-    await call(c, "undo");
+    expect(JSON.parse(textOf(await call(c, "reveal_nodes", { kind: "hidden" }))).ids).toEqual(["c"]);
+    expect(JSON.parse(textOf(await call(c, "reveal_nodes", { kind: "locked" }))).ids).toEqual(["c"]);
+    await call(c, "step_history", { direction: "undo" });
     expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["c"] })))[0].locked).toBe(true);
-    expect(JSON.parse(textOf(await call(c, "show_all", {}))).ids).toEqual([]);
+    expect(JSON.parse(textOf(await call(c, "reveal_nodes", { kind: "hidden" }))).ids).toEqual([]);
   });
 
   it("create_nodes devolve raízes e create_page ensure reaproveita a página", async () => {
@@ -853,8 +872,8 @@ describe("API: MCP", () => {
     expect(outline).toContain("$ink=#111111");
     expect(textOf(await call(c, "export_code", { rootId: "login", format: "react" }))).toContain("export function Login()");
     expect(textOf(await call(c, "export_code", { rootId: "login", format: "html" }))).toContain('data-paprika-id="login"');
-    const undo = JSON.parse(textOf(await call(c, "undo")));
-    expect(undo).toMatchObject({ undone: true, canUndo: true, canRedo: true });
+    const undo = JSON.parse(textOf(await call(c, "step_history", { direction: "undo" })));
+    expect(undo).toMatchObject({ direction: "undo", applied: true, undone: true, canUndo: true, canRedo: true });
     const sub = (await srv.doc()).nodes.sub!;
     expect(sub.type === "text" && sub.color).toBe("$faint");
     const hist = JSON.parse(textOf(await call(c, "get_history", { limit: 2 })));
@@ -930,7 +949,7 @@ describe("API: MCP", () => {
     const tsx = textOf(await call(c, "export_code", { rootId: "wave", format: "react" }));
     expect(tsx).toMatch(/<path d="M0 [\d.]+ C ?[\d. -]+" fill="none"/);
     expect(tsx).toContain("strokeWidth={4}");
-    await call(c, "undo");
+    await call(c, "step_history", { direction: "undo" });
     expect((await srv.doc()).nodes.wave).toBeUndefined();
   });
 
@@ -967,7 +986,7 @@ describe("API: MCP", () => {
     const range = await call(c, "edit_path", { id: "wave2", index: 9, position: { x: 0, y: 0 } });
     expect(range.isError).toBe(true);
     expect(textOf(range)).toMatch(/out of range/);
-    await call(c, "undo");
+    await call(c, "step_history", { direction: "undo" });
     expect(((await srv.doc()).nodes.wave2 as PathNode).d).toBe("M0 0 L10 0 L10 10");
   });
 
@@ -1161,9 +1180,9 @@ describe("API: MCP", () => {
     expect(svg).toContain(">Note</tspan>");
     const bad = await call(c, "draw_diagram", { nodes: [{ id: "x" }], edges: [{ from: "x", to: "nope" }] });
     expect(textOf(bad)).toBe('edges[0]: "nope" is neither a diagram node nor an existing node');
-    await call(c, "undo");
-    await call(c, "undo");
-    await call(c, "undo");
+    await call(c, "step_history", { direction: "undo" });
+    await call(c, "step_history", { direction: "undo" });
+    await call(c, "step_history", { direction: "undo" });
     expect(Object.keys((await srv.doc()).nodes)).toEqual([]);
     const tri = (await c.callTool({
       name: "draw_diagram",
@@ -1239,7 +1258,7 @@ describe("API: MCP", () => {
     expect((await srv.doc()).nodes.a).toMatchObject({ x: 0, y: 12 });
     expect(routeHitsBox((await srv.doc()).nodes.ab as { x: number; y: number; d: string }, box)).toBe(false);
     expect((JSON.parse(textOf(await call(c, "get_history", { limit: 10 }))) as unknown[]).length).toBe(before + 1);
-    await call(c, "undo");
+    await call(c, "step_history", { direction: "undo" });
     expect((await srv.doc()).nodes.a).toMatchObject({ x: 0, y: 0 });
     const bad = await call(c, "draw_diagram", { relayout: true, nodes: [{ id: "ab" }] });
     expect(textOf(bad)).toContain('id "ab" is a connector; relayout only updates existing shapes');
@@ -1261,7 +1280,7 @@ describe("API: MCP", () => {
     expect((await srv.doc()).nodes.z1).toMatchObject({ name: "top" });
     const nEntries = async () => (JSON.parse(textOf(await call(c, "get_history", { limit: 10 }))) as unknown[]).length;
     const before = await nEntries();
-    await call(c, "undo");
+    await call(c, "step_history", { direction: "undo" });
     expect(await nEntries()).toBe(before - 1);
     expect(await box()).toMatchObject({ children: ["z1", "z2", "z3"] });
     expect((await srv.doc()).nodes.z1).not.toMatchObject({ name: "top" });
@@ -1310,18 +1329,18 @@ describe("API: MCP", () => {
   }, 30_000);
 
   it("pastas, referência travada e render_screenshot compare lado a lado", async () => {
-    const folder = (await call(client, "create_folder", { name: "Produto" })) as ToolResult & { structuredContent: { folder: { id: string; name: string } } };
+    const folder = (await call(client, "manage_folder", { action: "create", name: "Produto" })) as ToolResult & { structuredContent: { folder: { id: string; name: string } } };
     expect(folder.isError, textOf(folder)).toBeFalsy();
-    assertOutput("create_folder", folder.structuredContent);
+    assertOutput("manage_folder", folder.structuredContent);
     const folderId = folder.structuredContent.folder.id;
-    const renamed = (await call(client, "rename_folder", { id: folderId, name: "Marca" })) as ToolResult & { structuredContent: { folder: { name: string } } };
-    assertOutput("rename_folder", renamed.structuredContent);
+    const renamed = (await call(client, "manage_folder", { action: "rename", id: folderId, name: "Marca" })) as ToolResult & { structuredContent: { folder: { name: string } } };
+    assertOutput("manage_folder", renamed.structuredContent);
     expect(renamed.structuredContent.folder.name).toBe("Marca");
     const made = (await call(client, "create_workspace", { name: "Na pasta" })) as ToolResult & { structuredContent: { workspace: { id: string } } };
-    const moved = (await call(client, "move_workspace", { id: made.structuredContent.workspace.id, folderId })) as ToolResult & {
+    const moved = (await call(client, "manage_workspace", { action: "move", id: made.structuredContent.workspace.id, folderId })) as ToolResult & {
       structuredContent: { workspace: { folderId: string; preview: unknown[] } };
     };
-    assertOutput("move_workspace", moved.structuredContent);
+    assertOutput("manage_workspace", moved.structuredContent);
     expect(moved.structuredContent.workspace.folderId).toBe(folderId);
     const listed = (await call(client, "list_workspaces")) as ToolResult & {
       structuredContent: { folders: { id: string; name: string }[]; workspaces: { id: string; folderId: string }[] };
@@ -1329,12 +1348,12 @@ describe("API: MCP", () => {
     assertOutput("list_workspaces", listed.structuredContent);
     expect(listed.structuredContent.folders.some((f) => f.id === folderId && f.name === "Marca")).toBe(true);
     expect(listed.structuredContent.workspaces.find((w) => w.id === made.structuredContent.workspace.id)?.folderId).toBe(folderId);
-    const back = (await call(client, "move_workspace", { id: made.structuredContent.workspace.id, folderId: null })) as ToolResult & {
+    const back = (await call(client, "manage_workspace", { action: "move", id: made.structuredContent.workspace.id, folderId: null })) as ToolResult & {
       structuredContent: { workspace: { folderId: string } };
     };
     expect(back.structuredContent.workspace.folderId).toBe("");
-    expect((await call(client, "move_workspace", { id: made.structuredContent.workspace.id, folderId: "nope" })).isError).toBe(true);
-    expect((await call(client, "rename_folder", { id: "nope", name: "x" })).isError).toBe(true);
+    expect((await call(client, "manage_workspace", { action: "move", id: made.structuredContent.workspace.id, folderId: "nope" })).isError).toBe(true);
+    expect((await call(client, "manage_folder", { action: "rename", id: "nope", name: "x" })).isError).toBe(true);
 
     await call(client, "create_nodes", {
       nodes: [{
@@ -1343,11 +1362,11 @@ describe("API: MCP", () => {
       }],
     });
     const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-    const ref = (await call(client, "place_reference", { src: pixel, frameId: "screen" })) as ToolResult & {
+    const ref = (await call(client, "import_image", { src: pixel, asReference: true, frameId: "screen" })) as ToolResult & {
       structuredContent: { locked: boolean; opacity: number; frameId: string; id: string };
     };
     expect(ref.isError, textOf(ref)).toBeFalsy();
-    assertOutput("place_reference", ref.structuredContent);
+    assertOutput("import_image", ref.structuredContent);
     expect(ref.structuredContent).toMatchObject({ locked: true, opacity: 0.5, frameId: "screen" });
     const nodes = JSON.parse(textOf(await call(client, "get_nodes", { ids: ["screen"] }))) as { children?: string[] }[];
     expect(nodes[0]?.children?.[0]).toBe(ref.structuredContent.id);
@@ -1696,7 +1715,7 @@ describe("API: MCP", () => {
     expect(bakedF1.structuredContent.rows).toEqual(liveRows1);
 
     // Undo bake and verify interpolate_rig with lockBones (fixed-arm) + easing (ADR 0024)
-    await call(client, "undo", {});
+    await call(client, "step_history", { direction: "undo" });
     const interp = (await call(client, "interpolate_rig", {
       id: spriteId,
       keyframes: {
@@ -1726,7 +1745,7 @@ describe("API: MCP", () => {
     expect(bakedRot.isError, textOf(bakedRot)).toBeFalsy();
     const bakedRotF1 = (await call(client, "get_pixels", { id: spriteId, frame: 1 })) as WithStruct;
     expect(bakedRotF1.structuredContent.rows).toEqual(liveRotF1.structuredContent.rows);
-    await call(client, "undo", {});
+    await call(client, "step_history", { direction: "undo" });
     const bakedPost = (await call(client, "bake_rig", {
       id: spriteId,
       cleanupOrphans: true,
@@ -1770,13 +1789,16 @@ describe("API: MCP", () => {
       linkCelsFrom: 0,
     });
 
-    const prev = (await call(client, "preview_animation", { id: spriteId, tag: "walk", onion: { before: 1, after: 1, opacity: 0.4, tint: true } })) as WithStruct;
+    const prev = (await call(client, "export_sprite", { id: spriteId, format: "filmstrip", audit: true, tag: "walk", onion: { before: 1, after: 1, opacity: 0.4, tint: true } })) as WithStruct;
     expect(prev.isError, textOf(prev)).toBeFalsy();
+    assertOutput("export_sprite", prev.structuredContent);
     expect(prev.structuredContent).toMatchObject({
       spriteId,
       tag: "walk",
+      format: "filmstrip",
+      frames: 4,
       frameCount: 4,
-      frames: [0, 1, 2, 1],
+      sequence: [0, 1, 2, 1],
       totalDurationMs: 400,
       fps: 10,
       loop: true,
@@ -1809,7 +1831,7 @@ describe("API: MCP", () => {
     const badCrop = await call(client, "reframe_sprite", { id: spriteId, gridWidth: 4, gridHeight: 4, anchor: "top-left" });
     expect(badCrop.isError).toBe(true);
     expect(textOf(badCrop)).toContain("allowCrop: true");
-    await call(client, "undo", {});
+    await call(client, "step_history", { direction: "undo" });
 
     const godot = (await call(client, "export_sprite", { id: spriteId, format: "sheet", json: "godot", scale: 2 })) as WithStruct;
     expect(godot.isError, textOf(godot)).toBeFalsy();
@@ -2024,7 +2046,7 @@ describe("API: MCP", () => {
       expect(JSON.parse(textOf(resized))).toMatchObject({ id, width: 40, height: 30 });
       const after = JSON.parse(textOf(await call(c, "get_nodes", { ids: [id] })))[0].src as string;
       expect(after).not.toBe(before);
-      const undo = await call(c, "undo", {});
+      const undo = await call(c, "step_history", { direction: "undo" });
       expect(undo.isError).toBeFalsy();
       expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: [id] })))[0].src).toBe(before);
       const avif = await call(c, "resize_image", { src: join(fixtures, "pixel.avif"), preset: "hd", fit: "cover" });
@@ -2155,7 +2177,7 @@ describe("API: MCP", () => {
     }
     expect(agree / total).toBeGreaterThanOrEqual(0.95);
 
-    expect((await call(c, "undo", {})).isError).toBeFalsy();
+    expect((await call(c, "step_history", { direction: "undo" })).isError).toBeFalsy();
     expect((JSON.parse(textOf(await call(c, "get_nodes", { ids: ["trace"] }))) as { children?: string[] }[])[0]!.children ?? []).toHaveLength(0);
 
     const dry = (await c.callTool({ name: "trace_image", arguments: { src, parentId: "trace", dryRun: true, maxPaths: 1 } })) as ToolResult & { structuredContent?: any };
@@ -2192,9 +2214,9 @@ describe("API: MCP", () => {
     expect(out.isError).toBe(true);
     expect(textOf(out)).toMatch(/outside the image/);
 
-    const ref = (await c.callTool({ name: "place_reference", arguments: { src, frameId: "mix", crop: { x: 100, y: 30, width: 50, height: 40 } } })) as ToolResult & { structuredContent?: any };
+    const ref = (await c.callTool({ name: "import_image", arguments: { src, asReference: true, frameId: "mix", crop: { x: 100, y: 30, width: 50, height: 40 } } })) as ToolResult & { structuredContent?: any };
     expect(ref.isError, textOf(ref)).toBeFalsy();
-    assertOutput("place_reference", ref.structuredContent);
+    assertOutput("import_image", ref.structuredContent);
     expect(ref.structuredContent).toMatchObject({ width: 250, height: 200 });
 
     const an = (await c.callTool({ name: "analyze_image", arguments: { src } })) as ToolResult & { structuredContent?: any };
@@ -2274,7 +2296,7 @@ describe("API: MCP", () => {
     expect(same.structuredContent.delta.iou).toBe(0);
 
     const own = `data:image/png;base64,${scene(0, 0).toString("base64")}`;
-    const layer = (await call(c, "place_reference", { src: own, frameId: "cmpf" })) as ToolResult & { structuredContent: { id: string } };
+    const layer = (await call(c, "import_image", { src: own, asReference: true, frameId: "cmpf" })) as ToolResult & { structuredContent: { id: string } };
     expect(layer.isError, textOf(layer)).toBeFalsy();
     const byNode = (await c.callTool({ name: "compare_reference", arguments: { reference: layer.structuredContent.id, rootId: "cmpf", target: 0.95 } })) as ToolResult & { structuredContent?: any };
     expect(byNode.isError, textOf(byNode)).toBeFalsy();
@@ -2348,7 +2370,7 @@ describe("API: MCP", () => {
     expect(Math.abs(disc.x - 15)).toBeLessThan(2);
     expect(Math.abs(disc.width - 60)).toBeLessThan(3);
 
-    const undone = await call(c, "undo", {});
+    const undone = await call(c, "step_history", { direction: "undo" });
     expect(undone.isError, textOf(undone)).toBeFalsy();
     expect((await nodeOf("fit-bar")).x).toBe(112);
     expect((await nodeOf("fit-disc")).width).toBe(52);
@@ -2505,10 +2527,10 @@ describe("API: MCP", () => {
     const outline = textOf(await call(c, "get_document_outline", {}));
     expect(outline).toContain("$ink=#111111 color @brand");
     expect(outline).toContain("$peso=600 fontWeight");
-    const one = await call(c, "detach_tokens", { ids: ["tok"], fields: ["fontWeight"] });
+    const one = await call(c, "detach", { target: "tokens", ids: ["tok"], fields: ["fontWeight"] });
     expect(one.isError, textOf(one)).toBeFalsy();
     expect((await srv.doc()).nodes.tok).toMatchObject({ fontWeight: 600, color: "$ink" });
-    const all = await call(c, "detach_tokens", { ids: ["tok"] });
+    const all = await call(c, "detach", { target: "tokens", ids: ["tok"] });
     expect(all.isError, textOf(all)).toBeFalsy();
     expect((await srv.doc()).nodes.tok).toMatchObject({ color: "#111111" });
   });
@@ -2596,7 +2618,7 @@ describe("API: MCP", () => {
     expect(JSON.parse(textOf(await call(c, "lint_design", { ignoreRules: ["non-text-contrast"] }))).issues).toEqual([]);
     expect(textOf(await call(c, "duplicate_nodes", { ids: ["board"], props: { id: "x" } }))).toMatch(/props cannot set id/);
     expect(textOf(await call(c, "duplicate_nodes", { ids: ["nope"] }))).toBe("nodes do not exist: nope");
-    await call(c, "undo");
+    await call(c, "step_history", { direction: "undo" });
     expect(textOf(await call(c, "get_nodes", { ids: [sc.copies[0]!] }))).toMatch(/nodes do not exist/);
     expect(textOf(await call(c, "get_document_outline"))).toContain("4 nodes");
   });
@@ -2623,8 +2645,9 @@ describe("API: MCP", () => {
     expect(lint.structuredContent).toEqual(JSON.parse(textOf(lint)));
     const path = (await c.callTool({ name: "path_info", arguments: { d: "M0 0 C 0 10 10 10 10 0" } })) as ToolResult & { structuredContent?: unknown };
     expect(path.structuredContent).toEqual(JSON.parse(textOf(path)));
-    const undo = (await c.callTool({ name: "undo", arguments: {} })) as ToolResult & { structuredContent?: unknown };
-    expect(undo.structuredContent).toEqual(await withWorkspace({ undone: true, version: 4, canUndo: false, canRedo: true }));
+    const undo = (await c.callTool({ name: "step_history", arguments: { direction: "undo" } })) as ToolResult & { structuredContent?: unknown };
+    assertOutput("step_history", undo.structuredContent);
+    expect(undo.structuredContent).toEqual(await withWorkspace({ direction: "undo", applied: true, undone: true, version: 4, canUndo: false, canRedo: true }));
     const after = (await c.callTool({ name: "get_history", arguments: {} })) as ToolResult & { structuredContent?: { entries: unknown[]; redo: { actor: string; label: string; ops: number }[]; steps: { kind: string; actor: string; at: number; label: string }[]; canUndo: boolean; canRedo: boolean } };
     assertOutput("get_history", after.structuredContent);
     expect(after.structuredContent).toMatchObject({ entries: [], canUndo: false, canRedo: true });
@@ -2700,7 +2723,7 @@ describe("API: MCP", () => {
       expect(after.active).toBe(before.active);
       expect(after.workspaces).toHaveLength(2);
       expect(textOf(await call(b, "get_document_outline", {}))).not.toContain("board");
-      await call(b, "open_workspace", { id: sc.workspace.id });
+      await call(b, "manage_workspace", { action: "open", id: sc.workspace.id });
       const tree = (s: string) => s.slice(s.indexOf("\n\n") + 2);
       const body = (s: string) => tree(s).split("\n").filter((l) => !l.startsWith("content:") && !l.startsWith("next:")).join("\n");
       const dropped = (s: string) => body(s).split("\n").filter((l) => !l.includes("#fora") && !l.includes("#k-out")).join("\n");
@@ -2774,20 +2797,24 @@ describe("API: MCP", () => {
     expect(mine.text).toBe("Aumente este título");
     expect(mine.region.width).toBe(120);
 
-    const claimed = (await call(client, "claim_pin", { id: pin.id })) as WithStruct;
+    const claimed = (await call(client, "act_on_pin", { action: "claim", id: pin.id })) as WithStruct;
+    assertOutput("act_on_pin", claimed.structuredContent);
     expect((claimed.structuredContent.pin as { status: string }).status).toBe("claimed");
     await call(client, "create_nodes", { nodes: [{ type: "rect", id: "pin-target", name: "pin-target", x: 300, y: 50, width: 80, height: 30 }] });
-    const bad = await client.callTool({ name: "update_pin", arguments: { id: pin.id, nodeId: "pin-ghost" } });
+    const bad = await client.callTool({ name: "act_on_pin", arguments: { action: "reanchor", id: pin.id, nodeId: "pin-ghost" } });
     expect(bad.isError).toBe(true);
-    const moved = (await call(client, "update_pin", { id: pin.id, nodeId: "pin-target" })) as WithStruct;
+    const moved = (await call(client, "act_on_pin", { action: "reanchor", id: pin.id, nodeId: "pin-target" })) as WithStruct;
+    assertOutput("act_on_pin", moved.structuredContent);
     expect(moved.structuredContent.pin).toMatchObject({ status: "claimed", nodeId: "pin-target", region: { x: 300, y: 50, width: 80, height: 30 } });
     expect((moved.structuredContent.pin as { nodeMissing?: boolean }).nodeMissing).toBeFalsy();
-    const resolved = (await call(client, "resolve_pin", { id: pin.id, reply: "Título em 32px" })) as WithStruct;
+    const resolved = (await call(client, "act_on_pin", { action: "resolve", id: pin.id, text: "Título em 32px" })) as WithStruct;
+    assertOutput("act_on_pin", resolved.structuredContent);
     expect(resolved.structuredContent.pin).toMatchObject({ status: "resolved", reply: "Título em 32px" });
     expect((resolved.structuredContent.pin as { replies: { author: string; text: string }[] }).replies).toEqual([
       expect.objectContaining({ author: expect.stringMatching(/^agent:/), text: "Título em 32px" }),
     ]);
-    const replied = (await call(client, "reply_pin", { id: pin.id, text: "Pode ser semibold?" })) as WithStruct;
+    const replied = (await call(client, "act_on_pin", { action: "reply", id: pin.id, text: "Pode ser semibold?" })) as WithStruct;
+    assertOutput("act_on_pin", replied.structuredContent);
     expect((replied.structuredContent.pin as { status: string; replies: { text: string }[] }).status).toBe("resolved");
     expect((replied.structuredContent.pin as { replies: { text: string }[] }).replies.map((r) => r.text)).toEqual([
       "Título em 32px",
@@ -2796,7 +2823,7 @@ describe("API: MCP", () => {
 
     const waited = (await call(client, "wait_for_pins", { timeoutMs: 0, since: listed.structuredContent.rev as number })) as WithStruct;
     expect(waited.structuredContent.timedOut).toBe(true);
-    const missing = await client.callTool({ name: "claim_pin", arguments: { id: "nope" } });
+    const missing = await client.callTool({ name: "act_on_pin", arguments: { action: "claim", id: "nope" } });
     expect(missing.isError).toBe(true);
   });
 
@@ -2831,13 +2858,13 @@ describe("API: MCP", () => {
     expect(texts(await call(client, "list_pins", { to: "people" }))).toEqual(["Comentário para o time"]);
     expect(texts(await call(client, "list_pins", { to: "all" }))).toEqual(expect.arrayContaining(["Comentário para o time", "Só para outro agente"]));
 
-    const refused = (await client.callTool({ name: "claim_pin", arguments: { id: forPeople.id } })) as ToolResult;
+    const refused = (await client.callTool({ name: "act_on_pin", arguments: { action: "claim", id: forPeople.id } })) as ToolResult;
     expect(refused.isError).toBe(true);
     expect(textOf(refused)).toContain("comment for people");
-    const other = (await client.callTool({ name: "resolve_pin", arguments: { id: forOther.id, reply: "feito" } })) as ToolResult;
+    const other = (await client.callTool({ name: "act_on_pin", arguments: { action: "resolve", id: forOther.id, text: "feito" } })) as ToolResult;
     expect(other.isError).toBe(true);
     expect(textOf(other)).toContain("agent:outro");
-    const replied = (await call(client, "reply_pin", { id: forPeople.id, text: "Vi, obrigado" })) as WithStruct;
+    const replied = (await call(client, "act_on_pin", { action: "reply", id: forPeople.id, text: "Vi, obrigado" })) as WithStruct;
     expect((replied.structuredContent.pin as { status: string }).status).toBe("open");
 
     const patched = await fetch(`${srv.url}/api/pins/${forPeople.id}`, {
@@ -2847,7 +2874,7 @@ describe("API: MCP", () => {
     });
     expect(patched.status).toBe(200);
     expect(((await patched.json()) as { pin: { to: string } }).pin.to).toBe("");
-    const claimed = (await call(client, "claim_pin", { id: forPeople.id })) as WithStruct;
+    const claimed = (await call(client, "act_on_pin", { action: "claim", id: forPeople.id })) as WithStruct;
     expect((claimed.structuredContent.pin as { status: string }).status).toBe("claimed");
     for (const id of [forPeople.id, forOther.id, forAny.id]) await fetch(`${srv.url}/api/pins/${id}`, { method: "DELETE" });
   });
@@ -3041,9 +3068,9 @@ describe("API: MCP", () => {
 
     await call(client, "update_nodes", { workspaceId: lib, updates: [{ id: "kitBtn", props: { height: 48 } }] });
     await call(client, "publish_library", { libraryId: lib, notes: "mais alto" });
-    const ups = (await call(client, "get_library_updates", { workspaceId: wsId })) as Out<{ libraries: { available: boolean; latest: number }[] }>;
-    assertOutput("get_library_updates", ups.structuredContent);
-    expect(ups.structuredContent.libraries[0]).toMatchObject({ available: true, latest: 2 });
+    const ups = (await call(client, "list_libraries", { includeUpdates: true, workspaceId: wsId })) as Out<{ updates: { available: boolean; latest: number }[] }>;
+    assertOutput("list_libraries", ups.structuredContent);
+    expect(ups.structuredContent.updates[0]).toMatchObject({ available: true, latest: 2 });
     const upd = (await call(client, "update_library", { libraryId: lib, workspaceId: wsId })) as Out<{ to: number }>;
     expect(upd.isError, textOf(upd)).toBeFalsy();
     assertOutput("update_library", upd.structuredContent);
@@ -3281,6 +3308,14 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
     const list = await modern("tools/list");
     expect(list.body.result.tools).toEqual(contract.tools);
     expect(list.body.result).toMatchObject({ resultType: "complete", cacheScope: "public" });
+    for (const t of list.body.result.tools as Record<string, unknown>[]) {
+      expect("execution" in t, `${String(t.name)} must not have execution`).toBe(false);
+      const ann = t.annotations as Record<string, unknown> | undefined;
+      expect(ann, `${String(t.name)} missing annotations`).toBeDefined();
+      for (const hint of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] as const) {
+        expect(typeof ann?.[hint], `${String(t.name)}.annotations.${hint}`).toBe("boolean");
+      }
+    }
     const write = await modern("tools/call", { name: "create_nodes", arguments: { nodes: [{ type: "rect", id: "era", width: 8, height: 8 }] } });
     expect(write.status).toBe(200);
     expect(write.body.result.resultType).toBe("complete");
@@ -3309,6 +3344,46 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
     expect(ping.body.error.code).toBe(-32601);
     const unknown = await modern("tools/call", { name: "nope" });
     expect(unknown.body.error).toMatchObject({ code: -32602, message: "Unknown tool: nope" });
+
+    // Unsupported version where header and body agree returns -32022 even without Mcp-Method.
+    const noMethod = await fetch(`${srv.url}/mcp`, {
+      method: "POST",
+      headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2099-01-01" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list", params: { _meta: { ...meta, "io.modelcontextprotocol/protocolVersion": "2099-01-01" } } }),
+    });
+    expect(noMethod.status).toBe(400);
+    expect(((await noMethod.json()) as any).error).toMatchObject({ code: -32022, data: { requested: "2099-01-01", supported: expect.arrayContaining(["2026-07-28", "2025-11-25"]) } });
+
+    // Non-POST methods on /mcp return 405 with Allow: POST.
+    const getRes = await fetch(`${srv.url}/mcp`, { method: "GET" });
+    expect(getRes.status).toBe(405);
+    expect(getRes.headers.get("allow")).toBe("POST");
+
+    // Valid JSON that is not a valid JSON-RPC 2.0 request returns -32600 (not -32700).
+    const invalidJsonRpc = await fetch(`${srv.url}/mcp`, {
+      method: "POST",
+      headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "1.0", id: 1, method: "tools/list" }),
+    });
+    expect(invalidJsonRpc.status).toBe(400);
+    expect(((await invalidJsonRpc.json()) as any).error.code).toBe(-32600);
+
+    // Headerless JSON batch carrying 2026-07-28 _meta is rejected with -32600.
+    const modernBatch = await fetch(`${srv.url}/mcp`, {
+      method: "POST",
+      headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
+      body: JSON.stringify([
+        { jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: meta } },
+      ]),
+    });
+    expect(modernBatch.status).toBe(400);
+    expect(((await modernBatch.json()) as any).error.code).toBe(-32600);
+
+    // Non-empty cursor in tools/list is rejected with -32602 (modern 2026-07-28 and legacy).
+    const badCursor = await modern("tools/list", { cursor: "bogus" });
+    expect(badCursor.status).toBe(400);
+    expect(badCursor.body.error.code).toBe(-32602);
+    await expect(client.listTools({ cursor: "bogus" })).rejects.toThrow();
   });
 
   it("PAPRIKA_TOKEN exige a credencial em /mcp (nas duas eras), /api, /ws e no app", async () => {
@@ -3365,6 +3440,218 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
     expect(res.status).toBe(400);
     expect(((await res.json()) as any).error.code).toBe(-32600);
   });
+
+  it("aliases legados ocultos funcionam via CallTool sem aparecer em tools/list", async () => {
+    const legacyNames = [
+      "show_all", "unlock_all",
+      "align_nodes", "distribute_nodes",
+      "wrap_nodes", "ungroup_nodes",
+      "undo", "redo",
+      "create_folder", "rename_folder",
+      "open_workspace", "rename_workspace", "move_workspace", "archive_workspace", "unarchive_workspace",
+      "claim_pin", "reply_pin", "resolve_pin", "update_pin",
+      "detach_instance", "detach_tokens",
+      "place_reference", "preview_animation", "get_library_updates",
+    ];
+    const listedLegacy = new Set((await client.listTools()).tools.map((t) => t.name));
+    const listedModern = new Set(((await modern("tools/list")).body.result.tools as { name: string }[]).map((t) => t.name));
+    for (const old of legacyNames) {
+      expect(listedLegacy.has(old), `${old} must not appear in legacy tools/list`).toBe(false);
+      expect(listedModern.has(old), `${old} must not appear in 2026-07-28 tools/list`).toBe(false);
+    }
+
+    const first = (await srv.doc()).id;
+    await call(client, "create_nodes", {
+      nodes: [{ type: "frame", id: "al-frame", width: 80, height: 40, children: [{ type: "rect", id: "al-hid", width: 10, height: 10, visible: false }] }],
+    });
+    const shown = await call(client, "show_all", {});
+    expect(shown.isError, textOf(shown)).toBeFalsy();
+    expect(JSON.parse(textOf(shown)).ids).toEqual(["al-hid"]);
+
+    const undone = await call(client, "undo", {});
+    expect(undone.isError, textOf(undone)).toBeFalsy();
+    expect(JSON.parse(textOf(undone)).undone).toBe(true);
+    const redone = await call(client, "redo", {});
+    expect(redone.isError, textOf(redone)).toBeFalsy();
+    expect(JSON.parse(textOf(redone)).redone).toBe(true);
+
+    const modernUndo = await modern("tools/call", { name: "undo", arguments: {} });
+    expect(modernUndo.status).toBe(200);
+    expect(modernUndo.body.result.isError).toBeUndefined();
+
+    const opened = await call(client, "open_workspace", { id: first });
+    expect(opened.isError, textOf(opened)).toBeFalsy();
+
+    const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const placed = await call(client, "place_reference", { src: pixel, frameId: "al-frame" });
+    expect(placed.isError, textOf(placed)).toBeFalsy();
+
+    const updates = await call(client, "get_library_updates", {});
+    expect(updates.isError, textOf(updates)).toBeFalsy();
+  });
+
+  it("withOpenPins não quebra outputSchema em import_image, fit_to_reference, get_component, load_library e publish_library", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const pinRes = await fetch(`${srv.url}/api/pins`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ region: { x: 0, y: 0, width: 40, height: 40 }, text: "Pin aberto para schema check" }),
+    });
+    expect(pinRes.status).toBe(201);
+
+    const scene = encodePng(120, 80, (x, y) => {
+      if ((x - 35) ** 2 + (y - 40) ** 2 <= 400) return [220, 30, 40];
+      return [255, 255, 255];
+    });
+    const src = `data:image/png;base64,${scene.toString("base64")}`;
+    await call(client, "create_nodes", {
+      nodes: [{
+        type: "frame", id: "op-frame", x: 0, y: 0, width: 120, height: 80, fill: "#ffffff",
+        children: [{ type: "ellipse", id: "op-disc", x: 20, y: 24, width: 34, height: 34, fill: "#dc1e28" }],
+      }],
+      place: "none",
+    });
+
+    const img = (await call(client, "import_image", { src, x: 200, y: 0, place: "none" })) as WithStruct;
+    expect(img.isError, textOf(img)).toBeFalsy();
+    assertOutput("import_image", img.structuredContent);
+    expect(img.structuredContent.openPins).toBeGreaterThanOrEqual(1);
+
+    const ref = (await call(client, "import_image", { src, asReference: true, frameId: "op-frame" })) as WithStruct;
+    expect(ref.isError, textOf(ref)).toBeFalsy();
+    assertOutput("import_image", ref.structuredContent);
+    expect(ref.structuredContent.openPins).toBeGreaterThanOrEqual(1);
+
+    const fit = (await call(client, "fit_to_reference", { rootId: "op-frame", ids: ["op-disc"], reference: ref.structuredContent.id as string })) as WithStruct;
+    if (!(fit.isError && /Chromium/.test(textOf(fit)))) {
+      expect(fit.isError, textOf(fit)).toBeFalsy();
+      assertOutput("fit_to_reference", fit.structuredContent);
+      expect(fit.structuredContent.applied).toBe(true);
+      expect(fit.structuredContent.openPins).toBeGreaterThanOrEqual(1);
+    }
+
+    const ds = (await call(client, "get_design_system", {})) as WithStruct;
+    expect(ds.isError, textOf(ds)).toBeFalsy();
+    assertOutput("get_design_system", ds.structuredContent);
+    expect("openPins" in ds.structuredContent).toBe(false);
+
+    const lib = (await call(client, "create_library", { name: "PinSchemaLib" })) as WithStruct & {
+      structuredContent: { library: { id: string }; pageId: string };
+    };
+    const libId = lib.structuredContent.library.id;
+    await call(client, "create_nodes", {
+      workspaceId: libId, parentId: lib.structuredContent.pageId,
+      nodes: [{ type: "frame", id: "pinComp", name: "PinComp", width: 80, height: 32, component: true }],
+    });
+
+    const pub = (await call(client, "publish_library", { libraryId: libId, notes: "v1" })) as WithStruct;
+    expect(pub.isError, textOf(pub)).toBeFalsy();
+    assertOutput("publish_library", pub.structuredContent);
+    expect("openPins" in pub.structuredContent).toBe(false);
+
+    const comp = (await call(client, "get_component", { libraryId: libId, key: "pinComp" })) as WithStruct;
+    expect(comp.isError, textOf(comp)).toBeFalsy();
+    assertOutput("get_component", comp.structuredContent);
+    expect("openPins" in comp.structuredContent).toBe(false);
+
+    const loaded = (await call(client, "load_library", { libraryId: libId })) as WithStruct;
+    expect(loaded.isError, textOf(loaded)).toBeFalsy();
+    assertOutput("load_library", loaded.structuredContent);
+    expect("openPins" in loaded.structuredContent).toBe(false);
+  }, 60_000);
+
+  it("token viewer pode chamar render_screenshot, compare_reference e export_sprite sem path/dir e é recusado com path/dir", async () => {
+    const loginSrv = await startServer({ args: ["--login"] });
+    const editor = new Client({ name: "editor-e2e", version: "0" });
+    const viewer = new Client({ name: "viewer-e2e", version: "0" });
+    try {
+      const cookies = new Map<string, string>();
+      const ownerReq = async (method: string, path: string, body?: unknown) => {
+        const cookieHeader = [...cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+        const res = await fetch(`${loginSrv.url}${path}`, {
+          method,
+          headers: {
+            ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+            ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        for (const raw of res.headers.getSetCookie()) {
+          const pair = raw.split(";")[0] ?? "";
+          const eq = pair.indexOf("=");
+          if (eq <= 0) continue;
+          const k = pair.slice(0, eq).trim();
+          const v = pair.slice(eq + 1).trim();
+          if (raw.includes("Max-Age=-1") || raw.includes("Max-Age=0") || v === "") cookies.delete(k);
+          else cookies.set(k, v);
+        }
+        return res;
+      };
+
+      await ownerReq("GET", "/");
+      const setup = await ownerReq("POST", "/api/auth/setup", { name: "Owner", password: "a long owner password" });
+      expect(setup.status).toBe(200);
+      const { codes } = (await setup.json()) as { codes: string[] };
+      const confirm = await ownerReq("POST", "/api/auth/setup/confirm", { code: codes[0] });
+      expect(confirm.status).toBe(200);
+
+      const mkAgent = async (name: string, scope: "editor" | "viewer") => {
+        const res = await ownerReq("POST", "/api/auth/agents", { name, scope, expiresInDays: 1 });
+        expect(res.status).toBe(201);
+        return ((await res.json()) as { token: string }).token;
+      };
+      const editorToken = await mkAgent("e2e-editor", "editor");
+      const viewerToken = await mkAgent("e2e-viewer", "viewer");
+
+      await editor.connect(
+        new StreamableHTTPClientTransport(new URL(`${loginSrv.url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${editorToken}` } } }),
+      );
+      await viewer.connect(
+        new StreamableHTTPClientTransport(new URL(`${loginSrv.url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${viewerToken}` } } }),
+      );
+
+      expect((await call(editor, "create_nodes", { nodes: [{ type: "frame", id: "vf", width: 40, height: 40, fill: "#ffffff" }] })).isError).toBeFalsy();
+      const sp = (await call(editor, "create_sprite", { name: "VBot", gridWidth: 4, gridHeight: 4, palette: ["#ff0000"], frames: 2 })) as ToolResult & {
+        structuredContent: { spriteId: string };
+      };
+      expect(sp.isError, textOf(sp)).toBeFalsy();
+      const spriteId = sp.structuredContent.spriteId;
+      const refPng = `data:image/png;base64,${encodePng(40, 40, () => [255, 255, 255]).toString("base64")}`;
+
+      // Viewer can read and call render_screenshot / compare_reference / export_sprite without path/dir.
+      expect((await call(viewer, "get_document_outline", {})).isError).toBeFalsy();
+      const deniedWrite = await call(viewer, "create_nodes", { nodes: [{ type: "rect", width: 10, height: 10 }] });
+      expect(deniedWrite.isError).toBe(true);
+      expect(textOf(deniedWrite)).toContain("viewer");
+
+      const shotOk = await call(viewer, "render_screenshot", { rootId: "vf" });
+      expect(shotOk.isError, textOf(shotOk)).toBeFalsy();
+      const shotDenied = await call(viewer, "render_screenshot", { rootId: "vf", path: "viewer-shot.png" });
+      expect(shotDenied.isError).toBe(true);
+      expect(textOf(shotDenied)).toContain("viewer");
+
+      const cmpOk = await call(viewer, "compare_reference", { rootId: "vf", reference: refPng });
+      if (!(cmpOk.isError && /Chromium/.test(textOf(cmpOk)))) {
+        expect(cmpOk.isError, textOf(cmpOk)).toBeFalsy();
+      }
+      const cmpDenied = await call(viewer, "compare_reference", { rootId: "vf", reference: refPng, path: "viewer-cmp.png" });
+      expect(cmpDenied.isError).toBe(true);
+      expect(textOf(cmpDenied)).toContain("viewer");
+
+      const expOk = await call(viewer, "export_sprite", { id: spriteId, format: "sheet" });
+      expect(expOk.isError, textOf(expOk)).toBeFalsy();
+      const expDirDenied = await call(viewer, "export_sprite", { id: spriteId, format: "sheet", dir: "viewer-out" });
+      expect(expDirDenied.isError).toBe(true);
+      expect(textOf(expDirDenied)).toContain("viewer");
+      const expPathDenied = await call(viewer, "export_sprite", { id: spriteId, format: "filmstrip", path: "viewer-strip.png" });
+      expect(expPathDenied.isError).toBe(true);
+      expect(textOf(expPathDenied)).toContain("viewer");
+    } finally {
+      await viewer.close().catch(() => {});
+      await editor.close().catch(() => {});
+      await loginSrv.stop();
+    }
+  }, 60_000);
 });
 
 describe("API: HTTP + WebSocket", () => {
@@ -3569,9 +3856,9 @@ describe("API: HTTP + WebSocket", () => {
     const last = msgs.at(-1)!;
     expect(Object.keys(last.nodes!.set!)).toEqual(["dl3"]);
     await call(client, "delete_nodes", { ids: ["dl2"] });
-    await call(client, "undo");
-    await call(client, "undo");
-    await call(client, "redo");
+    await call(client, "step_history", { direction: "undo" });
+    await call(client, "step_history", { direction: "undo" });
+    await call(client, "step_history", { direction: "redo" });
     await call(client, "set_tokens", { tokens: { "dl-color": "#112233" } });
     let seed = 7;
     const cels: Record<string, unknown> = {};
@@ -3589,7 +3876,7 @@ describe("API: HTTP + WebSocket", () => {
     expect(Object.keys(paint.nodes!.patch!)).toEqual(["dllay"]);
     expect(Object.keys(paint.nodes!.patch!.dllay!.set!)).toEqual(["cels.2"]);
     expect(raws.at(-1)!.length).toBeLessThan(JSON.stringify(cels).length / 2);
-    await call(client, "undo");
+    await call(client, "step_history", { direction: "undo" });
     const target = await srv.version();
     await waitFor(() => version === target);
     expect(model).toEqual(await srv.doc());
@@ -3664,21 +3951,21 @@ describe("API: HTTP + WebSocket", () => {
       await call(client, "create_nodes", { nodes: [{ type: "rect", id: "p1" }, { type: "rect", id: "p2" }] });
       await call(other, "get_nodes", { ids: ["p2", "zz"] });
       await call(client, "update_nodes", { updates: [{ id: "p1", props: { name: "x" } }] });
-      await call(client, "undo");
+      await call(client, "step_history", { direction: "undo" });
       await waitFor(() => live.presences().length === 4);
       const [a, b, c, d] = live.presences();
       expect(a).toEqual({ type: "presence", agent: expect.stringMatching(/^s:[0-9a-f]{12}$/), actor: "agent:parity", tool: "create_nodes", nodes: ["p1", "p2"], idle: 0 });
       expect(b).toMatchObject({ actor: "agent:parity", tool: "get_nodes", nodes: ["p2"], idle: 0 });
       expect(b!.agent).not.toBe(a!.agent);
       expect(c).toMatchObject({ agent: a!.agent, tool: "update_nodes", nodes: ["p1"] });
-      expect(d).toMatchObject({ agent: a!.agent, tool: "undo", nodes: [] });
+      expect(d).toMatchObject({ agent: a!.agent, tool: "step_history", nodes: [] });
 
       const late = await open();
       await waitFor(() => late.msgs.length === 3);
       expect(late.msgs.map((m) => [m.type, m.agent, m.tool])).toEqual([
         ["doc", undefined, undefined],
         ["presence", b!.agent, "get_nodes"],
-        ["presence", a!.agent, "undo"],
+        ["presence", a!.agent, "step_history"],
       ]);
       expect(late.msgs[1]!.idle).toBeGreaterThanOrEqual(0);
       late.ws.close();
@@ -3744,12 +4031,12 @@ describe("API: HTTP + WebSocket", () => {
     await client.callTool({ name: "create_nodes", arguments: { nodes: [{ type: "rect", id: "r2" }] } });
     expect(Object.keys((await srv.doc()).nodes)).toEqual(["r2"]);
 
-    const back = await call(client, "open_workspace", { id: first });
+    const back = await call(client, "manage_workspace", { action: "open", id: first });
     expect(back.isError, textOf(back)).toBeFalsy();
     await waitFor(() => messages.some((m) => m.type === "doc" && m.kind === "open" && m.doc?.id === first));
     expect(Object.keys((await srv.doc()).nodes)).toEqual(["r1"]);
 
-    const bad = await call(client, "open_workspace", { id: "nope" });
+    const bad = await call(client, "manage_workspace", { action: "open", id: "nope" });
     expect(bad.isError).toBe(true);
     expect(textOf(bad)).toBe('workspace "nope" does not exist (see list_workspaces)');
     const missing = await post("/api/workspaces/nope/open");
@@ -3826,18 +4113,18 @@ describe("API: HTTP + WebSocket", () => {
     expect(await missing.json()).toEqual({ error: 'workspace "nope" does not exist' });
     expect((await req("GET", `/api/workspaces/${a.id}`)).status).toBe(405);
 
-    const mcp = (await call(client, "rename_workspace", { id: a.id, name: "A3" })) as ToolResult & { structuredContent: { workspace: Info } };
+    const mcp = (await call(client, "manage_workspace", { action: "rename", id: a.id, name: "A3" })) as ToolResult & { structuredContent: { workspace: Info } };
     expect(mcp.isError, textOf(mcp)).toBeFalsy();
     expect(mcp.structuredContent.workspace).toMatchObject({ id: a.id, name: "A3" });
-    expect(textOf(await call(client, "rename_workspace", { id: "nope", name: "x" }))).toBe('workspace "nope" does not exist (see list_workspaces)');
+    expect(textOf(await call(client, "manage_workspace", { action: "rename", id: "nope", name: "x" }))).toBe('workspace "nope" does not exist (see list_workspaces)');
 
     const activeName = (await srv.doc()).name;
-    await call(client, "rename_workspace", { id: start, name: "Ativo" });
+    await call(client, "manage_workspace", { action: "rename", id: start, name: "Ativo" });
     expect((await srv.doc()).name).toBe("Ativo");
-    await call(client, "undo");
+    await call(client, "step_history", { direction: "undo" });
     expect((await srv.doc()).name).toBe(activeName);
 
-    await call(client, "open_workspace", { id: a.id });
+    await call(client, "manage_workspace", { action: "open", id: a.id });
     const del = await req("DELETE", `/api/workspaces/${a.id}`);
     expect(del.status).toBe(200);
     const after = (await del.json()) as { deleted: string; active: string };
@@ -3861,7 +4148,7 @@ describe("API: HTTP + WebSocket", () => {
     expect(mcpDel.structuredContent).toMatchObject({ deleted: b.id, active: after.active });
     expect(mcpDel.structuredContent.notice).toContain("list_workspace_ops");
     expect(textOf(await call(client, "delete_workspace", { id: "nope" }))).toBe('workspace "nope" does not exist (see list_workspaces)');
-    await call(client, "open_workspace", { id: start });
+    await call(client, "manage_workspace", { action: "open", id: start });
   });
 
   it("workspaces: arquivar esconde da lista e restaurar devolve, sem apagar", async () => {
@@ -3878,9 +4165,9 @@ describe("API: HTTP + WebSocket", () => {
     const spare = ((await made.json()) as { workspace: Info }).workspace;
     expect(spare.archived).toBe(false);
 
-    const archived = (await call(client, "archive_workspace", { id: spare.id })) as WithStruct;
+    const archived = (await call(client, "manage_workspace", { action: "archive", id: spare.id })) as WithStruct;
     expect(archived.isError, textOf(archived)).toBeFalsy();
-    assertOutput("archive_workspace", archived.structuredContent);
+    assertOutput("manage_workspace", archived.structuredContent);
     expect(archived.structuredContent.workspace).toMatchObject({ id: spare.id, archived: true, active: false });
     expect(archived.structuredContent.active).toBe(start);
     expect((await list()).workspaces.some((w) => w.id === spare.id)).toBe(false);
@@ -3890,9 +4177,9 @@ describe("API: HTTP + WebSocket", () => {
     expect(included.structuredContent.workspaces.find((w) => w.id === spare.id)?.archived).toBe(true);
     expect((await call(client, "list_workspaces") as WithStruct).structuredContent.workspaces.some((w) => w.id === spare.id)).toBe(false);
 
-    const restored = (await call(client, "unarchive_workspace", { id: spare.id })) as WithStruct;
+    const restored = (await call(client, "manage_workspace", { action: "unarchive", id: spare.id })) as WithStruct;
     expect(restored.isError, textOf(restored)).toBeFalsy();
-    assertOutput("unarchive_workspace", restored.structuredContent);
+    assertOutput("manage_workspace", restored.structuredContent);
     expect(restored.structuredContent.workspace.archived).toBe(false);
     expect((await list()).workspaces.some((w) => w.id === spare.id)).toBe(true);
 
@@ -3909,7 +4196,7 @@ describe("API: HTTP + WebSocket", () => {
     expect(((await opened.json()) as { workspace: Info }).workspace).toMatchObject({ id: start, archived: false, active: true });
     expect((await list()).workspaces.some((w) => w.id === start)).toBe(true);
 
-    expect(textOf(await call(client, "archive_workspace", { id: "nope" }))).toBe('workspace "nope" does not exist (see list_workspaces)');
+    expect(textOf(await call(client, "manage_workspace", { action: "archive", id: "nope" }))).toBe('workspace "nope" does not exist (see list_workspaces)');
     expect((await fetch(`${srv.url}/api/workspaces/nope/archive`, { method: "POST" })).status).toBe(404);
     expect((await fetch(`${srv.url}/api/workspaces/${spare.id}/archive`, { method: "GET" })).status).toBe(405);
     const ops = (await call(client, "list_workspace_ops", { workspaceId: spare.id })) as ToolResult & { structuredContent: { entries: { op: string }[] } };
@@ -3986,16 +4273,18 @@ describe("API: HTTP + WebSocket", () => {
     const found = textOf(await call(client, "find_nodes", { workspaceId: board.id, name: "No canvas" }));
     expect(found).toContain("rect#on-b");
 
-    const undone = (await call(client, "undo", { workspaceId: board.id })) as ToolResult & {
-      structuredContent?: { undone: boolean; workspaceId: string; canUndo: boolean };
+    const undone = (await call(client, "step_history", { direction: "undo", workspaceId: board.id })) as ToolResult & {
+      structuredContent?: { direction: string; applied: boolean; undone: boolean; workspaceId: string; canUndo: boolean };
     };
-    expect(undone.structuredContent).toMatchObject({ undone: true, workspaceId: board.id, canUndo: false });
+    expect(undone.structuredContent).toMatchObject({ direction: "undo", applied: true, undone: true, workspaceId: board.id, canUndo: false });
     expect(textOf(await call(client, "get_document_outline", { workspaceId: board.id }))).not.toContain("on-b");
     expect(Object.keys((await srv.doc()).nodes)).toEqual(["on-a"]);
     expect((await srv.doc()).id).toBe(active.id);
 
-    const back = (await call(client, "undo", {})) as ToolResult & { structuredContent?: { undone: boolean; workspaceId: string } };
-    expect(back.structuredContent).toMatchObject({ undone: true, workspaceId: active.id });
+    const back = (await call(client, "step_history", { direction: "undo" })) as ToolResult & {
+      structuredContent?: { direction: string; applied: boolean; undone: boolean; workspaceId: string };
+    };
+    expect(back.structuredContent).toMatchObject({ direction: "undo", applied: true, undone: true, workspaceId: active.id });
     expect(Object.keys((await srv.doc()).nodes)).toEqual([]);
 
     const missing = await call(client, "create_nodes", { workspaceId: "nope", nodes: [{ type: "rect", id: "z" }] });

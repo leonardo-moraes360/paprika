@@ -345,7 +345,7 @@ describe("perf: worst-case document", () => {
         recolorBytes.push(frames.sizes.reduce((a, b) => a + b, 0));
       }
       const undo: number[] = [];
-      for (let i = 0; i < 3; i++) undo.push((await mcp(srv.url, "undo", {})).ms);
+      for (let i = 0; i < 3; i++) undo.push((await mcp(srv.url, "step_history", { direction: "undo" })).ms);
       ws.close();
 
       // Worst-case pixelate benchmark: 8-frame 256×256 sheet (2048×256 PNG, 4× upscaled 64×64 art -> auto_grid + shared 24-color OKLab palette).

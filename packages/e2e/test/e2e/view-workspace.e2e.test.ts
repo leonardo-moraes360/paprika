@@ -98,11 +98,11 @@ describe.skipIf(!existsSync(webRoot))("E2E: abrir /w/<id> não troca o workspace
     await pageB.waitForSelector('[data-paprika-id="b-three"]');
     expect(await pageA.locator('[data-paprika-id="b-three"]').count()).toBe(0);
 
-    await agent.callTool({ name: "open_workspace", arguments: { id: b } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: b } });
     await expect.poll(active, POLL).toBe(b);
     expect(new URL(pageA.url()).pathname).toBe(`/w/${a}`);
     expect(await pageA.locator('[data-paprika-id="a-frame"]').count()).toBe(1);
-    await agent.callTool({ name: "open_workspace", arguments: { id: a } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: a } });
     await expect.poll(active, POLL).toBe(a);
     await pageA.close();
     await pageB.close();

@@ -31,8 +31,9 @@ func (p StdioProxy) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 64*1024), maxBody+1024)
 	var (
-		wmu     sync.Mutex
-		session string
+		wmu           sync.Mutex
+		session       string
+		legacyVersion string
 	)
 	write := func(data []byte) {
 		wmu.Lock()
@@ -49,13 +50,57 @@ func (p StdioProxy) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 			write([]byte(jsonv.Stringify(rpcError(nil, codeParseError, "Parse error"), "")))
 			continue
 		}
-		var id any
+		var (
+			id       any
+			isInit   bool
+			isModern bool
+		)
+		extra := map[string]string{}
 		if o, ok := raw.(*jsonv.Object); ok {
 			id, _ = o.Get("id")
+			method := o.Str("method")
+			isInit = method == "initialize"
+			if !isInit {
+				if mv, has := o.Obj("params").Obj("_meta").Get(metaProtocolVersion); has {
+					if vs, isStr := mv.(string); isStr && vs != "" {
+						isModern = true
+						extra["MCP-Protocol-Version"] = vs
+						if method != "" {
+							extra["Mcp-Method"] = method
+						}
+						if method == "tools/call" {
+							if name, ok := o.Obj("params").Get("name"); ok {
+								if ns, isStr := name.(string); isStr && ns != "" {
+									extra["Mcp-Name"] = encodeHeaderValue(ns)
+								}
+							}
+						}
+					}
+				}
+			}
 		}
-		body, sid, err := p.post(ctx, line, session)
-		if sid != "" {
-			session = sid
+		if !isModern && !isInit {
+			if session != "" {
+				extra["Mcp-Session-Id"] = session
+			}
+			if legacyVersion != "" {
+				extra["MCP-Protocol-Version"] = legacyVersion
+			}
+		}
+		body, sid, err := p.post(ctx, line, extra)
+		if !isModern {
+			if sid != "" {
+				session = sid
+			}
+			if isInit && err == nil && len(body) > 0 {
+				if v, perr := jsonv.Parse(body); perr == nil {
+					if ro, ok := v.(*jsonv.Object); ok {
+						if negotiated := ro.Obj("result").Str("protocolVersion"); negotiated != "" {
+							legacyVersion = negotiated
+						}
+					}
+				}
+			}
 		}
 		if err != nil {
 			if id != nil {
@@ -70,7 +115,7 @@ func (p StdioProxy) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 	return sc.Err()
 }
 
-func (p StdioProxy) post(ctx context.Context, body []byte, session string) ([]byte, string, error) {
+func (p StdioProxy) post(ctx context.Context, body []byte, extra map[string]string) ([]byte, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.URL, bytes.NewReader(body))
 	if err != nil {
 		return nil, "", err
@@ -81,8 +126,8 @@ func (p StdioProxy) post(ctx context.Context, body []byte, session string) ([]by
 	if p.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+p.Token)
 	}
-	if session != "" {
-		req.Header.Set("Mcp-Session-Id", session)
+	for k, v := range extra {
+		req.Header.Set(k, v)
 	}
 	res, err := p.client().Do(req)
 	if err != nil {

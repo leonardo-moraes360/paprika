@@ -1112,7 +1112,7 @@ describe("E2E: canvas + agente via MCP", () => {
 
     await agent.callTool({ name: "create_nodes", arguments: { nodes: [{ type: "frame", id: "rasc", name: "Rascunho", width: 200, height: 120, fill: "#ffffff" }] } });
     await page.waitForSelector('[data-paprika-id="rasc"]');
-    await agent.callTool({ name: "open_workspace", arguments: { id: demo } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demo } });
     await expect.poll(async () => (await doc()).id).toBe(demo);
     await expect.poll(() => new URL(page.url()).pathname).toBe(`/w/${draft}`);
     expect(await page.locator('[data-paprika-id="rasc"]').count()).toBe(1);
@@ -1126,7 +1126,7 @@ describe("E2E: canvas + agente via MCP", () => {
     await page.goto(`${url}/w/nao-existe`);
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
     await expect.poll(() => page.getByRole("alert").allTextContents().then((all) => all.join(" "))).toContain("Este workspace não existe ou foi excluído");
-    await agent.callTool({ name: "open_workspace", arguments: { id: demo } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demo } });
   });
 
   it("overview: card sem salto no hover, um clique abre, menu/F2 renomeia (Enter/Esc) e excluir pede confirmação", async () => {
@@ -1189,7 +1189,7 @@ describe("E2E: canvas + agente via MCP", () => {
 
     const tmp = ((await agent.callTool({ name: "create_workspace", arguments: { name: "Ativo temporário" } })) as unknown as { structuredContent: { workspace: { id: string } } })
       .structuredContent.workspace.id;
-    await agent.callTool({ name: "open_workspace", arguments: { id: tmp } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: tmp } });
     const tmpCard = page.locator(`[data-workspace-id="${tmp}"]`);
     await expect.poll(() => tmpCard.textContent(), POLL).toContain("ativo");
     await cardMenu(tmp, "Excluir")();
@@ -1216,8 +1216,8 @@ describe("E2E: canvas + agente via MCP", () => {
     await expect.poll(async () => (await api()).active, POLL).toBe(next);
     await fetch(`${url}/api/workspaces/${otherId}`, { method: "DELETE" });
 
-    await agent.callTool({ name: "open_workspace", arguments: { id: demo } });
-    await agent.callTool({ name: "rename_workspace", arguments: { id: demo, name: demoName } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demo } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "rename", id: demo, name: demoName } });
     await expect.poll(async () => (await doc()).name, POLL).toBe(demoName);
   });
 
@@ -1262,7 +1262,7 @@ describe("E2E: canvas + agente via MCP", () => {
       return after.active === extra && after.workspaces.some((w) => w.id === extra);
     }, POLL).toBe(true);
 
-    await agent.callTool({ name: "open_workspace", arguments: { id: demo } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demo } });
     await fetch(`${url}/api/workspaces/${extra}`, { method: "DELETE" });
   });
 
@@ -1271,7 +1271,7 @@ describe("E2E: canvas + agente via MCP", () => {
     const demo = (await doc()).id;
     const created = await fetch(`${url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Só uma página" }) });
     const solo = ((await created.json()) as { workspace: { id: string } }).workspace.id;
-    await agent.callTool({ name: "open_workspace", arguments: { id: solo } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: solo } });
     await agent.callTool({ name: "create_nodes", arguments: { nodes: [{ type: "frame", id: "capa", name: "Capa", width: 200, height: 120, fill: "#ffffff" }] } });
     await page.goto(`${url}/w/${solo}`);
     await page.waitForSelector('[data-paprika-id="capa"]');
@@ -1304,7 +1304,7 @@ describe("E2E: canvas + agente via MCP", () => {
     expect((await doc()).nodes.capa?.parentId).toBeNull();
     expect((await doc()).rootIds).toEqual(["capa"]);
 
-    await agent.callTool({ name: "open_workspace", arguments: { id: demo } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demo } });
     await fetch(`${url}/api/workspaces/${solo}`, { method: "DELETE" });
   });
 
@@ -1382,7 +1382,7 @@ describe("E2E: canvas + agente via MCP", () => {
     expect(await notice.count()).toBe(0);
 
     const tmp = structured(await agent.callTool({ name: "create_workspace", arguments: { name: "Aviso temporário" } })).workspace.id as string;
-    await agent.callTool({ name: "open_workspace", arguments: { id: tmp } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: tmp } });
     await expect.poll(() => notice.textContent(), POLL).toContain("e2e-agent abriu o workspace “Aviso temporário”");
     expect(new URL(page.url()).pathname).toBe(`/w/${demo}`);
     expect(await notice.textContent()).not.toMatch(/\d+ nós?/);
@@ -1411,11 +1411,11 @@ describe("E2E: canvas + agente via MCP", () => {
 
     await page.goto(`${url}/w/${demo}`);
     await page.waitForSelector('[data-paprika-id="login"]');
-    await agent.callTool({ name: "rename_workspace", arguments: { id: demo, name: "Demo do agente" } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "rename", id: demo, name: "Demo do agente" } });
     await expect.poll(() => notice.textContent(), POLL).toContain("e2e-agent renomeou o workspace para “Demo do agente”");
     await page.getByRole("button", { name: "Dispensar aviso" }).click();
     await expect.poll(() => notice.count()).toBe(0);
-    await agent.callTool({ name: "rename_workspace", arguments: { id: demo, name: demoName } });
+    await agent.callTool({ name: "manage_workspace", arguments: { action: "rename", id: demo, name: demoName } });
     await expect.poll(async () => (await doc()).name, POLL).toBe(demoName);
   }, 30_000);
 

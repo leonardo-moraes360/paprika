@@ -86,6 +86,11 @@ func (m *MCP) HandleModern(ctx context.Context, o *jsonv.Object) (*jsonv.Object,
 		res.Set("cacheScope", "public")
 		return completeResult(id, res), http.StatusOK
 	case "tools/list":
+		if cur, has := params.Get("cursor"); has && cur != nil {
+			if s, ok := cur.(string); !ok || s != "" {
+				return rpcError(id, codeInvalidParams, "Invalid cursor"), http.StatusBadRequest
+			}
+		}
 		return completeResult(id, jsonv.NewObject("tools", mcpContract.Tools, "ttlMs", float64(contractTTLMs), "cacheScope", "public")), http.StatusOK
 	case "tools/call":
 		name, ok := params.Get("name")
@@ -93,7 +98,7 @@ func (m *MCP) HandleModern(ctx context.Context, o *jsonv.Object) (*jsonv.Object,
 		if !ok || !isStr {
 			return rpcError(id, codeInvalidParams, "Invalid params: tools/call needs a name"), http.StatusBadRequest
 		}
-		if _, ok := m.tools[ns]; !ok {
+		if !m.hasTool(ns) {
 			return rpcError(id, codeInvalidParams, "Unknown tool: "+ns), http.StatusOK
 		}
 		args, present := params.Get("arguments")
@@ -107,6 +112,22 @@ func isModernRequest(header string, o *jsonv.Object) bool {
 		return true
 	}
 	return o.Str("method") != "initialize" && o.Obj("params").Obj("_meta").Has(metaProtocolVersion)
+}
+
+func encodeHeaderValue(v string) string {
+	needsEncode := (strings.HasPrefix(v, "=?base64?") && strings.HasSuffix(v, "?=")) || strings.TrimSpace(v) != v
+	if !needsEncode {
+		for _, c := range []byte(v) {
+			if c < 0x20 || c > 0x7e {
+				needsEncode = true
+				break
+			}
+		}
+	}
+	if needsEncode {
+		return "=?base64?" + base64.StdEncoding.EncodeToString([]byte(v)) + "?="
+	}
+	return v
 }
 
 func decodeHeaderValue(v string) (string, bool) {
@@ -128,15 +149,6 @@ func decodeHeaderValue(v string) (string, bool) {
 func modernHeaderMismatch(r *http.Request, o *jsonv.Object) string {
 	if _, hasID := o.Get("id"); !hasID {
 		return ""
-	}
-	header := r.Header.Get("Mcp-Protocol-Version")
-	if body, ok := o.Obj("params").Obj("_meta").Get(metaProtocolVersion); ok {
-		if header == "" {
-			return "missing MCP-Protocol-Version header"
-		}
-		if bs, _ := body.(string); bs != header {
-			return fmt.Sprintf("MCP-Protocol-Version header value %q does not match body value %q", header, bs)
-		}
 	}
 	method := o.Str("method")
 	got := r.Header.Get("Mcp-Method")
@@ -173,6 +185,24 @@ func writeRPC(w http.ResponseWriter, status int, body *jsonv.Object) {
 }
 
 func serveModernHTTP(w http.ResponseWriter, r *http.Request, m *MCP, o *jsonv.Object) {
+	if id, hasID := o.Get("id"); hasID {
+		header := r.Header.Get("Mcp-Protocol-Version")
+		if body, ok := o.Obj("params").Obj("_meta").Get(metaProtocolVersion); ok {
+			if header == "" {
+				writeRPC(w, http.StatusBadRequest, rpcError(id, codeHeaderMismatch, "Header mismatch: missing MCP-Protocol-Version header"))
+				return
+			}
+			bs, isStr := body.(string)
+			if !isStr || bs != header {
+				writeRPC(w, http.StatusBadRequest, rpcError(id, codeHeaderMismatch, fmt.Sprintf("Header mismatch: MCP-Protocol-Version header value %q does not match body value %q", header, bs)))
+				return
+			}
+			if !slices.Contains(modernProtocolVersions, bs) {
+				writeRPC(w, http.StatusBadRequest, unsupportedVersion(id, bs))
+				return
+			}
+		}
+	}
 	if msg := modernHeaderMismatch(r, o); msg != "" {
 		id, _ := o.Get("id")
 		writeRPC(w, http.StatusBadRequest, rpcError(id, codeHeaderMismatch, "Header mismatch: "+msg))

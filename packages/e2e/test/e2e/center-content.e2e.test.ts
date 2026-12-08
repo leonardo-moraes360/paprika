@@ -345,7 +345,7 @@ describe.skipIf(!existsSync(webDist))("E2E: centralizar o conteúdo de uma forma
     expect(frameAfter).toEqual(frameBefore);
     expect(Math.abs(after.x - before.x)).toBeLessThan(0.6);
     expect(Math.abs(after.y - before.y)).toBeLessThan(0.6);
-    await callTool(agent, "undo", {});
+    await callTool(agent, "step_history", { direction: "undo" });
     await expect.poll(async () => (await node("rraw")).type).toBe("rect");
   });
 

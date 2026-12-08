@@ -155,6 +155,90 @@ func TestModernRequestErrors(t *testing.T) {
 	if code, _, _ := c.post(modernHeaders("tools/list", ""), `[{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+modernMeta+`}}]`); code != 400 {
 		t.Fatalf("modern batch: %d", code)
 	}
+	// Modern batch without MCP-Protocol-Version header must also be rejected.
+	if code, _, res := c.post(nil, `[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{`+modernMeta+`}}]`); code != 400 || errCode(res) != codeInvalidRequest {
+		t.Fatalf("headerless modern batch: %d %s", code, jsonv.Stringify(res, ""))
+	}
+	// Unsupported version where header and body agree returns -32022 before missing Mcp-Method (-32020).
+	code, _, res := c.post(map[string]string{"MCP-Protocol-Version": "2099-01-01"},
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2099-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}`)
+	if code != 400 || errCode(res) != codeUnsupportedVersion {
+		t.Fatalf("unsupported version without Mcp-Method: %d %s", code, jsonv.Stringify(res, ""))
+	}
+	if d := res.Obj("error").Obj("data"); d.Str("requested") != "2099-01-01" || jsonv.Stringify(d.Arr("supported"), "") != jsonv.Stringify(knownProtocolVersions(), "") {
+		t.Fatalf("unsupported version data: %s", jsonv.Stringify(d, ""))
+	}
+	// tools/list invalid cursor rejected with -32602; empty/null cursor accepted.
+	for _, body := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"cursor":"next-page",` + modernMeta + `}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"cursor":123,` + modernMeta + `}}`,
+	} {
+		code, _, res := c.post(modernHeaders("tools/list", ""), body)
+		if code != 400 || errCode(res) != codeInvalidParams || !strings.Contains(res.Obj("error").Str("message"), "Invalid cursor") {
+			t.Fatalf("invalid cursor %s: %d %s", body, code, jsonv.Stringify(res, ""))
+		}
+	}
+	for _, body := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"cursor":"",` + modernMeta + `}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"cursor":null,` + modernMeta + `}}`,
+	} {
+		if code, _, res := c.post(modernHeaders("tools/list", ""), body); code != 200 || res.Obj("result").Str("resultType") != "complete" {
+			t.Fatalf("empty/null cursor %s: %d %s", body, code, jsonv.Stringify(res, ""))
+		}
+	}
+}
+
+func TestMCPHTTPMethodAllowAndInvalidRequest(t *testing.T) {
+	c, _ := startMCPHTTP(t)
+	for _, method := range []string{http.MethodGet, http.MethodDelete, http.MethodPut, http.MethodPatch} {
+		req, _ := http.NewRequest(method, c.url+"/mcp", nil)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", method, err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusMethodNotAllowed || res.Header.Get("Allow") != "POST" {
+			t.Fatalf("%s: status=%d Allow=%q, want 405 and Allow=POST", method, res.StatusCode, res.Header.Get("Allow"))
+		}
+	}
+	for _, body := range []string{`{"hello":"world"}`, `{"jsonrpc":"1.0","id":1,"method":"tools/list"}`, `42`} {
+		code, _, res := c.post(nil, body)
+		if code != 400 || errCode(res) != codeInvalidRequest {
+			t.Fatalf("invalid JSON-RPC %s: %d %s (want -32600)", body, code, jsonv.Stringify(res, ""))
+		}
+	}
+	// Malformed JSON still returns -32700 Parse error.
+	if code, _, res := c.post(nil, `{bad json`); code != 400 || errCode(res) != codeParseError {
+		t.Fatalf("malformed JSON: %d %s (want -32700)", code, jsonv.Stringify(res, ""))
+	}
+}
+
+func TestHeaderValueEncodeDecodeRoundTrip(t *testing.T) {
+	cases := []struct {
+		raw     string
+		encoded bool
+	}{
+		{"get_document_outline", false},
+		{"tool-with/slash:1", false},
+		{"ferramenta_ação", true},
+		{" spaced ", true},
+		{"line\nbreak", true},
+		{"=?base64?already?=", true},
+	}
+	for _, tc := range cases {
+		enc := encodeHeaderValue(tc.raw)
+		isEnc := strings.HasPrefix(enc, "=?base64?") && strings.HasSuffix(enc, "?=")
+		if tc.raw != "=?base64?already?=" && isEnc != tc.encoded {
+			t.Errorf("encodeHeaderValue(%q) = %q, encoded=%v want %v", tc.raw, enc, isEnc, tc.encoded)
+		}
+		if tc.raw == "=?base64?already?=" && enc == tc.raw {
+			t.Errorf("sentinel value %q was not wrapped", tc.raw)
+		}
+		dec, ok := decodeHeaderValue(enc)
+		if !ok || dec != tc.raw {
+			t.Errorf("decodeHeaderValue(%q) = (%q, %v), want (%q, true)", enc, dec, ok, tc.raw)
+		}
+	}
 }
 
 func TestLegacyEraStillServed(t *testing.T) {

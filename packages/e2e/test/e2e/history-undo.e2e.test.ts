@@ -131,7 +131,7 @@ describe.skipIf(!existsSync(webDist))("E2E: Ctrl+Z por autor e histórico", { ti
     expect((await node("login")).x).toBe(moved + 50);
     await shot("conflito", "escuro");
     await shot("conflito", "claro");
-    await agent.callTool({ name: "undo", arguments: {} });
+    await agent.callTool({ name: "step_history", arguments: { direction: "undo" } });
     await clearToast();
   });
 
