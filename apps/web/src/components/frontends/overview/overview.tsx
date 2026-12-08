@@ -93,7 +93,7 @@ function OverviewView({
   const requestedView = controlledView ?? innerView;
   const view = requestedView.kind === "libraries" && libraries === undefined ? workspacesView : requestedView;
   const libraryView = view.kind === "libraries";
-  const communityView = view.kind === "federations";
+  const communityView = view.kind === "federations" || view.kind === "explore";
   const archivedView = view.kind === "archived";
   const loading = libraryView ? librariesLoading : workspacesLoading;
   const listError = libraryView ? librariesError : workspacesError;

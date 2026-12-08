@@ -55,3 +55,44 @@ export type FederationsPageProps = {
   onTurnOff: () => ActionResult;
   onTurnOn: () => void;
 };
+
+/** Explore's switch and how its node runs. */
+export type ExploreInfo = FeatureInfo & { running: boolean; neighbors: number; heard: number };
+
+/** One library heard on the Explore topic, as the gallery shows it. Everything here comes from outside: untrusted. */
+export type ExploreCard = {
+  id: string;
+  name: string;
+  description: string;
+  /** The publisher's key in full (what a block names) and short ("3F9A…7BC2"). */
+  publisher: string;
+  publisherShort: string;
+  license: string;
+  version: number;
+  components: number;
+  /** Package size in bytes, 0 when not said. */
+  size: number;
+  tags: readonly string[];
+  /** When it was announced, in milliseconds. */
+  announcedAt: number;
+  installed: boolean;
+  /** False when the entry only names an actor to follow (no package ticket). */
+  installable: boolean;
+  actor: string;
+};
+
+export type InstallResult = { name: string; version: number };
+
+export type ExplorePageProps = {
+  info: ExploreInfo;
+  /** `undefined` while the first search loads. */
+  entries: readonly ExploreCard[] | undefined;
+  error?: string | null;
+  query: string;
+  onQueryChange: (query: string) => void;
+  now?: number;
+  onInstall: (id: string) => Promise<InstallResult>;
+  onBlockPublisher: (publisher: string) => ActionResult;
+  onTurnOn: () => void;
+  onTurnOff: () => ActionResult;
+};

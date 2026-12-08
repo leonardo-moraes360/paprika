@@ -31,6 +31,13 @@ Other commands:
 - `paprika explore search botões --tag ui` searches them (see below).
 - `paprika explore withdraw <library id>` stops announcing a library; entries that already left expire within 7 days.
 
+## In the app
+
+- **Turning it on:** **Explore** in the overview sidebar (or Settings › Community) opens the consent screen with the same risks. It turns on only after **I understand the risks**, and records who, when and which text. Only a signed-in person turns it on: a request with an access token (an agent or a script) is refused, and in team mode only an admin. `PAPRIKA_EXPLORE=off` shows it locked.
+- **The Explore page:** search by name, description or tag, filter by the most common tags, and open a card for its details: publisher key, license, when it was announced and the package size. **Install** fetches the signed package and adds the library read only, with its origin. An entry that only names an actor says to follow it in Federations.
+- **Blocking:** **Block this publisher** in the details hides every entry of that key. Settings › Community lists your own blocks (unblock), the block lists you follow (remove) and **Add list…** for a new one (https address and pinned key).
+- **HTTP:** `GET /api/explore?q=&tag=&limit=` (each entry has `untrusted: true` and `installed`), `POST /api/explore/install {exploreId}`, `POST /api/explore/{publish,withdraw}`, `POST /api/explore/{block,unblock}` and `POST /api/explore/blocklists/{subscribe,unsubscribe}`. `GET /api/community` carries the libraries announced, the blocks, the lists and how many entries were heard. Searching and installing need Explore on (409 otherwise); announcing, blocks and lists are a person's settings (403 for tokens and non-admins). Announcing from the app is not there yet: use `paprika explore publish`.
+
 ## Searching
 
 `paprika explore search [words…] [--tag T] [--limit N]` searches the entries this instance heard and that have not expired. Words match as prefixes, without accents, in the name, the description and the tags; the name weighs most. Without words it lists the newest first. The index (SQLite FTS5) is local: searching sends nothing anywhere and works offline.

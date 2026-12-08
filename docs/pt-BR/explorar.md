@@ -31,6 +31,13 @@ Outros comandos:
 - `paprika explore search botões --tag ui` busca nelas (veja abaixo).
 - `paprika explore withdraw <id da biblioteca>` para de anunciar uma biblioteca; as entradas que já saíram vencem em até 7 dias.
 
+## No app
+
+- **Ligando:** **Explorar** na lateral da visão geral (ou Configurações › Comunidade) abre a tela de consentimento com os mesmos riscos. Só liga depois de **Entendo os riscos**, e registra quem, quando e a versão do texto. Só uma pessoa logada liga: um pedido com token de acesso (um agente ou um script) é recusado, e no modo time só um admin. `PAPRIKA_EXPLORE=off` mostra travado.
+- **A página Explorar:** busca por nome, descrição ou tag, filtra pelas tags mais comuns e abre um card com os detalhes: chave do publicador, licença, quando foi anunciado e o tamanho do pacote. **Instalar** baixa o pacote assinado e adiciona a biblioteca só leitura, com a origem. Uma entrada que só cita um ator manda seguir em Federações.
+- **Bloqueando:** **Bloquear este publicador** no detalhe esconde todas as entradas daquela chave. Configurações › Comunidade lista os seus bloqueios (desbloquear), as listas de bloqueio seguidas (remover) e **Adicionar lista…** para uma nova (endereço https e chave fixada).
+- **HTTP:** `GET /api/explore?q=&tag=&limit=` (cada entrada tem `untrusted: true` e `installed`), `POST /api/explore/install {exploreId}`, `POST /api/explore/{publish,withdraw}`, `POST /api/explore/{block,unblock}` e `POST /api/explore/blocklists/{subscribe,unsubscribe}`. `GET /api/community` traz as bibliotecas anunciadas, os bloqueios, as listas e quantas entradas foram ouvidas. Buscar e instalar exigem o Explorar ligado (409 senão); anunciar, bloqueios e listas são configurações de uma pessoa (403 para tokens e não admins). Anunciar pelo app ainda não existe: use `paprika explore publish`.
+
 ## Buscando
 
 `paprika explore search [palavras…] [--tag T] [--limit N]` busca nas entradas que esta instância ouviu e que ainda não venceram. As palavras casam como prefixo, sem acento, no nome, na descrição e nas tags; o nome pesa mais. Sem palavras, lista as mais novas primeiro. O índice (FTS5 do SQLite) é local: a busca não manda nada para lugar nenhum e funciona offline.
