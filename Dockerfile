@@ -109,7 +109,7 @@ RUN touch src/lib.rs src/bin/paprika-render.rs \
  && install -D target/x86_64-unknown-linux-musl/release/paprika-render /out/paprika-render
 
 # ------------------------------------------------------------------ web app (apps/web + packages/core)
-FROM node:26-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS web
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS web
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1 npm_config_update_notifier=false
 # Node 25+ no longer ships corepack, so pnpm comes from npm: the checksum-pinned tarball of the
 # `pnpm-tgz` stage, whose version must be the one in package.json `packageManager` (checked below).
