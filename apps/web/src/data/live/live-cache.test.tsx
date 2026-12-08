@@ -127,6 +127,35 @@ describe("cache of the last version (PAP-A-073)", () => {
     rig.client.stop();
   });
 
+  it("adopts loaded from a resume delta when the cache held a full document", async () => {
+    const cache = memoryDocCache();
+    const paged = {
+      id: "w1",
+      name: "W",
+      tokens: {},
+      modes: {},
+      assets: {},
+      rootIds: ["p1", "p2"],
+      nodes: {
+        p1: { id: "p1", type: "page", name: "Page 1", parentId: null, children: [] },
+        p2: { id: "p2", type: "page", name: "Page 2", parentId: null, children: [] },
+      },
+    } as never;
+    await cache.save({ id: "w1", epoch: 9, version: 3, doc: paged, loadedPages: null, savedAt: 1 });
+    const rig = createLiveRig({ cache });
+    const socket = await rig.connect();
+    const viewed = rig.client.view("w1");
+    await flushMicrotasks();
+    expect(rig.client.store.state.loadedPages).toBeNull();
+    rig.deliver({ type: "delta", id: "w1", base: 3, version: 3, actor: "server", kind: "reload", label: "", canUndo: false, canRedo: false, loaded: ["p1"] });
+    act(() => socket.ack(socket.lastReqId("view"), 3, { workspaceId: "w1", epoch: 9, resumed: true }));
+    await viewed;
+    expect(rig.client.store.state.loadedPages).toEqual(["p1"]);
+    rig.client.showPage("p2");
+    expect(socket.sentOf("page")).toEqual([{ type: "page", pageId: "p2", reqId: expect.any(String) }]);
+    rig.client.stop();
+  });
+
   it("forgets a workspace that was deleted", async () => {
     const cache = memoryDocCache();
     const { rig } = await openAndCache(cache);
