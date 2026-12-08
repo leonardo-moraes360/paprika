@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	filippo.io/age v1.4.0
-	github.com/chromedp/cdproto v0.161.1
+	github.com/chromedp/cdproto v0.161.2
 	github.com/chromedp/chromedp v0.24.3
 	github.com/coder/websocket v1.8.16
 	github.com/gen2brain/avif v0.6.0
