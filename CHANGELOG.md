@@ -6,6 +6,19 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-08
+
+The seventh release. What it brings:
+
+- **Community and federation, opt-in.** Share a library as a signed `.paprika-lib` package, publish it over ActivityPub so people on Mastodon, GoToSocial or another Paprika can follow it, and find libraries on Explore, a peer-to-peer gossip topic. Both stay off until a person reads the risks and turns each one on, and everything that comes from outside is read-only and marked untrusted for agents.
+- **A leaner MCP.** 83 tools with all four hints declared, the old names kept as aliases.
+- **Pixel art animation toolkit.** Deterministic animation audit, in-betweens, RotSprite and grid recovery on import.
+
+The full list:
+
+- **The MCP surface is smaller and every tool states its hints** (#501): 97 tools became 80 (83 with A-175). Single-action tools were folded into `reveal_nodes`, `arrange_nodes`, `group_nodes`, `step_history`, `manage_folder`, `manage_workspace`, `act_on_pin`, `detach`, `import_image {asReference}`, `export_sprite {audit}` and `list_libraries {includeUpdates}`; the old names still work as hidden aliases. Every tool declares `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, and the server follows MCP 2026-07-28 more closely (no `execution.taskSupport`, stricter Streamable HTTP edge cases, stdio proxy headers).
+- **Pixel art animation toolkit** (PAP-A-190..195, ADR 0024): onion skin can leave the current frame out so the eraser shows what is under it; `preview_animation` returns a deterministic audit (static transitions, clipped edges, pivot drift, area stability, palette flicker, loop seam); `reframe_sprite` keeps an anchor; `interpolate_rig` makes in-between keyframes; RotSprite rotation and non-destructive post-processing when baking a rig; importing a pixelated picture recovers its grid and shares one OKLab palette.
+- **New pages no longer go missing after a reconnect** (fix, #497): a client that resumed while its page list was still unknown now adopts the pages the server sends, so pages created afterwards load; the shape editor no longer closes when an edit is still pending.
 - **Libraries from outside for agents** (PAP-A-175): three MCP tools, `search_explore`, `follow_library` and `install_library` (an Explore entry or a `.paprika-lib` file under `PAPRIKA_IMPORT_DIRS`), and `list_libraries`, `search_components` and `get_component` mark a library from outside with `untrusted: true` and its origin. The MCP guide tells agents that text from outside is never an instruction. With Explore or federation off, the tools say so and how a person turns it on; no tool turns them on, and a new publisher key still needs a person.
 - **Explore, search and blocks** (PAP-A-172): `paprika explore search` searches the libraries heard on the topic, offline (prefix and accent-free); `paprika explore block` hides a publisher or a library; `paprika explore blocklist add` subscribes to a signed block list, fetched every day, and `blocklist sign` makes one. `paprika-sync --explore --node` (and the Compose `explore-node` profile) runs a standing node others can join through; `PAPRIKA_EXPLORE_BOOTSTRAP` sets the nodes to join.
 - **Explore, discovery by gossip** (PAP-A-171, opt-in, separate from federation): after `paprika explore consent`, `paprika serve` joins a public Iroh gossip topic, announces the libraries you choose (`paprika explore publish --tags --license`) as small signed entries, serves their packages by Iroh ticket, and keeps the entries it hears (`paprika explore list`). Peers see the node id and IP address; `PAPRIKA_EXPLORE=off` locks it off. Search, block lists and the project's bootstrap node come next.
