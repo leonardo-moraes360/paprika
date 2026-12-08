@@ -32,6 +32,13 @@ const libraryCard = (id: string) => document.querySelector(`li[data-library-id="
 afterEach(cleanup);
 
 describe("Overview libraries", () => {
+  it("marks a library from outside as read only on its card", async () => {
+    const user = userEvent.setup();
+    setup({ libraries: [{ id: "l9", name: "Ícones Lúcidos", components: 312, version: 4, loadedBy: 0, updatedAt: NOW, fromOutside: true }] });
+    await user.click(screen.getByRole("button", { name: /Libraries/ }));
+    expect(within(libraryCard("l9")).getByText(/From outside · read only/)).toBeInTheDocument();
+  });
+
   it("offers Libraries in the sidebar with the count of libraries that are not archived", () => {
     setup();
     const nav = screen.getByRole("button", { name: /Libraries/ });

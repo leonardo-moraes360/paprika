@@ -1487,3 +1487,15 @@ Tarefa: desenhar a página de configurações (Perfil, Segurança, Agentes, Back
 | 344 | Ler o lint dos dois temas | Rodar o lint uma raiz por vez imprimiu dois relatórios longos; o `lint_design` com `rootIds` e `issues: false` dá um resumo só | Citar `rootIds` no exemplo da descrição do `lint_design` | P3 |
 
 - Funcionou: o mesmo script desenhou a prancha no servidor de teste da nuvem e no Paprika local sem erro do MCP; o `render_screenshot` gerou os dois PNGs de 3016×2609.
+
+## 2026-12-08 · Prancha de Explorar e Federações (PAP-A-173/174, Paprika local com login, por Remote Control)
+
+Tarefa: desenhar a prancha "ADR 0020 · Explorar e Federações" (11 cenas, escuro e claro) com `docs/en-US/design/draw-federation-explore.mjs` no Paprika do mantenedor, que agora roda com login.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 345 | Ligar os scripts de prancha a um Paprika com login | O `/mcp` respondeu 401 ao cliente das pranchas, que não mandava cabeçalho; o `board-mcp.mjs` agora lê `PAPRIKA_TOKEN` (um token de agente `ppk_`) | Documentar o token para scripts junto do guia das pranchas | P3 |
+| 346 | Exportar o workspace do guia para `PAPRIKA_GUIDE_EXPORT` | O `/api/export` recusa token de agente e o `paprika export` pede a senha do banco cifrado, então o guia foi montado com `get_nodes` só com os 24 nós que o script usa | Uma ferramenta `export_workspace` no MCP (ou `/api/export` para tokens de agente com escopo de leitura) | P2 |
+| 347 | Diálogos com texto longo quebrado | Os dois diálogos de consentimento (altura hug) saíram cortados no fim, sem os botões, até ganharem altura fixa e uma folga (a estimativa do hug, PAP-A-133) | Igual ao #342: crescer o texto quebrado até a altura medida | P2 |
+
+- Bom: uma rodada desenhou os dois temas, o `lint_design` não achou erros, e a prancha ficou numa página própria sem mexer no workspace ativo.

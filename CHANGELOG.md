@@ -6,6 +6,8 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **Federations in the app** (PAP-A-173): **Federations (F2P)** in the overview sidebar says whether federation is on and, while off, opens a consent screen with the risks in plain words; it turns on only after **I understand the risks**, records who, when and which text, and asks again when the text changes. Only a person can turn it on (no agent, no token), only an admin in team mode, and `PAPRIKA_FEDERATION=off` locks it. Once on, the Federations page shows the listener and the delivery queue, follows a library by handle (check now, unfollow), publishes your libraries outside with a handle and a license (withdraw) and blocks domains or actors. Settings › Community shows who turned it on and turns it off; libraries from outside say so on their card. The listener now starts without a consent and stays silent until federation is turned on, so turning it on in the app needs no restart. HTTP: `GET /api/community`, `POST /api/community/{feature}/consent` and `/off`, `POST /api/federation/{follow,unfollow,poll,publish,withdraw,block,unblock}`.
+
 ## 0.7.0 - 2026-12-08
 
 The seventh release. What it brings:

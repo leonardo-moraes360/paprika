@@ -325,8 +325,8 @@ func federationStatus(conn *sql.DB, stdout io.Writer) error {
 }
 
 // startFederation starts the federation listener on addr (PAP-A-169). It refuses to start when federation is locked
-// off, without a public URL, on an exposed bind, or (with a plain database) without a current consent. Each request
-// checks the consent again, so paprika federation off takes effect at once.
+// off, without a public URL or on an exposed bind. Without a current consent it starts but answers nothing: each request
+// checks the consent, so turning federation on in the app (PAP-A-173) or off takes effect at once, without a restart.
 func (r *serverRun) startFederation(addr string, encrypted bool) error {
 	if federationLocked() {
 		return errors.New("--federation-listen: a federação está travada desligada nesta instância (PAPRIKA_FEDERATION=off)")
@@ -348,7 +348,7 @@ func (r *serverRun) startFederation(addr string, encrypted bool) error {
 			return err
 		}
 		if !c.Current() {
-			return errors.New("--federation-listen: a federação não foi ligada; leia os riscos e aceite com paprika federation consent")
+			logf("federação: o listener sobe, mas não responde até alguém ligar a federação (app: Configurações > Comunidade; CLI: paprika federation consent)")
 		}
 	}
 	src := r.federationSource()
@@ -452,8 +452,33 @@ func (r *serverRun) startFollowWorker() error {
 // outside gives the MCP tools for libraries from outside what they need from this run. A feature locked off by its
 // environment variable gets no hook, so its tools answer that it is off; consent is checked by the store on each call.
 func (r *serverRun) outside() server.Outside {
-	var o server.Outside
+	o := server.Outside{ExploreLocked: exploreLocked(), FederationLocked: federationLocked()}
+	o.Status = func() server.RuntimeStatus {
+		r.keyMu.Lock()
+		l, svc := r.federation, r.explore
+		r.keyMu.Unlock()
+		var st server.RuntimeStatus
+		if l != nil {
+			st.Listening = l.Addr
+			if u, err := ap.ParseBase(os.Getenv("PAPRIKA_FEDERATION_URL")); err == nil {
+				st.PublicURL = u.String()
+			}
+		}
+		if svc != nil {
+			st.ExploreRunning, st.Neighbors = svc.Running(), svc.Neighbors()
+		}
+		return st
+	}
 	if !federationLocked() {
+		o.Poll = func(ctx context.Context, actor string) (int, error) {
+			r.keyMu.Lock()
+			fed, s := r.fed, r.store
+			r.keyMu.Unlock()
+			if fed == nil || s == nil {
+				return 0, errors.New("a federação não está rodando neste servidor")
+			}
+			return fed.Poll(ctx, s.DB(), actor)
+		}
 		o.Follow = func(ctx context.Context, acct string) (server.FollowedLibrary, int, error) {
 			r.keyMu.Lock()
 			fed, s := r.fed, r.store

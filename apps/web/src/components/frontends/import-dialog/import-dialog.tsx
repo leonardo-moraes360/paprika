@@ -29,6 +29,7 @@ export function ImportDialog({
   sources = {},
   onImport,
   onRetrySource,
+  federation,
 }: ImportDialogProps) {
   const { t, i18n } = useTranslation();
   const [innerTab, setInnerTab] = useState<ImportTab>(defaultTab);
@@ -186,6 +187,7 @@ export function ImportDialog({
                   })
                 }
                 onRetry={onRetrySource ? () => onRetrySource(value) : undefined}
+                federation={federation}
               />
             )}
           </TabsPanel>

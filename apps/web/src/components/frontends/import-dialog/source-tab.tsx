@@ -1,20 +1,25 @@
 import { Link } from "lucide-react";
+import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { TextField } from "@/components/ui/text-field";
+import { useAsyncAction } from "@/lib/use-async-action";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NoticeCard } from "@/components/ui/notice-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
-import type { ImportSource } from "./types";
+import { StatusLine } from "@/components/ui/status-line";
+import type { ImportFederation, ImportSource } from "./types";
 
 export type SourceTabProps = {
   source: ImportSource | undefined;
   selected: ReadonlySet<string>;
   onToggle: (id: string, checked: boolean) => void;
   onRetry?: () => void;
+  federation?: ImportFederation;
 };
 
-export function SourceTab({ source, selected, onToggle, onRetry }: SourceTabProps) {
+export function SourceTab({ source, selected, onToggle, onRetry, federation }: SourceTabProps) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-3">
@@ -64,10 +69,61 @@ export function SourceTab({ source, selected, onToggle, onRetry }: SourceTabProp
           ))}
         </ul>
       )}
-      <div className="flex items-center gap-2">
-        <Tag>{t("frontends.importDialog.source.soon")}</Tag>
-        <p className="text-sm text-muted">{t("frontends.importDialog.source.federation")}</p>
-      </div>
+      {federation ? (
+        <FederationSource federation={federation} />
+      ) : (
+        <div className="flex items-center gap-2">
+          <Tag>{t("frontends.importDialog.source.soon")}</Tag>
+          <p className="text-sm text-muted">{t("frontends.importDialog.source.federation")}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FederationSource({ federation }: { federation: ImportFederation }) {
+  const { t } = useTranslation();
+  const [acct, setAcct] = useState("");
+  const follow = useAsyncAction();
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const value = acct.trim();
+    if (value) void follow.run(async () => {
+      await federation.onFollow(value);
+      setAcct("");
+    });
+  };
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-3">
+      <p className="px-2.5 text-xs font-bold tracking-[0.8px] text-muted uppercase">{t("frontends.importDialog.source.federationGroup")}</p>
+      {federation.on ? (
+        <>
+          <form onSubmit={submit} className="flex items-center gap-2">
+            <TextField
+              fieldClassName="flex-1"
+              aria-label={t("frontends.importDialog.source.federationHandle")}
+              placeholder="@biblioteca@servidor.org"
+              value={acct}
+              onValueChange={setAcct}
+              disabled={!federation.canChange || follow.pending}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <Button type="submit" disabled={!federation.canChange || follow.pending || acct.trim() === ""}>
+              {t("frontends.importDialog.source.follow")}
+            </Button>
+          </form>
+          <p className="text-sm text-muted">{t("frontends.importDialog.source.followHint")}</p>
+          {follow.error ? <p role="alert" className="text-sm text-red-ink">{follow.error}</p> : null}
+        </>
+      ) : (
+        <div className="flex flex-col items-start gap-2">
+          <StatusLine on={false} text={t("frontends.importDialog.source.federationOff")} />
+          <Button size="sm" variant="secondary" onClick={federation.onTurnOn}>
+            {t("frontends.importDialog.source.seeRisks")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

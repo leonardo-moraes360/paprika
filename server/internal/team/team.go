@@ -493,6 +493,13 @@ func (t *Service) Routes(r gin.IRoutes) {
 	})
 }
 
+// LocalRole is this instance's role in the team ("" when it is not a member yet).
+func (t *Service) LocalRole() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.access.role
+}
+
 var roleRank = map[string]int{"viewer": 1, "commenter": 2, "editor": 3, "admin": 4}
 
 type access struct {

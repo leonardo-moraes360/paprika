@@ -471,6 +471,22 @@ describe("Overview", () => {
       expect(onCreateProject).toHaveBeenCalledOnce();
       expect(screen.getByText("Leo")).toBeInTheDocument();
     });
+
+    it("opens the consent screen for Federations while off and its page while on", async () => {
+      const user = userEvent.setup();
+      const onOpenCommunity = vi.fn();
+      const renderCommunity = vi.fn(() => <h1>Federations page</h1>);
+      setup({ community: { explore: "soon", federation: "off" }, onOpenCommunity, renderCommunity });
+      expect(screen.getByRole("button", { name: /Explore/ })).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: /Federations \(F2P\)\s*off/ }));
+      expect(onOpenCommunity).toHaveBeenCalledWith("federation");
+      expect(renderCommunity).not.toHaveBeenCalled();
+      cleanup();
+      setup({ community: { explore: "soon", federation: "on" }, onOpenCommunity, renderCommunity });
+      await user.click(screen.getByRole("button", { name: /Federations \(F2P\)\s*on/ }));
+      expect(screen.getByRole("heading", { level: 1, name: "Federations page" })).toBeInTheDocument();
+      expect(onOpenCommunity).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("theme and language in the sidebar footer", () => {

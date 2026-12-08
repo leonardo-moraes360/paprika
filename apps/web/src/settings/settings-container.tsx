@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Settings, type AgentScope, type Outcome, type SettingsSection } from "@/components/frontends/settings";
 import { toBackupStatus, toTeamSummary } from "@/adapters/settings";
@@ -18,6 +18,9 @@ import {
   useSettingsActions,
 } from "@/data/queries/auth";
 import { RegionProfiler } from "@/perf";
+import { ConsentDialog } from "@/components/frontends/community";
+import { useCommunity, useCommunityActions, type CommunityFeature } from "@/data/queries/community";
+import { toCommunitySummary } from "@/adapters/community";
 
 const recoveryCodesTotal = 6;
 
@@ -62,6 +65,14 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const teamSummary = useMemo(() => (team.isSuccess ? toTeamSummary(team.data) : undefined), [team.isSuccess, team.data]);
   const fingerprint = team.data && typeof team.data.fingerprint === "string" && team.data.fingerprint ? team.data.fingerprint : undefined;
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
+  const community = useCommunity(signedIn && section === "community");
+  const communityActions = useCommunityActions();
+  const [consenting, setConsenting] = useState<CommunityFeature | null>(null);
+  const communitySummary = useMemo(() => (community.data ? toCommunitySummary(community.data) : undefined), [community.data]);
+  const onCommunityTurnOff = useCallback((feature: CommunityFeature) => done(() => communityActions.turnOff(feature)), [communityActions]);
+  const onConsentChange = useCallback((open: boolean) => {
+    if (!open) setConsenting(null);
+  }, []);
 
   const onRenameProfile = useCallback((name: string) => done(() => actions.renameProfile(name)), [actions]);
   const onChangePassword = useCallback((current: string, next: string) => done(() => actions.changePassword(current, next)), [actions]);
@@ -142,8 +153,22 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
           backupError={backup.isError ? errorText(backup.error) : null}
           onBackupNow={onBackupNow}
           backupDocsUrl={backupDocsUrl}
+          community={communitySummary}
+          onCommunityTurnOn={setConsenting}
+          onCommunityTurnOff={onCommunityTurnOff}
         />
       </RegionProfiler>
+      {consenting && community.data ? (
+        <ConsentDialog
+          feature={consenting}
+          open
+          onOpenChange={onConsentChange}
+          info={community.data[consenting]}
+          listening={community.data.federation.listening}
+          publicUrl={community.data.federation.publicUrl}
+          onAccept={(version) => communityActions.consent(consenting, version)}
+        />
+      ) : null}
     </div>
   );
 }

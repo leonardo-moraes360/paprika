@@ -21,6 +21,9 @@ export type ServerLibrary = {
   archived: boolean;
   cover: string | null;
   preview: PreviewShape[];
+  /** A library from outside (PAP-A-168): read only, with where it came from. */
+  readOnly?: boolean;
+  origin?: { source: string; publisher: string; keyFingerprint: string };
 };
 
 export type ServerComponentChange = { key: string; name: string };

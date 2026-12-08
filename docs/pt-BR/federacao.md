@@ -4,7 +4,7 @@
 
 O Paprika pode publicar bibliotecas de componentes no fediverso por ActivityPub. Assim, outras instâncias do Paprika podem segui-las e instalá-las, e quem está no Mastodon ou no GoToSocial pode seguir uma biblioteca e ver as versões novas ([ADR 0020](adr/0020-comunidade-e-federacao.md)). Ela vem **desligada** e continua desligada até uma pessoa ler o que ela expõe e ligar.
 
-Esta página cobre a parte que existe hoje: o listener e publicar uma biblioteca fora (PAP-A-169), seguir e ser seguido (PAP-A-170), e como expor com segurança. A interface e as ferramentas do MCP chegam com o PAP-A-173 e o PAP-A-175.
+Esta página cobre o listener e publicar uma biblioteca fora (PAP-A-169), seguir e ser seguido (PAP-A-170), a interface (PAP-A-173) e como expor com segurança. Agentes usam as ferramentas do MCP do PAP-A-175 ([MCP](mcp.md)).
 
 ## O que ela expõe
 
@@ -21,7 +21,8 @@ Esta página cobre a parte que existe hoje: o listener e publicar uma biblioteca
 
 ## Ligar
 
-1. **Aceite os riscos:** `paprika federation consent` mostra o texto e pede que você digite `entendo os riscos`.
+1. **Aceite os riscos:** no app, clique em **Federações (F2P)** na barra lateral do overview (ou em Configurações > Comunidade, com login), leia os riscos, marque **Entendo os riscos** e ligue. Pela linha de comando, `paprika federation consent` mostra o texto e pede que você digite `entendo os riscos`.
+   - Só uma pessoa liga: um pedido com cabeçalho `Authorization` (um agente ou um script com o token de acesso) é recusado, com login só vale uma sessão do navegador, e no modo time só um admin.
    - O banco registra quem aceitou, quando e qual versão do texto.
    - Uma versão futura do Paprika que exponha algo novo sobe essa versão, e o listener fica desligado até você aceitar de novo.
    - `PAPRIKA_FEDERATION=off` trava a federação desligada numa instância.
@@ -29,14 +30,16 @@ Esta página cobre a parte que existe hoje: o listener e publicar uma biblioteca
    - A biblioteca precisa ser local e publicada (`publish_library`).
    - O handle tem de 1 a 30 letras minúsculas, dígitos ou `_`, e vira `@marca@seu.dominio`.
 3. **Suba o listener:** `PAPRIKA_FEDERATION_URL=https://fed.exemplo.org paprika serve --federation-listen 127.0.0.1:4778`, ou `PAPRIKA_FEDERATION_LISTEN`.
-   - O `serve` se recusa a subir o listener sem a URL pública, com um aceite antigo, sem aceite, ou num endereço fora do loopback.
+   - O `serve` se recusa a subir o listener sem a URL pública ou num endereço fora do loopback. Sem um aceite em vigor ele sobe, mas não responde nada (`503`), então ligar a federação no app vale sem reiniciar.
    - No Docker o bind do próprio contêiner é interno (`PAPRIKA_BIND_INTERNAL=1`), e a porta só é alcançada pelo proxy abaixo.
 4. **Ponha TLS na frente** (veja abaixo). A URL pública precisa ser `https://`, a não ser `localhost` e `*.test`, para testes.
+
+No app, a página **Federações** (barra lateral do overview, depois de ligar) mostra o listener, a fila de entregas e três abas: **Seguindo** (seguir por handle, buscar agora, deixar de seguir), **Publicadas** (publicar fora uma das suas bibliotecas com handle e licença, retirar) e **Bloqueios** (domínios e atores). **Desligar** fica na página e em Configurações > Comunidade. As rotas HTTP por trás são `GET /api/community`, `POST /api/community/{explore|federation}/consent` (`{version, understood: true}`) e `/off`, e `POST /api/federation/{follow|unfollow|poll|publish|withdraw|block|unblock}`.
 
 Outros comandos:
 - `paprika federation status` mostra se está ligada, o aceite, as bibliotecas publicadas fora, as bibliotecas seguidas, os bloqueios e quantas entregas esperam na fila.
 - `paprika federation withdraw <id da biblioteca>` retira uma biblioteca.
-- `paprika federation off` desliga a federação. O listener para de responder na hora (`503`) e não sobe de novo até um novo aceite.
+- `paprika federation off` desliga a federação. O listener para de responder na hora (`503`) até um novo aceite.
 
 ## Ser seguido
 

@@ -27,6 +27,8 @@ export type LibraryEntry = {
   updatedAt: number;
   archived?: boolean;
   cover?: string | null;
+  /** Came from outside (federation, Explore or a package file): read only (PAP-A-168). */
+  fromOutside?: boolean;
 };
 
 export type ProjectEntry = {
@@ -48,7 +50,10 @@ export type OverviewLanguage = {
   short?: string;
 };
 
-export type OverviewView = { kind: "workspaces" } | { kind: "archived" } | { kind: "libraries" } | { kind: "project"; id: string };
+export type OverviewView = { kind: "workspaces" } | { kind: "archived" } | { kind: "libraries" } | { kind: "federations" } | { kind: "project"; id: string };
+
+/** The state of an opt-in community feature in the sidebar (ADR 0020 section 7): `soon` while the app has no screen for it. */
+export type CommunityStatus = "soon" | "off" | "on" | "locked";
 
 export type ActionResult = void | Promise<unknown>;
 
@@ -96,6 +101,12 @@ export type OverviewProps = {
   newVersion?: string | null;
   onOpenNewVersion?: () => void;
   onOpenSuggestion?: () => void;
+  /** Explore and Federations in the sidebar: each item says its state; without it both read "soon". */
+  community?: { explore: CommunityStatus; federation: CommunityStatus };
+  /** A click on Explore or Federations while the feature is off (the owner opens the consent screen); on, Federations opens its view. */
+  onOpenCommunity?: (feature: "explore" | "federation") => void;
+  /** The main area of a community view (`{ kind: "federations" }`). */
+  renderCommunity?: (view: OverviewView) => ReactNode;
   /** Opens the settings page; only given with login on, to the signed-in owner. */
   onOpenSettings?: () => void;
   className?: string;

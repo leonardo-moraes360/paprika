@@ -54,6 +54,8 @@ function setup(overrides: Partial<SettingsProps> = {}) {
     backup: { configured: false, running: false },
     onBackupNow: vi.fn(fine),
     backupDocsUrl: "https://example.test/backups",
+    onCommunityTurnOn: vi.fn(),
+    onCommunityTurnOff: vi.fn(fine),
     now,
     ...overrides,
   };
@@ -369,5 +371,32 @@ describe("Settings", () => {
     setup({ section: "backups", backup: { configured: true, running: false }, onBackupNow: vi.fn(() => Promise.resolve<Outcome>({ ok: false, failure: { kind: "other", message: "busy" } })) });
     await user.click(screen.getByRole("button", { name: "Back up now" }));
     expect(await screen.findByText("busy")).toBeInTheDocument();
+  });
+
+  it("shows Community: who turned federation on, and turning it on or off", async () => {
+    const user = userEvent.setup();
+    const props = setup({
+      section: "community",
+      community: { federation: { on: true, locked: false, canChange: true, consent: { by: "app", at: Date.UTC(2026, 11, 8, 21, 40), version: 2, current: true }, listening: "127.0.0.1:4778" } },
+    });
+    expect(screen.getByText(/Turned on by app on .* · terms v2/)).toBeInTheDocument();
+    expect(screen.getByText("Listener on 127.0.0.1:4778")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Turn off" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Turn off" }));
+    await waitFor(() => expect(props.onCommunityTurnOff).toHaveBeenCalledWith("federation"));
+    cleanup();
+    const off = setup({ section: "community", community: { federation: { on: false, locked: false, canChange: true, consent: null } } });
+    await user.click(screen.getByRole("button", { name: "See the risks and turn on…" }));
+    expect(off.onCommunityTurnOn).toHaveBeenCalledWith("federation");
+  });
+
+  it("keeps Community read only for a member who is not an admin, and says when the environment locks it", () => {
+    setup({ section: "community", community: { federation: { on: false, locked: false, canChange: false, consent: null } } });
+    expect(screen.getByText("Only a team admin changes this.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "See the risks and turn on…" })).not.toBeInTheDocument();
+    cleanup();
+    setup({ section: "community", community: { federation: { on: false, locked: true, canChange: true, consent: null } } });
+    expect(screen.getByText("Locked off on this instance by PAPRIKA_FEDERATION=off.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "See the risks and turn on…" })).not.toBeInTheDocument();
   });
 });

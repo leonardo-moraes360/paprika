@@ -1,4 +1,4 @@
-import { ArrowLeft, Bot, DatabaseBackup, Shield, User, Users } from "lucide-react";
+import { ArrowLeft, Bot, DatabaseBackup, Globe, Shield, User, Users } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { cn, focusRing } from "@/lib/utils";
 import { ProfileSection, SecuritySection } from "./account-sections";
 import { AgentsSection } from "./agents-section";
 import { BackupsSection } from "./backups-section";
+import { CommunitySection } from "./community-section";
 import { Card } from "./parts";
 import { settingsSections, type SettingsProps, type SettingsSection } from "./types";
 
@@ -18,6 +19,7 @@ const icons: Record<SettingsSection, ReactNode> = {
   agents: <Bot />,
   backups: <DatabaseBackup />,
   team: <Users />,
+  community: <Globe />,
 };
 
 /** The settings page (PAP-A-184, board in `docs/en-US/design/draw-settings.mjs`): only shown with login on, to the signed-in owner. */
@@ -67,6 +69,7 @@ export function Settings(props: SettingsProps) {
           {section === "agents" ? <AgentsSection agents={props.agents} agentsError={props.agentsError} onCreateAgent={props.onCreateAgent} onRevokeAgent={props.onRevokeAgent} mcpUrl={props.mcpUrl} now={now} /> : null}
           {section === "backups" ? <BackupsSection backup={props.backup} backupError={props.backupError} onBackupNow={props.onBackupNow} backupDocsUrl={props.backupDocsUrl} now={now} /> : null}
           {section === "team" ? <TeamSection team={props.team} onOpenWorkspaces={props.onOpenWorkspaces} /> : null}
+          {section === "community" ? <CommunitySection community={props.community} onTurnOn={props.onCommunityTurnOn} onTurnOff={props.onCommunityTurnOff} /> : null}
         </div>
       </main>
     </div>

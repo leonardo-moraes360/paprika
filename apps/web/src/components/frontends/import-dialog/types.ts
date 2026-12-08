@@ -35,4 +35,9 @@ export type ImportDialogProps = {
   sources?: Partial<Record<ImportSourceTab, ImportSource>>;
   onImport: (request: ImportRequest) => void | Promise<unknown>;
   onRetrySource?: (tab: ImportSourceTab) => void;
+  /** "From another team through federation (F2P)" on the source tabs (PAP-A-173): without it the line reads "soon". */
+  federation?: ImportFederation;
 };
+
+/** Follow a library by handle from the Import dialog; off, the line leads to the consent screen. */
+export type ImportFederation = { on: boolean; canChange: boolean; onFollow: (acct: string) => void | Promise<unknown>; onTurnOn: () => void };

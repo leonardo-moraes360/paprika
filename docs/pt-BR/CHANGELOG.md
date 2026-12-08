@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Federações no app** (PAP-A-173): **Federações (F2P)** na barra lateral do overview diz se a federação está ligada e, desligada, abre uma tela de consentimento com os riscos em linguagem simples; ela só liga depois de **Entendo os riscos**, registra quem, quando e qual texto, e pede de novo quando o texto muda. Só uma pessoa liga (nem agente, nem token), só um admin no modo time, e `PAPRIKA_FEDERATION=off` trava. Ligada, a página Federações mostra o listener e a fila de entregas, segue uma biblioteca por handle (buscar agora, deixar de seguir), publica as suas bibliotecas fora com handle e licença (retirar) e bloqueia domínios ou atores. Configurações › Comunidade mostra quem ligou e desliga; bibliotecas de fora dizem isso no card. O listener agora sobe sem consentimento e fica calado até a federação ser ligada, então ligar pelo app não precisa reiniciar. HTTP: `GET /api/community`, `POST /api/community/{feature}/consent` e `/off`, `POST /api/federation/{follow,unfollow,poll,publish,withdraw,block,unblock}`.
+
 ## 0.7.0 - 2026-12-08
 
 A sétima versão. O que ela traz:

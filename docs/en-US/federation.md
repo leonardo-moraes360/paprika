@@ -4,7 +4,7 @@
 
 Paprika can publish component libraries to the fediverse over ActivityPub, so other Paprika instances can follow and install them, and people on Mastodon or GoToSocial can follow a library and see its new versions ([ADR 0020](adr/0020-community-federation.md)). It is **off by default** and stays off until a person reads what it exposes and turns it on.
 
-This page covers the part that exists today: the listener and publishing a library outside (PAP-A-169), following and being followed (PAP-A-170), and how to expose it safely. The interface and the MCP tools come with PAP-A-173 and PAP-A-175.
+This page covers the listener and publishing a library outside (PAP-A-169), following and being followed (PAP-A-170), the interface (PAP-A-173) and how to expose it safely. Agents use the MCP tools of PAP-A-175 ([MCP](mcp.md)).
 
 ## What it exposes
 
@@ -21,7 +21,8 @@ This page covers the part that exists today: the listener and publishing a libra
 
 ## Turning it on
 
-1. **Accept the risks:** `paprika federation consent` shows the text and asks you to type `entendo os riscos`.
+1. **Accept the risks:** in the app, click **Federations (F2P)** in the overview sidebar (or Settings > Community with login), read the risks, tick **I understand the risks** and turn it on. From the command line, `paprika federation consent` shows the text and asks you to type `entendo os riscos`.
+   - Only a person turns it on: a request with an `Authorization` header (an agent or a script with the access token) is refused, with login on only a signed-in browser session counts, and in team mode only an admin.
    - The database records who accepted, when, and which version of the text.
    - A later version of Paprika that exposes something new raises that version, and the listener stays off until you accept again.
    - `PAPRIKA_FEDERATION=off` locks it off for an instance.
@@ -29,14 +30,16 @@ This page covers the part that exists today: the listener and publishing a libra
    - The library must be local and published (`publish_library`).
    - The handle is 1 to 30 lower-case letters, digits or `_`, and becomes `@brand@your.domain`.
 3. **Start the listener:** `PAPRIKA_FEDERATION_URL=https://fed.example.org paprika serve --federation-listen 127.0.0.1:4778`, or `PAPRIKA_FEDERATION_LISTEN`.
-   - `serve` refuses to start it without the public URL, with an older consent, without consent, or on an address outside the loopback.
+   - `serve` refuses to start it without the public URL or on an address outside the loopback. Without a current consent it starts but answers nothing (`503`), so turning federation on in the app takes effect without a restart.
    - In Docker the container's own bind is internal (`PAPRIKA_BIND_INTERNAL=1`), and the port is reached only through the proxy below.
 4. **Put TLS in front** (see below). The public URL must be `https://`, except `localhost` and `*.test` for tests.
+
+In the app, the **Federations** page (overview sidebar, once on) shows the listener, the delivery queue and three tabs: **Following** (follow by handle, check now, unfollow), **Published** (publish one of your libraries outside with a handle and a license, withdraw it) and **Blocks** (domains and actors). **Turn off** is on the page and in Settings > Community. The HTTP routes behind it are `GET /api/community`, `POST /api/community/{explore|federation}/consent` (`{version, understood: true}`) and `/off`, and `POST /api/federation/{follow|unfollow|poll|publish|withdraw|block|unblock}`.
 
 Other commands:
 - `paprika federation status` shows whether it is on, the consent, the libraries published outside, the libraries followed, the blocks and how many deliveries wait.
 - `paprika federation withdraw <library id>` withdraws one library.
-- `paprika federation off` turns federation off. The listener stops answering at once (`503`) and does not start again until a new consent.
+- `paprika federation off` turns federation off. The listener stops answering at once (`503`) until a new consent.
 
 ## Being followed
 
