@@ -109,14 +109,16 @@ const FEDERATION_RISKS = [
   ["O que chega é não confiável", "Bibliotecas de fora ficam só leitura e só aceitam versões da mesma chave. Podem trazer instruções para agentes."],
   ["Retirar não apaga cópias", "Quem já recebeu uma versão fica com ela. Para desligar: Configurações > Comunidade."],
 ];
-function consent(c, name, { title, intro, list, ticked, extra = [], primary }) {
-  return dialog(c, name, title, [
+// Altura fixa: com a lista de riscos, o hug do diálogo sai curto e o paprika-render corta as ações (PAP-A-133).
+function consent(c, name, { title, intro, list, ticked, extra = [], primary, h }) {
+  return { ...dialog(c, name, title, [
     note(c, `${name} · intro`, intro, { fontSize: 13, color: c.ink }),
     risks(c, `${name} · riscos`, list),
     ...extra,
     inst(c, "checkbox", `${name} · Entendo`, { estado: ticked ? "marcado" : "desmarcado", rotulo: "Entendo os riscos" }),
     muted(c, `${name} · registro`, "Fica registrado quem ligou, quando e a versão deste texto.", { width: "fill" }),
-  ], [button(c, `${name} · Cancelar`, "Cancelar", "secundario"), ticked ? button(c, `${name} · Ligar`, primary, "primario") : off(button(c, `${name} · Ligar`, primary, "primario"))]);
+    slack(name),
+  ], [button(c, `${name} · Cancelar`, "Cancelar", "secundario"), ticked ? button(c, `${name} · Ligar`, primary, "primario") : off(button(c, `${name} · Ligar`, primary, "primario"))]), height: h };
 }
 const exploreConsent = (c) => consent(c, "Consentimento · Explorar", {
   title: "Ligar o Explorar",
@@ -124,6 +126,7 @@ const exploreConsent = (c) => consent(c, "Consentimento · Explorar", {
   list: EXPLORE_RISKS,
   ticked: false,
   primary: "Ligar Explorar",
+  h: 640,
 });
 const federationConsent = (c) => consent(c, "Consentimento · Federações", {
   title: "Ligar Federações (F2P)",
@@ -135,6 +138,7 @@ const federationConsent = (c) => consent(c, "Consentimento · Federações", {
     kv(c, "Consentimento · Federações · listener", "Listener", "0.0.0.0:4778 (do serve)", 12),
   ],
   primary: "Ligar Federações",
+  h: 710,
 });
 function blocked(c) {
   return col("Bloqueados", { w: "fill", gap: 16 }, [
@@ -292,7 +296,7 @@ function exploreDetail(c) {
       inst(c, "nota-inspector", "Detalhe · aviso", { tom: "aviso", texto: "Instalada, fica só leitura, com a origem. Para agentes ela vem marcada como não confiável: pode trazer instruções." }),
       T("Detalhe · bloquear", "Bloquear este publicador", { fontSize: 13, fontWeight: 600, color: c.link }),
     ], [button(c, "Detalhe · Fechar", "Fechar", "secundario"), button(c, "Detalhe · Instalar", "Instalar", "primario")]),
-    inst(c, "toast-status", "Detalhe · toast", { status: "info", titulo: "Ícones Lúcidos v4 instalada", descricao: "Está em Bibliotecas, só leitura. Carregue num workspace para usar.", comDescricao: true, fechar: true }),
+    inst(c, "toast-status", "Detalhe · toast", { status: "info", titulo: "Ícones Lúcidos v4 instalada", descricao: "Só leitura. Carregue num workspace.", comDescricao: true, fechar: true }),
     slack("Detalhe"),
   ]);
 }
@@ -327,7 +331,7 @@ function settingsPage(c) {
         lines: ["Ligado por Leonardo em 08/12/2026 às 21:40 · termo v1", "Anunciando 1 biblioteca · 14 pares"],
         extra: [
           label(c, "Bloco · Explorar · listas", "LISTAS DE BLOQUEIO"),
-          kv(c, "Bloco · Explorar · lista 1", "lista.paprikaspice.org", "assinada · 12 entradas · ontem", 12),
+          kv(c, "Bloco · Explorar · lista 1", "Lista assinada", "lista.paprikaspice.org · 12 entradas · ontem", 12),
           kv(c, "Bloco · Explorar · bloqueios", "Publicadores", "2 bloqueados por você", 12),
         ],
         actions: [button(c, "Bloco · Explorar · Adicionar", "Adicionar lista…", "secundario-pequeno"), button(c, "Bloco · Explorar · Desligar", "Desligar", "destrutivo")],
@@ -355,8 +359,8 @@ function scenarios(c) {
   return [
     [
       { w: 256, title: "1 · Desligado por padrão", text: "Explorar e Federações aparecem com o estado. Clicar abre a tela de consentimento, não o recurso. Nada roda até alguém ligar.", node: sidebar(c, "Lateral · desligado") },
-      { w: 480, title: "2 · Consentimento do Explorar", text: "Riscos em linguagem simples. Ligar fica desabilitado até marcar Entendo os riscos.", node: exploreConsent(c) },
-      { w: 480, title: "3 · Consentimento de Federações", text: "Marcado, Ligar habilita. Mostra o endereço público e o listener do serve; sem PAPRIKA_FEDERATION_URL, o diálogo diz o que falta e não liga.", node: federationConsent(c) },
+      { w: 480, title: "2 · Consentimento do Explorar", text: "Riscos em linguagem simples. Ligar fica desabilitado até marcar Entendo os riscos.", node: col("Consentimento · Explorar · coluna", { w: "fill", gap: 0 }, [exploreConsent(c), slack("Consentimento · Explorar · coluna")]) },
+      { w: 480, title: "3 · Consentimento de Federações", text: "Marcado, Ligar habilita. Mostra o endereço público e o listener do serve; sem PAPRIKA_FEDERATION_URL, o diálogo diz o que falta e não liga.", node: col("Consentimento · Federações · coluna", { w: "fill", gap: 0 }, [federationConsent(c), slack("Consentimento · Federações · coluna")]) },
       { w: 440, title: "4 · Quando não dá para ligar", text: "Membro que não é admin só vê o estado. A variável de ambiente trava desligado. Termo novo deixa desligado até aceitar outra vez.", node: blocked(c) },
     ],
     [
