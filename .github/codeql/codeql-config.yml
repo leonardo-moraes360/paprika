@@ -1,0 +1,27 @@
+# Shared CodeQL configuration for PR CI (.github/workflows/ci.yml) and
+# main baseline (.github/workflows/main-health.yml).
+# Excludes non-bundled scripts, design boards, tests, harnesses, fixtures and research spikes.
+name: "Paprika CodeQL config"
+
+paths-ignore:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/testdata/**"
+  - ".claude/**"
+  - ".github/scripts/**"
+  - "scripts/**"
+  - "docs/**"
+  - "apps/site/scripts/**"
+  - "apps/desktop/scripts/**"
+  - "server/scripts/**"
+  - "server/internal/federation/lab/**"
+  - "crates/render/build.mjs"
+  - "crates/explore-spike/**"
+  - "crates/sync/tests/**"
+  - "packages/e2e/**"
+  - "packages/core/test/**"
+  - "apps/web/src/test/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "**/*.test.mjs"
+  - "**/*_test.go"

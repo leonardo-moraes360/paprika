@@ -71,11 +71,7 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.language == 'go' && 'manual' || 'none' }}
           queries: security-and-quality
-          config: |
-            paths-ignore:
-              - "**/node_modules"
-              - "**/dist"
-              - "**/testdata"
+          config-file: ./.github/codeql/codeql-config.yml
       - name: Build Go (traced by CodeQL)
         if: matrix.language == 'go'
         working-directory: server

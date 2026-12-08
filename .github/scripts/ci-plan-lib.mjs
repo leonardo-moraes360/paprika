@@ -1,5 +1,5 @@
 export const INFRA = [
-  /^\.github\/(workflows|scripts)\//,
+  /^\.github\/(workflows|scripts|codeql)\//,
   /^package\.json$/,
   /^pnpm-lock\.yaml$/,
   /^pnpm-workspace\.yaml$/,
@@ -58,7 +58,7 @@ export function planFor(files, { ciFull = false } = {}) {
 
   const codeql = [];
   if (actions) codeql.push("actions");
-  if (ts) codeql.push("javascript-typescript");
+  if (core || app) codeql.push("javascript-typescript");
   if (go) codeql.push("go");
   if (rust || area(/^crates\/sync\//)) codeql.push("rust");
 
