@@ -58,6 +58,8 @@ With the listener on, a library published outside can be followed like any accou
 
 A version is only installed when it is signed by the key the library already follows, or by one it handed over to ([trust](adr/0020-community-federation.md)); anything else is refused and shows as `lastError` in `status`.
 
+An agent follows over MCP with `follow_library {actor}`, which needs the same consent: with federation off it answers how a person turns it on. What it returns carries `untrusted: true` ([MCP](mcp.md)).
+
 ## Blocking
 
 `paprika federation block domain spam.example` refuses every activity from that domain and its subdomains, drops its accounts from your followers and stops following its libraries. `paprika federation block actor https://spam.example/users/x` does the same for one actor. `unblock` undoes either. Blocks are checked before any key is fetched.

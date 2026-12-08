@@ -93,6 +93,12 @@ func notFound(path string, dirs []string) error {
 }
 
 func readImageFile(path string) ([]byte, string, error) {
+	return readImportFile(path, MaxImportImageBytes, tooLarge)
+}
+
+// readImportFile reads a file an agent named by path, only under the allowed import directories (PAPRIKA_IMPORT_DIRS),
+// at most limit bytes; it returns the data and the file's base name without its extension.
+func readImportFile(path string, limit int64, tooBig func(int64) error) ([]byte, string, error) {
 	dirs, err := importDirs()
 	if err != nil {
 		return nil, "", err
@@ -121,20 +127,20 @@ func readImageFile(path string) ([]byte, string, error) {
 	if !st.Mode().IsRegular() {
 		return nil, "", fmt.Errorf("%q is not a regular file", path)
 	}
-	if st.Size() > MaxImportImageBytes {
-		return nil, "", tooLarge(st.Size())
+	if st.Size() > limit {
+		return nil, "", tooBig(st.Size())
 	}
 	f, err := os.Open(real)
 	if err != nil {
 		return nil, "", fmt.Errorf("cannot read %q: %w", path, err)
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, MaxImportImageBytes+1))
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, "", fmt.Errorf("cannot read %q: %w", path, err)
 	}
-	if len(data) > MaxImportImageBytes {
-		return nil, "", tooLarge(int64(len(data)))
+	if int64(len(data)) > limit {
+		return nil, "", tooBig(int64(len(data)))
 	}
 	base := filepath.Base(real)
 	return data, strings.TrimSuffix(base, filepath.Ext(base)), nil

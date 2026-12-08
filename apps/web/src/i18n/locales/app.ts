@@ -165,6 +165,9 @@ export const appEn = {
         load_library: "loading a library",
         unload_library: "unloading a library",
         update_library: "updating a library",
+        search_explore: "searching Explore",
+        follow_library: "following a library",
+        install_library: "installing a library",
       },
     },
     input: {
@@ -568,6 +571,9 @@ export const appPtBR: typeof appEn = {
         load_library: "carregando biblioteca",
         unload_library: "descarregando biblioteca",
         update_library: "atualizando biblioteca",
+        search_explore: "buscando no Explorar",
+        follow_library: "seguindo biblioteca",
+        install_library: "instalando biblioteca",
       },
     },
     input: {

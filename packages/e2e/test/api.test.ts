@@ -209,16 +209,16 @@ describe("API: MCP", () => {
         "create_library", "create_nodes", "create_page", "create_shape_path", "create_sprite", "create_workspace",
         "delete_nodes", "delete_workspace", "detach", "draw_diagram", "duplicate_nodes",
         "edit_frames", "edit_path", "export_code", "export_image", "export_sprite",
-        "find_nodes", "fit_to_reference",
+        "find_nodes", "fit_to_reference", "follow_library",
         "get_bounds", "get_component", "get_design_guide", "get_design_system", "get_document_outline",
         "get_history", "get_nodes", "get_pixels", "get_rig", "group_nodes",
-        "import_document", "import_html", "import_image", "import_sprite", "import_svg", "interpolate_rig",
+        "import_document", "import_html", "import_image", "import_sprite", "import_svg", "install_library", "interpolate_rig",
         "lint_design", "list_libraries", "list_pins", "list_workspace_ops", "list_workspaces", "load_library",
         "manage_folder", "manage_workspace", "move_nodes",
         "normalize_paths", "outline_stroke",
         "paint_pixels", "path_info", "pose_rig", "propose_tokens", "publish_library",
         "reframe_sprite", "release_nodes", "render_screenshot", "repeat_nodes", "resize_image", "reveal_nodes", "round_path_corners",
-        "search_components", "set_assets", "set_design_rules", "set_palette", "set_rig", "set_tokens",
+        "search_components", "search_explore", "set_assets", "set_design_rules", "set_palette", "set_rig", "set_tokens",
         "set_workspace_cover", "step_history",
         "trace_image", "unload_library", "update_library", "update_nodes", "wait_for_pins",
       ].sort(),
@@ -238,8 +238,8 @@ describe("API: MCP", () => {
     expect(annOf("export_sprite")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true });
     expect(annOf("delete_workspace")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
     expect(annOf("unload_library")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
-    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.readOnlyHint).length).toBe(22);
-    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.openWorldHint).length).toBe(12);
+    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.readOnlyHint).length).toBe(23);
+    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.openWorldHint).length).toBe(15);
     expect(client.getServerVersion()).toEqual(contract.serverInfo);
     expect(client.getInstructions()).toBe(contract.instructions);
   });
@@ -3088,6 +3088,65 @@ describe("API: MCP", () => {
       const res = await fetch(`${srv.url}/api/workspaces/${id}`, { method: "DELETE" });
       expect(res.status).toBe(200);
     }
+  });
+
+  it("bibliotecas de fora: Explorar e federação desligados, pacote instalado marcado untrusted (PAP-A-175)", async () => {
+    type Out<T> = ToolResult & { structuredContent: T };
+    // Off by default: the tools say how a person turns them on, and no tool does it.
+    for (const [tool, args, hint] of [
+      ["search_explore", { query: "marca" }, "paprika explore consent"],
+      ["install_library", { exploreId: "pub/lib" }, "paprika explore consent"],
+      ["follow_library", { actor: "@marca@fed.example.org" }, "paprika federation consent"],
+    ] as const) {
+      const off = await call(client, tool, args);
+      expect(off.isError, tool).toBe(true);
+      expect(textOf(off)).toContain(hint);
+    }
+
+    const made = (await call(client, "create_library", { name: "Marca de fora" })) as Out<{ library: { id: string }; pageId: string }>;
+    const lib = made.structuredContent.library.id;
+    await call(client, "create_nodes", {
+      workspaceId: lib, parentId: made.structuredContent.pageId,
+      nodes: [{ type: "frame", id: "foraBtn", name: "Fora/Botão", width: 96, height: 32, fill: "#e5484d", component: true }],
+    });
+    await call(client, "publish_library", { libraryId: lib, notes: "v1" });
+    const allowed = mkdtempSync(join(tmpdir(), "paprika-lib-"));
+    const pkg = join(allowed, "marca.paprika-lib");
+    const cli = spawnSync(srv.stdioCommand().command, ["lib", "export", lib, "--db", join(srv.dir, "doc.db"), "-o", pkg], { encoding: "utf8" });
+    expect(cli.status, cli.stderr).toBe(0);
+
+    const previous = process.env.PAPRIKA_IMPORT_DIRS;
+    process.env.PAPRIKA_IMPORT_DIRS = allowed;
+    const other = await startServer();
+    if (previous === undefined) delete process.env.PAPRIKA_IMPORT_DIRS;
+    else process.env.PAPRIKA_IMPORT_DIRS = previous;
+    const c = new Client({ name: "outside", version: "0" });
+    try {
+      await c.connect(new StreamableHTTPClientTransport(new URL(`${other.url}/mcp`)));
+      const both = await call(c, "install_library", { exploreId: "a/b", file: "marca.paprika-lib" });
+      expect(both.isError).toBe(true);
+      const inst = (await call(c, "install_library", { file: "marca.paprika-lib" })) as Out<{ libraryId: string; untrusted: boolean; readOnly: boolean; version: number }>;
+      expect(inst.isError, textOf(inst)).toBeFalsy();
+      assertOutput("install_library", inst.structuredContent);
+      expect(inst.structuredContent).toMatchObject({ libraryId: lib, untrusted: true, readOnly: true, version: 1 });
+
+      const libs = (await call(c, "list_libraries", {})) as Out<{ libraries: { id: string; untrusted?: boolean; origin?: { source: string } }[] }>;
+      assertOutput("list_libraries", libs.structuredContent);
+      expect(libs.structuredContent.libraries.find((l) => l.id === lib)).toMatchObject({ untrusted: true, origin: { source: "file" } });
+      const found = (await call(c, "search_components", { query: "botao", includeLocal: false })) as Out<{ components: { key: string; untrusted?: boolean; origin?: string }[] }>;
+      assertOutput("search_components", found.structuredContent);
+      expect(found.structuredContent.components[0]).toMatchObject({ key: "foraBtn", untrusted: true, origin: "file" });
+      const spec = (await call(c, "get_component", { libraryId: lib, key: "foraBtn" })) as Out<{ untrusted?: boolean }>;
+      assertOutput("get_component", spec.structuredContent);
+      expect(spec.structuredContent.untrusted).toBe(true);
+      const refused = await call(c, "update_nodes", { workspaceId: lib, updates: [{ id: "foraBtn", props: { width: 10 } }] });
+      expect(refused.isError).toBe(true);
+    } finally {
+      await c.close();
+      await other.stop();
+    }
+    const res = await fetch(`${srv.url}/api/workspaces/${lib}`, { method: "DELETE" });
+    expect(res.status).toBe(200);
   });
 
   it("bibliotecas: mover páginas para uma biblioteca nova (ADR 0007)", async () => {

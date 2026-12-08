@@ -412,6 +412,9 @@ func (r *serverRun) startExplore() {
 		DefaultBlocklists: explore.DefaultBlocklists,
 		FetchList:         blocklistFetcher(),
 	}
+	r.keyMu.Lock()
+	r.explore = svc
+	r.keyMu.Unlock()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	r.exploreStop = func() {

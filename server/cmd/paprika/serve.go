@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/leonardo-moraes360/paprika/server/internal/backup"
+	"github.com/leonardo-moraes360/paprika/server/internal/explore"
 	"github.com/leonardo-moraes360/paprika/server/internal/federation/ap"
 	"github.com/leonardo-moraes360/paprika/server/internal/fonts"
 	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
@@ -145,6 +146,10 @@ type serverRun struct {
 	federation     *ap.Listener
 	federationStop context.CancelFunc
 	exploreStop    func()
+
+	// fed and explore back the MCP tools for libraries from outside (follow_library, install_library); read under keyMu.
+	fed     *server.Federation
+	explore *explore.Service
 }
 
 func (r *serverRun) key() []byte {
@@ -254,6 +259,7 @@ func (r *serverRun) openStore(key []byte) (*server.Store, error) {
 		return nil, err
 	}
 	store.OnError(func(e error) { logf(e.Error()) })
+	store.SetOutside(r.outside())
 	mode := ""
 	if key != nil {
 		mode = " · cifrado"

@@ -58,6 +58,8 @@ Com o listener ligado, uma biblioteca publicada fora é seguida como qualquer co
 
 Uma versão só é instalada quando está assinada pela chave que a biblioteca já segue, ou por uma que recebeu a passagem dela ([confiança](adr/0020-comunidade-e-federacao.md)); qualquer outra é recusada e aparece como `lastError` no `status`.
 
+Um agente segue pelo MCP com `follow_library {actor}`, que precisa do mesmo consentimento: com a federação desligada, ele responde como uma pessoa liga. O que ele devolve vem com `untrusted: true` ([MCP](mcp.md)).
+
 ## Bloquear
 
 `paprika federation block domain spam.exemplo` recusa toda atividade desse domínio e dos subdomínios, tira as contas dele dos seus seguidores e para de seguir as bibliotecas dele. `paprika federation block actor https://spam.exemplo/users/x` faz o mesmo para um ator. `unblock` desfaz os dois. Os bloqueios são checados antes de qualquer chave ser buscada.

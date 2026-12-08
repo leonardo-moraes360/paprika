@@ -415,6 +415,9 @@ func (r *serverRun) startFederationWorker(fed *server.Federation) {
 	if r.federationStop != nil {
 		return
 	}
+	r.keyMu.Lock()
+	r.fed = fed
+	r.keyMu.Unlock()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	// Stopping waits for the tick in progress: a query still running when the store closes keeps its connection open,
@@ -444,4 +447,33 @@ func (r *serverRun) startFollowWorker() error {
 	}
 	r.startFederationWorker(fed)
 	return nil
+}
+
+// outside gives the MCP tools for libraries from outside what they need from this run. A feature locked off by its
+// environment variable gets no hook, so its tools answer that it is off; consent is checked by the store on each call.
+func (r *serverRun) outside() server.Outside {
+	var o server.Outside
+	if !federationLocked() {
+		o.Follow = func(ctx context.Context, acct string) (server.FollowedLibrary, int, error) {
+			r.keyMu.Lock()
+			fed, s := r.fed, r.store
+			r.keyMu.Unlock()
+			if fed == nil || s == nil {
+				return server.FollowedLibrary{}, 0, errors.New("a federação não está rodando neste servidor")
+			}
+			return fed.FollowLibrary(ctx, s.DB(), acct)
+		}
+	}
+	if !exploreLocked() {
+		o.FetchExplore = func(ctx context.Context, ticket, path string, max int64) error {
+			r.keyMu.Lock()
+			svc := r.explore
+			r.keyMu.Unlock()
+			if svc == nil {
+				return errors.New("o Explorar não está rodando neste servidor")
+			}
+			return svc.Fetch(ctx, ticket, path, max)
+		}
+	}
+	return o
 }
