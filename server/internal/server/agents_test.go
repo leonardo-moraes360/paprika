@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
 )
 
 type agentCall struct{ b *browser }
@@ -119,14 +121,53 @@ func TestAgentScopesLimitTools(t *testing.T) {
 	if msg := toolError(viewer.tool("create_nodes", create)); !strings.Contains(msg, "viewer") {
 		t.Fatalf("viewer write: %q", msg)
 	}
+	if msg := toolError(viewer.tool("act_on_pin", map[string]any{"action": "reply", "id": "p1", "text": "oi"})); !strings.Contains(msg, "viewer") {
+		t.Fatalf("viewer act_on_pin: %q", msg)
+	}
 	if msg := toolError(viewer.tool("reply_pin", map[string]any{"id": "p1", "text": "oi"})); !strings.Contains(msg, "viewer") {
-		t.Fatalf("viewer reply: %q", msg)
+		t.Fatalf("viewer legacy reply_pin: %q", msg)
 	}
 	if msg := toolError(commenter.tool("create_nodes", create)); !strings.Contains(msg, "commenter") {
 		t.Fatalf("commenter write: %q", msg)
 	}
+	if msg := toolError(commenter.tool("act_on_pin", map[string]any{"action": "reply", "id": "p1", "text": "oi"})); strings.Contains(msg, "commenter") {
+		t.Fatalf("commenter must reach act_on_pin: %q", msg)
+	}
 	if msg := toolError(commenter.tool("reply_pin", map[string]any{"id": "p1", "text": "oi"})); strings.Contains(msg, "commenter") {
-		t.Fatalf("commenter must reach reply_pin: %q", msg)
+		t.Fatalf("commenter must reach legacy reply_pin: %q", msg)
+	}
+
+	// Option A viewer/commenter decoupling for conditional disk-writing tools:
+	// allowed without path/dir (not refused by scope), refused when path/dir is passed.
+	for _, tc := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"render_screenshot", map[string]any{}},
+		{"compare_reference", map[string]any{"rootId": "x", "reference": "y"}},
+		{"export_sprite", map[string]any{"id": "s1"}},
+		{"preview_animation", map[string]any{"id": "s1"}},
+	} {
+		if msg := toolError(viewer.tool(tc.tool, tc.args)); strings.Contains(msg, "token is viewer") {
+			t.Fatalf("viewer without path/dir must reach %s, got scope refusal: %q", tc.tool, msg)
+		}
+	}
+	for _, tc := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"render_screenshot", map[string]any{"path": "out.png"}},
+		{"compare_reference", map[string]any{"rootId": "x", "reference": "y", "path": "diff.png"}},
+		{"export_sprite", map[string]any{"id": "s1", "dir": "sprites"}},
+		{"export_sprite", map[string]any{"id": "s1", "format": "filmstrip", "path": "strip.png"}},
+		{"preview_animation", map[string]any{"id": "s1", "path": "anim.png"}},
+	} {
+		if msg := toolError(viewer.tool(tc.tool, tc.args)); !strings.Contains(msg, "token is viewer") {
+			t.Fatalf("viewer with disk write on %s must be refused, got: %q", tc.tool, msg)
+		}
+		if msg := toolError(commenter.tool(tc.tool, tc.args)); !strings.Contains(msg, "token is commenter") {
+			t.Fatalf("commenter with disk write on %s must be refused, got: %q", tc.tool, msg)
+		}
 	}
 }
 
@@ -192,8 +233,19 @@ func TestScopeRefusalFollowsTheContract(t *testing.T) {
 			t.Fatalf("%s is not a tool", tool)
 		}
 	}
+	for tool := range conditionalViewerTools {
+		if _, ok := NewMCP(nil, "", nil).tools[tool]; !ok {
+			t.Fatalf("%s is not a registered tool", tool)
+		}
+	}
 	if scopeRefusal("", "delete_nodes") != "" || scopeRefusal(ScopeEditor, "delete_nodes") != "" {
 		t.Fatal("editor runs everything")
+	}
+	if scopeRefusalWithArgs(ScopeViewer, "render_screenshot", jsonv.NewObject()) != "" {
+		t.Fatal("viewer must run render_screenshot without path")
+	}
+	if scopeRefusalWithArgs(ScopeViewer, "render_screenshot", jsonv.NewObject("path", "shot.png")) == "" {
+		t.Fatal("viewer must be refused render_screenshot with path")
 	}
 }
 

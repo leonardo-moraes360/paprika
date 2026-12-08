@@ -16,7 +16,7 @@ func TestPlaceReferenceUnderFrame(t *testing.T) {
 	))}, "test", "frame"); err != nil {
 		t.Fatal(err)
 	}
-	r := m.CallTool(t.Context(), "place_reference", obj("src", filepath.Join(dir, "pixel.png"), "frameId", "screen"), true)
+	r := m.CallTool(t.Context(), "import_image", obj("src", filepath.Join(dir, "pixel.png"), "asReference", true, "frameId", "screen"), true)
 	if r.Bool("isError") {
 		t.Fatalf("error: %s", r.Str("content"))
 	}
@@ -43,11 +43,11 @@ func TestPlaceReferenceUnderFrame(t *testing.T) {
 	if node.Str("src") == "" || len(node.Str("src")) < len(raw) {
 		t.Fatal("src missing")
 	}
-	bad := m.CallTool(t.Context(), "place_reference", obj("src", filepath.Join(dir, "pixel.png"), "frameId", "btn"), true)
+	bad := m.CallTool(t.Context(), "import_image", obj("src", filepath.Join(dir, "pixel.png"), "asReference", true, "frameId", "btn"), true)
 	if !bad.Bool("isError") {
 		t.Fatal("expected a non-frame error")
 	}
-	missing := m.CallTool(t.Context(), "place_reference", obj("src", filepath.Join(dir, "pixel.png"), "frameId", "nope"), true)
+	missing := m.CallTool(t.Context(), "import_image", obj("src", filepath.Join(dir, "pixel.png"), "asReference", true, "frameId", "nope"), true)
 	if !missing.Bool("isError") {
 		t.Fatal("expected a missing-node error")
 	}

@@ -10,7 +10,7 @@ import (
 	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
 )
 
-var pinTools = map[string]bool{"list_pins": true, "claim_pin": true, "reply_pin": true, "resolve_pin": true, "update_pin": true, "wait_for_pins": true}
+var pinTools = map[string]bool{"list_pins": true, "act_on_pin": true, "claim_pin": true, "reply_pin": true, "resolve_pin": true, "update_pin": true, "wait_for_pins": true}
 
 const MaxPinWait = 60 * time.Second
 
@@ -21,7 +21,7 @@ func pinMCPError(id string, err error) error {
 	case errors.Is(err, ErrPinResolved):
 		return fmt.Errorf(`pin "%s" is already resolved: the human reopens it if more is needed`, id)
 	case errors.Is(err, ErrPinForPeople):
-		return fmt.Errorf(`pin "%s" is a comment for people, not a task: read it, reply_pin if useful, and leave claiming and resolving to people`, id)
+		return fmt.Errorf(`pin "%s" is a comment for people, not a task: read it, use act_on_pin with action "reply" if useful, and leave claiming and resolving to people`, id)
 	case errors.Is(err, ErrPinForAgent):
 		return fmt.Errorf(`pin "%s": %v; leave it to that agent or pick another pin`, id, err)
 	case errors.Is(err, ErrPinClaimed):
@@ -60,45 +60,59 @@ func (m *MCP) addPinTools(add func(name string, schema *z.ObjectSchema, h func(c
 		had := m.store.Presence.Release(PresenceKey(m.session, actor), actor)
 		return jsonResult(jsonv.NewObject("released", had)), nil
 	})
-	add("claim_pin", z.Object(
+	add("act_on_pin", z.Object(
+		z.Field{Name: "action", Schema: z.Enum("claim", "reply", "resolve", "reanchor")},
 		z.Field{Name: "id", Schema: z.String().Min(1)},
-	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
-		pin, err := store.ClaimPin(a.Str("id"), m.actorName())
-		if err != nil {
-			return nil, pinMCPError(a.Str("id"), err)
-		}
-		return jsonResult(jsonv.NewObject("pin", jsonv.FromGo(store.pinsWithLinks([]Pin{pin})[0]))), nil
-	})
-	add("reply_pin", z.Object(
-		z.Field{Name: "id", Schema: z.String().Min(1)},
-		z.Field{Name: "text", Schema: z.String().Min(1).Max(MaxPinReply)},
-	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
-		pin, err := store.ReplyPin(a.Str("id"), m.actorName(), a.Str("text"))
-		if err != nil {
-			return nil, pinMCPError(a.Str("id"), err)
-		}
-		return jsonResult(jsonv.NewObject("pin", jsonv.FromGo(pin))), nil
-	})
-	add("resolve_pin", z.Object(
-		z.Field{Name: "id", Schema: z.String().Min(1)},
-		z.Field{Name: "reply", Schema: z.String().Min(1).Max(MaxPinReply)},
+		z.Field{Name: "text", Schema: z.Optional(z.String().Min(1).Max(MaxPinReply))},
 		z.Field{Name: "nodeId", Schema: z.Optional(z.String().Min(1))},
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
-		pin, err := store.ResolvePinAt(a.Str("id"), m.actorName(), a.Str("reply"), a.Str("nodeId"))
-		if err != nil {
-			return nil, pinMCPError(a.Str("id"), err)
+		id := a.Str("id")
+		switch a.Str("action") {
+		case "claim":
+			if a.Has("text") || a.Has("nodeId") {
+				return nil, errors.New(`action "claim" does not take text or nodeId`)
+			}
+			pin, err := store.ClaimPin(id, m.actorName())
+			if err != nil {
+				return nil, pinMCPError(id, err)
+			}
+			return jsonResult(jsonv.NewObject("pin", jsonv.FromGo(store.pinsWithLinks([]Pin{pin})[0]))), nil
+		case "reply":
+			if a.Has("nodeId") {
+				return nil, errors.New(`action "reply" does not take nodeId`)
+			}
+			if !a.Has("text") {
+				return nil, errors.New(`action "reply" requires text`)
+			}
+			pin, err := store.ReplyPin(id, m.actorName(), a.Str("text"))
+			if err != nil {
+				return nil, pinMCPError(id, err)
+			}
+			return jsonResult(jsonv.NewObject("pin", jsonv.FromGo(pin))), nil
+		case "resolve":
+			if !a.Has("text") {
+				return nil, errors.New(`action "resolve" requires text`)
+			}
+			pin, err := store.ResolvePinAt(id, m.actorName(), a.Str("text"), a.Str("nodeId"))
+			if err != nil {
+				return nil, pinMCPError(id, err)
+			}
+			return jsonResult(jsonv.NewObject("pin", jsonv.FromGo(pin))), nil
+		case "reanchor":
+			if a.Has("text") {
+				return nil, errors.New(`action "reanchor" does not take text`)
+			}
+			if !a.Has("nodeId") {
+				return nil, errors.New(`action "reanchor" requires nodeId`)
+			}
+			pin, err := store.ReanchorPin(id, m.actorName(), a.Str("nodeId"))
+			if err != nil {
+				return nil, pinMCPError(id, err)
+			}
+			return jsonResult(jsonv.NewObject("pin", jsonv.FromGo(pin))), nil
+		default:
+			return nil, fmt.Errorf("unknown action %q", a.Str("action"))
 		}
-		return jsonResult(jsonv.NewObject("pin", jsonv.FromGo(pin))), nil
-	})
-	add("update_pin", z.Object(
-		z.Field{Name: "id", Schema: z.String().Min(1)},
-		z.Field{Name: "nodeId", Schema: z.String().Min(1)},
-	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
-		pin, err := store.ReanchorPin(a.Str("id"), m.actorName(), a.Str("nodeId"))
-		if err != nil {
-			return nil, pinMCPError(a.Str("id"), err)
-		}
-		return jsonResult(jsonv.NewObject("pin", jsonv.FromGo(pin))), nil
 	})
 	add("wait_for_pins", z.Object(
 		z.Field{Name: "timeoutMs", Schema: z.Default(z.Int().Min(0).Max(float64(MaxPinWait/time.Millisecond)), 30000.0)},
@@ -121,7 +135,7 @@ func (m *MCP) withOpenPins(name string, res ToolResult) ToolResult {
 		return res
 	}
 	structured := res.Obj("structuredContent")
-	if structured == nil || !structured.Has("version") {
+	if structured == nil || (!structured.Has("changes") && !(structured.Bool("applied") && structured.Has("version"))) {
 		return res
 	}
 	n := m.store.CountOpenPins(structured.Str("workspaceId"), m.actorName())
@@ -131,7 +145,7 @@ func (m *MCP) withOpenPins(name string, res ToolResult) ToolResult {
 	structured.Set("openPins", float64(n))
 	content := res.Arr("content")
 	content = append(content, jsonv.NewObject("type", "text", "text",
-		fmt.Sprintf("%d open pin(s) for agents in this workspace: call list_pins, then claim_pin and resolve_pin.", n)))
+		fmt.Sprintf("%d open pin(s) for agents in this workspace: call list_pins, then act_on_pin.", n)))
 	res.Set("content", content)
 	return res
 }

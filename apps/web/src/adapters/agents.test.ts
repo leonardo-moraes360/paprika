@@ -27,8 +27,46 @@ describe("agentLabel", () => {
 
 describe("toolActivity", () => {
   it("says reading for the read tools and for the read prefixes, writing for the rest", () => {
-    for (const tool of ["get_nodes", "find_nodes", "get_document_outline", "render_screenshot", "lint_design", "export_code", "list_anything"]) expect(toolActivity(tool), tool).toBe("reading");
-    for (const tool of ["update_nodes", "create_nodes", "apply_ops", "delete_nodes", "undo"]) expect(toolActivity(tool), tool).toBe("writing");
+    for (const tool of [
+      "get_nodes",
+      "find_nodes",
+      "get_document_outline",
+      "get_design_system",
+      "get_rig",
+      "get_component",
+      "path_info",
+      "propose_tokens",
+      "analyze_image",
+      "compare_reference",
+      "search_components",
+      "wait_for_pins",
+      "render_screenshot",
+      "lint_design",
+      "export_code",
+      "export_image",
+      "export_sprite",
+      "list_libraries",
+      "list_anything",
+    ]) {
+      expect(toolActivity(tool), tool).toBe("reading");
+    }
+    for (const tool of [
+      "update_nodes",
+      "create_nodes",
+      "apply_ops",
+      "delete_nodes",
+      "step_history",
+      "reveal_nodes",
+      "arrange_nodes",
+      "group_nodes",
+      "manage_folder",
+      "manage_workspace",
+      "act_on_pin",
+      "detach",
+      "import_image",
+    ]) {
+      expect(toolActivity(tool), tool).toBe("writing");
+    }
   });
 });
 

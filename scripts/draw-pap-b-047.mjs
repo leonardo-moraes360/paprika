@@ -20,7 +20,7 @@ console.log(
 );
 const ui = list.find((w) => /UI/i.test(w.name ?? ""));
 if (ui?.id) {
-  await call("open_workspace", { id: ui.id });
+  await call("manage_workspace", { action: "open", id: ui.id });
   console.log("opened", ui.name);
 }
 

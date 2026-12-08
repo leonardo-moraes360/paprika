@@ -20,7 +20,7 @@ export interface ExternalServer {
   stdioCommand(): { command: string; args: string[] };
 }
 
-export async function startServer(opts: { seed?: string; webRoot?: string; env?: Record<string, string> } = {}): Promise<ExternalServer> {
+export async function startServer(opts: { seed?: string; webRoot?: string; env?: Record<string, string>; args?: string[] } = {}): Promise<ExternalServer> {
   const dir = await mkdtemp(join(tmpdir(), "paprika-e2e-"));
   const file = join(dir, "doc.paprika.json");
   const db = join(dir, "doc.db");
@@ -29,7 +29,7 @@ export async function startServer(opts: { seed?: string; webRoot?: string; env?:
     execFileSync(serverBin, ["import", file, "--db", db], { stdio: "pipe" });
   }
   const web = opts.webRoot;
-  const args = ["serve", "--db", db, "--port", "0", ...(web ? ["--web", web] : [])];
+  const args = ["serve", "--db", db, "--port", "0", ...(web ? ["--web", web] : []), ...(opts.args ?? [])];
   const proc = spawn(serverBin, args, { stdio: ["ignore", "pipe", "pipe"], env: opts.env ? { ...process.env, ...opts.env } : process.env });
   let log = "";
   const url = await new Promise<string>((ok, fail) => {

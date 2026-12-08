@@ -68,7 +68,7 @@ func registerSpriteTools(k spriteToolKit) {
 	registerSpriteEditTools(k)
 	registerSpriteImportTool(k)
 	registerRigTools(k)
-	registerAnimTools(k)
+	registerSpriteAnimTools(k)
 	k.add("create_sprite", z.Object(
 		z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
 		z.Field{Name: "gridWidth", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
@@ -744,11 +744,11 @@ func registerSpriteEditTools(k spriteToolKit) {
 
 	k.add("export_sprite", z.Object(
 		z.Field{Name: "id", Schema: z.String().Min(1)},
-		z.Field{Name: "format", Schema: z.Default(z.Enum(export.SpriteSheet, export.SpriteGIF, export.SpriteWebP, export.SpriteFrames, export.SpriteFilmstrip), export.SpriteSheet)},
+		z.Field{Name: "format", Schema: z.Optional(z.Enum(export.SpriteSheet, export.SpriteGIF, export.SpriteWebP, export.SpriteFrames, export.SpriteFilmstrip))},
 		z.Field{Name: "tag", Schema: z.Optional(z.String().Min(1).Max(100))},
 		z.Field{Name: "layout", Schema: z.Default(z.Enum("rows", "columns", "packed"), "rows")},
 		z.Field{Name: "padding", Schema: z.Default(z.Int().Min(0).Max(64), 0.0)},
-		z.Field{Name: "scale", Schema: z.Default(z.Int().Min(1).Max(64), 1.0)},
+		z.Field{Name: "scale", Schema: z.Optional(z.Int().Min(1).Max(64))},
 		z.Field{Name: "json", Schema: z.Default(z.Enum("paprika", "aseprite", "godot"), "paprika")},
 		z.Field{Name: "once", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "columns", Schema: z.Optional(z.Int().Min(1).Max(64))},
@@ -757,8 +757,13 @@ func registerSpriteEditTools(k spriteToolKit) {
 		z.Field{Name: "onion", Schema: onionFieldSchema()},
 		z.Field{Name: "name", Schema: z.Optional(z.String().Min(1).Max(120))},
 		z.Field{Name: "dir", Schema: z.Optional(z.String().Min(1).Max(500))},
+		z.Field{Name: "audit", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "path", Schema: z.Optional(z.String().Min(1).Max(500))},
 		workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		if a.Has("dir") && a.Has("path") {
+			return nil, fmt.Errorf("pass dir or path, not both")
+		}
 		doc, err := k.docOf(a)
 		if err != nil {
 			return nil, err
@@ -771,29 +776,66 @@ func registerSpriteEditTools(k spriteToolKit) {
 		if err != nil {
 			return nil, err
 		}
+		auditMode := a.Bool("audit")
+		format := a.Str("format")
+		if format == "" {
+			if auditMode {
+				format = export.SpriteFilmstrip
+			} else {
+				format = export.SpriteSheet
+			}
+		}
+		if a.Has("path") && format != export.SpriteFilmstrip {
+			return nil, fmt.Errorf(`path is only supported for format "filmstrip"; use dir for multi-file exports`)
+		}
+		scale := int(a.Num("scale"))
+		if scale == 0 {
+			if auditMode {
+				scale = defaultPreviewScale(int(sprite.Num("gridWidth")), int(sprite.Num("gridHeight")))
+			} else {
+				scale = 1
+			}
+		}
+		playOrder := a.Bool("playOrder")
+		if !a.Has("playOrder") && auditMode {
+			playOrder = true
+		}
+		showRig := a.Bool("showRig")
+		if !a.Has("showRig") && auditMode {
+			showRig = sprite.Obj("rig") != nil && len(sprite.Obj("rig").Arr("bones")) > 0
+		}
 		base := spriteBaseName(a.Str("name"))
 		if !a.Has("name") {
 			base = spriteBaseName(sprite.Str("name"))
 		}
 		res, err := export.ExportSprite(doc, sprite.Str("id"), base, export.SpriteOptions{
-			Format: a.Str("format"), Tag: a.Str("tag"), Layout: a.Str("layout"),
-			Padding: int(a.Num("padding")), Scale: int(a.Num("scale")), JSON: a.Str("json"), Once: a.Bool("once"),
-			Columns: int(a.Num("columns")), PlayOrder: a.Bool("playOrder"), ShowRig: a.Bool("showRig"), Onion: onion,
+			Format: format, Tag: a.Str("tag"), Layout: a.Str("layout"),
+			Padding: int(a.Num("padding")), Scale: scale, JSON: a.Str("json"), Once: a.Bool("once"),
+			Columns: int(a.Num("columns")), PlayOrder: playOrder, ShowRig: showRig, Onion: onion,
 		})
 		if err != nil {
 			return nil, err
 		}
 		files := []any{}
 		var content []any
-		for _, f := range res.Files {
+		savedPath := ""
+		for i, f := range res.Files {
 			entry := jsonv.NewObject("name", f.Name, "mimeType", f.Mime, "bytes", float64(len(f.Data)))
-			if rel := a.Str("dir"); rel != "" {
-				path, err := writeScreenshot(k.dbPath(), rel+"/"+f.Name, f.Data)
+			switch {
+			case a.Str("path") != "" && i == 0:
+				abs, err := writeScreenshot(k.dbPath(), a.Str("path"), f.Data)
 				if err != nil {
 					return nil, err
 				}
-				entry.Set("path", path)
-			} else {
+				entry.Set("path", abs)
+				savedPath = abs
+			case a.Str("dir") != "":
+				p, err := writeScreenshot(k.dbPath(), a.Str("dir")+"/"+f.Name, f.Data)
+				if err != nil {
+					return nil, err
+				}
+				entry.Set("path", p)
+			default:
 				switch {
 				case strings.HasPrefix(f.Mime, "image/"):
 					content = append(content, jsonv.NewObject("type", "image", "data", base64.StdEncoding.EncodeToString(f.Data), "mimeType", f.Mime))
@@ -805,12 +847,23 @@ func registerSpriteEditTools(k spriteToolKit) {
 			}
 			files = append(files, entry)
 		}
-		summary := fmt.Sprintf("%s: %d frame(s), %d×%d px", a.Str("format"), res.Frames, res.Width, res.Height)
+		sc := jsonv.NewObject("format", format, "frames", float64(res.Frames), "width", float64(res.Width), "height", float64(res.Height), "files", files, "warnings", jsonv.FromGo(append([]string{}, res.Warnings...)))
+		summary := fmt.Sprintf("%s: %d frame(s), %d×%d px", format, res.Frames, res.Width, res.Height)
+		if auditMode {
+			auditSummary, err := addSpriteAuditDetails(doc, sprite, a.Str("tag"), playOrder, showRig, scale, onion, res, sc)
+			if err != nil {
+				return nil, err
+			}
+			summary = auditSummary
+		}
+		if savedPath != "" {
+			sc.Set("path", savedPath)
+			summary += "\nsaved: " + savedPath
+		}
 		if len(res.Warnings) > 0 {
 			summary += "\nwarnings: " + strings.Join(res.Warnings, "; ")
 		}
 		content = append(content, jsonv.NewObject("type", "text", "text", summary))
-		sc := jsonv.NewObject("format", a.Str("format"), "frames", float64(res.Frames), "width", float64(res.Width), "height", float64(res.Height), "files", files, "warnings", jsonv.FromGo(append([]string{}, res.Warnings...)))
 		return jsonv.NewObject("content", content, "structuredContent", sc), nil
 	})
 }

@@ -57,13 +57,16 @@ func TestPreviewAnimationAndDiagnostics(t *testing.T) {
 	callTool(t, m, "paint_pixels", obj("id", base, "frame", 1.0, "points", []any{[]any{0.0, 0.0, 1.0}}))
 	callTool(t, m, "paint_pixels", obj("id", base, "frame", 2.0, "points", []any{[]any{3.0, 0.0, 2.0}}))
 
-	r, text := callTool(t, m, "preview_animation", obj("id", id, "tag", "walk", "onion", true))
+	r, text := callTool(t, m, "export_sprite", obj("id", id, "format", "filmstrip", "audit", true, "tag", "walk", "onion", true))
 	if r == nil {
 		t.Fatal(text)
 	}
 	got := r.Obj("structuredContent")
 	if got.Num("frameCount") != 4 || got.Num("totalDurationMs") != 400 || got.Num("fps") != 10 || !got.Bool("loop") {
 		t.Fatalf("unexpected structuredContent: %v", got)
+	}
+	if len(got.Arr("sequence")) != 4 {
+		t.Fatalf("expected 4 sequence indices, got %v", got.Arr("sequence"))
 	}
 	if len(got.Arr("staticTransitions")) != 1 {
 		t.Fatalf("expected 1 static transition (0->1), got %v", got.Arr("staticTransitions"))
@@ -106,8 +109,8 @@ func TestPreviewAnimationAndDiagnostics(t *testing.T) {
 		t.Fatalf("PNG dimensions %v != %vx%v", decoded.Bounds(), got.Num("width"), got.Num("height"))
 	}
 
-	// Verify one-shot tag repeat=1 sets loop=false.
-	r2, text2 := callTool(t, m, "preview_animation", obj("id", id, "tag", "stop", "path", "anim/stop.png"))
+	// Verify one-shot tag repeat=1 sets loop=false and path writes filmstrip to disk.
+	r2, text2 := callTool(t, m, "export_sprite", obj("id", id, "audit", true, "tag", "stop", "path", "anim/stop.png"))
 	if r2 == nil {
 		t.Fatal(text2)
 	}

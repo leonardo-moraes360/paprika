@@ -421,20 +421,20 @@ func TestMCPArrange(t *testing.T) {
 		obj("type", "rect", "id", "b", "x", 80.0, "y", 50.0, "width", 20.0, "height", 40.0),
 		obj("type", "rect", "id", "c", "x", 140.0, "y", 10.0, "width", 30.0, "height", 10.0, "visible", false, "locked", true),
 	})}))
-	out, isErr := callText(t, m, "align_nodes", obj("ids", []any{"a", "b", "c"}, "edge", "left"))
+	out, isErr := callText(t, m, "arrange_nodes", obj("action", "align", "ids", []any{"a", "b", "c"}, "edge", "left"))
 	if isErr || core.GetNode(s.Doc(), "b").Num("x") != 10 || core.GetNode(s.Doc(), "c").Num("x") != 10 {
 		t.Fatalf("align: %q x=%v", out, core.GetNode(s.Doc(), "b").Num("x"))
 	}
-	if _, isErr = callText(t, m, "undo", obj()); isErr {
+	if _, isErr = callText(t, m, "step_history", obj("direction", "undo")); isErr {
 		t.Fatal("undo")
 	}
 	if core.GetNode(s.Doc(), "b").Num("x") != 80 {
 		t.Fatalf("undo align: %v", core.GetNode(s.Doc(), "b").Num("x"))
 	}
-	if out, isErr = callText(t, m, "distribute_nodes", obj("ids", []any{"a", "b"}, "axis", "horizontal")); !isErr {
+	if out, isErr = callText(t, m, "arrange_nodes", obj("action", "distribute", "ids", []any{"a", "b"}, "axis", "horizontal")); !isErr {
 		t.Fatalf("short distribute: %q", out)
 	}
-	out, isErr = callText(t, m, "wrap_nodes", obj("ids", []any{"a", "b"}, "id", "wf", "name", "Caixa"))
+	out, isErr = callText(t, m, "group_nodes", obj("action", "wrap", "ids", []any{"a", "b"}, "id", "wf", "name", "Caixa"))
 	if isErr || !strings.Contains(out, `"frame": "wf"`) {
 		t.Fatalf("wrap: %q", out)
 	}
@@ -445,15 +445,15 @@ func TestMCPArrange(t *testing.T) {
 	if core.GetNode(s.Doc(), "a").Str("parentId") != "wf" {
 		t.Fatal("parent")
 	}
-	out, isErr = callText(t, m, "show_all", obj())
+	out, isErr = callText(t, m, "reveal_nodes", obj("kind", "hidden"))
 	if isErr || !strings.Contains(out, "\"c\"") {
 		t.Fatalf("show: %q", out)
 	}
-	out, isErr = callText(t, m, "unlock_all", obj())
+	out, isErr = callText(t, m, "reveal_nodes", obj("kind", "locked"))
 	if isErr || core.GetNode(s.Doc(), "c").Bool("locked") {
 		t.Fatalf("unlock: %q", out)
 	}
-	if _, isErr = callText(t, m, "undo", obj()); isErr || !core.GetNode(s.Doc(), "c").Bool("locked") {
+	if _, isErr = callText(t, m, "step_history", obj("direction", "undo")); isErr || !core.GetNode(s.Doc(), "c").Bool("locked") {
 		t.Fatal("undo unlock")
 	}
 }
@@ -475,7 +475,7 @@ func TestMCPGroupsAndPages(t *testing.T) {
 	if out, isErr = callText(t, m, "group_nodes", obj("ids", []any{"g", "f"})); !isErr || !strings.Contains(out, "same parent") {
 		t.Fatalf("group error: %q", out)
 	}
-	out, _ = callText(t, m, "ungroup_nodes", obj("ids", []any{"g"}))
+	out, _ = callText(t, m, "group_nodes", obj("action", "ungroup", "ids", []any{"g"}))
 	if !strings.Contains(out, "\"released\": [\n    \"a\",\n    \"b\"\n  ]") {
 		t.Fatalf("ungroup: %q", out)
 	}
@@ -949,7 +949,7 @@ func TestPresence(t *testing.T) {
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"create_nodes","arguments":{"nodes":[{"type":"rect","id":"p1"}]}}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_nodes","arguments":{"ids":["p1","zz"]}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_nodes","arguments":{"ids":"bad"}}}
-{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"undo"}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"step_history","arguments":{"direction":"undo"}}}
 `)
 	var out bytes.Buffer
 	if err := ServeStdio(context.Background(), NewMCP(s, "agent:stdio", nil), in, &out); err != nil {
@@ -961,7 +961,7 @@ func TestPresence(t *testing.T) {
 	if m := got[0].Message(); m != `{"type":"presence","agent":"agent:t","actor":"agent:t","tool":"create_nodes","nodes":["p1"],"idle":0}` {
 		t.Fatalf("message: %s", m)
 	}
-	if got[1].Tool != "get_nodes" || len(got[1].Nodes) != 1 || got[2].Tool != "undo" || len(got[2].Nodes) != 0 {
+	if got[1].Tool != "get_nodes" || len(got[1].Nodes) != 1 || got[2].Tool != "step_history" || len(got[2].Nodes) != 0 {
 		t.Fatalf("presences: %+v", got)
 	}
 	if k := PresenceKey("abc", "agent:t"); !strings.HasPrefix(k, "s:") || len(k) != 14 {

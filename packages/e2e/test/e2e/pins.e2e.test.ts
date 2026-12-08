@@ -93,10 +93,10 @@ describe.skipIf(!existsSync(webRoot))("E2E: comentários (apontamentos)", () => 
     expect((listed.structuredContent!.pins as Pin[]).map((p) => p.n)).toEqual([1, 2]);
     const [first, second] = listed.structuredContent!.pins as Pin[];
 
-    await tool("claim_pin", { id: second!.id });
+    await tool("act_on_pin", { action: "claim", id: second!.id });
     await page.locator('[data-pin="2"][data-pin-status="claimed"]').waitFor({ state: "attached" });
 
-    const done = await tool("resolve_pin", { id: first!.id, reply: "Cantos em 16px" });
+    const done = await tool("act_on_pin", { action: "resolve", id: first!.id, text: "Cantos em 16px" });
     expect(done.isError).toBeFalsy();
     await page.locator('[data-pin="1"]').waitFor({ state: "detached" });
     await page.keyboard.press("Shift+I");
@@ -128,7 +128,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: comentários (apontamentos)", () => 
     expect(note).toMatchObject({ to: "people", status: "open" });
     const listed = await tool("list_pins", {});
     expect((listed.structuredContent!.pins as Pin[]).map((p) => p.id)).not.toContain(note.id);
-    const claim = await tool("claim_pin", { id: note.id });
+    const claim = await tool("act_on_pin", { action: "claim", id: note.id });
     expect(claim.isError).toBe(true);
     const chip = page.getByRole("button", { name: "Mostrar 1 comentário para você" });
     await chip.waitFor();

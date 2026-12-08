@@ -319,7 +319,32 @@ func (l *login) handleRevokeAgent(c *gin.Context) {
 	send(c.Writer, http.StatusOK, jsonv.NewObject("agent", a.json(l.now())), "")
 }
 
-var commenterTools = map[string]bool{"claim_pin": true, "resolve_pin": true, "update_pin": true, "reply_pin": true}
+var commenterTools = map[string]bool{"act_on_pin": true}
+
+var conditionalViewerTools = map[string][]string{
+	"render_screenshot": {"path"},
+	"compare_reference": {"path"},
+	"export_sprite":     {"dir", "path"},
+}
+
+func diskWriteArg(tool string, rawArgs any) string {
+	fields := conditionalViewerTools[tool]
+	if len(fields) == 0 {
+		return ""
+	}
+	o, ok := rawArgs.(*jsonv.Object)
+	if !ok || o == nil {
+		return ""
+	}
+	for _, f := range fields {
+		if v, has := o.Get(f); has && v != nil {
+			if s, isStr := v.(string); !isStr || strings.TrimSpace(s) != "" {
+				return f
+			}
+		}
+	}
+	return ""
+}
 
 var readOnlyTools = func() map[string]bool {
 	out := map[string]bool{}
@@ -336,8 +361,20 @@ var readOnlyTools = func() map[string]bool {
 }()
 
 func scopeRefusal(scope, tool string) string {
+	return scopeRefusalWithArgs(scope, tool, nil)
+}
+
+func scopeRefusalWithArgs(scope, tool string, rawArgs any) string {
 	switch {
 	case scope == "" || scope == ScopeEditor || readOnlyTools[tool]:
+		return ""
+	case len(conditionalViewerTools[tool]) > 0:
+		if arg := diskWriteArg(tool, rawArgs); arg != "" {
+			if scope == ScopeCommenter {
+				return fmt.Sprintf("this agent's token is commenter: it can run %s without %s, not write files to disk; the owner can raise the scope in Settings › Agents", tool, arg)
+			}
+			return fmt.Sprintf("this agent's token is viewer: it can run %s without %s, not write files to disk; the owner can raise the scope in Settings › Agents", tool, arg)
+		}
 		return ""
 	case scope == ScopeCommenter && commenterTools[tool]:
 		return ""

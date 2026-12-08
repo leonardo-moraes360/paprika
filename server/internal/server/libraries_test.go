@@ -485,7 +485,7 @@ func TestLibraryUpdatesHTTP(t *testing.T) {
 	if r := core.GetNode(head.Doc, libCopyID(lib, "btn")).Num("radius"); r != 10 {
 		t.Fatalf("the linked copy should take the new radius: %v", r)
 	}
-	if status, body, _ = httpDo(t, srv, "POST", path+"/"+lib, nil, `{"version":2}`); status != 409 || !strings.Contains(body, "get_library_updates") {
+	if status, body, _ = httpDo(t, srv, "POST", path+"/"+lib, nil, `{"version":2}`); status != 409 || !strings.Contains(body, "list_libraries") {
 		t.Fatalf("the same version again: %d %s", status, body)
 	}
 	if status, _, _ = httpDo(t, srv, "POST", path+"/"+lib, nil, `{"skip":"yes"}`); status != 400 {

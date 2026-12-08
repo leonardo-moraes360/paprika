@@ -35,7 +35,7 @@ func libraryMCPError(id string, err error) error {
 	case errors.Is(err, ErrLoadItself):
 		text = fmt.Sprintf(`"%s" is the library itself: its components are used directly (create_instance without libraryId)`, id)
 	case errors.Is(err, ErrNoLibraryUpdate):
-		text = fmt.Sprintf(`this workspace already uses that version of library "%s" (get_library_updates lists newer ones)`, id)
+		text = fmt.Sprintf(`this workspace already uses that version of library "%s" (list_libraries with includeUpdates: true lists newer ones)`, id)
 	case errors.Is(err, ErrUnloadToken):
 		text = fmt.Sprintf(`%v: call unload_library without confirmToken to get a new one`, err)
 	case errors.Is(err, ErrNoComponent):
@@ -123,6 +123,7 @@ func (m *MCP) addLibraryTools(add func(name string, schema *z.ObjectSchema, h fu
 	add("list_libraries", z.Object(
 		z.Field{Name: "query", Schema: z.Optional(z.String().Max(200))},
 		z.Field{Name: "includeArchived", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "includeUpdates", Schema: z.Optional(z.Bool())},
 		workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
 		ws := a.Str("workspaceId")
@@ -142,7 +143,21 @@ func (m *MCP) addLibraryTools(add func(name string, schema *z.ObjectSchema, h fu
 			}
 			libs = kept
 		}
-		return jsonResult(jsonv.NewObject("workspaceId", ws, "libraries", jsonv.FromGo(libs))), nil
+		out := jsonv.NewObject("workspaceId", ws, "libraries", jsonv.FromGo(libs))
+		if a.Bool("includeUpdates") {
+			ups, err := store.LibraryUpdates(a.Str("workspaceId"))
+			if err != nil {
+				if errors.Is(err, ErrNoWorkspace) {
+					return nil, store.WorkspaceChoiceError(a.Str("workspaceId"))
+				}
+				return nil, err
+			}
+			if ups == nil {
+				ups = []LibraryUpdate{}
+			}
+			out.Set("updates", jsonv.FromGo(ups))
+		}
+		return jsonResult(out), nil
 	})
 	add("publish_library", z.Object(
 		z.Field{Name: "libraryId", Schema: z.String().Min(1)},
@@ -225,19 +240,6 @@ func (m *MCP) addLibraryLoadTools(add func(name string, schema *z.ObjectSchema, 
 			out.Set("next", fmt.Sprintf("call unload_library again with confirmToken within %ds: %d instance(s) become plain frames and %d linked component(s) leave this workspace", res.ExpiresInMs/1000, res.Instances, res.Copies))
 		}
 		return jsonResult(out), nil
-	})
-	add("get_library_updates", z.Object(workspaceID()), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
-		ups, err := store.LibraryUpdates(a.Str("workspaceId"))
-		if err != nil {
-			if errors.Is(err, ErrNoWorkspace) {
-				return nil, store.WorkspaceChoiceError(a.Str("workspaceId"))
-			}
-			return nil, err
-		}
-		if ups == nil {
-			ups = []LibraryUpdate{}
-		}
-		return jsonResult(jsonv.NewObject("libraries", jsonv.FromGo(ups))), nil
 	})
 	add("update_library", z.Object(
 		z.Field{Name: "libraryId", Schema: z.String().Min(1)},
