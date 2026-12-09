@@ -1,6 +1,6 @@
 import type { CommunityStatus } from "@/components/frontends/overview";
 import type { CommunityFeatureSummary } from "@/components/frontends/settings";
-import type { ExploreCard, ExploreInfo, FederationInfo, PublishableLibrary } from "@/components/frontends/community";
+import type { ExploreAnnounced, ExploreCard, ExploreInfo, FederationInfo, PublishableLibrary } from "@/components/frontends/community";
 import type { CommunityState, ExploreEntry } from "@/data/queries/community";
 import type { ServerLibrary } from "@/data/queries/libraries";
 
@@ -35,6 +35,11 @@ function hostOf(url: string) {
   } catch {
     return url;
   }
+}
+
+/** What this instance announces in Explore, for the "Your libraries" tab. */
+export function toExploreAnnounced(state: CommunityState): ExploreAnnounced[] {
+  return (state.explore.published ?? []).map((entry) => ({ libraryId: entry.libraryId, tags: entry.tags ?? [], license: entry.license ?? "", announcedAt: entry.announcedAt || undefined }));
 }
 
 export function toExploreInfo(state: CommunityState): ExploreInfo {

@@ -1,4 +1,4 @@
-import { Globe, Library, Network } from "lucide-react";
+import { Globe, Library, Network, X } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
@@ -6,14 +6,22 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
 import { InlineNotice } from "@/components/ui/inline-notice";
 import { SearchField } from "@/components/ui/search-field";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
+import { TextField } from "@/components/ui/text-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusLine } from "@/components/ui/status-line";
 import { Tag } from "@/components/ui/tag";
 import { useAsyncAction } from "@/lib/use-async-action";
 import { cn, focusRing } from "@/lib/utils";
-import type { ExploreCard, ExplorePageProps } from "./types";
+import type { ExploreCard, ExplorePageProps, PublishableLibrary } from "./types";
 
 const maxTags = 8;
+const maxAnnounceTags = 8;
+const tagRe = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const licenses = ["CC-BY-4.0", "CC0-1.0", "MIT", "Apache-2.0", "ISC"] as const;
+
+type View = "gallery" | "yours";
 
 /** The most frequent tags of the results, for the filter chips. */
 export function topTags(entries: readonly ExploreCard[]): string[] {
@@ -59,6 +67,7 @@ export function ExplorePage(props: ExplorePageProps) {
   const [open, setOpen] = useState<ExploreCard | null>(null);
   const [installed, setInstalled] = useState<{ name: string; version: number } | null>(null);
   const [confirmOff, setConfirmOff] = useState(false);
+  const [view, setView] = useState<View>("gallery");
   const off = useAsyncAction();
   const now = props.now ?? Date.now();
   const tags = useMemo(() => topTags(entries ?? []), [entries]);
@@ -93,6 +102,15 @@ export function ExplorePage(props: ExplorePageProps) {
         </div>
       ) : (
         <>
+          {props.libraries ? (
+            <SegmentedControl stretch aria-label={t("frontends.community.explore.tabs")} value={view} onValueChange={(value) => value && setView(value as View)}>
+              <SegmentedControlItem value="gallery">{t("frontends.community.explore.gallery")}</SegmentedControlItem>
+              <SegmentedControlItem value="yours">{t("frontends.community.explore.yours", { count: (props.announced ?? []).length })}</SegmentedControlItem>
+            </SegmentedControl>
+          ) : null}
+          {view === "yours" && props.libraries ? <YoursTab {...props} libraries={props.libraries} /> : null}
+          {view === "gallery" ? (
+          <>
           <SearchField
             aria-label={t("frontends.community.explore.search")}
             placeholder={t("frontends.community.explore.searchPlaceholder")}
@@ -168,6 +186,8 @@ export function ExplorePage(props: ExplorePageProps) {
               ))}
             </ul>
           )}
+          </>
+          ) : null}
         </>
       )}
       {open ? (
@@ -274,6 +294,169 @@ function DetailDialog({ entry, canBlock, now, onClose, onInstall, onBlock }: { e
           {t("frontends.community.failed", { error: install.error || block.error })}
         </p>
       ) : null}
+    </Dialog>
+  );
+}
+
+/** "Your libraries" (board "ADR 0020 · Anunciar no Explorar", scenes 1, 3 and 4): announce a local library or withdraw it. */
+function YoursTab({ info, libraries, announced = [], onAnnounce, onWithdraw }: ExplorePageProps & { libraries: readonly PublishableLibrary[] }) {
+  const { t, i18n } = useTranslation();
+  const [announcing, setAnnouncing] = useState<PublishableLibrary | null>(null);
+  const [withdrawing, setWithdrawing] = useState<PublishableLibrary | null>(null);
+  const withdraw = useAsyncAction();
+  const byId = new Map(announced.map((entry) => [entry.libraryId, entry]));
+  const date = (ms?: number) => (ms ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" }).format(ms) : "");
+  const can = info.canChange;
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-muted">{t("frontends.community.explore.announceLead")}</p>
+      {!can ? <InlineNotice tone="info">{t("frontends.community.explore.adminOnly")}</InlineNotice> : null}
+      {libraries.length === 0 ? (
+        <p className="rounded-lg bg-surface px-3.5 py-2.5 text-sm text-muted">{t("frontends.community.federation.noLibraries")}</p>
+      ) : (
+        <ul aria-label={t("frontends.community.explore.yoursList")} className="flex flex-col gap-2">
+          {libraries.map((library) => {
+            const entry = byId.get(library.id);
+            const detail = entry
+              ? [t("frontends.community.explore.announcedTag"), entry.tags.join(", "), entry.license, entry.announcedAt ? t("frontends.community.explore.lastAnnounce", { when: date(entry.announcedAt) }) : t("frontends.community.explore.waiting")]
+                  .filter(Boolean)
+                  .join(" · ")
+              : library.version > 0
+                ? t("frontends.community.federation.onlyHere")
+                : t("frontends.community.explore.noVersion");
+            return (
+              <li key={library.id} className="flex items-center gap-3 rounded-lg border border-line bg-panel px-3 py-2.5">
+                <Library aria-hidden="true" className="size-4.5 shrink-0 text-select-ink" />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-sm font-bold text-fg">{library.version > 0 ? `${library.name} · v${library.version}` : library.name}</span>
+                  <span className="text-xs text-muted">{detail}</span>
+                </div>
+                {entry ? (
+                  <Button size="sm" variant="secondary" disabled={!can || !onWithdraw} onClick={() => setWithdrawing(library)}>
+                    {t("frontends.community.explore.withdraw")}
+                  </Button>
+                ) : (
+                  <Button size="sm" disabled={!can || library.version === 0 || !onAnnounce} onClick={() => setAnnouncing(library)}>
+                    {t("frontends.community.explore.announce")}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {announcing && onAnnounce ? <AnnounceDialog library={announcing} onClose={() => setAnnouncing(null)} onAnnounce={onAnnounce} /> : null}
+      <AlertDialog
+        open={withdrawing !== null}
+        onOpenChange={(next) => !next && setWithdrawing(null)}
+        pendingAnnouncement={t("common.working")}
+        title={t("frontends.community.explore.withdrawTitle", { name: withdrawing?.name ?? "" })}
+        description={t("frontends.community.explore.withdrawBody")}
+        cancelLabel={t("frontends.community.cancel")}
+        confirmLabel={t("frontends.community.explore.withdraw")}
+        confirmDisabled={withdraw.pending}
+        onConfirm={() =>
+          void withdraw.run(async () => {
+            if (withdrawing && onWithdraw) await onWithdraw(withdrawing.id);
+            setWithdrawing(null);
+          })
+        }
+      >
+        {withdraw.error ? <p role="alert" className="text-sm text-red-ink">{t("frontends.community.failed", { error: withdraw.error })}</p> : null}
+      </AlertDialog>
+    </div>
+  );
+}
+
+/** Turns typed text into a tag the server accepts ("Design System" → "design-system"), or "" when nothing is left. */
+export const toTag = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+
+function AnnounceDialog({ library, onClose, onAnnounce }: { library: PublishableLibrary; onClose: () => void; onAnnounce: NonNullable<ExplorePageProps["onAnnounce"]> }) {
+  const { t } = useTranslation();
+  const [tags, setTags] = useState<string[]>([]);
+  const [text, setText] = useState("");
+  const [license, setLicense] = useState<string>("CC-BY-4.0");
+  const announce = useAsyncAction();
+  const add = () => {
+    const tag = toTag(text);
+    if (tag && tagRe.test(tag) && !tags.includes(tag) && tags.length < maxAnnounceTags) setTags([...tags, tag]);
+    setText("");
+  };
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      pendingAnnouncement={t("common.working")}
+      title={t("frontends.community.explore.announceTitle", { name: library.name })}
+      closeLabel={t("frontends.community.close")}
+      className="w-110 max-w-[calc(100vw-2rem)]"
+      footer={
+        <>
+          <DialogClose render={<Button variant="secondary" pendingAnnouncement={t("common.working")} />}>{t("frontends.community.cancel")}</DialogClose>
+          <Button
+            disabled={announce.pending}
+            data-pending={announce.pending || undefined}
+            pendingAnnouncement={t("common.working")}
+            onClick={() =>
+              void announce.run(async () => {
+                const pending = toTag(text);
+                const all = pending && tagRe.test(pending) && !tags.includes(pending) && tags.length < maxAnnounceTags ? [...tags, pending] : tags;
+                await onAnnounce(library.id, all, license);
+                onClose();
+              })
+            }
+          >
+            {t("frontends.community.explore.announceAction")}
+          </Button>
+        </>
+      }
+    >
+      <p className="text-base leading-normal text-fg">{t("frontends.community.explore.announceBody")}</p>
+      <div className="flex flex-col gap-2">
+        {tags.length > 0 ? (
+          <ul aria-label={t("frontends.community.explore.tagList")} className="flex flex-wrap gap-1.5">
+            {tags.map((tag) => (
+              <li key={tag} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface py-0.5 ps-2.5 pe-1 text-xs font-semibold text-fg">
+                {tag}
+                <button
+                  type="button"
+                  aria-label={t("frontends.community.explore.removeTag", { tag })}
+                  onClick={() => setTags(tags.filter((value) => value !== tag))}
+                  className={cn("flex size-5 cursor-pointer items-center justify-center rounded-full text-muted hover:text-fg", focusRing)}
+                >
+                  <X aria-hidden="true" className="size-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <TextField
+          label={t("frontends.community.explore.tagsLabel")}
+          description={t("frontends.community.explore.tagsHint")}
+          value={text}
+          onValueChange={setText}
+          disabled={tags.length >= maxAnnounceTags}
+          autoComplete="off"
+          spellCheck={false}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === ",") {
+              event.preventDefault();
+              add();
+            }
+          }}
+        />
+      </div>
+      <Select label={t("frontends.community.explore.license")} options={licenses.map((value) => ({ value, label: value }))} value={license} onValueChange={(value) => value && setLicense(value)} />
+      <InlineNotice tone="warning">{t("frontends.community.explore.withdrawNote")}</InlineNotice>
+      {announce.error ? <p role="alert" className="text-sm text-red-ink">{t("frontends.community.failed", { error: announce.error })}</p> : null}
     </Dialog>
   );
 }

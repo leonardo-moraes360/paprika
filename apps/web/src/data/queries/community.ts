@@ -168,6 +168,9 @@ export function useCommunityActions() {
         await client.invalidateQueries({ queryKey: exploreKey });
         return state;
       },
+      announce: async (libraryId: string, tags: string[], license: string) =>
+        store(await api<CommunityState>("/api/explore/publish", jsonRequest("POST", { libraryId, tags, license }))),
+      exploreWithdraw: async (libraryId: string) => store(await api<CommunityState>("/api/explore/withdraw", jsonRequest("POST", { libraryId }))),
       exploreUnblock: async (kind: "publisher" | "library", value: string) => store(await api<CommunityState>("/api/explore/unblock", jsonRequest("POST", { kind, value }))),
       subscribeBlocklist: async (url: string, key: string) => {
         const state = store(await api<CommunityState>("/api/explore/blocklists/subscribe", jsonRequest("POST", { url, key })));
