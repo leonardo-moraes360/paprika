@@ -275,4 +275,30 @@ describe("ImportDialog", () => {
   it("renders closed on the server", () => {
     expect(renderToString(<ImportDialog open={false} onOpenChange={vi.fn()} destination="Cover" onImport={vi.fn()} />)).not.toContain("Import to");
   });
+
+  describe("Origin tab (federation)", () => {
+    it("says soon without federation, and offers only Close", async () => {
+      const user = userEvent.setup();
+      setup({ tabs: ["files", "origin"] });
+      await user.click(screen.getByRole("tab", { name: "Origin" }));
+      expect(screen.getByText("From another team through federation (F2P).")).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "Close" })).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: /Import|Place/ })).not.toBeInTheDocument();
+    });
+
+    it("follows by handle when on, and leads to the risks when off", async () => {
+      const user = userEvent.setup();
+      const onFollow = vi.fn(() => Promise.resolve());
+      const onTurnOn = vi.fn();
+      setup({ tabs: ["files", "origin"], defaultTab: "origin", federation: { on: true, canChange: true, onFollow, onTurnOn } });
+      await user.type(screen.getByRole("textbox", { name: "Library handle" }), " @forms@paprika.estudio.dev ");
+      await user.click(screen.getByRole("button", { name: "Follow" }));
+      await waitFor(() => expect(onFollow).toHaveBeenCalledWith("@forms@paprika.estudio.dev"));
+      document.body.innerHTML = "";
+      setup({ tabs: ["files", "origin"], defaultTab: "origin", federation: { on: false, canChange: true, onFollow, onTurnOn } });
+      expect(screen.getByText("Federations are off")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /See the risks/ }));
+      expect(onTurnOn).toHaveBeenCalledOnce();
+    });
+  });
 });

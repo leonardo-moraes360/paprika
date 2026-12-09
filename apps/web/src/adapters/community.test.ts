@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CommunityState } from "@/data/queries/community";
-import { shortKey, toCommunityStatus, toCommunitySummary, toExploreCards, toExploreInfo, toFederationInfo, toPublishableLibraries } from "./community";
+import { shortKey, toExploreAnnounced, toCommunityStatus, toCommunitySummary, toExploreCards, toExploreInfo, toFederationInfo, toPublishableLibraries } from "./community";
 
 const feature = { on: false, locked: false, version: 2, consent: null, canChange: true };
 const state: CommunityState = {
@@ -48,6 +48,7 @@ describe("community adapters", () => {
     expect(summary.blocks).toEqual([{ kind: "publisher", value: "ed25519:abc", reason: "spam" }]);
     expect(summary.blocklists).toEqual([{ url: "https://lists.example.org/p.json", name: "lists.example.org", entries: 12, fetchedAt: undefined, lastError: undefined }]);
     expect(toExploreInfo({ ...state, explore })).toMatchObject({ on: true, neighbors: 14, heard: 3 });
+    expect(toExploreAnnounced({ ...state, explore })).toEqual([{ libraryId: "l", tags: [], license: "", announcedAt: undefined }]);
   });
 
   it("maps Explore entries to cards: short keys, seconds to milliseconds, installable only with a ticket", () => {

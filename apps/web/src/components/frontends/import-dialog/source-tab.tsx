@@ -69,14 +69,29 @@ export function SourceTab({ source, selected, onToggle, onRetry, federation }: S
           ))}
         </ul>
       )}
-      {federation ? (
-        <FederationSource federation={federation} />
-      ) : (
-        <div className="flex items-center gap-2">
-          <Tag>{t("frontends.importDialog.source.soon")}</Tag>
-          <p className="text-sm text-muted">{t("frontends.importDialog.source.federation")}</p>
-        </div>
-      )}
+      <FederationLine federation={federation} />
+    </div>
+  );
+}
+
+/** The federation line of the source tabs: follow by handle, the way to the consent screen, or "soon" without it. */
+function FederationLine({ federation }: { federation?: ImportFederation }) {
+  const { t } = useTranslation();
+  return federation ? (
+    <FederationSource federation={federation} />
+  ) : (
+    <div className="flex items-center gap-2">
+      <Tag>{t("frontends.importDialog.source.soon")}</Tag>
+      <p className="text-sm text-muted">{t("frontends.importDialog.source.federation")}</p>
+    </div>
+  );
+}
+
+/** The Origin tab: only the federation line (board "ADR 0020 · Explorar e Federações", scene 7). */
+export function OriginTab({ federation }: { federation?: ImportFederation }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <FederationLine federation={federation} />
     </div>
   );
 }

@@ -42,10 +42,11 @@ const sent = (view: Awaited<ReturnType<typeof setup>>) => view.socket.sentOf("op
 const placeButton = (dialog: HTMLElement) => within(dialog).getByRole("button", { name: /place on canvas/i });
 
 describe("Import region", () => {
-  it("has only the Files tab and names the page in view as the destination", async () => {
+  it("has the Files and Origin tabs and names the page in view as the destination", async () => {
     const view = await setup();
-    expect(within(view.dialog).getAllByRole("tab")).toHaveLength(1);
+    expect(within(view.dialog).getAllByRole("tab")).toHaveLength(2);
     expect(within(view.dialog).getByRole("tab", { name: "Files" })).toBeInTheDocument();
+    expect(within(view.dialog).getByRole("tab", { name: "Origin" })).toBeInTheDocument();
     expect(view.dialog).toHaveTextContent("Page 1");
   });
 

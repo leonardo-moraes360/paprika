@@ -10,6 +10,7 @@ import { toVersionInfo } from "@/adapters/version";
 import { toLibraryEntries } from "@/adapters/libraries";
 import { toProjectEntries, toWorkspaceEntries } from "@/adapters/workspaces";
 import { errorText } from "@/data/api";
+import { showStatusToast } from "@/lib/notify";
 import { useLiveClient, type LiveClient } from "@/data/live";
 import { useLibraries, useLibraryActions } from "@/data/queries/libraries";
 import { openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
@@ -21,7 +22,7 @@ import { agentParts } from "@/lib/user-agent";
 import { useThemePreference } from "@/lib/use-theme-preference";
 import { RegionProfiler } from "@/perf";
 import { ConsentDialog, ExplorePage, FederationsPage } from "@/components/frontends/community";
-import { toCommunityStatus, toExploreCards, toExploreInfo, toFederationInfo, toPublishableLibraries } from "@/adapters/community";
+import { toCommunityStatus, toExploreAnnounced, toExploreCards, toExploreInfo, toFederationInfo, toPublishableLibraries } from "@/adapters/community";
 import { useCommunity, useCommunityActions, useExplore, type CommunityFeature } from "@/data/queries/community";
 import { coverBody } from "./cover-image";
 import { previewFor } from "./workspace-preview";
@@ -198,6 +199,15 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
   const [exploreSearch, setExploreSearch] = useState("");
   const deferredSearch = useDeferredValue(exploreSearch);
   const exploreQuery = useExplore(deferredSearch, "", exploreInfo?.on === true);
+  const exploreAnnounced = useMemo(() => (communityQuery.data ? toExploreAnnounced(communityQuery.data) : []), [communityQuery.data]);
+  const onAnnounce = useCallback(
+    async (libraryId: string, tags: string[], license: string) => {
+      await communityActions.announce(libraryId, tags, license);
+      const name = publishable.find((library) => library.id === libraryId)?.name ?? "";
+      showStatusToast({ status: "info", title: t("frontends.community.explore.announcedToast", { name }), description: t("frontends.community.explore.announcedToastBody") });
+    },
+    [communityActions, publishable, t],
+  );
   const exploreCards = useMemo(() => (exploreQuery.data ? toExploreCards(exploreQuery.data) : undefined), [exploreQuery.data]);
   const renderCommunity = useCallback(
     (view: OverviewView) =>
@@ -213,6 +223,10 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
             onBlockPublisher={(publisher) => communityActions.exploreBlock("publisher", publisher)}
             onTurnOff={() => communityActions.turnOff("explore")}
             onTurnOn={onTurnOnExplore}
+            libraries={publishable}
+            announced={exploreAnnounced}
+            onAnnounce={onAnnounce}
+            onWithdraw={communityActions.exploreWithdraw}
           />
         ) : null
       ) : federationInfo ? (
@@ -230,7 +244,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           onTurnOn={onTurnOnFederation}
         />
       ) : null,
-    [federationInfo, publishable, communityActions, onTurnOnFederation, owner?.profile?.name, exploreInfo, exploreCards, exploreQuery.isError, exploreQuery.error, exploreSearch, onTurnOnExplore, t],
+    [federationInfo, publishable, communityActions, onTurnOnFederation, owner?.profile?.name, exploreInfo, exploreCards, exploreQuery.isError, exploreQuery.error, exploreSearch, onTurnOnExplore, t, exploreAnnounced, onAnnounce],
   );
   const onOpenSettings = useCallback(() => void navigate({ to: "/settings" }), [navigate]);
   const profile = useMemo(

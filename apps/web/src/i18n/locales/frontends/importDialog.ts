@@ -8,6 +8,7 @@ export const importDialogEn = {
     libraries: "Libraries",
     workspaces: "Workspaces",
     projects: "Projects",
+    origin: "Origin",
   },
   files: {
     prompt: "Drop files to import into {{name}}",
@@ -68,6 +69,7 @@ export const importDialogPtBR = {
     libraries: "Bibliotecas",
     workspaces: "Workspaces",
     projects: "Projetos",
+    origin: "Origem",
   },
   files: {
     prompt: "Solte arquivos para importar em {{name}}",

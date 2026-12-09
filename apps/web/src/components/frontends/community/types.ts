@@ -83,8 +83,16 @@ export type ExploreCard = {
 
 export type InstallResult = { name: string; version: number };
 
+/** A library this instance announces in Explore. */
+export type ExploreAnnounced = { libraryId: string; tags: readonly string[]; license: string; announcedAt?: number };
+
 export type ExplorePageProps = {
   info: ExploreInfo;
+  /** The local libraries (not from outside) and what this instance announces, for the "Your libraries" tab. */
+  libraries?: readonly PublishableLibrary[];
+  announced?: readonly ExploreAnnounced[];
+  onAnnounce?: (libraryId: string, tags: string[], license: string) => ActionResult;
+  onWithdraw?: (libraryId: string) => ActionResult;
   /** `undefined` while the first search loads. */
   entries: readonly ExploreCard[] | undefined;
   error?: string | null;

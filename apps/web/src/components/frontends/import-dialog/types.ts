@@ -1,5 +1,6 @@
-export type ImportTab = "files" | "libraries" | "workspaces" | "projects";
-export type ImportSourceTab = Exclude<ImportTab, "files">;
+/** `origin` holds only the federation line: follow a library from another team by handle (PAP-A-173, board scene 7). */
+export type ImportTab = "files" | "libraries" | "workspaces" | "projects" | "origin";
+export type ImportSourceTab = Exclude<ImportTab, "files" | "origin">;
 
 export type ImportSourceItem = {
   id: string;

@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ConsentDialog } from "./consent-dialog";
-import { ExplorePage, topTags } from "./explore";
+import { ExplorePage, toTag, topTags } from "./explore";
 import { FederationsPage, handleFor } from "./federations";
 import type { ExploreCard, ExplorePageProps, FeatureInfo, FederationInfo, FederationsPageProps } from "./types";
 
@@ -265,3 +265,56 @@ describe("ExplorePage", () => {
     expect(topTags([card("a", "A", ["x", "y"]), card("b", "B", ["y"])])).toEqual(["y", "x"]);
   });
 });
+
+describe("ExplorePage · your libraries", () => {
+  const libraries = [
+    { id: "lib1", name: "Marca Paprika", version: 3 },
+    { id: "lib2", name: "Ícones Paprika", version: 1 },
+    { id: "lib3", name: "Rascunho", version: 0 },
+  ];
+  const yours = (overrides: Partial<ExplorePageProps> = {}) =>
+    explore({ libraries, announced: [{ libraryId: "lib1", tags: ["ui", "marca"], license: "CC-BY-4.0", announcedAt: Date.UTC(2026, 11, 8) }], onAnnounce: vi.fn(() => Promise.resolve()), onWithdraw: vi.fn(() => Promise.resolve()), ...overrides });
+
+  it("lists the local libraries with what is announced, and announces with tags and a license", async () => {
+    const user = userEvent.setup();
+    const props = yours();
+    await user.click(screen.getByRole("radio", { name: "Your libraries (1)" }));
+    const list = screen.getByRole("list", { name: "Your libraries" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(list).getByText(/Announced · ui, marca · CC-BY-4.0/)).toBeInTheDocument();
+    const buttons = within(list).getAllByRole("button", { name: "Announce…" });
+    expect(buttons[1]).toBeDisabled();
+    await user.click(buttons[0]!);
+    const dialog = screen.getByRole("dialog", { name: "Announce Ícones Paprika in Explore" });
+    const field = within(dialog).getByRole("textbox", { name: "Tags (up to 8)" });
+    await user.type(field, "Ícones{Enter}Design System,");
+    expect(within(within(dialog).getByRole("list", { name: "Tags" })).getAllByRole("listitem")).toHaveLength(2);
+    await user.click(within(dialog).getByRole("button", { name: "Remove icones" }));
+    await user.type(field, "traço");
+    await user.click(within(dialog).getByRole("button", { name: "Announce" }));
+    await waitFor(() => expect(props.onAnnounce).toHaveBeenCalledWith("lib2", ["design-system", "traco"], "CC-BY-4.0"));
+  });
+
+  it("withdraws after confirming, and only an admin can", async () => {
+    const user = userEvent.setup();
+    const props = yours();
+    await user.click(screen.getByRole("radio", { name: "Your libraries (1)" }));
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
+    const confirm = screen.getByRole("alertdialog", { name: "Withdraw Marca Paprika from Explore?" });
+    await user.click(within(confirm).getByRole("button", { name: "Withdraw" }));
+    await waitFor(() => expect(props.onWithdraw).toHaveBeenCalledWith("lib1"));
+    cleanup();
+    yours({ info: { ...off, version: 1, on: true, canChange: false, consent: null, running: true, neighbors: 1, heard: 1 } });
+    await user.click(screen.getByRole("radio", { name: "Your libraries (1)" }));
+    expect(screen.getByText("Only a team admin announces or withdraws.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Withdraw" })).toBeDisabled();
+    for (const button of screen.getAllByRole("button", { name: "Announce…" })) expect(button).toBeDisabled();
+  });
+
+  it("makes tags the server accepts", () => {
+    expect(toTag(" Design System ")).toBe("design-system");
+    expect(toTag("Ícones")).toBe("icones");
+    expect(toTag("--")).toBe("");
+  });
+});
+

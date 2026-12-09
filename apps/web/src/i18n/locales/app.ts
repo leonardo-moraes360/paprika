@@ -321,6 +321,7 @@ export const appEn = {
     import: {
       destination: "{{name}}",
       noPage: "the canvas",
+      following: "Following {{acct}}: it is in Libraries, read only, and new versions arrive on their own.",
       fig: "{{name}}: .fig files are not imported. Export SVG from that tool and import the SVG.",
       pdf: "{{name}}: PDF files are not imported.",
       paprika: "{{name}}: a .paprika.json is a whole document, so it cannot be placed on a page here. Import it from the command line.",
@@ -727,6 +728,7 @@ export const appPtBR: typeof appEn = {
     import: {
       destination: "{{name}}",
       noPage: "o canvas",
+      following: "Seguindo {{acct}}: ela está em Bibliotecas, só leitura, e as versões novas chegam sozinhas.",
       fig: "{{name}}: arquivos .fig não são importados. Exporte SVG dessa ferramenta e importe o SVG.",
       pdf: "{{name}}: arquivos PDF não são importados.",
       paprika: "{{name}}: um .paprika.json é um documento inteiro e não cabe numa página aqui. Importe pela linha de comando.",
