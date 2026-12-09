@@ -4,7 +4,7 @@
 
 O Explorar deixa instâncias do Paprika encontrarem as bibliotecas de componentes umas das outras sem servidor central: cada instância que liga entra num tópico público de gossip pelo Iroh, anuncia as bibliotecas que a pessoa escolher como entradas pequenas e assinadas, e guarda as entradas que ouve ([ADR 0020](adr/0020-comunidade-e-federacao.md), seção 4). Ele vem **desligado**, é separado da [federação](federacao.md) e continua desligado até uma pessoa ler o que ele expõe e ligar.
 
-Esta página cobre o que existe hoje: o nó de gossip no `paprika-sync`, anunciar e retirar bibliotecas, as entradas guardadas localmente (PAP-A-171), buscar nelas, bloquear e listas de bloqueio assinadas, e rodar um nó permanente (PAP-A-172). Instalar pelo Explorar, a interface e as ferramentas do MCP chegam com os PAP-A-173 a PAP-A-175.
+Esta página cobre o que existe hoje: o nó de gossip no `paprika-sync`, anunciar e retirar bibliotecas, as entradas guardadas localmente (PAP-A-171), buscar nelas, bloquear e listas de bloqueio assinadas, e rodar um nó permanente (PAP-A-172). Instalar, as ferramentas do MCP e o app estão abaixo (PAP-A-173 a PAP-A-175); o que pode ser compartilhado está na [política de conteúdo](politica-de-conteudo.md).
 
 ## O que ele expõe
 

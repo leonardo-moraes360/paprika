@@ -61,6 +61,11 @@ públicos. Exemplos de representação incluem usar um endereço de e-mail ofici
 publicar por uma conta oficial de rede social ou atuar como representante
 designado em um evento online ou presencial.
 
+Ele também vale para as bibliotecas de componentes compartilhadas pelo Paprika,
+pela federação, no Explorar ou como arquivos `.paprika-lib`: o que pode ser
+compartilhado, a lista de bloqueio do projeto, denúncias e retirada estão na
+[política de conteúdo](politica-de-conteudo.md).
+
 ## Aplicação
 
 Casos de comportamento abusivo, de assédio ou de outra forma inaceitável podem

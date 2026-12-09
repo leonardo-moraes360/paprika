@@ -114,6 +114,20 @@
       },
       {
         "title": [
+          "Content policy",
+          "Política de conteúdo"
+        ],
+        "src": [
+          "docs/en-US/content-policy.md",
+          "docs/pt-BR/politica-de-conteudo.md"
+        ],
+        "out": [
+          "content-policy.html",
+          "politica-de-conteudo.html"
+        ]
+      },
+      {
+        "title": [
           "Visual verification",
           "Verificação visual"
         ],
