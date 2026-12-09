@@ -1,7 +1,9 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { ImportDialog, type ImportRequest, type ImportedFilePayload } from "@/components/frontends/import-dialog";
+import { ImportDialog, type ImportFederation, type ImportRequest, type ImportedFilePayload } from "@/components/frontends/import-dialog";
+import { ConsentDialog } from "@/components/frontends/community";
+import { useCommunity, useCommunityActions } from "@/data/queries/community";
 import { activePageId } from "@/adapters/export";
 import { batchBySize, converterNote, fileKind, IMAGE_BYTES, IMAGE_DATA_URI_CHARS, IMPORT_BATCH_BYTES, imageNode, MarkupError, opsBytes, parseMarkup, placeNodes, refusalFor } from "@/adapters/import";
 import type { NodeInput } from "@paprika/core";
@@ -175,7 +177,41 @@ function ImportContainer() {
     },
     [apply, client, editor, i18n.language, select, t],
   );
-  return <ImportDialog open onOpenChange={onOpenChange} destination={destination} tabs={["files"]} accept={accept} maxFileSize={IMAGE_BYTES} onImport={onImport} />;
+  const community = useCommunity();
+  const communityActions = useCommunityActions();
+  const [consenting, setConsenting] = useState(false);
+  const federationState = community.data?.federation;
+  const federation = useMemo<ImportFederation | undefined>(
+    () =>
+      federationState
+        ? {
+            on: federationState.on,
+            canChange: federationState.canChange,
+            onFollow: async (acct: string) => {
+              const res = await communityActions.follow(acct);
+              showStatusToast({ status: "success", title: t("app.collab.import.following", { acct: res.following.acct || acct }) });
+            },
+            onTurnOn: () => setConsenting(true),
+          }
+        : undefined,
+    [federationState, communityActions, t],
+  );
+  return (
+    <>
+      <ImportDialog open onOpenChange={onOpenChange} destination={destination} tabs={["files", "origin"]} accept={accept} maxFileSize={IMAGE_BYTES} onImport={onImport} federation={federation} />
+      {consenting && federationState ? (
+        <ConsentDialog
+          feature="federation"
+          open
+          onOpenChange={(next) => !next && setConsenting(false)}
+          info={federationState}
+          listening={federationState.listening}
+          publicUrl={federationState.publicUrl}
+          onAccept={(version) => communityActions.consent("federation", version)}
+        />
+      ) : null}
+    </>
+  );
 }
 
 export function Import() {

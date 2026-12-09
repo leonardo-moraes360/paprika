@@ -8,7 +8,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { formatFileSize } from "@ui-sdk/react/file-input";
 import { FilesTab, type FileEntry } from "./files-tab";
 import { isTextFile, readText } from "./read-file";
-import { SourceTab } from "./source-tab";
+import { OriginTab, SourceTab } from "./source-tab";
 import type { ImportDialogProps, ImportSourceTab, ImportTab } from "./types";
 
 const defaultTabs: readonly ImportTab[] = ["files", "libraries", "workspaces", "projects"];
@@ -112,7 +112,8 @@ export function ImportDialog({
 
   const ready = entries.filter((entry) => entry.status === "done");
   const busy = entries.some((entry) => entry.status === "reading");
-  const sourceTab = tab === "files" ? null : tab;
+  const originTab = tab === "origin";
+  const sourceTab = tab === "files" || tab === "origin" ? null : tab;
   const picked = sourceTab ? selection[sourceTab] : null;
 
   const changeTab = (next: ImportTab | null) => {
@@ -154,11 +155,13 @@ export function ImportDialog({
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            {t("frontends.importDialog.actions.cancel")}
+            {originTab ? t("frontends.importDialog.close") : t("frontends.importDialog.actions.cancel")}
           </Button>
-          <Button disabled={!canSubmit} pendingAnnouncement={t("common.working")} onClick={submit}>
-            {submitLabel}
-          </Button>
+          {originTab ? null : (
+            <Button disabled={!canSubmit} pendingAnnouncement={t("common.working")} onClick={submit}>
+              {submitLabel}
+            </Button>
+          )}
         </>
       }
     >
@@ -172,7 +175,9 @@ export function ImportDialog({
         </TabsList>
         {tabs.map((value) => (
           <TabsPanel key={value} value={value} className="mt-3">
-            {value === "files" ? (
+            {value === "origin" ? (
+              <OriginTab federation={federation} />
+            ) : value === "files" ? (
               <FilesTab destination={destination} accept={accept} maxFileSize={maxFileSize} entries={entries} onAdd={add} onReject={reject} onRemove={remove} />
             ) : (
               <SourceTab
