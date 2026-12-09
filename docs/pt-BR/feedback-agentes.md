@@ -1499,3 +1499,15 @@ Tarefa: desenhar a prancha "ADR 0020 · Explorar e Federações" (11 cenas, escu
 | 347 | Diálogos com texto longo quebrado | Os dois diálogos de consentimento (altura hug) saíram cortados no fim, sem os botões, até ganharem altura fixa e uma folga (a estimativa do hug, PAP-A-133) | Igual ao #342: crescer o texto quebrado até a altura medida | P2 |
 
 - Bom: uma rodada desenhou os dois temas, o `lint_design` não achou erros, e a prancha ficou numa página própria sem mexer no workspace ativo.
+
+## 2026-12-09 · Mover os componentes do Paprika para uma biblioteca (Paprika local 0.8.0 pelo MCP)
+
+Tarefa: criar uma biblioteca com as três páginas do workspace `Paprika` (`ybtt2h84fl`) que guardam os 308 componentes (`Marca · Componentes`, `App · Biblioteca da marca`, `Bibliotecas · Componentes da proposta`) com o `create_library` no modo mover, vincular de volta e apagar essas páginas. Bloqueado: o move falhou duas vezes e nada foi alterado.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 348 | Mover páginas que têm um grupo | O `create_library` com `fromWorkspace` falhou com `building the library: op[1]: a group's width/height follow its children`: o `buildTree` copia o `width`/`height` guardado de cada grupo para as operações `create`, que o `create` recusa num grupo. Converter os 10 grupos em frames passou desse ponto (depois foi desfeito) | Deixar `width` e `height` de fora de um grupo no `buildTree` (usado pelo move, pelo `create_instance` com biblioteca e pelo `update_library`), com um teste Go que move uma página com grupo | P1 |
+| 349 | Mover componentes cujas instâncias internas preenchem um slot com um nó fora do componente | Falha seguinte: `copying from library … v1: instance "lib-…": slot "icone" node "lib-…" does not exist`. Os componentes do guia e do app preenchem slots de ícone com nós "Peça" guardados num frame à parte da página; a cópia vinculada leva só a subárvore do componente, e o slot aponta para nada | Levar os nós de slot que um componente usa para a biblioteca e para a cópia vinculada (planMove e planCopies, como dependências do componente), ou fazer o `create_library` listar todos esses slots antes, em vez de falhar no primeiro | P1 |
+| 350 | Saber se um move vai funcionar antes de rodar | Cada falha só aparece depois que a biblioteca foi criada, publicada e apagada de novo, e cita um nó com os ids da biblioteca nova, não os do workspace | Um `dryRun` no modo mover do `create_library` que liste todos os bloqueios com ids do workspace | P2 |
+
+- Funcionou: um move que falha não deixa biblioteca para trás e não mexe no workspace (`list_libraries` e o hash dos nós ficaram iguais).

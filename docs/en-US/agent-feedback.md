@@ -1497,3 +1497,15 @@ Task: draw the board "ADR 0020 · Explorar e Federações" (11 scenes, dark and 
 | 347 | Dialogs with long wrapped text | The two consent dialogs (hug height) were cut at the end, losing the buttons, until they got a fixed height and a spacer (the hug estimate, PAP-A-133) | Same as #342: grow a wrapped text to its measured height | P2 |
 
 - Fine: one run drew both themes, `lint_design` found no errors, and the board stayed on its own page without touching the active workspace.
+
+## 2026-12-09 · Move the Paprika components to a library (local Paprika 0.8.0 over MCP)
+
+Task: make one library from the three pages of the `Paprika` workspace (`ybtt2h84fl`) that hold its 308 components (`Marca · Componentes`, `App · Biblioteca da marca`, `Bibliotecas · Componentes da proposta`) with `create_library` in move mode, link it back and delete those pages. Blocked: the move failed twice and nothing was changed.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 348 | Move pages that hold a group | `create_library` with `fromWorkspace` failed with `building the library: op[1]: a group's width/height follow its children`: `buildTree` copies the stored `width`/`height` of every group into the `create` ops, which `create` refuses for a group. Converting the 10 groups to frames got past it (then reverted) | Leave `width` and `height` out of a group in `buildTree` (it is shared by the move, `create_instance` with a library and `update_library`), with a Go test that moves a page holding a group | P1 |
+| 349 | Move components whose nested instances fill a slot with a node outside the component | Next failure: `copying from library … v1: instance "lib-…": slot "icone" node "lib-…" does not exist`. The guide and app components fill icon slots with "Peça" nodes kept on a separate frame of the page; the linked copy takes only the component's subtree, so the slot points to nothing | Bring the slot nodes a component uses into the library and into the linked copy (planMove and planCopies, as component dependencies), or have `create_library` name every such slot up front instead of failing at the first one | P1 |
+| 350 | Know whether a move will work before it runs | Each failure only shows after the library was built, published and deleted again, and names one node in the new library's ids, not the workspace's | A `dryRun` on `create_library` move mode that lists every blocker with workspace ids | P2 |
+
+- Fine: a failed move leaves no library behind and does not touch the workspace (`list_libraries` and the node hash were unchanged).
