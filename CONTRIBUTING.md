@@ -51,6 +51,10 @@ The map and the hard rules live in [AGENTS.md](AGENTS.md); they apply to humans 
 
 English is the primary language (`README.md` and the other root `*.md`, `docs/en-US/`). The Brazilian Portuguese mirror (`docs/pt-BR/`, which also holds the translations of the root files) is updated **in the same pull request**. If you can't write one of the two languages, say so in the PR and the maintainer will fill it in.
 
+## Sharing libraries
+
+Libraries shared over federation or Explore follow the [content policy](docs/en-US/content-policy.md): only what you have the right to share, an SPDX license, no font files and no third-party marks you may not use. Report a library or publisher privately with a `[Content]` title in the repository's [Report a vulnerability](https://github.com/leonardo-moraes360/paprika/security/advisories/new) form.
+
 ## Commits and pull requests
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): summary`, e.g. `feat(server): …`, `fix(web): …`, `docs: …`. Summaries in English or Portuguese are both fine.

@@ -58,6 +58,11 @@ Examples of representing our community include using an official e-mail address,
 posting via an official social media account, or acting as an appointed
 representative at an online or offline event.
 
+It also applies to the component libraries people share from Paprika, over
+federation, in Explore or as `.paprika-lib` files: what may be shared, the
+project's block list, reporting and withdrawing are in the
+[content policy](docs/en-US/content-policy.md).
+
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be

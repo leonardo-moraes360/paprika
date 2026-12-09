@@ -51,6 +51,10 @@ O mapa e as regras obrigatórias estão no [AGENTS.md](../../AGENTS.md); valem p
 
 Inglês é o idioma principal (`README.md` e os demais `*.md` da raiz, `docs/en-US/`). O espelho em português (`docs/pt-BR/`, que também guarda as traduções dos arquivos da raiz) é atualizado **no mesmo pull request**. Se você não consegue escrever em um dos dois idiomas, avise no PR e o mantenedor completa.
 
+## Compartilhando bibliotecas
+
+Bibliotecas compartilhadas pela federação ou pelo Explorar seguem a [política de conteúdo](politica-de-conteudo.md): só o que você tem direito de compartilhar, uma licença SPDX, nenhum arquivo de fonte e nenhuma marca de terceiros que você não possa usar. Denuncie uma biblioteca ou um publicador de forma privada, com título começando com `[Content]`, no formulário [Report a vulnerability](https://github.com/leonardo-moraes360/paprika/security/advisories/new) do repositório.
+
 ## Commits e pull requests
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/pt-br/): `tipo(escopo): resumo`, por exemplo `feat(server): …`, `fix(web): …`, `docs: …`. O resumo pode ser em português ou inglês.

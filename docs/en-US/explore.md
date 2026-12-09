@@ -4,7 +4,7 @@
 
 Explore lets Paprika instances find each other's component libraries without a central server: each instance that turns it on joins a public gossip topic over Iroh, announces the libraries its owner chooses as small signed entries, and keeps the entries it hears ([ADR 0020](adr/0020-community-federation.md), section 4). It is **off by default**, separate from [federation](federation.md), and stays off until a person reads what it exposes and turns it on.
 
-This page covers what exists today: the gossip node in `paprika-sync`, announcing and withdrawing libraries, the entries kept locally (PAP-A-171), searching them, blocking and signed block lists, and running a standing node (PAP-A-172). Installing from Explore, the interface and the MCP tools come with PAP-A-173 to PAP-A-175.
+This page covers what exists today: the gossip node in `paprika-sync`, announcing and withdrawing libraries, the entries kept locally (PAP-A-171), searching them, blocking and signed block lists, and running a standing node (PAP-A-172). Installing, the MCP tools and the app are covered below (PAP-A-173 to PAP-A-175); what may be shared is in the [content policy](content-policy.md).
 
 ## What it exposes
 
