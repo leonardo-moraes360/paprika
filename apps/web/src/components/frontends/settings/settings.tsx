@@ -69,7 +69,14 @@ export function Settings(props: SettingsProps) {
           {section === "agents" ? <AgentsSection agents={props.agents} agentsError={props.agentsError} onCreateAgent={props.onCreateAgent} onRevokeAgent={props.onRevokeAgent} mcpUrl={props.mcpUrl} now={now} /> : null}
           {section === "backups" ? <BackupsSection backup={props.backup} backupError={props.backupError} onBackupNow={props.onBackupNow} backupDocsUrl={props.backupDocsUrl} now={now} /> : null}
           {section === "team" ? <TeamSection team={props.team} onOpenWorkspaces={props.onOpenWorkspaces} /> : null}
-          {section === "community" ? <CommunitySection community={props.community} onTurnOn={props.onCommunityTurnOn} onTurnOff={props.onCommunityTurnOff} /> : null}
+          {section === "community" ? <CommunitySection
+              community={props.community}
+              onTurnOn={props.onCommunityTurnOn}
+              onTurnOff={props.onCommunityTurnOff}
+              onBlocklistAdd={props.onBlocklistAdd}
+              onBlocklistRemove={props.onBlocklistRemove}
+              onExploreUnblock={props.onExploreUnblock}
+            /> : null}
         </div>
       </main>
     </div>

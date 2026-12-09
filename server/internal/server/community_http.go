@@ -115,6 +115,9 @@ func (e communityEnv) state(r *http.Request) (*jsonv.Object, error) {
 		"running", rt.ExploreRunning,
 		"neighbors", float64(rt.Neighbors),
 	)
+	if err := e.exploreState(explore); err != nil {
+		return nil, err
+	}
 
 	fc, err := readConsent(db, federationConsentKey)
 	if err != nil {

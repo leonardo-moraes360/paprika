@@ -230,8 +230,8 @@ export function Sidebar({
           icon={<Globe />}
           label={t("frontends.overview.sidebar.explore")}
           status={community?.explore ?? "soon"}
-          active={false}
-          onClick={onOpenCommunity ? () => onOpenCommunity("explore") : undefined}
+          active={view.kind === "explore"}
+          onClick={onOpenCommunity ? () => (community?.explore === "on" ? onViewChange({ kind: "explore" }) : onOpenCommunity("explore")) : undefined}
         />
         <CommunityItem
           icon={<Network />}

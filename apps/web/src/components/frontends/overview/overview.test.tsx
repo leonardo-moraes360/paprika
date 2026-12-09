@@ -487,6 +487,20 @@ describe("Overview", () => {
       expect(screen.getByRole("heading", { level: 1, name: "Federations page" })).toBeInTheDocument();
       expect(onOpenCommunity).toHaveBeenCalledTimes(1);
     });
+
+    it("opens the consent screen for Explore while off and its page while on", async () => {
+      const user = userEvent.setup();
+      const onOpenCommunity = vi.fn();
+      const renderCommunity = vi.fn((view: { kind: string }) => <h1>{`${view.kind} page`}</h1>);
+      setup({ community: { explore: "off", federation: "off" }, onOpenCommunity, renderCommunity });
+      await user.click(screen.getByRole("button", { name: /Explore\s*off/ }));
+      expect(onOpenCommunity).toHaveBeenCalledWith("explore");
+      cleanup();
+      setup({ community: { explore: "on", federation: "off" }, onOpenCommunity, renderCommunity });
+      await user.click(screen.getByRole("button", { name: /Explore\s*on/ }));
+      expect(screen.getByRole("heading", { level: 1, name: "explore page" })).toBeInTheDocument();
+      expect(onOpenCommunity).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("theme and language in the sidebar footer", () => {

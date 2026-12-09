@@ -390,6 +390,46 @@ describe("Settings", () => {
     expect(off.onCommunityTurnOn).toHaveBeenCalledWith("federation");
   });
 
+  it("shows Explore's block lists and own blocks, adds and removes them", async () => {
+    const user = userEvent.setup();
+    const onBlocklistAdd = vi.fn(fine);
+    const onBlocklistRemove = vi.fn(fine);
+    const onExploreUnblock = vi.fn(fine);
+    setup({
+      section: "community",
+      community: {
+        explore: {
+          on: true,
+          locked: false,
+          canChange: true,
+          consent: { by: "app", at: 1, version: 1, current: true },
+          announced: 1,
+          peers: 14,
+          blocklists: [{ url: "https://lista.paprikaspice.org/p.json", name: "lista.paprikaspice.org", entries: 12, fetchedAt: Date.UTC(2026, 11, 7) }],
+          blocks: [{ kind: "publisher", value: "ed25519:abc" }],
+        },
+      },
+      onBlocklistAdd,
+      onBlocklistRemove,
+      onExploreUnblock,
+    });
+    expect(screen.getByText("Announcing 1 library · 14 peers")).toBeInTheDocument();
+    expect(screen.getByText("lista.paprikaspice.org · 12 entries")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(onBlocklistRemove).toHaveBeenCalledWith("https://lista.paprikaspice.org/p.json"));
+    await user.click(screen.getByRole("button", { name: "Unblock" }));
+    await waitFor(() => expect(onExploreUnblock).toHaveBeenCalledWith("publisher", "ed25519:abc"));
+    await user.click(screen.getByRole("button", { name: "Add list…" }));
+    const dialog = screen.getByRole("dialog", { name: "Follow a block list" });
+    const follow = within(dialog).getByRole("button", { name: "Follow" });
+    expect(follow).toBeDisabled();
+    await user.type(within(dialog).getByRole("textbox", { name: "List address (https)" }), "https://lists.example.org/l.json");
+    await user.type(within(dialog).getByRole("textbox", { name: "Signing key (ed25519:…)" }), "ed25519:W33l7xOiLJXO");
+    await user.click(follow);
+    await waitFor(() => expect(onBlocklistAdd).toHaveBeenCalledWith("https://lists.example.org/l.json", "ed25519:W33l7xOiLJXO"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Follow a block list" })).not.toBeInTheDocument());
+  });
+
   it("keeps Community read only for a member who is not an admin, and says when the environment locks it", () => {
     setup({ section: "community", community: { federation: { on: false, locked: false, canChange: false, consent: null } } });
     expect(screen.getByText("Only a team admin changes this.")).toBeInTheDocument();

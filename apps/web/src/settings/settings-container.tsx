@@ -70,6 +70,9 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const [consenting, setConsenting] = useState<CommunityFeature | null>(null);
   const communitySummary = useMemo(() => (community.data ? toCommunitySummary(community.data) : undefined), [community.data]);
   const onCommunityTurnOff = useCallback((feature: CommunityFeature) => done(() => communityActions.turnOff(feature)), [communityActions]);
+  const onBlocklistAdd = useCallback((url: string, key: string) => done(() => communityActions.subscribeBlocklist(url, key)), [communityActions]);
+  const onBlocklistRemove = useCallback((url: string) => done(() => communityActions.unsubscribeBlocklist(url)), [communityActions]);
+  const onExploreUnblock = useCallback((kind: "publisher" | "library", value: string) => done(() => communityActions.exploreUnblock(kind, value)), [communityActions]);
   const onConsentChange = useCallback((open: boolean) => {
     if (!open) setConsenting(null);
   }, []);
@@ -156,6 +159,9 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
           community={communitySummary}
           onCommunityTurnOn={setConsenting}
           onCommunityTurnOff={onCommunityTurnOff}
+          onBlocklistAdd={onBlocklistAdd}
+          onBlocklistRemove={onBlocklistRemove}
+          onExploreUnblock={onExploreUnblock}
         />
       </RegionProfiler>
       {consenting && community.data ? (

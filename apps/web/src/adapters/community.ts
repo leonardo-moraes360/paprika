@@ -1,19 +1,70 @@
 import type { CommunityStatus } from "@/components/frontends/overview";
 import type { CommunityFeatureSummary } from "@/components/frontends/settings";
-import type { FederationInfo, PublishableLibrary } from "@/components/frontends/community";
-import type { CommunityState } from "@/data/queries/community";
+import type { ExploreCard, ExploreInfo, FederationInfo, PublishableLibrary } from "@/components/frontends/community";
+import type { CommunityState, ExploreEntry } from "@/data/queries/community";
 import type { ServerLibrary } from "@/data/queries/libraries";
 
-/** The sidebar state of Explore and Federations: "soon" without a community state (an older server). Explore stays "soon" until its screens exist (PAP-A-174). */
+/** The sidebar state of Explore and Federations: "soon" without a community state (an older server). */
 export function toCommunityStatus(state: CommunityState | undefined): { explore: CommunityStatus; federation: CommunityStatus } {
   const status = (f: { on: boolean; locked: boolean } | undefined): CommunityStatus => (!f ? "soon" : f.locked ? "locked" : f.on ? "on" : "off");
-  return { explore: "soon", federation: status(state?.federation) };
+  return { explore: status(state?.explore), federation: status(state?.federation) };
 }
 
-/** Settings > Community: the federation card (Explore joins with PAP-A-174). */
-export function toCommunitySummary(state: CommunityState): { federation: CommunityFeatureSummary } {
+/** Settings > Community: both cards, Explore with its block lists and the person's own blocks. */
+export function toCommunitySummary(state: CommunityState): { explore: CommunityFeatureSummary; federation: CommunityFeatureSummary } {
+  const e = state.explore;
   const f = state.federation;
-  return { federation: { on: f.on, locked: f.locked, canChange: f.canChange, consent: f.consent, listening: f.listening } };
+  return {
+    explore: {
+      on: e.on,
+      locked: e.locked,
+      canChange: e.canChange,
+      consent: e.consent,
+      announced: (e.published ?? []).length,
+      peers: e.neighbors,
+      blocklists: (e.blocklists ?? []).map((list) => ({ url: list.url, name: list.name || hostOf(list.url), entries: list.entries, fetchedAt: list.fetchedAt, lastError: list.lastError })),
+      blocks: (e.blocks ?? []).filter((block) => !block.source).map((block) => ({ kind: block.kind, value: block.value, reason: block.reason })),
+    },
+    federation: { on: f.on, locked: f.locked, canChange: f.canChange, consent: f.consent, listening: f.listening },
+  };
+}
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+export function toExploreInfo(state: CommunityState): ExploreInfo {
+  const e = state.explore;
+  return { on: e.on, locked: e.locked, version: e.version, consent: e.consent, canChange: e.canChange, running: e.running, neighbors: e.neighbors, heard: e.heard ?? 0 };
+}
+
+/** "ed25519:W33l7xOi…X9Gs" → "W33L…X9GS": enough of the key to tell publishers apart at a glance. */
+export function shortKey(publisher: string) {
+  const key = publisher.includes(":") ? publisher.slice(publisher.indexOf(":") + 1) : publisher;
+  return key.length <= 10 ? key : `${key.slice(0, 4)}…${key.slice(-4)}`.toUpperCase();
+}
+
+export function toExploreCards(entries: readonly ExploreEntry[]): ExploreCard[] {
+  return entries.map((entry) => ({
+    id: entry.exploreId,
+    name: entry.name,
+    description: entry.description ?? "",
+    publisher: entry.publisher,
+    publisherShort: shortKey(entry.publisher),
+    license: entry.license ?? "",
+    version: entry.version,
+    components: entry.components,
+    size: entry.size ?? 0,
+    tags: entry.tags ?? [],
+    announcedAt: entry.time * 1000,
+    installed: entry.installed,
+    installable: Boolean(entry.ticket),
+    actor: entry.actor ?? "",
+  }));
 }
 
 export function toFederationInfo(state: CommunityState): FederationInfo {

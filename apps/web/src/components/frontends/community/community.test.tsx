@@ -2,8 +2,9 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ConsentDialog } from "./consent-dialog";
+import { ExplorePage, topTags } from "./explore";
 import { FederationsPage, handleFor } from "./federations";
-import type { FeatureInfo, FederationInfo, FederationsPageProps } from "./types";
+import type { ExploreCard, ExplorePageProps, FeatureInfo, FederationInfo, FederationsPageProps } from "./types";
 
 const off: FeatureInfo = { on: false, locked: false, version: 2, consent: null, canChange: true };
 
@@ -152,5 +153,115 @@ describe("FederationsPage", () => {
   it("suggests a handle from the library name", () => {
     expect(handleFor("Ícones Paprika v2!")).toBe("icones_paprika_v2");
     expect(handleFor("  ")).toBe("");
+  });
+});
+
+const card = (id: string, name: string, tags: string[], extra: Partial<ExploreCard> = {}): ExploreCard => ({
+  id,
+  name,
+  description: `${name} description`,
+  publisher: `ed25519:${id}`,
+  publisherShort: id.toUpperCase(),
+  license: "MIT",
+  version: 4,
+  components: 312,
+  size: 1.8 * 1024 * 1024,
+  tags,
+  announcedAt: Date.UTC(2026, 11, 5),
+  installed: false,
+  installable: true,
+  actor: "",
+  ...extra,
+});
+
+function explore(overrides: Partial<ExplorePageProps> = {}) {
+  const props: ExplorePageProps = {
+    info: { ...off, version: 1, on: true, consent: { by: "app", at: 1, version: 1, current: true }, running: true, neighbors: 14, heard: 3 },
+    entries: [card("p1/a", "Ícones Lúcidos", ["icones"]), card("p2/b", "Ícones Traço Fino", ["icones", "marca"], { installed: true }), card("p3/c", "Bandeiras", ["mapas"])],
+    query: "",
+    onQueryChange: vi.fn(),
+    now: Date.UTC(2026, 11, 8),
+    onInstall: vi.fn(() => Promise.resolve({ name: "Ícones Lúcidos", version: 4 })),
+    onBlockPublisher: vi.fn(() => Promise.resolve()),
+    onTurnOn: vi.fn(),
+    onTurnOff: vi.fn(() => Promise.resolve()),
+    ...overrides,
+  };
+  render(<ExplorePage {...props} />);
+  return props;
+}
+
+describe("ExplorePage", () => {
+  it("lists the entries with their state, filters by tag and searches", async () => {
+    const user = userEvent.setup();
+    const props = explore();
+    expect(screen.getByText("14 peers")).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Libraries in Explore" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(list).getByText("Installed")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "mapas" }));
+    expect(screen.getByRole("button", { name: "mapas" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    await user.type(screen.getByRole("searchbox", { name: "Search Explore" }), "i");
+    expect(vi.mocked(props.onQueryChange).mock.calls[0]?.[0]).toBe("i");
+  });
+
+  it("opens an entry, installs it and says it is read only", async () => {
+    const user = userEvent.setup();
+    const props = explore();
+    await user.click(screen.getByRole("button", { name: /Ícones Lúcidos/ }));
+    const dialog = screen.getByRole("dialog", { name: "Ícones Lúcidos" });
+    expect(within(dialog).getByText("From outside · untrusted")).toBeInTheDocument();
+    expect(within(dialog).getByText("key P1/A")).toBeInTheDocument();
+    expect(within(dialog).getByText("1.8 MB · 312 components")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Install" }));
+    await waitFor(() => expect(props.onInstall).toHaveBeenCalledWith("p1/a"));
+    expect(await screen.findByText("Ícones Lúcidos v4 installed. Read only: load it in a workspace.")).toBeInTheDocument();
+  });
+
+  it("blocks the publisher, and only an admin sees the block", async () => {
+    const user = userEvent.setup();
+    const props = explore();
+    await user.click(screen.getByRole("button", { name: /Bandeiras/ }));
+    await user.click(screen.getByRole("button", { name: "Block this publisher" }));
+    await waitFor(() => expect(props.onBlockPublisher).toHaveBeenCalledWith("ed25519:p3/c"));
+    cleanup();
+    explore({ info: { ...off, version: 1, on: true, canChange: false, consent: null, running: true, neighbors: 1, heard: 1 } });
+    await user.click(screen.getByRole("button", { name: /Bandeiras/ }));
+    expect(screen.queryByRole("button", { name: "Block this publisher" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
+  });
+
+  it("cannot install an entry that only names an actor, and says to follow it", async () => {
+    const user = userEvent.setup();
+    explore({ entries: [card("p/m", "Mapas", [], { installable: false, actor: "https://geo.social/a" })] });
+    await user.click(screen.getByRole("button", { name: /Mapas/ }));
+    expect(screen.getByRole("button", { name: "Install" })).toBeDisabled();
+    expect(screen.getByText(/Follow it in Federations: https:\/\/geo.social\/a/)).toBeInTheDocument();
+  });
+
+  it("shows how to turn it on while off, and empty and loading states", async () => {
+    const user = userEvent.setup();
+    const props = explore({ info: { ...off, version: 1, running: false, neighbors: 0, heard: 0 } });
+    await user.click(screen.getByRole("button", { name: "See the risks and turn on…" }));
+    expect(props.onTurnOn).toHaveBeenCalledOnce();
+    cleanup();
+    explore({ entries: [] });
+    expect(screen.getByText(/Nothing heard yet/)).toBeInTheDocument();
+    cleanup();
+    explore({ entries: undefined });
+    expect(screen.queryByRole("list", { name: "Libraries in Explore" })).not.toBeInTheDocument();
+  });
+
+  it("turns off after confirming", async () => {
+    const user = userEvent.setup();
+    const props = explore();
+    await user.click(screen.getByRole("button", { name: "Turn off" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Turn off" }));
+    await waitFor(() => expect(props.onTurnOff).toHaveBeenCalledOnce());
+  });
+
+  it("orders tags by how often they appear", () => {
+    expect(topTags([card("a", "A", ["x", "y"]), card("b", "B", ["y"])])).toEqual(["y", "x"]);
   });
 });

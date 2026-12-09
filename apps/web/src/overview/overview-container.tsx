@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Overview } from "@/components/frontends/overview";
+import { Overview, type OverviewView } from "@/components/frontends/overview";
 import { initialsOf } from "@/components/frontends/settings";
 import { BrandPattern } from "@/components/ui/brand-pattern";
 import { SuggestionDialog, type SuggestionEnvironment } from "@/components/frontends/suggestion";
@@ -20,9 +20,9 @@ import { usePersistedState } from "@/lib/use-persisted-state";
 import { agentParts } from "@/lib/user-agent";
 import { useThemePreference } from "@/lib/use-theme-preference";
 import { RegionProfiler } from "@/perf";
-import { ConsentDialog, FederationsPage } from "@/components/frontends/community";
-import { toCommunityStatus, toFederationInfo, toPublishableLibraries } from "@/adapters/community";
-import { useCommunity, useCommunityActions, type CommunityFeature } from "@/data/queries/community";
+import { ConsentDialog, ExplorePage, FederationsPage } from "@/components/frontends/community";
+import { toCommunityStatus, toExploreCards, toExploreInfo, toFederationInfo, toPublishableLibraries } from "@/adapters/community";
+import { useCommunity, useCommunityActions, useExplore, type CommunityFeature } from "@/data/queries/community";
 import { coverBody } from "./cover-image";
 import { previewFor } from "./workspace-preview";
 import { showOpenFailure } from "./open-failure";
@@ -193,9 +193,29 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
   const federationInfo = useMemo(() => (communityQuery.data ? toFederationInfo(communityQuery.data) : undefined), [communityQuery.data]);
   const publishable = useMemo(() => toPublishableLibraries(librariesQuery.data ?? []), [librariesQuery.data]);
   const onTurnOnFederation = useCallback(() => setConsenting("federation"), []);
+  const onTurnOnExplore = useCallback(() => setConsenting("explore"), []);
+  const exploreInfo = useMemo(() => (communityQuery.data ? toExploreInfo(communityQuery.data) : undefined), [communityQuery.data]);
+  const [exploreSearch, setExploreSearch] = useState("");
+  const deferredSearch = useDeferredValue(exploreSearch);
+  const exploreQuery = useExplore(deferredSearch, "", exploreInfo?.on === true);
+  const exploreCards = useMemo(() => (exploreQuery.data ? toExploreCards(exploreQuery.data) : undefined), [exploreQuery.data]);
   const renderCommunity = useCallback(
-    () =>
-      federationInfo ? (
+    (view: OverviewView) =>
+      view.kind === "explore" ? (
+        exploreInfo ? (
+          <ExplorePage
+            info={exploreInfo}
+            entries={exploreCards}
+            error={exploreQuery.isError ? errorText(exploreQuery.error) || t("app.overview.loadFailed") : null}
+            query={exploreSearch}
+            onQueryChange={setExploreSearch}
+            onInstall={communityActions.install}
+            onBlockPublisher={(publisher) => communityActions.exploreBlock("publisher", publisher)}
+            onTurnOff={() => communityActions.turnOff("explore")}
+            onTurnOn={onTurnOnExplore}
+          />
+        ) : null
+      ) : federationInfo ? (
         <FederationsPage
           info={federationInfo}
           libraries={publishable}
@@ -210,7 +230,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           onTurnOn={onTurnOnFederation}
         />
       ) : null,
-    [federationInfo, publishable, communityActions, onTurnOnFederation, owner?.profile?.name],
+    [federationInfo, publishable, communityActions, onTurnOnFederation, owner?.profile?.name, exploreInfo, exploreCards, exploreQuery.isError, exploreQuery.error, exploreSearch, onTurnOnExplore, t],
   );
   const onOpenSettings = useCallback(() => void navigate({ to: "/settings" }), [navigate]);
   const profile = useMemo(

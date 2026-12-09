@@ -10,7 +10,16 @@ export type CommunityFeatureSummary = {
   consent: { by: string; at: number; version: number; current: boolean } | null;
   /** Federation: the listener's address ("" without one). */
   listening?: string;
+  /** Explore: how many libraries this instance announces and how many peers it talks to. */
+  announced?: number;
+  peers?: number;
+  /** Explore: the signed block lists followed, and the person's own blocks. */
+  blocklists?: readonly CommunityBlocklist[];
+  blocks?: readonly CommunityBlock[];
 };
+
+export type CommunityBlocklist = { url: string; name: string; entries: number; fetchedAt?: number; lastError?: string };
+export type CommunityBlock = { kind: "publisher" | "library"; value: string; reason?: string };
 
 export type AgentScope = "viewer" | "commenter" | "editor";
 
@@ -110,5 +119,9 @@ export type SettingsProps = {
   /** Opens the consent screen of a feature. */
   onCommunityTurnOn: (feature: "explore" | "federation") => void;
   onCommunityTurnOff: (feature: "explore" | "federation") => Promise<Outcome>;
+  /** Explore's block lists and the person's own blocks (admin only in team mode). */
+  onBlocklistAdd?: (url: string, key: string) => Promise<Outcome>;
+  onBlocklistRemove?: (url: string) => Promise<Outcome>;
+  onExploreUnblock?: (kind: "publisher" | "library", value: string) => Promise<Outcome>;
   now?: number;
 };

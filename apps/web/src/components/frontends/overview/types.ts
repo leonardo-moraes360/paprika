@@ -50,7 +50,7 @@ export type OverviewLanguage = {
   short?: string;
 };
 
-export type OverviewView = { kind: "workspaces" } | { kind: "archived" } | { kind: "libraries" } | { kind: "federations" } | { kind: "project"; id: string };
+export type OverviewView = { kind: "workspaces" } | { kind: "archived" } | { kind: "libraries" } | { kind: "federations" } | { kind: "explore" } | { kind: "project"; id: string };
 
 /** The state of an opt-in community feature in the sidebar (ADR 0020 section 7): `soon` while the app has no screen for it. */
 export type CommunityStatus = "soon" | "off" | "on" | "locked";
@@ -105,7 +105,7 @@ export type OverviewProps = {
   community?: { explore: CommunityStatus; federation: CommunityStatus };
   /** A click on Explore or Federations while the feature is off (the owner opens the consent screen); on, Federations opens its view. */
   onOpenCommunity?: (feature: "explore" | "federation") => void;
-  /** The main area of a community view (`{ kind: "federations" }`). */
+  /** The main area of a community view (`{ kind: "federations" }` or `{ kind: "explore" }`). */
   renderCommunity?: (view: OverviewView) => ReactNode;
   /** Opens the settings page; only given with login on, to the signed-in owner. */
   onOpenSettings?: () => void;
