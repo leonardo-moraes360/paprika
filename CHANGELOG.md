@@ -6,6 +6,16 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-09
+
+The eighth release. What it brings:
+
+- **Community and federation in the app.** Federations (F2P) and Explore get their own screens, each behind a consent screen that explains the risks in plain words and turns on only after a person accepts them. Follow, publish, announce, install and block without the CLI.
+- **Import › Origin.** Follow a library from another team by handle straight from the editor's Import dialog.
+- **A content policy** for what may be shared over federation and Explore, and how reports and withdrawal work.
+
+The full list:
+
 - **Announce in Explore from the app** (PAP-A-174): the Explore page gains **Your libraries**: announce a local library with tags and a license, or withdraw it after a confirmation. Only an admin in team mode.
 - **Import › Origin** (PAP-A-173): the editor's Import dialog gains an **Origin** tab that follows a library from another team by handle over federation, or opens the consent screen while federation is off.
 - **Content policy for shared libraries** (PAP-A-176): what may be shared over federation and Explore (rights, SPDX licenses, no font files, third-party marks, what is never allowed), the project's block list, private reports with a `[Content]` title and how withdrawal works. Linked from CONTRIBUTING, the Code of Conduct and the site ([content policy](docs/en-US/content-policy.md)).
