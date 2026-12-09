@@ -1511,3 +1511,4 @@ Tarefa: criar uma biblioteca com as três páginas do workspace `Paprika` (`ybtt
 | 350 | Saber se um move vai funcionar antes de rodar | Cada falha só aparece depois que a biblioteca foi criada, publicada e apagada de novo, e cita um nó com os ids da biblioteca nova, não os do workspace | Um `dryRun` no modo mover do `create_library` que liste todos os bloqueios com ids do workspace | P2 |
 
 - Funcionou: um move que falha não deixa biblioteca para trás e não mexe no workspace (`list_libraries` e o hash dos nós ficaram iguais).
+- Corrigido na mesma branch: #348 (o `buildTree` deixa de fora os campos que um grupo ou conector deriva) e #349 (o conteúdo de slot fora de um componente entra no snapshot da biblioteca, na página Components do move e nas cópias vinculadas, antes das cópias que o usam).

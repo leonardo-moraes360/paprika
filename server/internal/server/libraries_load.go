@@ -411,10 +411,8 @@ func copyOrder(snap *core.Document, keys []string) []string {
 			return
 		}
 		seen[id] = true
-		for _, nid := range subtree(snap, id) {
-			if src := core.GetNode(snap, nid).Str("instanceOf"); src != "" {
-				visit(src)
-			}
+		for _, dep := range usedComponents(snap, id) {
+			visit(dep)
 		}
 		order = append(order, id)
 	}
@@ -498,7 +496,7 @@ func buildTree(snap *core.Document, src *core.Node, cid func(string) string, ren
 	out := jsonv.NewObject("type", src.Str("type"), "id", cid(src.Str("id")))
 	instance := src.Str("instanceOf") != ""
 	for _, k := range src.Keys() {
-		if copySkip[k] {
+		if copySkip[k] || derivedKey(src.Str("type"), k) {
 			continue
 		}
 		v, _ := src.Get(k)
@@ -575,7 +573,13 @@ func planCopies(ws, snap *core.Document, libID, libName string, version int64, k
 			todo = append(todo, id)
 		}
 	}
-	names := tokenClosure(snap, todo)
+	var pieces []string
+	for _, piece := range slotContent(snap, order) {
+		if force || core.GetNode(ws, libCopyID(libID, piece)) == nil {
+			pieces = append(pieces, piece)
+		}
+	}
+	names := tokenClosure(snap, append(append([]string{}, todo...), pieces...))
 	conflicts := tokenConflicts(ws, snap, libID, names)
 	keep := map[string]bool{}
 	if len(conflicts) > 0 {
@@ -623,18 +627,25 @@ func planCopies(ws, snap *core.Document, libID, libName string, version int64, k
 			}
 		}
 	}
+	isComponent := map[string]bool{}
 	for _, id := range todo {
+		isComponent[id] = true
+	}
+	items := append(append([]string{}, todo...), pieces...)
+	for _, id := range items {
 		target := libCopyID(libID, id)
 		if core.GetNode(ws, target) != nil {
 			plan.ops = append(plan.ops, jsonv.NewObject("op", "delete", "id", target))
 		}
 	}
-	for _, id := range todo {
+	for _, id := range orderCopies(snap, items) {
 		src := core.GetNode(snap, id)
 		node := buildCopy(snap, libID, src, plan.renamed)
-		node.Set("libraryRef", jsonv.NewObject("libraryId", libID, "key", id, "version", float64(version)))
+		if isComponent[id] {
+			node.Set("libraryRef", jsonv.NewObject("libraryId", libID, "key", id, "version", float64(version)))
+			plan.copies = append(plan.copies, node.Str("id"))
+		}
 		plan.ops = append(plan.ops, jsonv.NewObject("op", "create", "parentId", scratchPage, "node", node))
-		plan.copies = append(plan.copies, node.Str("id"))
 	}
 	return plan, nil
 }

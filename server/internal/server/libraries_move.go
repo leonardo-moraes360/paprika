@@ -113,7 +113,8 @@ func planMove(doc *core.Document, pages []string) (movePlan, error) {
 }
 
 // libraryContentOps builds the new library's pages: each chosen page whole, with the same node ids (a component's key is its
-// id, so the links stay), then a page "Components" with the components used from other pages, and the tokens they use.
+// id, so the links stay), then a page "Components" with the components used from other pages and the slot content kept
+// outside the chosen pages, and the tokens they use.
 func libraryContentOps(lib, ws *core.Document, plan movePlan) []any {
 	keep := func(id string) string { return id }
 	var ops []any
@@ -143,14 +144,19 @@ func libraryContentOps(lib, ws *core.Document, plan movePlan) []any {
 			extra = append(extra, id)
 		}
 	}
+	for _, id := range slotContent(ws, plan.roots) {
+		if !inPages[id] {
+			extra = append(extra, id)
+		}
+	}
 	if len(extra) > 0 {
 		more, pageID := core.AddPageOps(cur, "", "Components", "", "")
 		ops = append(ops, more...)
-		for _, id := range extra {
+		for _, id := range orderCopies(ws, extra) {
 			ops = append(ops, jsonv.NewObject("op", "create", "parentId", pageID, "node", buildTree(ws, core.GetNode(ws, id), keep, nil)))
 		}
 	}
-	for _, name := range tokenClosure(ws, plan.components) {
+	for _, name := range tokenClosure(ws, append(append([]string{}, plan.components...), slotContent(ws, plan.roots)...)) {
 		v, _ := core.Tokens(ws).Get(name)
 		op := jsonv.NewObject("op", "set_tokens", "tokens", jsonv.NewObject(name, jsonv.Clone(v)))
 		if meta := core.TokenMeta(ws); meta != nil && meta.Obj(name) != nil {

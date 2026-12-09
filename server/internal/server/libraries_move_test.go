@@ -163,3 +163,88 @@ func TestMoveToNewLibraryHTTP(t *testing.T) {
 		}
 	}
 }
+
+// TestMoveToNewLibraryGroupsAndSlotContent: a component holding a group, and a component whose nested instance fills a slot
+// with a piece kept outside every component (on the moved page and on a page that stays), as the brand guide does.
+func TestMoveToNewLibraryGroupsAndSlotContent(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	structured(t, m, "create_page", obj("id", "guia", "name", "Guia"))
+	structured(t, m, "create_page", obj("id", "pecas", "name", "Peças"))
+	structured(t, m, "create_page", obj("id", "app", "name", "App"))
+	structured(t, m, "apply_ops", obj("ops", []any{
+		obj("op", "create", "parentId", "guia", "node", obj("type", "frame", "id", "btnIcone", "name", "Botão de ícone", "width", 32.0, "height", 32.0, "component", true,
+			"children", []any{obj("type", "frame", "id", "slotIcone", "name", "Ícone", "slot", "icone", "width", 18.0, "height", 18.0)})),
+		obj("op", "create", "parentId", "guia", "node", obj("type", "frame", "id", "sheet", "name", "Peças da página", "x", 0.0, "y", 400.0, "width", 200.0, "height", 40.0,
+			"children", []any{obj("type", "ellipse", "id", "ponto", "name", "Peça · ponto", "width", 8.0, "height", 8.0, "fill", "#3FA75B")})),
+		obj("op", "create", "parentId", "pecas", "node", obj("type", "rect", "id", "quadrado", "name", "Peça · quadrado", "width", 10.0, "height", 10.0, "fill", "#EE4A35")),
+		obj("op", "create", "parentId", "guia", "node", obj("type", "frame", "id", "card", "name", "Card", "x", 100.0, "width", 200.0, "height", 120.0, "component", true,
+			"children", []any{obj("type", "group", "id", "simbolo", "name", "Símbolo", "children", []any{
+				obj("type", "rect", "id", "s1", "width", 10.0, "height", 10.0, "fill", "#FFC233"),
+				obj("type", "rect", "id", "s2", "x", 20.0, "width", 10.0, "height", 10.0, "fill", "#FFC233"),
+			})})),
+	}))
+	structured(t, m, "create_instance", obj("componentId", "btnIcone", "parentId", "card", "id", "cardBtn", "slots", obj("icone", []any{"ponto"})))
+	structured(t, m, "create_instance", obj("componentId", "btnIcone", "parentId", "card", "id", "cardBtn2", "slots", obj("icone", []any{"quadrado"})))
+	structured(t, m, "create_instance", obj("componentId", "card", "parentId", "app", "id", "tela", "x", 0.0, "y", 0.0))
+	ws := s.DocID()
+
+	out := structured(t, m, "create_library", obj("name", "Marca", "fromWorkspace", ws, "pages", []any{"guia"}))
+	lib := out.Obj("library").Str("id")
+	libHead, err := s.ReadWorkspace(lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ld := libHead.Doc
+	if g := core.GetNode(ld, "simbolo"); g == nil || g.Str("type") != "group" || len(g.Strings("children")) != 2 {
+		t.Fatal("a group in the moved page reaches the library")
+	}
+	if core.GetNode(ld, "ponto") == nil || pageOf(ld, "ponto") != "guia" {
+		t.Fatal("slot content on the moved page stays on it")
+	}
+	if core.GetNode(ld, "quadrado") == nil || pageOf(ld, "quadrado") == "guia" {
+		t.Fatal("slot content from a page that stays lands on the library's Components page")
+	}
+
+	d := s.Doc()
+	sys := systemPage(d)
+	for _, piece := range []string{"ponto", "quadrado"} {
+		cp := core.GetNode(d, libCopyID(lib, piece))
+		if cp == nil || !underNode(d, cp.Str("id"), sys.Str("id")) {
+			t.Fatalf("the slot content %s comes along as a read-only copy on the Libraries page", piece)
+		}
+		if isLinkedCopy(cp) {
+			t.Fatalf("slot content is no component: %s has no libraryRef", piece)
+		}
+	}
+	if got := core.GetNode(d, libCopyID(lib, "cardBtn")).Obj("slots").Strings("icone"); len(got) != 1 || got[0] != libCopyID(lib, "ponto") {
+		t.Fatalf("the copy's slot points to the copied piece: %v", got)
+	}
+	if core.GetNode(d, "tela").Str("instanceOf") != libCopyID(lib, "card") {
+		t.Fatal("the instance on App points to the linked copy")
+	}
+	sawPonto := false
+	for _, id := range subtree(d, "tela") {
+		if n := core.GetNode(d, id); n.Str("type") == "ellipse" && n.Str("fill") == "#3FA75B" {
+			sawPonto = true
+		}
+	}
+	if !sawPonto {
+		t.Fatal("the instance still shows the slot content")
+	}
+
+	structured(t, m, "delete_nodes", obj("ids", []any{"guia", "pecas"}))
+	if core.GetNode(s.Doc(), "tela") == nil || core.GetNode(s.Doc(), libCopyID(lib, "ponto")) == nil {
+		t.Fatal("the dedicated pages can go: instances live on the copies")
+	}
+
+	other := structured(t, m, "create_workspace", obj("name", "Outro", "page", true)).Obj("workspace").Str("id")
+	structured(t, m, "create_instance", obj("workspaceId", other, "libraryId", lib, "componentId", "card", "id", "usa"))
+	od, err := s.ReadWorkspace(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if core.GetNode(od.Doc, libCopyID(lib, "quadrado")) == nil {
+		t.Fatal("loading the library elsewhere brings the slot content too")
+	}
+}

@@ -1509,3 +1509,4 @@ Task: make one library from the three pages of the `Paprika` workspace (`ybtt2h8
 | 350 | Know whether a move will work before it runs | Each failure only shows after the library was built, published and deleted again, and names one node in the new library's ids, not the workspace's | A `dryRun` on `create_library` move mode that lists every blocker with workspace ids | P2 |
 
 - Fine: a failed move leaves no library behind and does not touch the workspace (`list_libraries` and the node hash were unchanged).
+- Fixed in the same branch: #348 (`buildTree` leaves out the fields a group or connector derives) and #349 (slot content outside a component goes into the library snapshot, the move's Components page and the linked copies, ordered before the copies that use it).

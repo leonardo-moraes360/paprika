@@ -493,9 +493,8 @@ func componentDeps(doc *core.Document, root string) []string {
 	out := []string{}
 	var visit func(id string)
 	visit = func(id string) {
-		for _, nid := range subtree(doc, id) {
-			src := core.GetNode(doc, nid).Str("instanceOf")
-			if src == "" || seen[src] || core.GetNode(doc, src) == nil {
+		for _, src := range usedComponents(doc, id) {
+			if seen[src] || core.GetNode(doc, src) == nil {
 				continue
 			}
 			seen[src] = true
@@ -599,11 +598,11 @@ func specOf(doc *core.Document, key string) (ComponentSpec, bool) {
 func librarySnapshot(doc *core.Document, roots []string) (*core.Document, error) {
 	keep := map[string]bool{}
 	for _, r := range roots {
-		for _, id := range subtree(doc, r) {
+		for _, id := range withSlotContent(doc, r) {
 			keep[id] = true
 		}
 		for _, dep := range componentDeps(doc, r) {
-			for _, id := range subtree(doc, dep) {
+			for _, id := range withSlotContent(doc, dep) {
 				keep[id] = true
 			}
 		}
