@@ -6,6 +6,16 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-09
+
+A oitava versão. O que ela traz:
+
+- **Comunidade e federação no app.** Federações (F2P) e Explorar ganham telas próprias, cada uma atrás de uma tela de consentimento que explica os riscos em linguagem simples e só liga depois que uma pessoa os aceita. Siga, publique, anuncie, instale e bloqueie sem a CLI.
+- **Importar › Origem.** Siga uma biblioteca de outro time por handle direto do diálogo Importar do editor.
+- **Uma política de conteúdo** para o que pode ser compartilhado pela federação e pelo Explorar, e como funcionam denúncias e retirada.
+
+A lista completa:
+
 - **Anunciar no Explorar pelo app** (PAP-A-174): a página Explorar ganha **Suas bibliotecas**: anuncie uma biblioteca local com tags e licença, ou retire depois de confirmar. Só admin no modo time.
 - **Importar › Origem** (PAP-A-173): o diálogo Importar do editor ganha a aba **Origem**, que segue uma biblioteca de outro time por handle pela federação, ou abre a tela de consentimento com a federação desligada.
 - **Política de conteúdo para bibliotecas compartilhadas** (PAP-A-176): o que pode ser compartilhado pela federação e pelo Explorar (direitos, licenças SPDX, nenhum arquivo de fonte, marcas de terceiros, o que nunca é permitido), a lista de bloqueio do projeto, denúncias privadas com título `[Content]` e como a retirada funciona. Com links no CONTRIBUTING, no Código de Conduta e no site ([política de conteúdo](politica-de-conteudo.md)).

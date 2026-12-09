@@ -24,7 +24,6 @@ Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: c
 - **App desktop e atualizações:** decidir o ADR 0017, depois o app Tauri com atualização assinada e volta à versão anterior ([seção AH](backlog.md#ah-app-desktop-com-tauri-2026-12-03), PAP-A-161).
 - **Movimento:** tokens de movimento e animações na interface do app, respeitando o movimento reduzido (PAP-A-162..164).
 - **Modo time para as novidades:** bibliotecas e chat pelo sync do time (PAP-A-149, PAP-A-160).
-- **Comunidade e federação, as telas:** pacotes, federação, Explorar e suas ferramentas MCP saem na 0.7.0 pela CLI, opt-in ([ADR 0020](adr/0020-comunidade-e-federacao.md), aceito; [seção AJ](backlog.md#aj-comunidade-e-federação-2026-12-04)); faltam as telas de federação e do Explorar no app (com o consentimento) e a política de conteúdo (PAP-A-173, PAP-A-174, PAP-A-176).
 - **Criptografia em repouso:** banco e pasta do time cifrados, a migração das imagens antigas, TOTP opt-in e "Lembrar neste computador" no app desktop (PAP-A-186..189).
 - **Todo o resto marcado P3** no [backlog](backlog.md): pendências do overview, ergonomia do MCP, desempenho, estilo, tipografia e continuações da pixel art.
 
