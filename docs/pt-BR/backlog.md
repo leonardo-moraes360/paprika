@@ -20,6 +20,22 @@ A leva 1 (os seis itens abaixo) foi entregue em 2026-11-21 (PRs #16–#32), a le
 5. Modos de tema e tokens exportados como variáveis CSS (E).
 6. Camada de agentes: `structuredContent`, guia em inglês, transações agrupadas, ator vindo do `clientInfo` (I).
 
+## Ordem de prioridade (portão da 1.0, 2026-12-09)
+
+O mantenedor parou as features em 2026-12-09 para estabilizar a 1.0 e escolheu este corte. Até o corte da 1.0, só estes itens são trabalhados, nesta ordem ([seção AM](#am-estabilização-para-a-10-2026-12-09)). Todo o resto, features incluídas, espera o pós-1.0; aí volta a valer a ordem abaixo (2026-12-03).
+
+1. PAP-A-196: canvas acelerados divergem da referência em CPU no `pnpm test:gpu`.
+2. PAP-A-105: paridade DOM × vello em zoom fracionário.
+3. PAP-A-197: primeira configuração do login pela imagem Docker.
+4. PAP-A-056: passos do histórico que sobram depois de reimportar.
+5. Q "Limpezas de contrato para a próxima versão incompatível" (MCP).
+6. PAP-A-198: E2E instáveis (com o PAP-A-092).
+7. PAP-A-177: aceitar o ADR 0021.
+8. PAP-A-199: desligar os atalhos de uma letra (WCAG 2.1.4, design-first).
+9. PAP-A-200: imagem arm64.
+
+Ficam para depois da 1.0, de propósito: o app desktop (seção AH), PAP-A-124, PAP-A-134, o resto do PAP-A-060, PAP-A-074, PAP-A-085, PAP-A-106, `test:perf` na CI (continua sendo o passo 5 do [checklist de release](../en-US/release.md)), PAP-A-091, PAP-A-083, PAP-A-084 e a S5542 do Sonar.
+
 ## Ordem de prioridade (revista em 2026-12-03)
 
 Revista depois da v0.4.0, quando os sete temas parados da leva 4 voltaram ([seção AI](#ai-temas-da-leva-4-retomados-2026-12-03)). O resumo para quem chega de fora está no [roadmap](ROADMAP.md). A ordem antiga, da v0.1.0, fica logo abaixo como histórico.
@@ -352,7 +368,7 @@ Todo item ainda aberto no [log de feedback dos agentes](feedback-agentes.md) (fb
 | Fidelidade de importação | O `import_svg` expande sprites `<use>`/`<symbol>` e transforma `<text>` em nós de texto. O `import_html` com `computed: true` renderiza no Chromium do servidor e importa os estilos computados do autor (só no servidor; Chromium ausente é erro, sem fallback silencioso). Imagens, gradientes, máscaras e `<style>` continuam avisos no caminho puro. PR: https://github.com/leonardo-moraes360/paprika/pull/172 | ✅ | PAP-B-078 |
 | Semântica web no documento | `href` em frames e textos (exportado como `<a>`), `minWidth`/`maxWidth` na raiz (o export usa largura 100% entre esses limites; o canvas mantém a largura de desenho), imagens `decorative`, assets de imagem via `set_assets` (2026-11-23, PAP-B-087). PR: https://github.com/leonardo-moraes360/paprika/pull/165. | fb#30, fb#31, fb#32, fb#33 | ✅ | — |
 | Roteamento de diagramas contornando formas | Rotas em cotovelo que evitam obstáculos, e `relayout: true` no `draw_diagram` para ids de formas que já existem (2026-11-24, PAP-B-077). PR: https://github.com/leonardo-moraes360/paprika/pull/174. | fb#58 | ✅ | — |
-| Limpezas de contrato para a próxima versão incompatível | Texto e `structuredContent` como o mesmo objeto; `historyLabel` com `label` como alias; ids de sessão desconhecidos respondem 404 para o cliente reinicializar; um só nome de ator nos dois transportes | fb#22, fb#48, fb#50, fb#74 | 🟡 | P3 |
+| Limpezas de contrato para a próxima versão incompatível | Texto e `structuredContent` como o mesmo objeto; `historyLabel` com `label` como alias; ids de sessão desconhecidos respondem 404 para o cliente reinicializar; um só nome de ator nos dois transportes | fb#22, fb#48, fb#50, fb#74 | 🟡 | P1 |
 | Pequenas conveniências | `pageId` padrão no `create_nodes` (a página que o humano vê); tokens de tamanho tipados multiplicados por `scale`; `resolve` no `get_nodes`; `sql_query` somente leitura; batch aberto visível na lista de atividade; uma só língua na UI (ou configuração); capa ao vivo e capa no export; exemplos normalizados; paths editados como filhos "ignorar layout" (A) | fb#21, fb#23, fb#36, fb#38, fb#44, fb#46, fb#49, fb#51, fb#63, fb#64 | ⬜ | P3 |
 | Resultados de escrita que o agente usa direto | `create_nodes`, `duplicate_nodes` e as importações devolvem `{ids, roots, created}` (`ids` guarda a lista antiga de ids; `roots` é `{id, name, type, x, y, width, height}` de cada nó novo cujo pai não foi criado na chamada; `created` é `{id, name, type, parentId}` de cada nó novo) e uma linha de texto legível por raiz. `create_page` com `ensure: true` devolve a página que já tem esse nome. **Feito (PAP-B-064).** | fb#91, fb#99 | ✅ | — |
 
@@ -470,7 +486,7 @@ O que ficou em aberto depois da leva de correções dos atritos registrados no f
 | PAP-A-053 | `htmlImport` mapeia flex-grow para `layoutGrow` | `layoutGrow` existe nos nós, mas HTML colado ou importado perde o `flex-grow` | ⬜ | P3 |
 | PAP-A-054 | Controle de `layoutGrow` no inspetor (UI) | Só dá para definir pelo MCP; o inspetor não tem controle. Design-first | ⬜ | P3 |
 | PAP-A-055 | O schema de nó do `apply_ops` lista `layoutPositioning`, `constraints` e `layoutGrow` | O schema de nó no contrato do `apply_ops` omite esses campos, então os agentes não os descobrem. Feito: o schema de nó do `create_nodes` e do `apply_ops` lista os três, com os mesmos enums e limites do `packages/core/src/schema.ts`; o `TestNodeSchemaListsLayoutChildFields` garante isso | ✅ | P2 |
-| PAP-A-056 | Passos do histórico limpos ao reimportar | Reimportar um documento deixa os passos gravados (autor, redo) do antigo. Causa (2026-11-28): `ImportDocument` com `replace` (`server/internal/server/store.go`) apaga `history` mas não `history_steps` | ⬜ | P3 |
+| PAP-A-056 | Passos do histórico limpos ao reimportar | Reimportar um documento deixa os passos gravados (autor, redo) do antigo. Causa (2026-11-28): `ImportDocument` com `replace` (`server/internal/server/store.go`) apaga `history` mas não `history_steps` | ⬜ | P1 |
 
 ## W. Desempenho do canvas e estabilização (2026-11-25)
 
@@ -520,7 +536,7 @@ O que o desenho do overview (`03-overview-claro.png` / `03-overview-escuro.png`)
 | PAP-A-089 | Remover o Chromium da imagem | Decisão do mantenedor (2026-11-27): o Chromium sai da imagem depois. Opções no [ADR 0012](adr/0012-render-no-servidor-sem-chromium.md) (aceito em 2026-11-30: opção C, sidecar Rust nativo). Ele é a maior parte do tamanho do `runtime` e a razão do `--no-sandbox`, do fecho de bibliotecas e das fontes. Precisa: `render_screenshot` e os caminhos HTML/DOM atendidos pelo renderizador Rust/WASM no servidor (inclusive texto, hoje desenhado pelo DOM), paridade com as capturas atuais, e então uma imagem só no lugar de `runtime` + `slim`. Até lá o build a frio segue em cerca de 280 s (o build release do `paprika-sync` domina) e as propostas `PAPRIKA_CHROMIUM_SANDBOX` e reaproveitar os artefatos do build do CI no job `docker` não são levadas adiante Feito (2026-12-01, [ADR 0012](adr/0012-render-no-servidor-sem-chromium.md) etapa 4): toda prancha de fixture marcou 0,997 ou mais contra o Chrome, o `paprika-render` desenha screenshots e exports raster, e a imagem é uma só, distroless e sem Chrome (`--target slim` monta a mesma); o que ele ainda não desenha vem em `warnings`, e fontes fora da Inter seguem no PAP-A-122 | ✅ | P2 |
 | PAP-A-090 | Botão de código no replay de construção (UI) | O app antigo tinha um botão que mostrava o JSX do frame que um agente estava construindo; o app novo não tem e não há prancha, então o teste E2E dele foi removido junto com o app antigo (a regra 8 do AGENTS proíbe mantê-lo como `it.fails`). Precisa: o desenho do botão e do painel, a implementação no `apps/web` e o teste E2E de volta (`build.e2e.test.ts`, por papel e nome) | ⬜ | P3 |
 | PAP-A-091 | Pendências de imagem e CI da reconstrução do Docker | Sobraram da reconstrução de 2026-11-27: os pacotes `apt` não têm versão fixa (DL3008 ignorado; `snapshot.ubuntu.com` com data fixa foi proposto e não testado); um subcomando `paprika health` poderia substituir o binário de healthcheck separado; o ganho a quente do cache de camadas `type=gha` nunca foi medido (medir num PR com dois envios) e o `docker-cache.yml` não tem agenda semanal para mantê-lo quente | ⬜ | P3 |
-| PAP-A-092 | Pendências do porte dos E2E | Sobraram do porte de 2026-11-27: um teste de ponto de caminho precisava de 150 ms de espera antes do Delete (o atalho agia num documento sem a inserção); a espera foi removida e o teste passou 3 de 3, mas a causa raiz não foi achada; o card do overview não tem contorno no hover (o antigo tinha; precisa do desenho); o `linkNested.test.ts` compila JSX com o esbuild que vem com o vite, que não é dependência declarada; o export HTML do Tailwind (CDN) só é coberto pelos goldens do Go, nunca aberto num navegador; WebGPU e modo time no navegador nunca foram exercitados no CI (o headless não tem GPU) | ⬜ | P3 |
+| PAP-A-092 | Pendências do porte dos E2E | Sobraram do porte de 2026-11-27: um teste de ponto de caminho precisava de 150 ms de espera antes do Delete (o atalho agia num documento sem a inserção); a espera foi removida e o teste passou 3 de 3, mas a causa raiz não foi achada; o card do overview não tem contorno no hover (o antigo tinha; precisa do desenho); o `linkNested.test.ts` compila JSX com o esbuild que vem com o vite, que não é dependência declarada; o export HTML do Tailwind (CDN) só é coberto pelos goldens do Go, nunca aberto num navegador; WebGPU e modo time no navegador nunca foram exercitados no CI (o headless não tem GPU) | ⬜ | P1 |
 
 ## Y. Pendências da reconciliação (2026-11-28)
 
@@ -569,7 +585,7 @@ Rodada do `pnpm test:gpu` na RTX 5090 do mantenedor (driver 595.99.02, Chrome 15
 
 | Ticket | Capacidade | Paprika hoje | Status | Pri. |
 |---|---|---|---|---|
-| PAP-A-105 | Paridade DOM × vello em zoom fracionário | A 180–195 % de zoom, traços internos de 1–2 px, formas rotacionadas e bordas fracionárias diferem em até 2,15 % dos pixels (0,9 % depois de um desfoque 3×3), igual no vello_cpu e na GPU: o Chrome alinha bordas a pixels do dispositivo sob a transformação de escala e o vello as cobre de forma analítica. O `wasm.e2e` só verifica perto de 100 %. Proposta: decidir que lado muda (alinhar no `displayList` ou aceitar e documentar) e então um caso do `wasm.e2e` em zoom fracionário | ⬜ | P2 |
+| PAP-A-105 | Paridade DOM × vello em zoom fracionário | A 180–195 % de zoom, traços internos de 1–2 px, formas rotacionadas e bordas fracionárias diferem em até 2,15 % dos pixels (0,9 % depois de um desfoque 3×3), igual no vello_cpu e na GPU: o Chrome alinha bordas a pixels do dispositivo sob a transformação de escala e o vello as cobre de forma analítica. O `wasm.e2e` só verifica perto de 100 %. Proposta: decidir que lado muda (alinhar no `displayList` ou aceitar e documentar) e então um caso do `wasm.e2e` em zoom fracionário | ⬜ | P1 |
 | PAP-A-106 | Paridade de GPU no CI | O `pnpm test:gpu` precisa de navegador com janela e adaptador WebGPU de hardware; os runners do GitHub não têm nenhum dos dois, então é manual. Proposta: um runner próprio com GPU (ou um runner de GPU na nuvem) que rode a suíte em mudanças em `crates/render`, no canvas de `apps/web` ou em `packages/core/src/displayList.ts` | ⬜ | P3 |
 
 ## AB. Pixel art e animação de sprites (2026-11-28)
@@ -748,3 +764,15 @@ Planejado com o mantenedor em 2026-12-06 ([ADR 0024](adr/0024-kit-animacao-pixel
 | PAP-A-193 | Interpolação de keyframes FK (`interpolate_rig`, Fatia 3) | `interpolateRigOps` (TS + Go com goldens) + ferramenta MCP `interpolate_rig` materializando em `rig.poses`: menor arco, curvas de *easing*, `loop`, `lockBones` (fixed-head), agnóstico de anatomia + orçamento `spriteRigInterpolateMs` (<1 ms / 10 ms) | ✅ | P2 |
 | PAP-A-194 | Filtro RotSprite e pós-composição no bake (Fatia 4) | `rig.rotationFilter: "nearest" \| "rotsprite"` opcional em `spriteRaster`/`frameComposer` ao vivo e `bake_rig` (Scale3x/AdvMAME3x com paridade ao vivo = assado em TS + Go + goldens), mais `cleanupOrphans`, `postOutline` (camada `"Outline"` no índice 0) e `smear` (camada `"Smear"` no topo) opcionais e não-destrutivos no `bake_rig` + orçamento `spriteRotSpriteFrameMs` (6 ms / 24 ms) | ✅ | P2 |
 | PAP-A-195 | Recuperação de grade e quantização conjunta na importação (`pixelate`, Fatia 5) | `pixelate` opcional (`auto_grid`, `k_centroid`, `pixeloe`, `cleanAlpha`, `maxColors`, `sharedPalette` em OKLab) em `import_sprite` (MCP, PNG/JPEG/WebP) e `POST /api/sprite/import?pixelate=...` (HTTP) via `server/internal/vision/pixelate.go` + orçamento `spritePixelateMs` (33 ms / 150 ms) | ✅ | P2 |
+
+## AM. Estabilização para a 1.0 (2026-12-09)
+
+Achados no levantamento do que não é feature, na `main` 7a631a1. A ordem do portão está na [ordem de prioridade](#ordem-de-prioridade-portão-da-10-2026-12-09); as linhas que ele puxa (PAP-A-105, PAP-A-056, PAP-A-092, PAP-A-177 e Q "Limpezas de contrato") subiram para P1.
+
+| Id | Item | Escopo | Status | Pri. |
+|---|---|---|---|---|
+| PAP-A-196 | Canvas acelerados divergem da referência em CPU | Desde o #475 a camada CPU usa `willReadFrequently` e virou referência exata; no corte da 0.7.0 o `pnpm test:gpu` deu 8 cenas `gpu-divergent` na `main` (18/18 com `init_cpu` sem a flag): os canvas acelerados perdem a última linha ou coluna e misturam cores em zoom alto. DOM × GPU não mudou. Hipótese: `sizeCanvas` em `apps/web/src/components/frontends/canvas/wasm/layer.ts` arredonda o tamanho. Falta: confirmar na máquina do mantenedor (Chrome com Vulkan), corrigir e deixar o `test:gpu` limpo (passo 4 do checklist de release) | ⬜ | P1 |
+| PAP-A-197 | Primeira configuração do login pela imagem Docker | `maybeClaimSetup` (`server/internal/server/login.go`) só reserva a primeira configuração para um navegador loopback; atrás do mapeamento de porta do Docker o servidor vê o endereço da bridge (172.x), então com `PAPRIKA_LOGIN=1` a configuração só funciona com rede do host. Falta: um caminho que valha com `PAPRIKA_BIND_INTERNAL=1` sem abrir a configuração para a rede (por exemplo um link de uso único no log, como o `?token=`), teste e a doc do Docker | ⬜ | P1 |
+| PAP-A-198 | E2E instáveis | `wasm.e2e.test.ts` falhou duas vezes na CI e passou ao reexecutar sem mudança de código (o resto das pontas soltas do porte está no PAP-A-092: a espera de 150 ms antes do Delete, `esbuild` não declarado). Falta: a causa, a correção e N execuções limpas na CI | ⬜ | P1 |
+| PAP-A-199 | Desligar ou remapear os atalhos de uma letra | Limitação conhecida 1 do [ACCESSIBILITY.md](../ACCESSIBILITY.md) (WCAG 2.1.4, a meta AA declarada). Prancha antes; atualizar as duas versões do ACCESSIBILITY.md na entrega | ⬜ | P1 |
+| PAP-A-200 | Imagem arm64 | [Docker](docker.md): os estágios Rust e o download do `wasm-bindgen` estão fixos em x86_64, então a imagem publicada é só amd64. Falta: build multi-arch no `release-image.yml`, o smoke em arm64 e a doc | ⬜ | P1 |
