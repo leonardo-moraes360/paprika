@@ -148,7 +148,7 @@ describe("loading and the backend", () => {
     const { viewport, world } = mount();
     await elapse();
     const canvas = layer(viewport)!;
-    expect([canvas.width, canvas.height]).toEqual([1002, 802]);
+    expect([canvas.width, canvas.height]).toEqual([1000, 800]);
     expect(canvas.parentElement!.nextElementSibling).toBe(world);
     expect(canvas.className).toContain("pointer-events-none");
   });
@@ -535,8 +535,8 @@ describe("the scene follows the page", () => {
     const rect = viewport.getBoundingClientRect.bind(viewport);
     viewport.getBoundingClientRect = () => ({ ...rect(), width: 640, height: 480, right: 640, bottom: 480 }) as DOMRect;
     for (const o of watching) o.callback([], {} as ResizeObserver);
-    expect([canvas.width, canvas.height]).toEqual([642, 482]);
-    expect(r.resizes.at(-1)).toEqual([642, 482]);
+    expect([canvas.width, canvas.height]).toEqual([640, 480]);
+    expect(r.resizes.at(-1)).toEqual([640, 480]);
     expect(r.renders.length).toBeGreaterThan(drawn);
   });
 
@@ -548,13 +548,13 @@ describe("the scene follows the page", () => {
     const rect = viewport.getBoundingClientRect.bind(viewport);
     viewport.getBoundingClientRect = () => ({ ...rect(), left: 284.5, x: 284.5, top: 40.25, y: 40.25, width: 709.75, height: 752.5, right: 994.25, bottom: 792.75 }) as DOMRect;
     for (const o of observers.filter((o) => o.target === viewport)) o.callback([], {} as ResizeObserver);
-    // Device pixels 284..995 and 40..793 and one more on every side: one canvas pixel per device pixel, its edge clipped away.
-    expect([canvas.width, canvas.height]).toEqual([713, 755]);
-    expect([canvas.style.left, canvas.style.top, canvas.style.width, canvas.style.height]).toEqual(["-1.5px", "-1.25px", "713px", "755px"]);
+    // Device pixels 284..995 and 40..793: the canvas spans every pixel the viewport touches, one canvas pixel per device pixel.
+    expect([canvas.width, canvas.height]).toEqual([711, 753]);
+    expect([canvas.style.left, canvas.style.top, canvas.style.width, canvas.style.height]).toEqual(["-0.5px", "-0.25px", "711px", "753px"]);
     const camera = /translate\(([-\d.e]+)px, ([-\d.e]+)px\)/.exec(world.style.transform)!;
     const [tx, ty] = r.renders.at(-1)!;
-    expect(tx - Number(camera[1])).toBeCloseTo(1.5);
-    expect(ty - Number(camera[2])).toBeCloseTo(1.25);
+    expect(tx - Number(camera[1])).toBeCloseTo(0.5);
+    expect(ty - Number(camera[2])).toBeCloseTo(0.25);
   });
 });
 

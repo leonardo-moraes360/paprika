@@ -44,8 +44,6 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const SPARE_IMAGES = 32;
 
-const BLEED = 1;
-
 /**
  * The WASM layer of ONE canvas: a renderer (vello on WebGPU, or on the CPU) that paints the nodes `displayList` hands it on a
  * `<canvas>` under the DOM, which keeps the rest (and an image until its picture is decoded), selection and hit testing. It lives outside React: the camera draws it
@@ -122,16 +120,16 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     rt.store.actions.setPainted(NO_PAINTED);
   };
 
-  /** How far the viewport's top-left corner lies past the canvas's first pixel, in device pixels (BLEED ≤ x, y < BLEED + 1). */
+  /** How far the viewport's top-left corner lies past the device pixel the canvas starts on, in device pixels (0 ≤ x, y < 1). */
   let offset = { x: 0, y: 0 };
   let placed = "";
 
   /**
-   * The canvas covers the viewport with whole device pixels, one canvas pixel per device pixel, and BLEED more on every side,
-   * which the viewport clips. Aligned, it is never resampled (a viewport at a fractional position or size would stretch it).
-   * The bleed keeps the canvas's own edge out of sight: Chrome draws the edge column of an accelerated canvas (WebGPU, or a 2D
-   * canvas on the GPU) as a copy of the next one, which `pnpm test:gpu` saw as a first column that differed from the DOM.
-   * The scene is drawn `offset` device pixels further, so it stays where the DOM puts it.
+   * The canvas covers the viewport with whole device pixels: it starts on the device pixel under the viewport's top-left corner
+   * and ends on the one past its bottom-right corner, one canvas pixel per device pixel. A viewport at a fractional position or
+   * size (a panel of 284.5 px) would otherwise stretch the canvas over it, and the compositor resamples it: a software canvas
+   * blends the edge pixels and an accelerated one snaps them, so the first column and the last row came out differently on each
+   * backend, and neither matched the DOM. The scene is drawn `offset` device pixels further, so it stays where the DOM puts it.
    * Returns whether the pixel size changed (a resize clears a canvas: draw again at once).
    */
   const sizeCanvas = (): boolean => {
@@ -142,10 +140,10 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     const grid = (v: number) => Math.round(v * 1024) / 1024;
     const left = grid(rect.left * k);
     const top = grid(rect.top * k);
-    const x0 = Math.floor(left) - BLEED;
-    const y0 = Math.floor(top) - BLEED;
-    const width = Math.max(1, Math.ceil(grid((rect.left + rect.width) * k)) + BLEED - x0);
-    const height = Math.max(1, Math.ceil(grid((rect.top + rect.height) * k)) + BLEED - y0);
+    const x0 = Math.floor(left);
+    const y0 = Math.floor(top);
+    const width = Math.max(1, Math.ceil(grid((rect.left + rect.width) * k)) - x0);
+    const height = Math.max(1, Math.ceil(grid((rect.top + rect.height) * k)) - y0);
     offset = { x: left - x0, y: top - y0 };
     const place = `${offset.x},${offset.y},${width},${height},${k}`;
     if (place !== placed) {
