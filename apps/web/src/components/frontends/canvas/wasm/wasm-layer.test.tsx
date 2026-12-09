@@ -539,6 +539,23 @@ describe("the scene follows the page", () => {
     expect(r.resizes.at(-1)).toEqual([640, 480]);
     expect(r.renders.length).toBeGreaterThan(drawn);
   });
+
+  it("a viewport at a fractional position gets a canvas on whole device pixels, and the scene moves by the same fraction", async () => {
+    const { viewport, world } = mount();
+    await elapse();
+    const canvas = layer(viewport)!;
+    const r = fakeWasm.last!;
+    const rect = viewport.getBoundingClientRect.bind(viewport);
+    viewport.getBoundingClientRect = () => ({ ...rect(), left: 284.5, x: 284.5, top: 40.25, y: 40.25, width: 709.75, height: 752.5, right: 994.25, bottom: 792.75 }) as DOMRect;
+    for (const o of observers.filter((o) => o.target === viewport)) o.callback([], {} as ResizeObserver);
+    // Device pixels 284..995 and 40..793: the canvas spans every pixel the viewport touches, one canvas pixel per device pixel.
+    expect([canvas.width, canvas.height]).toEqual([711, 753]);
+    expect([canvas.style.left, canvas.style.top, canvas.style.width, canvas.style.height]).toEqual(["-0.5px", "-0.25px", "711px", "753px"]);
+    const camera = /translate\(([-\d.e]+)px, ([-\d.e]+)px\)/.exec(world.style.transform)!;
+    const [tx, ty] = r.renders.at(-1)!;
+    expect(tx - Number(camera[1])).toBeCloseTo(0.5);
+    expect(ty - Number(camera[2])).toBeCloseTo(0.25);
+  });
 });
 
 describe("what a gesture shows", () => {

@@ -120,14 +120,42 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     rt.store.actions.setPainted(NO_PAINTED);
   };
 
-  /** The canvas takes the pixel size of the viewport. Returns whether it changed (a resize clears a canvas: draw again at once). */
+  /** How far the viewport's top-left corner lies past the device pixel the canvas starts on, in device pixels (0 ≤ x, y < 1). */
+  let offset = { x: 0, y: 0 };
+  let placed = "";
+
+  /**
+   * The canvas covers the viewport with whole device pixels: it starts on the device pixel under the viewport's top-left corner
+   * and ends on the one past its bottom-right corner, one canvas pixel per device pixel. A viewport at a fractional position or
+   * size (a panel of 284.5 px) would otherwise stretch the canvas over it, and the compositor resamples it: a software canvas
+   * blends the edge pixels and an accelerated one snaps them, so the first column and the last row came out differently on each
+   * backend, and neither matched the DOM. The scene is drawn `offset` device pixels further, so it stays where the DOM puts it.
+   * Returns whether the pixel size changed (a resize clears a canvas: draw again at once).
+   */
   const sizeCanvas = (): boolean => {
     const vp = rt.viewport();
     if (!canvas || !vp) return false;
     const rect = vp.getBoundingClientRect();
     const k = dpr();
-    const width = Math.max(1, Math.round(rect.width * k));
-    const height = Math.max(1, Math.round(rect.height * k));
+    const grid = (v: number) => Math.round(v * 1024) / 1024;
+    const left = grid(rect.left * k);
+    const top = grid(rect.top * k);
+    const x0 = Math.floor(left);
+    const y0 = Math.floor(top);
+    const width = Math.max(1, Math.ceil(grid((rect.left + rect.width) * k)) - x0);
+    const height = Math.max(1, Math.ceil(grid((rect.top + rect.height) * k)) - y0);
+    offset = { x: left - x0, y: top - y0 };
+    const place = `${offset.x},${offset.y},${width},${height},${k}`;
+    if (place !== placed) {
+      placed = place;
+      const s = canvas.style;
+      s.left = `${-offset.x / k}px`;
+      s.top = `${-offset.y / k}px`;
+      s.right = "auto";
+      s.bottom = "auto";
+      s.width = `${width / k}px`;
+      s.height = `${height / k}px`;
+    }
     if (width === canvas.width && height === canvas.height) return false;
     canvas.width = width;
     canvas.height = height;
@@ -236,7 +264,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     const v = rt.view.get();
     const k = dpr();
     try {
-      r.render(v.x * k, v.y * k, v.zoom * k);
+      r.render(v.x * k + offset.x, v.y * k + offset.y, v.zoom * k);
       if (r.backend === "webgpu") {
         // The device may be lost after the call returned; the layer finds out here and gives the nodes back.
         void r.finish().then(
