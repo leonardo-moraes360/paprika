@@ -1512,3 +1512,10 @@ Tarefa: criar uma biblioteca com as três páginas do workspace `Paprika` (`ybtt
 
 - Funcionou: um move que falha não deixa biblioteca para trás e não mexe no workspace (`list_libraries` e o hash dos nós ficaram iguais).
 - Corrigido na mesma branch: #348 (o `buildTree` deixa de fora os campos que um grupo ou conector deriva) e #349 (o conteúdo de slot fora de um componente entra no snapshot da biblioteca, na página Components do move e nas cópias vinculadas, antes das cópias que o usam).
+
+Depois da correção (mesmo dia, build local do PR #510): o move funcionou (biblioteca `Paprika · Componentes`, 308 componentes, 4959 instâncias reapontadas), mas apagar as três páginas de origem foi recusado: 1298 instâncias de outras páginas preenchem slots com 229 nós "Peça" guardados nelas, que o move não toca. Eles foram para uma página nova, `Peças de slot`, e as páginas foram apagadas num só lote.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 351 | Apagar as páginas de origem depois de um move | O `create_library` move os componentes mas deixa nas páginas de origem o conteúdo de slot que as instâncias do próprio workspace usam, então o `delete_nodes` nelas falha na primeira referência de slot de fora, um nó por vez | O move informar as referências de slot de fora para suas páginas (ou oferecer levar esse conteúdo para uma página que fica), para "mover e apagar as páginas" ser duas chamadas | P2 |
+| 352 | Achar todo nó que aponta para uma subárvore | Nenhuma ferramenta lista quais instâncias apontam para dentro de uma página via `slots`; precisou do outline, 7 chamadas de `get_nodes` com 200 ids (cada uma acima do limite do resultado) e um script | Um filtro no `find_nodes` como `slotRefsInto: <id>`, ou `delete_nodes` com `dryRun` listando todos os bloqueios | P2 |

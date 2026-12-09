@@ -1510,3 +1510,10 @@ Task: make one library from the three pages of the `Paprika` workspace (`ybtt2h8
 
 - Fine: a failed move leaves no library behind and does not touch the workspace (`list_libraries` and the node hash were unchanged).
 - Fixed in the same branch: #348 (`buildTree` leaves out the fields a group or connector derives) and #349 (slot content outside a component goes into the library snapshot, the move's Components page and the linked copies, ordered before the copies that use it).
+
+Follow-up after the fix (same day, local build of PR #510): the move worked (library `Paprika · Componentes`, 308 components, 4959 instances retargeted), but deleting the three source pages was refused: 1298 instances on other pages fill slots with 229 "Peça" nodes kept on those pages, which the move does not touch. They were moved to a new `Peças de slot` page and the pages were deleted in one batch.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 351 | Delete the source pages after a move | `create_library` moves the components but leaves the slot content the workspace's own instances use on the source pages, so `delete_nodes` on them fails at the first outside slot reference, one node at a time | Have the move report the outside slot references to its pages (or offer to relocate that content to a kept page), so "move, then delete the pages" is two calls | P2 |
+| 352 | Find every node that references a subtree | No tool lists which instances point into a page through `slots`; it took the outline, 7 `get_nodes` calls of 200 ids (each over the result limit) and a script | A `find_nodes` filter such as `slotRefsInto: <id>`, or `delete_nodes` with `dryRun` listing every blocker | P2 |
