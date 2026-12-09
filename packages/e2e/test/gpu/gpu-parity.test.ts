@@ -85,9 +85,21 @@ interface Row {
   files: Record<"dom" | "cpu" | "gpu" | "domGpu" | "cpuGpu", string>;
 }
 
-/** The viewport without what floats over it and without the selection and hover overlays, which no renderer paints. */
-const viewportShot = (page: Page) =>
-  page.getByTestId("viewport").screenshot({ style: `${HIDE_FLOATING} [data-testid="canvas-overlays"], [role="tooltip"] { visibility: hidden !important; }` });
+/**
+ * The viewport without what floats over it and without the selection and hover overlays, which no renderer paints, cut to the
+ * window: a headed Chrome can lay the page out a fraction of a pixel taller than its window (`visualViewport.height` 800.43 for
+ * 800), and the row past the window is painted by a software layer but not by a composited one.
+ */
+async function viewportShot(page: Page): Promise<Buffer> {
+  const style = `${HIDE_FLOATING} [data-testid="canvas-overlays"], [role="tooltip"] { visibility: hidden !important; }`;
+  const clip = await page.getByTestId("viewport").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const x = Math.floor(r.left + 1e-3);
+    const y = Math.floor(r.top + 1e-3);
+    return { x, y, width: Math.ceil(r.right - 1e-3) - x, height: Math.min(Math.ceil(r.bottom - 1e-3), window.innerHeight) - y };
+  });
+  return page.screenshot({ clip, style });
+}
 
 function browserPath(): string | undefined {
   if (process.env.PAPRIKA_CHROMIUM) return process.env.PAPRIKA_CHROMIUM;
