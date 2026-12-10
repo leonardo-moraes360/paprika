@@ -13,8 +13,14 @@
 
 [![Latest release](https://img.shields.io/github/v/release/leonardo-moraes360/paprika?sort=semver&label=release)](https://github.com/leonardo-moraes360/paprika/releases/latest)
 [![MIT license](https://img.shields.io/github/license/leonardo-moraes360/paprika)](LICENSE)
+<br>
 [![Go version](https://img.shields.io/github/go-mod/go-version/leonardo-moraes360/paprika?filename=server%2Fgo.mod&logo=go&logoColor=white)](server/go.mod)
+[![TypeScript version](https://img.shields.io/github/package-json/dependency-version/leonardo-moraes360/paprika/dev/typescript?logo=typescript&logoColor=white)](package.json)
+[![Rust version](https://img.shields.io/badge/rust-1.100%20%C2%B7%20edition%202024-CE422B?logo=rust&logoColor=white)](Dockerfile)
+<br>
 [![Docker image on GHCR](https://img.shields.io/badge/ghcr.io-leonardo--moraes360%2Fpaprika-2496ED?logo=docker&logoColor=white)](https://github.com/leonardo-moraes360/paprika/pkgs/container/paprika)
+[![Docker Hub image](https://img.shields.io/docker/v/leogm360work/paprika?sort=semver&logo=docker&logoColor=white&label=docker%20hub)](https://hub.docker.com/r/leogm360work/paprika)
+[![Docker Hub pulls](https://img.shields.io/docker/pulls/leogm360work/paprika?logo=docker&logoColor=white)](https://hub.docker.com/r/leogm360work/paprika)
 <br>
 [![CodeQL and govulncheck on main](https://img.shields.io/github/actions/workflow/status/leonardo-moraes360/paprika/main-health.yml?branch=main&label=CodeQL%20%C2%B7%20govulncheck&logo=github)](https://github.com/leonardo-moraes360/paprika/actions/workflows/main-health.yml)
 [![SonarCloud quality gate](https://img.shields.io/sonar/quality_gate/leonardo-moraes360_paprika?server=https%3A%2F%2Fsonarcloud.io&logo=sonarcloud)](https://sonarcloud.io/summary/new_code?id=leonardo-moraes360_paprika)
