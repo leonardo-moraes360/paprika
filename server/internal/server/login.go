@@ -13,6 +13,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -144,6 +145,7 @@ type login struct {
 	encrypted bool
 	migrating bool
 	claim     *setupClaim
+	link      *setupLink
 	pending   *pendingSetup
 	sessions  map[[32]byte]*session
 	tries     map[string]*attempts
@@ -151,6 +153,7 @@ type login struct {
 	totpDraft []byte
 	argon2    chan struct{}
 	desktop   *desktop
+	docker    bool
 }
 
 func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(string)) *login {
@@ -176,6 +179,7 @@ func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(str
 		tries:    map[string]*attempts{},
 		argon2:   make(chan struct{}, concurrentArgon2),
 		desktop:  newDesktop(opts.Desktop),
+		docker:   os.Getenv("PAPRIKA_INSTALL") == "docker",
 	}
 	if store != nil {
 		l.store.Store(store)
@@ -309,7 +313,7 @@ func (l *login) check(w http.ResponseWriter, r *http.Request) bool {
 	p := r.URL.Path
 	if !isAPIPath(p) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			if l.desktopLink(w, r) {
+			if l.desktopLink(w, r) || l.setupLinkVisit(w, r) {
 				return false
 			}
 			l.maybeClaimSetup(w, r)
@@ -534,6 +538,7 @@ func (l *login) stateBody(r *http.Request) *jsonv.Object {
 		setup.Set("pending", l.pending != nil && mine && l.pending.owner == owner)
 		setup.Set("minPassword", float64(keystore.MinPassword))
 		setup.Set("plainDatabase", l.encrypt != nil && !l.encrypted)
+		setup.Set("docker", l.docker)
 		body.Set("setup", setup)
 	}
 	if st == StateUnlocked && l.personLocked(r) {
@@ -605,6 +610,7 @@ func (l *login) routes(r gin.IRoutes) {
 	r.Any("/api/auth/encrypt", l.handleEncrypt)
 	l.twoFactorRoutes(r)
 	l.desktopRoutes(r)
+	l.setupLinkRoutes(r)
 	r.Any("/api/auth/plain-copy/delete", l.handleDeletePlainCopy)
 	l.agentRoutes(r)
 	l.sessionRoutes(r)

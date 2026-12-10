@@ -186,5 +186,9 @@
 --team-no-relay	-	bool	"false"
 --token-stdin	-	bool	"false"
 --web	-	string	""
+[paprika setup-link]
+--help	-h	bool	"false"
+--open	-	string	""
+--port	-p	int	"4777"
 [paprika version]
 --help	-h	bool	"false"

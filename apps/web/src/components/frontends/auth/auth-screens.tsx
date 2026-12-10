@@ -273,10 +273,38 @@ export function RecoveryScreen({ minPassword, onSubmit, onBack, now }: RecoveryS
   );
 }
 
-export function SetupBusyScreen({ from, startedAt, expiresAt }: SetupBusyScreenProps) {
+export const dockerSetupCommand = "docker compose exec paprika /app/paprika setup-link";
+export const localSetupCommand = "paprika setup-link";
+
+function SetupCommand({ label, command }: { label: string; command: string }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs font-semibold text-fg">{label}</span>
+        <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-line bg-surface p-3 font-mono text-[11px] leading-normal text-fg">{command}</pre>
+      </div>
+      <Button variant="secondary" className="w-full" onClick={async () => setCopied(await copyText(command))}>
+        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        {copied ? t("frontends.auth.codes.copied") : t("frontends.auth.busy.copy")}
+      </Button>
+    </div>
+  );
+}
+
+export function SetupBusyScreen({ from, startedAt, expiresAt, docker }: SetupBusyScreenProps) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const language = i18n.resolvedLanguage;
+  if (!from && docker) {
+    return (
+      <AuthPage labelledBy={id} title={t("frontends.auth.busy.dockerTitle")} intro={t("frontends.auth.busy.dockerIntro")}>
+        <SetupCommand label={t("frontends.auth.busy.dockerCommand")} command={dockerSetupCommand} />
+        <p className="text-sm leading-[1.45] text-muted">{t("frontends.auth.busy.linkNote")}</p>
+      </AuthPage>
+    );
+  }
   return (
     <AuthPage
       labelledBy={id}
@@ -284,6 +312,7 @@ export function SetupBusyScreen({ from, startedAt, expiresAt }: SetupBusyScreenP
       intro={from ? t("frontends.auth.busy.intro", { time: clock(startedAt, language), from }) : t("frontends.auth.busy.localIntro")}
     >
       {from && expiresAt ? <ClaimLine>{t("frontends.auth.busy.deadline", { time: clock(expiresAt, language) })}</ClaimLine> : null}
+      {from ? null : <SetupCommand label={t("frontends.auth.busy.localCommand")} command={localSetupCommand} />}
       <p className="text-sm leading-[1.45] text-muted">{t("frontends.auth.restartHelp")}</p>
     </AuthPage>
   );

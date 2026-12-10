@@ -1517,3 +1517,15 @@ Follow-up after the fix (same day, local build of PR #510): the move worked (lib
 |---|--------|---------------|----------|------|
 | 351 | Delete the source pages after a move | `create_library` moves the components but leaves the slot content the workspace's own instances use on the source pages, so `delete_nodes` on them fails at the first outside slot reference, one node at a time | Have the move report the outside slot references to its pages (or offer to relocate that content to a kept page), so "move, then delete the pages" is two calls | P2 |
 | 352 | Find every node that references a subtree | No tool lists which instances point into a page through `slots`; it took the outline, 7 `get_nodes` calls of 200 ids (each over the result limit) and a script | A `find_nodes` filter such as `slotRefsInto: <id>`, or `delete_nodes` with `dryRun` listing every blocker | P2 |
+
+
+## 2026-12-10 · Board for the first login setup through Docker (local Paprika 0.8.0 over MCP, login on)
+
+Task: draw the board "Login · link de configuração" (PAP-A-197) with `docs/en-US/design/draw-setup-link.mjs` in the `Paprika` workspace (`ybtt2h84fl`).
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 353 | Write anything to a workspace that holds one broken slot | `create_page` with only `{name}` failed with `instance "vo13tuwpgi-…": slot node "spr-d-…" does not exist`: 50 "Seção · ação" instances kept an `icone` slot pointing at nodes gone since the move to the library (see #349–#351), and every write validates the whole document, so the board could not be drawn until the owner agreed to clear those slots (`update_nodes` with `"slots.icone": null`, one undo step) | Validate only what an op touches, and treat a slot pointing at a missing node as empty when rendering, so an old dangling reference never blocks unrelated writes (PAP-A-203) | P1 |
+| 354 | Find every broken slot at once | `update_nodes` on the first instance named the light-theme twin, then a third: one blocker per call. It took `find_nodes` over 432 instances plus `get_nodes` to list the 50 | Report every dangling slot reference in one error (or in `lint_design`), with the instance ids | P2 |
+
+- Fine: once the slots were cleared, one run drew both themes and `lint_design` found no errors.

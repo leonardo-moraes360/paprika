@@ -137,6 +137,17 @@ curl -s http://127.0.0.1:4777/api/backup/status
 
 Formato, retenção, as variáveis do S3 e as conferências estão no [README do servidor](../../server/README.pt-BR.md#backups).
 
+### Primeira configuração com login
+
+Com o login ligado (`PAPRIKA_LOGIN=1`), a primeira configuração fica reservada para um navegador no mesmo computador do servidor. Atrás do mapeamento de porta do Docker o servidor vê o seu navegador vindo da bridge (`172.x`), não do loopback, então a página pede para configurar pelo terminal. Peça ao container um link de uso único e abra:
+
+```sh
+docker compose exec paprika /app/paprika setup-link
+# ou: docker exec <container> /app/paprika setup-link
+```
+
+O comando fala com o servidor pelo loopback do próprio container, então só quem consegue rodar comandos no container recebe um link. O link funciona uma vez e vale 10 minutos, pedir outro cancela o anterior, e nada secreto vai para o log. Ao abrir, a configuração fica reservada para aquele navegador pelos 30 minutos de sempre. Com outra porta no host, passe `--open http://localhost:<porta>` para o link impresso apontar para ela.
+
 ### Subir sozinho com login
 
 Com o login ligado, um contêiner reiniciado sobe travado até alguém digitar a senha. Para um servidor que precisa voltar sozinho, grave um arquivo de chave uma vez, depois da primeira configuração no navegador, numa pasta fora do volume que pertença ao usuário do contêiner, e monte-o só para leitura:

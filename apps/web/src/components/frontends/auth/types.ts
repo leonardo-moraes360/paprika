@@ -52,6 +52,8 @@ export type SetupBusyScreenProps = {
   from?: string;
   startedAt?: string;
   expiresAt?: string;
+  /** The server runs in the Docker image: the setup link comes from `docker compose exec`. */
+  docker?: boolean;
 };
 
 export type SetupExpiredScreenProps = {
