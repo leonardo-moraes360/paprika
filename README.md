@@ -11,6 +11,14 @@
 
 <div align="center">
 
+[![Latest release](https://img.shields.io/github/v/release/leonardo-moraes360/paprika?sort=semver&label=release)](https://github.com/leonardo-moraes360/paprika/releases/latest)
+[![MIT license](https://img.shields.io/github/license/leonardo-moraes360/paprika)](LICENSE)
+[![Go version](https://img.shields.io/github/go-mod/go-version/leonardo-moraes360/paprika?filename=server%2Fgo.mod&logo=go&logoColor=white)](server/go.mod)
+[![Docker image on GHCR](https://img.shields.io/badge/ghcr.io-leonardo--moraes360%2Fpaprika-2496ED?logo=docker&logoColor=white)](https://github.com/leonardo-moraes360/paprika/pkgs/container/paprika)
+<br>
+[![CodeQL and govulncheck on main](https://img.shields.io/github/actions/workflow/status/leonardo-moraes360/paprika/main-health.yml?branch=main&label=CodeQL%20%C2%B7%20govulncheck&logo=github)](https://github.com/leonardo-moraes360/paprika/actions/workflows/main-health.yml)
+[![SonarCloud quality gate](https://img.shields.io/sonar/quality_gate/leonardo-moraes360_paprika?server=https%3A%2F%2Fsonarcloud.io&logo=sonarcloud)](https://sonarcloud.io/summary/new_code?id=leonardo-moraes360_paprika)
+<br>
 [![M8ven Score](https://m8ven.ai/badge/mcp/leonardo-moraes360-paprika-9m2u9f)](https://m8ven.ai/mcp/leonardo-moraes360-paprika-9m2u9f?s=readme)
 [![Paprika MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/leonardo-moraes360/paprika/badges/score.svg)](https://glama.ai/mcp/servers/leonardo-moraes360/paprika)
 
