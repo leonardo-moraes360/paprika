@@ -61,12 +61,6 @@ func jsonResult(v any) ToolResult {
 	return res
 }
 
-func jsonShown(structured *jsonv.Object, shown any) ToolResult {
-	res := textResult(jsonv.Stringify(jsonv.FromGo(shown), "  "))
-	res.Set("structuredContent", structured)
-	return res
-}
-
 func nodeDim(n *jsonv.Object, key string) any {
 	v, ok := n.Get(key)
 	if !ok || v == nil {
@@ -431,9 +425,8 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			structured := jsonv.NewObject("nodes", out)
 			if len(missing) > 0 {
 				structured.Set("missing", missing)
-				return jsonShown(structured, jsonv.NewObject("nodes", out, "missing", missing)), nil
 			}
-			return jsonShown(structured, out), nil
+			return jsonResult(structured), nil
 		})
 
 	add("find_nodes", z.Object(
@@ -1684,8 +1677,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if err != nil {
 			return nil, wsErr(a.Str("workspaceId"), err)
 		}
-		shown := jsonv.FromGo(v.Entries)
-		return jsonShown(jsonv.NewObject("entries", shown, "redo", jsonv.FromGo(v.Redo), "steps", jsonv.FromGo(v.Steps), "canUndo", v.CanUndo, "canRedo", v.CanRedo), shown), nil
+		return jsonResult(jsonv.NewObject("entries", jsonv.FromGo(v.Entries), "redo", jsonv.FromGo(v.Redo), "steps", jsonv.FromGo(v.Steps), "canUndo", v.CanUndo, "canRedo", v.CanRedo)), nil
 	})
 
 	add("list_workspaces", z.Object(
@@ -1899,7 +1891,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if err != nil {
 			return nil, err
 		}
-		return jsonShown(jsonv.NewObject("entries", jsonv.FromGo(entries)), jsonv.FromGo(entries)), nil
+		return jsonResult(jsonv.NewObject("entries", jsonv.FromGo(entries))), nil
 	})
 
 	add("set_workspace_cover", z.Object(

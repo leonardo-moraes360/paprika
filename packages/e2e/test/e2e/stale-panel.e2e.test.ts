@@ -27,7 +27,7 @@ describe.skipIf(!existsSync(webDist))("E2E: o painel nunca grava por cima de uma
 
   const node = async (id: string): Promise<Bag> => {
     const r = (await agent.callTool({ name: "get_nodes", arguments: { ids: [id] } })) as { content: { text: string }[] };
-    return JSON.parse(r.content[0]!.text)[0] as Bag;
+    return JSON.parse(r.content[0]!.text).nodes[0] as Bag;
   };
   const update = (id: string, props: Bag) => callTool(agent, "update_nodes", { updates: [{ id, props }] });
   const staleToast = () => page.locator('[data-slot="toast"]').filter({ hasText: STALE_TOAST });

@@ -5880,7 +5880,7 @@
     {
       "name": "get_history",
       "title": "History",
-      "description": "Latest transactions (author, label, time, number of ops). Shows what the human changed on the canvas. Also returns the redo stack (redo: same shape as entries, the last item is the one redo would reapply), canUndo and canRedo, and steps: the most recent undo and redo steps (kind \"undo\" or \"redo\", actor who triggered it (\"user\" for the canvas, the agent name over MCP), at, and the label of the transaction it moved), oldest first, kept in the database across restarts. Use steps to find out who undid a write that vanished. The text result is the entries array; structuredContent is { entries, redo, steps, canUndo, canRedo }.",
+      "description": "Latest transactions (author, label, time, number of ops). Shows what the human changed on the canvas. Also returns the redo stack (redo: same shape as entries, the last item is the one redo would reapply), canUndo and canRedo, and steps: the most recent undo and redo steps (kind \"undo\" or \"redo\", actor who triggered it (\"user\" for the canvas, the agent name over MCP), at, and the label of the transaction it moved), oldest first, kept in the database across restarts. Use steps to find out who undid a write that vanished. The text result and structuredContent are the same object: { entries, redo, steps, canUndo, canRedo }.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
