@@ -19,6 +19,8 @@ export const PLAN_KEYS = [
   "go",
   "rust",
   "sync",
+  "team_browser",
+  "gpu_browser",
   "codeql",
   "codeql_matrix",
   "docker",
@@ -52,9 +54,18 @@ export function planFor(files, { ciFull = false } = {}) {
   if (core || e2e || app || go) suites.push({ suite: "e2e" });
   if (core || e2e || go) suites.push({ suite: "api" });
 
+  // The app in team mode, two servers with their sidecars: what the team panel, the Go team service or the sidecar touch.
+  const teamBrowser = sync || app || core || area(/^packages\/e2e\/test\/(team\/|harness\.ts$)/);
+  // DOM × WASM on WebGPU (SwiftShader): only what paints the GPU layer, since a run takes about half an hour.
+  const gpuBrowser =
+    wasm ||
+    area(/^packages\/core\/src\/(displayList|style)\.ts$/) ||
+    area(/^apps\/web\/src\/(components\/frontends\/canvas\/wasm\/|wasm\/|editor\/wasm-module\.ts$)/) ||
+    area(/^packages\/e2e\/test\/gpu\//);
+
   const ts = core || e2e || app;
   const golden = core || go;
-  const build = ts || go || unit.length > 0 || suites.length > 0;
+  const build = ts || go || unit.length > 0 || suites.length > 0 || teamBrowser || gpuBrowser;
 
   const codeql = [];
   if (actions) codeql.push("actions");
@@ -78,6 +89,8 @@ export function planFor(files, { ciFull = false } = {}) {
     go,
     rust,
     sync,
+    team_browser: teamBrowser,
+    gpu_browser: gpuBrowser,
     codeql: codeql.length > 0,
     codeql_matrix: JSON.stringify(codeql),
     docker,
