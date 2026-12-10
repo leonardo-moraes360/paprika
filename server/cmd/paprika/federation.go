@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/ed25519"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -18,7 +17,6 @@ import (
 
 	"github.com/leonardo-moraes360/paprika/server/internal/federation/ap"
 	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
 	"github.com/leonardo-moraes360/paprika/server/internal/server"
 )
 
@@ -385,14 +383,7 @@ func (r *serverRun) federationSource() *server.FederationSource {
 			}
 			return db
 		},
-		Publisher: func() (ed25519.PrivateKey, []libpkg.Rotation, error) {
-			key, _, err := libpkg.LoadOrCreateKey(r.dbPath + libpkg.KeySuffix)
-			if err != nil {
-				return nil, nil, err
-			}
-			rs, err := libpkg.LoadRotations(r.dbPath + libpkg.KeySuffix)
-			return key, rs, err
-		},
+		Publisher: r.publisherKey,
 	}
 }
 

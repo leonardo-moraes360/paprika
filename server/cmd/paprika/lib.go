@@ -2,16 +2,20 @@ package main
 
 import (
 	"crypto/ed25519"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
 
+	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
 	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
 	"github.com/leonardo-moraes360/paprika/server/internal/server"
+	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
 )
 
 type libExportOptions struct {
@@ -55,8 +59,8 @@ func newLibExportCmd(h handlers) *cobra.Command {
 		Short: "Exporta uma versão publicada como pacote assinado",
 		Long: "Exporta uma versão publicada da biblioteca (a mais recente, sem --version) como pacote " + libpkg.Format + ":\n" +
 			"um zip com o manifesto, a assinatura ed25519 do publicador e o snapshot da versão.\n" +
-			"Na primeira vez cria a chave de publicador em <db>" + libpkg.KeySuffix + " (0600): quem importar\n" +
-			"seus pacotes reconhece você por ela, então guarde uma cópia fora deste computador.",
+			"Na primeira vez cria a chave de publicador em <db>" + libpkg.KeySuffix + " (0600); com login ela fica no\n" +
+			"chaveiro e o comando pede a senha. Quem importar seus pacotes reconhece você por ela, e todo backup a leva.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) != 1 {
 				return usageError{message: "uso: paprika lib export ID_DA_BIBLIOTECA [-o ARQUIVO" + libpkg.Ext + "] [--version N] [--license SPDX] [--author NOME]"}
@@ -133,7 +137,12 @@ func publisherKeyPath(db, key string) string {
 	return dbPath + libpkg.KeySuffix
 }
 
+var errRotateWithLogin = errors.New("com login a chave de publicador fica no chaveiro, que só o servidor grava; a troca de chave com login ainda não existe (PAP-A-212). Para trocar uma chave em arquivo, passe --key")
+
 func runLibRotate(o libRotateOptions, stdout, stderr io.Writer) error {
+	if o.Key == "" && hasLogin(o.DB) {
+		return errRotateWithLogin
+	}
 	keyPath := publisherKeyPath(o.DB, o.Key)
 	old, next, err := libpkg.RotateKey(keyPath)
 	if err != nil {
@@ -148,23 +157,32 @@ func runLibRotate(o libRotateOptions, stdout, stderr io.Writer) error {
 func runLibExport(o libExportOptions, stdin io.Reader, stdout, stderr io.Writer) error {
 	dbPath, _ := filepath.Abs(o.DB)
 	keyPath := publisherKeyPath(o.DB, o.Key)
-	key, created, err := libpkg.LoadOrCreateKey(keyPath)
-	if err != nil {
-		return fmt.Errorf("chave de publicador %s: %w", keyPath, err)
+	var key ed25519.PrivateKey
+	var conn *sql.DB
+	var err error
+	if o.Key == "" && hasLogin(o.DB) {
+		key, conn, err = openWithVaultPublisher(dbPath, keyPath, stdin, stderr)
+		if err != nil {
+			return err
+		}
+	} else {
+		var created bool
+		if key, created, err = libpkg.LoadOrCreateKey(keyPath); err != nil {
+			return fmt.Errorf("chave de publicador %s: %w", keyPath, err)
+		}
+		if created {
+			fmt.Fprintf(stderr, "chave de publicador criada em %s (impressão %s): ela entra nos backups; guarde também uma cópia fora deste computador\n", keyPath, libpkg.KeyFingerprint(key.Public().(ed25519.PublicKey)))
+		}
+		if conn, err = openKeyed(dbPath, stdin, stderr); err != nil {
+			return err
+		}
 	}
+	defer conn.Close()
 	rotations, err := libpkg.LoadRotations(keyPath)
 	if err != nil {
 		return fmt.Errorf("rotações da chave de publicador: %w", err)
 	}
 	fp := libpkg.KeyFingerprint(key.Public().(ed25519.PublicKey))
-	if created {
-		fmt.Fprintf(stderr, "chave de publicador criada em %s (impressão %s): guarde uma cópia fora deste computador\n", keyPath, fp)
-	}
-	conn, err := openKeyed(dbPath, stdin, stderr)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
 	raw, m, err := server.ExportLibraryPackage(conn, o.Library, server.PackageOptions{Version: o.Version, License: o.License, Author: o.Author, Rotations: rotations}, key)
 	switch {
 	case errors.Is(err, server.ErrNoWorkspace):
@@ -235,4 +253,43 @@ func runLibImport(o libImportOptions, stdin io.Reader, stdout, stderr io.Writer)
 	}
 	fmt.Fprintln(stdout, m.Library.ID)
 	return nil
+}
+
+func hasLogin(db string) bool {
+	dbPath, _ := filepath.Abs(db)
+	return keystore.Exists(dbPath + ".keys")
+}
+
+var errNoVaultPublisher = errors.New("o chaveiro ainda não tem a chave de publicador: ligue o servidor e destrave uma vez (ele copia a chave antiga ou cria uma nova no chaveiro), ou publique pelo app")
+
+func openWithVaultPublisher(dbPath, keyPath string, stdin io.Reader, stderr io.Writer) (ed25519.PrivateKey, *sql.DB, error) {
+	sealed, err := keystore.Load(dbPath + ".keys")
+	if err != nil {
+		return nil, nil, err
+	}
+	ks, _, err := openSealed(sealed, stdin, stderr)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer ks.Wipe()
+	var key ed25519.PrivateKey
+	if raw := ks.Key(libpkg.VaultKey); len(raw) > 0 {
+		if key, err = libpkg.ParseKey(raw); err != nil {
+			return nil, nil, fmt.Errorf("chave de publicador no chaveiro: %w", err)
+		}
+	} else if key, err = libpkg.LoadKey(keyPath); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, errNoVaultPublisher
+	} else if err != nil {
+		return nil, nil, fmt.Errorf("chave de publicador %s: %w", keyPath, err)
+	}
+	var dbKey []byte
+	if enc, err := sqlitedriver.Encrypted(dbPath); err != nil {
+		return nil, nil, err
+	} else if enc {
+		if dbKey = ks.Key(server.DBKey); dbKey == nil {
+			return nil, nil, fmt.Errorf("o chaveiro %s.keys não tem a chave do banco", dbPath)
+		}
+	}
+	conn, err := server.OpenDBKey(dbPath, dbKey)
+	return key, conn, err
 }

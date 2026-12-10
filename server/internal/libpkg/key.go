@@ -13,9 +13,15 @@ import (
 	"runtime"
 )
 
-// KeySuffix names the publisher key next to the database: <db>.publisher-key. It moves into the keystore with
-// login (PAP-A-182); until then it is a file only its owner reads.
+// KeySuffix names the publisher key next to the database: <db>.publisher-key. Without login it is a file only its
+// owner reads; with login the key lives in the keystore (VaultKey) and an old file is copied in on the first unlock.
 const KeySuffix = ".publisher-key"
+
+// VaultKey and VaultPrevKey name the publisher key and the key it replaced in the keystore.
+const (
+	VaultKey     = "publisher"
+	VaultPrevKey = "publisher.prev"
+)
 
 // ErrKeyMode means the publisher key file can be read by other users of the machine.
 var ErrKeyMode = errors.New("the publisher key can be read by other users: chmod 600 it")
@@ -60,19 +66,37 @@ func LoadKey(path string) (ed25519.PrivateKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	block, _ := pem.Decode(raw)
-	if block == nil || block.Type != "PRIVATE KEY" {
-		return nil, fmt.Errorf("%s: not a PEM private key", path)
-	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	key, err := ParseKey(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	return key, nil
+}
+
+// ParseKey reads an ed25519 publisher key in PKCS#8 PEM, as the file and the keystore keep it.
+func ParseKey(raw []byte) (ed25519.PrivateKey, error) {
+	block, _ := pem.Decode(raw)
+	if block == nil || block.Type != "PRIVATE KEY" {
+		return nil, errors.New("not a PEM private key")
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
 	key, ok := parsed.(ed25519.PrivateKey)
 	if !ok {
-		return nil, fmt.Errorf("%s: the publisher key must be ed25519", path)
+		return nil, errors.New("the publisher key must be ed25519")
 	}
 	return key, nil
+}
+
+// EncodeKey writes key in PKCS#8 PEM.
+func EncodeKey(key ed25519.PrivateKey) ([]byte, error) {
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), nil
 }
 
 // RotationsSuffix names the file next to the publisher key with the chain of rotations that led to it.
@@ -139,4 +163,62 @@ func RotateKey(keyPath string) (old, next ed25519.PrivateKey, err error) {
 		return nil, nil, err
 	}
 	return old, next, nil
+}
+
+// KeyVault is the part of the keystore the publisher key needs.
+type KeyVault interface {
+	Key(name string) []byte
+	SetKeys(set map[string][]byte, drop ...string) error
+}
+
+// VaultResult says where EnsureVaultKey found the key.
+type VaultResult struct {
+	Key      ed25519.PrivateKey
+	Imported bool
+	Created  bool
+}
+
+// EnsureVaultKey returns the publisher key from the keystore. Without one there, it copies the file at legacy (and the
+// key it replaced, in <legacy>.prev) into the keystore, or makes a new key there when there is no file. The file is
+// left in place: the person deletes it once the keystore is in a backup.
+func EnsureVaultKey(v KeyVault, legacy string) (VaultResult, error) {
+	var res VaultResult
+	if raw := v.Key(VaultKey); len(raw) > 0 {
+		key, err := ParseKey(raw)
+		if err != nil {
+			return res, fmt.Errorf("publisher key in the keystore: %w", err)
+		}
+		res.Key = key
+		return res, nil
+	}
+	set := map[string][]byte{}
+	key, err := LoadKey(legacy)
+	switch {
+	case err == nil:
+		res.Imported = true
+		prev, err := LoadKey(legacy + PrevSuffix)
+		switch {
+		case err == nil:
+			if set[VaultPrevKey], err = EncodeKey(prev); err != nil {
+				return res, err
+			}
+		case !errors.Is(err, fs.ErrNotExist):
+			return res, fmt.Errorf("%s: %w", legacy+PrevSuffix, err)
+		}
+	case errors.Is(err, fs.ErrNotExist):
+		if _, key, err = ed25519.GenerateKey(rand.Reader); err != nil {
+			return res, err
+		}
+		res.Created = true
+	default:
+		return res, err
+	}
+	if set[VaultKey], err = EncodeKey(key); err != nil {
+		return res, err
+	}
+	if err := v.SetKeys(set); err != nil {
+		return res, err
+	}
+	res.Key = key
+	return res, nil
 }

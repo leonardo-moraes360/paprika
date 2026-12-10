@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -233,18 +234,22 @@ func TestRestoreRefusesOtherFiles(t *testing.T) {
 
 func TestValidName(t *testing.T) {
 	for name, want := range map[string]bool{
-		"paprika.db":        true,
-		"paprika.db.keys":   true,
-		"team/key":          true,
-		"team/ops/1.log":    true,
-		"team/":             false,
-		"team/../x":         false,
-		"team/a/../../x":    false,
-		"team//x":           false,
-		"team/./x":          false,
-		"/etc/passwd":       false,
-		"other.db":          false,
-		"team/a\\..\\..\\x": false,
+		"paprika.db":                         true,
+		"paprika.db.keys":                    true,
+		"paprika.db.publisher-key":           true,
+		"paprika.db.publisher-key.rotations": true,
+		"paprika.db.publisher-key.prev":      true,
+		"paprika.db.publisher-key.next":      false,
+		"team/key":                           true,
+		"team/ops/1.log":                     true,
+		"team/":                              false,
+		"team/../x":                          false,
+		"team/a/../../x":                     false,
+		"team//x":                            false,
+		"team/./x":                           false,
+		"/etc/passwd":                        false,
+		"other.db":                           false,
+		"team/a\\..\\..\\x":                  false,
 	} {
 		if got := validName(name); got != want {
 			t.Errorf("validName(%q) = %v, want %v", name, got, want)
@@ -424,4 +429,53 @@ func TestEnsureVaultIdentityCreatesOnceAndPublishesTheRecipient(t *testing.T) {
 	if _, err := EnsureVaultIdentity(v, filepath.Join(dir, "missing"), pub); err == nil {
 		t.Error("a broken vault key was accepted")
 	}
+}
+
+func TestBackupCarriesThePublisherKey(t *testing.T) {
+	f := newFixture(t)
+	pub := f.db + ".publisher-key"
+	must(t, os.WriteFile(pub, []byte("publisher-secret"), 0o600))
+	must(t, os.WriteFile(pub+".rotations", []byte("[]"), 0o600))
+	src := f.source()
+	src.Publisher = pub
+	res, err := Create(context.Background(), src, f.id.Recipient(), filepath.Join(f.dir, "backups"), time.Date(2026, 12, 10, 21, 0, 0, 0, time.UTC))
+	must(t, err)
+	names := []string{}
+	for _, e := range res.Manifest.Files {
+		names = append(names, e.Name)
+	}
+	if got := strings.Join(names, ","); got != "paprika.db,paprika.db.keys,paprika.db.publisher-key,paprika.db.publisher-key.rotations,team/key,team/ops/0001.log,team/team.json" {
+		t.Errorf("files = %s", got)
+	}
+	if strings.Contains(readFile(t, res.Path), "publisher-secret") {
+		t.Fatal("the publisher key is in the clear in the archive")
+	}
+
+	dir := t.TempDir()
+	dst := target(dir)
+	dst.Publisher = filepath.Join(dir, "restored.db.publisher-key")
+	must(t, os.WriteFile(dst.Publisher, []byte("someone else"), 0o600))
+	if _, err := Restore(res.Path, f.id, dst); !errors.Is(err, ErrExists) {
+		t.Fatalf("restore over an existing publisher key: %v", err)
+	}
+	must(t, os.Remove(dst.Publisher))
+	_, err = Restore(res.Path, f.id, dst)
+	must(t, err)
+	if readFile(t, dst.Publisher) != "publisher-secret" || readFile(t, dst.Publisher+".rotations") != "[]" {
+		t.Error("publisher key not restored")
+	}
+	if _, err := os.Stat(dst.Publisher + ".prev"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a .prev that was never there was restored: %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(dst.Publisher)
+		must(t, err)
+		if info.Mode().Perm() != 0o600 {
+			t.Errorf("publisher key mode = %v", info.Mode().Perm())
+		}
+	}
+
+	plain := target(t.TempDir())
+	_, err = Restore(res.Path, f.id, plain)
+	must(t, err)
 }
