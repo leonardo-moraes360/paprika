@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { compile } from "tailwindcss";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
   angularPreviewHTML,
   applyOps,
@@ -17,6 +19,7 @@ import {
   type Document,
   type Op,
 } from "@paprika/core";
+import { startServer } from "../harness.js";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const tailwindDir = resolve(import.meta.dirname, "../../node_modules/tailwindcss");
@@ -143,5 +146,70 @@ describe("E2E: export tailwind vs html", () => {
         }
       }, 60_000);
     }
+  }
+});
+
+// The Go server writes the Tailwind page with a `<script>` from the CDN (`TAILWIND_CDN`). The suite above swaps it for CSS compiled
+// here from the TS export; this one runs the server's page with the real browser build of Tailwind, served from node_modules so the
+// run needs no network, and compares it with the server's plain HTML of the same root.
+describe("E2E: the server's Tailwind page with the Tailwind browser script", () => {
+  const browserBuild = readFileSync(resolve(import.meta.dirname, "../../node_modules/@tailwindcss/browser/dist/index.global.js"), "utf8");
+  let browser: Browser;
+  let page: Page;
+  const outside: string[] = [];
+
+  beforeAll(async () => {
+    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.route(TAILWIND_CDN, (route) => route.fulfill({ contentType: "text/javascript", body: browserBuild }));
+    await page.route(/^https?:/, (route) => {
+      if (route.request().url() === TAILWIND_CDN) return route.fallback();
+      outside.push(route.request().url());
+      return route.abort();
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  const shootRoot = async (html: string, rootId: string, ready?: () => Promise<unknown>) => {
+    await page.setContent(html, { waitUntil: "load" });
+    await ready?.();
+    const box = (await page.locator(`[data-paprika-id="${rootId}"]`).first().boundingBox())!;
+    await page.setViewportSize({ width: Math.max(1, Math.ceil(box.x + box.width)), height: Math.max(1, Math.ceil(box.y + box.height)) });
+    return page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: box.height } });
+  };
+
+  for (const [name, file] of [
+    ["demo", "packages/e2e/fixtures/demo.paprika.json"],
+    ["styles", "packages/e2e/fixtures/styles.paprika.json"],
+  ] as const) {
+    it(`${name}: every root frame drawn by the CDN script matches the server's HTML within 1%`, async () => {
+      const server = await startServer({ seed: join(root, file) });
+      const agent = new Client({ name: "e2e-tailwind-cdn", version: "0" });
+      try {
+        await agent.connect(new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`)));
+        const doc = board(file);
+        const roots = pageRoots(doc).filter((id) => doc.nodes[id]?.type === "frame");
+        expect(roots.length).toBeGreaterThan(0);
+        for (const rootId of roots) {
+          const text = async (format: string) => ((await agent.callTool({ name: "export_code", arguments: { rootId, format } })) as { content: { text: string }[] }).content[0]!.text;
+          const tailwind = await text("tailwind-html");
+          expect(tailwind).toContain(`<script src="${TAILWIND_CDN}"></script>`);
+          await page.setViewportSize({ width: 1280, height: 800 });
+          const a = await shootRoot(await text("html"), rootId);
+          await page.setViewportSize({ width: 1280, height: 800 });
+          const b = await shootRoot(tailwind, rootId, () =>
+            page.waitForFunction(() => [...document.querySelectorAll("style")].some((s) => s.textContent?.includes("@layer") || s.textContent?.includes("--tw-")), undefined, { timeout: 10_000 }),
+          );
+          expect(await diffRatio(page, a, b), `${name} › ${rootId}`).toBeLessThan(0.01);
+        }
+        expect(outside).toEqual([]);
+      } finally {
+        await agent.close().catch(() => undefined);
+        await server.stop();
+      }
+    }, 120_000);
   }
 });
