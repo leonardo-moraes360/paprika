@@ -384,7 +384,7 @@
             "type": "string"
           },
           "within": {
-            "description": "Id of a node or page; only its subtree is searched.",
+            "description": "Id of a node or page; only its subtree is searched. `pageId` is accepted as an alias.",
             "type": "string"
           },
           "exact": {
@@ -8835,7 +8835,7 @@
           "nodeId": {
             "type": "string",
             "minLength": 1,
-            "description": "An image node of workspaceId to analyze instead of src"
+            "description": "An image node of workspaceId to analyze instead of src (`id` is accepted as an alias)"
           },
           "frame": {
             "type": "object",
@@ -10728,7 +10728,7 @@
           "nodeId": {
             "type": "string",
             "minLength": 1,
-            "description": "An image node of workspaceId to analyze instead of src"
+            "description": "An image node of workspaceId to analyze instead of src (`id` is accepted as an alias)"
           },
           "parentId": {
             "type": "string",
@@ -11339,7 +11339,7 @@
         "additionalProperties": false,
         "properties": {
           "nodeId": {
-            "description": "Existing image node to update (replaces src, width and height)",
+            "description": "Existing image node to update (replaces src, width and height); `id` is accepted as an alias",
             "type": "string",
             "minLength": 1
           },

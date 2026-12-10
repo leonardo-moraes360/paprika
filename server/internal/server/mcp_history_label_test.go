@@ -51,3 +51,30 @@ func TestHistoryLabelAndDeprecatedLabelAlias(t *testing.T) {
 		t.Errorf("draw_diagram historyLabel: got %q", got)
 	}
 }
+
+func TestTargetAliases(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	createRect(t, s, "a")
+	byWithin, text := callTool(t, m, "find_nodes", obj("within", "a"))
+	if byWithin == nil {
+		t.Fatal(text)
+	}
+	byPage, text := callTool(t, m, "find_nodes", obj("pageId", "a"))
+	if byPage == nil {
+		t.Fatal(text)
+	}
+	if a, b := jsonv.Stringify(byWithin, ""), jsonv.Stringify(byPage, ""); a != b {
+		t.Errorf("pageId alias: %s vs %s", b, a)
+	}
+	for _, tool := range []string{"analyze_image", "trace_image", "resize_image"} {
+		_, viaNodeID := callTool(t, m, tool, obj("nodeId", "a"))
+		_, viaID := callTool(t, m, tool, obj("id", "a"))
+		if viaID != viaNodeID || strings.Contains(viaID, "unknown argument") {
+			t.Errorf("%s: id %q, nodeId %q", tool, viaID, viaNodeID)
+		}
+	}
+	if _, text := callTool(t, m, "act_on_pin", obj("action", "claim", "id", "nope")); strings.Contains(text, "unknown argument") {
+		t.Errorf("act_on_pin keeps its own id: %s", text)
+	}
+}

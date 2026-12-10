@@ -3044,7 +3044,7 @@ var argAliases = map[string][]string{
 	"workspace": {"workspaceId"},
 }
 
-var renamedArgs = [][2]string{{"id", "rootId"}, {"label", "historyLabel"}}
+var renamedArgs = [][2]string{{"id", "rootId"}, {"id", "nodeId"}, {"pageId", "within"}, {"label", "historyLabel"}}
 
 func applyArgAliases(args *jsonv.Object, valid []string) *jsonv.Object {
 	for _, al := range renamedArgs {
