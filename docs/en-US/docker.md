@@ -137,6 +137,17 @@ curl -s http://127.0.0.1:4777/api/backup/status
 
 Format, retention, the S3 variables and the checks are in [the server README](../../server/README.md#backups).
 
+### First setup with login
+
+With login on (`PAPRIKA_LOGIN=1`), the first setup is reserved for a browser on the same computer as the server. Behind Docker's port mapping the server sees your browser coming from the bridge (`172.x`), not from loopback, so the page asks you to set it up from the terminal. Ask the container for a one-time link and open it:
+
+```sh
+docker compose exec paprika /app/paprika setup-link
+# or: docker exec <container> /app/paprika setup-link
+```
+
+The command talks to the server over the container's own loopback, so only someone who can run commands in the container gets a link. The link works once and lasts 10 minutes, asking for another one cancels the previous one, and nothing secret goes to the log. Opening it reserves the setup for that browser for the usual 30 minutes. With a different host port, pass `--open http://localhost:<port>` so the printed link points at it.
+
 ### Unattended start with login
 
 With login on, a restarted container comes up locked until someone types the password. For a server that must come back alone, write a key file once, after the first setup in the browser, into a folder outside the volume that belongs to the container's user, and mount it read-only:

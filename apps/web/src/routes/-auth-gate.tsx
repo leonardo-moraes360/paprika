@@ -60,7 +60,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       const startedAt = setup.expiresAt ? new Date(Date.parse(setup.expiresAt) - setupWindowMs).toISOString() : undefined;
       return <SetupBusyScreen from={setup.from} startedAt={startedAt} expiresAt={setup.expiresAt} />;
     }
-    if (!setup?.claimed) return <SetupBusyScreen />;
+    if (!setup?.claimed) return <SetupBusyScreen docker={setup?.docker === true} />;
     const plain = setup.plainDatabase === true;
     const steps = onboardingSteps(plain);
     if (codes)

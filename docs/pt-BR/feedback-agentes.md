@@ -1519,3 +1519,15 @@ Depois da correção (mesmo dia, build local do PR #510): o move funcionou (bibl
 |---|-----------|-----------------|----------|------|
 | 351 | Apagar as páginas de origem depois de um move | O `create_library` move os componentes mas deixa nas páginas de origem o conteúdo de slot que as instâncias do próprio workspace usam, então o `delete_nodes` nelas falha na primeira referência de slot de fora, um nó por vez | O move informar as referências de slot de fora para suas páginas (ou oferecer levar esse conteúdo para uma página que fica), para "mover e apagar as páginas" ser duas chamadas | P2 |
 | 352 | Achar todo nó que aponta para uma subárvore | Nenhuma ferramenta lista quais instâncias apontam para dentro de uma página via `slots`; precisou do outline, 7 chamadas de `get_nodes` com 200 ids (cada uma acima do limite do resultado) e um script | Um filtro no `find_nodes` como `slotRefsInto: <id>`, ou `delete_nodes` com `dryRun` listando todos os bloqueios | P2 |
+
+
+## 2026-12-10 · Prancha da primeira configuração do login pelo Docker (Paprika local 0.8.0 via MCP, login ligado)
+
+Tarefa: desenhar a prancha "Login · link de configuração" (PAP-A-197) com `docs/en-US/design/draw-setup-link.mjs` no workspace `Paprika` (`ybtt2h84fl`).
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 353 | Gravar qualquer coisa num workspace com um slot quebrado | `create_page` só com `{name}` falhou com `instance "vo13tuwpgi-…": slot node "spr-d-…" does not exist`: 50 instâncias "Seção · ação" guardavam um slot `icone` apontando para nós que sumiram no move para a biblioteca (ver #349–#351), e toda escrita valida o documento inteiro, então a prancha só saiu depois que o dono autorizou limpar esses slots (`update_nodes` com `"slots.icone": null`, um passo de desfazer) | Validar só o que a op toca, e tratar slot que aponta para nó inexistente como vazio ao renderizar, para uma referência solta antiga nunca travar escritas sem relação (PAP-A-203) | P1 |
+| 354 | Achar todos os slots quebrados de uma vez | `update_nodes` na primeira instância apontou a gêmea do tema claro, depois uma terceira: um bloqueio por chamada. Precisou de `find_nodes` em 432 instâncias e `get_nodes` para listar as 50 | Listar toda referência de slot solta num erro só (ou no `lint_design`), com os ids das instâncias | P2 |
+
+- Bom: com os slots limpos, uma execução desenhou os dois temas e o `lint_design` não achou erros.

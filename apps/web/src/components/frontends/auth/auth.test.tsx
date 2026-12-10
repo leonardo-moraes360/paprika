@@ -190,6 +190,26 @@ describe("setup states", () => {
   it("asks a remote browser to use the computer that runs Paprika", () => {
     render(<SetupBusyScreen />);
     expect(screen.getByRole("heading", { name: "Set up on this computer" })).toBeInTheDocument();
+    expect(screen.getByText("paprika setup-link")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy the command" })).toBeInTheDocument();
+  });
+
+  it("points a Docker install to the setup link command", async () => {
+    const user = userEvent.setup();
+    render(<SetupBusyScreen docker />);
+    expect(screen.getByRole("heading", { name: "Set up from the terminal" })).toBeInTheDocument();
+    expect(screen.getByText("docker compose exec paprika /app/paprika setup-link")).toBeInTheDocument();
+    expect(screen.getByText(/works once, lasts 10 minutes/)).toBeInTheDocument();
+    expect(screen.queryByText(/docker compose restart/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Copy the command" }));
+    expect(await navigator.clipboard.readText()).toBe("docker compose exec paprika /app/paprika setup-link");
+    expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("keeps the setup in progress screen when another browser holds it, even in Docker", () => {
+    render(<SetupBusyScreen docker from="172.17.0.1" startedAt="2026-12-04T21:04:00Z" expiresAt="2026-12-04T21:34:00Z" />);
+    expect(screen.getByRole("heading", { name: "Setup in progress" })).toBeInTheDocument();
+    expect(screen.queryByText(/setup-link/)).not.toBeInTheDocument();
   });
 
   it("reloads after the window expired", async () => {

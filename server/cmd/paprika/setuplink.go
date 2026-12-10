@@ -93,9 +93,9 @@ func runSetupLink(o setupLinkOptions, stdout, stderr io.Writer, client *http.Cli
 	}
 	until := body.ExpiresAt
 	if t, err := time.Parse(time.RFC3339, body.ExpiresAt); err == nil {
-		until = t.Local().Format("15:04")
+		until = t.Local().Format("15:04 MST")
 	}
-	fmt.Fprintf(stderr, "Abra este link no navegador para criar o perfil do dono. Ele funciona uma vez e vale até %s:\n", until)
+	fmt.Fprintf(stderr, "Abra este link no navegador para criar o perfil do dono. Ele funciona uma vez e vale 10 minutos (até %s):\n", until)
 	fmt.Fprintln(stdout, open+body.Path)
 	return nil
 }

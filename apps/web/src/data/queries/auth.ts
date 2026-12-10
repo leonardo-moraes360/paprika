@@ -9,7 +9,7 @@ export type AuthState =
       login: true;
       state: "setup" | "locked" | "unlocked";
       authenticated: boolean;
-      setup?: { claimed: boolean; expired: boolean; mine?: boolean; from?: string; expiresAt?: string; pending: boolean; minPassword: number; plainDatabase?: boolean };
+      setup?: { claimed: boolean; expired: boolean; mine?: boolean; from?: string; expiresAt?: string; pending: boolean; minPassword: number; plainDatabase?: boolean; docker?: boolean };
       recoveryCodesLeft?: number;
       profile?: { name: string };
       encryption?: EncryptionState;
