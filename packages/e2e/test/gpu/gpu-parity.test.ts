@@ -235,6 +235,22 @@ async function workspaceUrl(base: string): Promise<string> {
   return `${base}/w/${encodeURIComponent(active)}`;
 }
 
+/**
+ * One zoom step that is known to have landed: a click while a slow renderer keeps the page busy (SwiftShader compiling shaders)
+ * can be lost, and that capture then sits one step short of the others. Clicks again once if the camera did not move.
+ */
+async function zoomInStep(page: Page, before: string): Promise<string> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.getByRole("button", { name: "Aumentar zoom" }).click();
+    const moved = await page
+      .waitForFunction((t) => (document.querySelector<HTMLElement>('[data-testid="canvas-world"]')?.style.transform ?? "") !== t, before, { timeout: 3_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (moved) return settledCamera(page);
+  }
+  throw new Error(`the zoom did not move from ${before}`);
+}
+
 /** Waits until the camera (the world's transform) holds still for 300 ms and returns it. */
 async function settledCamera(page: Page): Promise<string> {
   let last = "";
@@ -272,10 +288,7 @@ async function open(page: Page, url: string, renderer: "dom" | "gpu" | "cpu", zo
   // One step at a time: a click during the previous zoom's animation can merge into it, and a slower renderer (SwiftShader) then
   // lands on another zoom than the DOM capture.
   let camera = await settledCamera(page);
-  for (let i = 0; i < zoomIns; i++) {
-    await page.getByRole("button", { name: "Aumentar zoom" }).click();
-    camera = await settledCamera(page);
-  }
+  for (let i = 0; i < zoomIns; i++) camera = await zoomInStep(page, camera);
   if (renderer !== "dom") {
     const backend = await page.getByTestId("wasm-layer").getAttribute("data-backend");
     if (backend === "cpu" || backend === "webgpu")
