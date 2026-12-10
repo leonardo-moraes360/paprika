@@ -22,6 +22,8 @@ const NOTHING = {
   go: false,
   rust: false,
   sync: false,
+  team_browser: false,
+  gpu_browser: false,
   codeql: false,
   codeql_matrix: "[]",
   docker: false,
@@ -32,7 +34,7 @@ const plan = (files) => planFor(files);
 
 function assertEverythingOn(p, why) {
   assert.equal(p.full, true, `${why}: full`);
-  for (const key of ["build", "ts", "unit", "suites", "golden", "go", "rust", "sync", "codeql", "docker", "site"]) {
+  for (const key of ["build", "ts", "unit", "suites", "golden", "go", "rust", "sync", "team_browser", "gpu_browser", "codeql", "docker", "site"]) {
     assert.equal(p[key], true, `${why}: ${key}`);
   }
   assert.deepEqual(
@@ -208,6 +210,30 @@ describe("each area selects its jobs", () => {
     assert.deepEqual(JSON.parse(p.codeql_matrix), ["rust"]);
   });
 
+  it("the team browser suite runs for the sidecar, the server, the app and its own files, with the build it needs", () => {
+    for (const file of ["crates/sync/src/node.rs", "server/internal/team/team.go", "apps/web/src/editor/regions/team.tsx", "packages/core/src/ops.ts", "packages/e2e/test/team/team.e2e.test.ts"]) {
+      const p = plan([file]);
+      assert.equal(p.team_browser, true, file);
+      assert.equal(p.build, true, `${file}: the job downloads the build`);
+    }
+    assert.equal(plan(["packages/e2e/test/e2e/canvas.e2e.test.ts"]).team_browser, false);
+  });
+
+  it("the GPU browser suite runs only for what paints the GPU layer", () => {
+    for (const file of [
+      "crates/render/src/web.rs",
+      "packages/core/src/displayList.ts",
+      "apps/web/src/components/frontends/canvas/wasm/layer.ts",
+      "apps/web/src/editor/wasm-module.ts",
+      "packages/e2e/test/gpu/scenes.ts",
+    ]) {
+      const p = plan([file]);
+      assert.equal(p.gpu_browser, true, file);
+      assert.equal(p.build, true, file);
+    }
+    for (const file of ["apps/web/src/routes/index.tsx", "packages/core/src/ops.ts", "server/internal/core/ops.go"]) assert.equal(plan([file]).gpu_browser, false, file);
+  });
+
   it("server also runs the team sync job (internal/team runs against the sidecar)", () => {
     assert.equal(plan(["server/internal/team/team.go"]).sync, true);
   });
@@ -320,7 +346,7 @@ describe("the published interface", () => {
     const lines = planLines(plan(["docs/en-US/ci.md"]));
     assert.equal(
       lines,
-      "full=false\nbuild=false\nts=false\nunit=false\nunit_matrix=[]\nsuites=false\nsuites_matrix=[]\ngolden=false\ngo=false\nrust=false\nsync=false\ncodeql=false\ncodeql_matrix=[]\ndocker=false\nsite=false\n",
+      "full=false\nbuild=false\nts=false\nunit=false\nunit_matrix=[]\nsuites=false\nsuites_matrix=[]\ngolden=false\ngo=false\nrust=false\nsync=false\nteam_browser=false\ngpu_browser=false\ncodeql=false\ncodeql_matrix=[]\ndocker=false\nsite=false\n",
     );
   });
 

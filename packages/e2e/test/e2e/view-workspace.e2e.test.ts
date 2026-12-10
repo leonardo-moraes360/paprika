@@ -117,4 +117,33 @@ describe.skipIf(!existsSync(webRoot))("E2E: abrir /w/<id> não troca o workspace
     expect(await active()).toBe(a);
     await p.close();
   });
+
+  it("o card de um workspace que não está ativo ganha o contorno de seleção no hover e o perde ao sair (PAP-A-092)", async () => {
+    const p = await newPage();
+    await p.goto(external.url);
+    const open = p.locator("[data-card-open]").filter({ hasText: "Workspace B" });
+    await open.waitFor();
+    const frame = () =>
+      open.evaluate((el) => {
+        const card = el.closest<HTMLElement>(".group\\/card")!;
+        return { border: getComputedStyle(card).borderColor, ring: getComputedStyle(card, "::after").boxShadow };
+      });
+    const select = await p.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--color-select)";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    await p.mouse.move(1, 1);
+    const rest = await frame();
+    expect(rest.border).not.toBe(select);
+    await open.hover();
+    await expect.poll(async () => (await frame()).border, POLL).toBe(select);
+    expect((await frame()).ring).toContain(`${select} 0px 0px 0px 1px inset`);
+    await p.mouse.move(1, 1);
+    await expect.poll(async () => (await frame()).border, POLL).toBe(rest.border);
+    await p.close();
+  });
 });

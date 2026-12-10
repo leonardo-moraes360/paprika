@@ -10,10 +10,12 @@
  *   PAPRIKA_GPU_DPR      device scale factor (default 1)
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { wasmFallbackRule, type Document } from "@paprika/core";
 import { startServer, type ExternalServer } from "../harness.js";
@@ -30,6 +32,18 @@ const missingBuild = !existsSync(webDist)
     ? `the web build in ${webDist} has no WASM renderer: run \`pnpm --filter ./apps/web build:wasm\`, then \`pnpm build\``
     : null;
 const dpr = Number(process.env.PAPRIKA_GPU_DPR ?? 1);
+const headless = process.env.PAPRIKA_GPU_HEADLESS === "1";
+// Headless Chromium resolves `device.lost` ("destroyed") as soon as a WebGPU canvas is configured, while it keeps drawing; on the
+// Vulkan SwiftShader adapter it does not, so the GPU layer stays on.
+const SWIFTSHADER_ARGS = ["--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--use-angle=vulkan"];
+/**
+ * The Vulkan loader of a machine without a GPU driver (a GitHub runner) finds no ICD, and Chromium then loses the WebGPU device the
+ * same way; pointing it at the SwiftShader ICD shipped next to the browser keeps it (probed on the runner, PR #520).
+ */
+function swiftshaderIcd(browser: string): Record<string, string> {
+  const icd = join(dirname(realpathSync(browser)), "vk_swiftshader_icd.json");
+  return existsSync(icd) ? { VK_ICD_FILENAMES: icd } : {};
+}
 /** Same measure as `wasm.e2e`: a pixel differs when a channel is off by more than 40. */
 const TOLERANCE = 40;
 /** The `wasm.e2e` limit, used for the verdicts that are reported (`ok`, `aa-only`, `dom-vs-vello`). */
@@ -221,6 +235,22 @@ async function workspaceUrl(base: string): Promise<string> {
   return `${base}/w/${encodeURIComponent(active)}`;
 }
 
+/**
+ * One zoom step that is known to have landed: a click while a slow renderer keeps the page busy (SwiftShader compiling shaders)
+ * can be lost, and that capture then sits one step short of the others. Clicks again once if the camera did not move.
+ */
+async function zoomInStep(page: Page, before: string): Promise<string> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.getByRole("button", { name: "Aumentar zoom" }).click();
+    const moved = await page
+      .waitForFunction((t) => (document.querySelector<HTMLElement>('[data-testid="canvas-world"]')?.style.transform ?? "") !== t, before, { timeout: 3_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (moved) return settledCamera(page);
+  }
+  throw new Error(`the zoom did not move from ${before}`);
+}
+
 /** Waits until the camera (the world's transform) holds still for 300 ms and returns it. */
 async function settledCamera(page: Page): Promise<string> {
   let last = "";
@@ -255,9 +285,10 @@ async function open(page: Page, url: string, renderer: "dom" | "gpu" | "cpu", zo
       return b === "cpu" || b === "webgpu" || b === "error" || b === "unavailable";
     });
   }
-  await settledCamera(page);
-  for (let i = 0; i < zoomIns; i++) await page.getByRole("button", { name: "Aumentar zoom" }).click();
-  const camera = await settledCamera(page);
+  // One step at a time: a click during the previous zoom's animation can merge into it, and a slower renderer (SwiftShader) then
+  // lands on another zoom than the DOM capture.
+  let camera = await settledCamera(page);
+  for (let i = 0; i < zoomIns; i++) camera = await zoomInStep(page, camera);
   if (renderer !== "dom") {
     const backend = await page.getByTestId("wasm-layer").getAttribute("data-backend");
     if (backend === "cpu" || backend === "webgpu")
@@ -289,6 +320,44 @@ function cases(): Case[] {
   return out;
 }
 
+/**
+ * A plain WebGPU page (no Paprika code): configures a canvas and draws for a second. Tells a browser or machine that cannot keep a
+ * WebGPU device (headless without the SwiftShader flags loses it as soon as the canvas is configured) from a renderer divergence.
+ */
+async function webgpuProbe(b: Browser): Promise<string> {
+  const page = `<canvas width=64 height=64></canvas><script>
+window.probe = (async () => {
+  if (!navigator.gpu) return "no navigator.gpu";
+  const a = await navigator.gpu.requestAdapter();
+  if (!a) return "no adapter";
+  const d = await a.requestDevice();
+  let lost = "";
+  d.lost.then((i) => (lost = i.reason + ": " + i.message));
+  const ctx = document.querySelector("canvas").getContext("webgpu");
+  ctx.configure({ device: d, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: "premultiplied" });
+  for (let i = 0; i < 30; i++) {
+    const e = d.createCommandEncoder();
+    e.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: "clear", clearValue: [1, 0, 0, 1], storeOp: "store" }] }).end();
+    d.queue.submit([e.finish()]);
+    await new Promise((r) => setTimeout(r, 33));
+  }
+  const info = [a.info.vendor, a.info.architecture, a.info.description].filter(Boolean).join(" ");
+  return (lost ? "device lost (" + lost + ")" : "ok") + " - adapter " + (info || "unnamed");
+})().catch((e) => "error " + e);
+</script>`;
+  const server = createServer((_, res) => res.writeHead(200, { "content-type": "text/html" }).end(page));
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const context = await b.newContext();
+  try {
+    const p = await context.newPage();
+    await p.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    return await p.evaluate(() => (window as unknown as { probe: Promise<string> }).probe);
+  } finally {
+    await context.close();
+    server.close();
+  }
+}
+
 const pct = (x: number, d = 3) => `${(x * 100).toFixed(d)}%`;
 const strip = ({ diff: _diff, ...m }: Metrics) => m;
 
@@ -304,7 +373,18 @@ describe.skipIf(!enabled)("GPU parity: DOM × WASM on a real GPU", () => {
     mkdirSync(report, { recursive: true });
     // `--disable-lcd-text`: Chrome draws DOM text over a WebGPU canvas with greyscale AA and elsewhere with subpixel AA, so text
     // over the GPU layer differed from the DOM and the CPU captures in AA type alone. Greyscale everywhere keeps the gate on the renderers.
-    browser = await chromium.launch({ headless: false, executablePath: browserPath(), args: ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--disable-lcd-text"] });
+    browser = await chromium.launch({
+      headless,
+      // Headless runs on the Playwright Chromium (pinned with the lockfile), not on whatever Chrome the machine has.
+      executablePath: headless ? process.env.PAPRIKA_CHROMIUM : browserPath(),
+      args: ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--disable-lcd-text", ...(headless ? SWIFTSHADER_ARGS : [])],
+      // Headless: the full Chromium in the new headless mode, not chrome-headless-shell.
+      ...(headless && !process.env.PAPRIKA_CHROMIUM ? { channel: "chromium" } : {}),
+      ...(headless ? { env: { ...process.env, ...swiftshaderIcd(process.env.PAPRIKA_CHROMIUM ?? chromium.executablePath()) } } : {}),
+    });
+    const probe = await webgpuProbe(browser);
+    console.log(`WebGPU probe: ${probe}`);
+    if (!probe.startsWith("ok")) throw new Error(`this browser cannot keep a WebGPU device on a canvas, so no scene can pass: ${probe}`);
   }, 60_000);
 
   afterAll(async () => {

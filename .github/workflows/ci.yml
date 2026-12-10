@@ -41,6 +41,8 @@ jobs:
       go: ${{ steps.plan.outputs.go }}
       rust: ${{ steps.plan.outputs.rust }}
       sync: ${{ steps.plan.outputs.sync }}
+      team_browser: ${{ steps.plan.outputs.team_browser }}
+      gpu_browser: ${{ steps.plan.outputs.gpu_browser }}
       codeql: ${{ steps.plan.outputs.codeql }}
       codeql_matrix: ${{ steps.plan.outputs.codeql_matrix }}
       docker: ${{ steps.plan.outputs.docker }}
@@ -383,6 +385,74 @@ jobs:
           CGO_ENABLED: "0"
         run: PAPRIKA_SYNC="$GITHUB_WORKSPACE/crates/sync/target/debug/paprika-sync" go test -tags nodynamic -count=1 ./internal/team/... ./internal/explore/...
 
+  # ---------------------------------------------------------------- Browser modes
+
+  team-browser:
+    name: Team mode in the browser
+    needs: [plan, build]
+    if: needs.plan.outputs.team_browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates/sync
+      - name: Build the sidecar
+        working-directory: crates/sync
+        run: cargo build --locked
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+      - name: Make the Go binary executable
+        run: chmod +x server/bin/paprika
+      - uses: ./.github/actions/setup-playwright
+      # Two servers, each with its sidecar, over loopback; two browsers create the team, invite, join and edit.
+      - name: test:team
+        env:
+          PAPRIKA_SERVER_BIN: ${{ github.workspace }}/server/bin/paprika
+          PAPRIKA_SYNC: ${{ github.workspace }}/crates/sync/target/debug/paprika-sync
+        run: pnpm --filter @paprika/e2e run test:team
+
+  gpu-browser:
+    name: WebGPU in the browser (SwiftShader)
+    needs: [plan, build]
+    if: needs.plan.outputs.gpu_browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+      - name: Make the Go binary executable
+        run: chmod +x server/bin/paprika
+      - uses: ./.github/actions/setup-playwright
+      # The release gate `pnpm test:gpu` runs headed on a real GPU; here headless Chromium on the Vulkan SwiftShader
+      # adapter, so the WebGPU path (device, surface, vello shaders, compositing over the DOM) runs on every change to it.
+      - name: test:gpu (headless)
+        env:
+          PAPRIKA_SERVER_BIN: ${{ github.workspace }}/server/bin/paprika
+          PAPRIKA_GPU_HEADLESS: "1"
+          PAPRIKA_GPU_REPORT: ${{ runner.temp }}/gpu-report
+        run: pnpm --filter @paprika/e2e run test:gpu
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gpu-report
+          retention-days: 7
+          path: ${{ runner.temp }}/gpu-report
+
   # ---------------------------------------------------------------- CodeQL
 
   codeql:
@@ -538,7 +608,7 @@ jobs:
     name: CI OK
     # The one check to require in branch protection: green when every job that ran passed and
     # the skipped ones were skipped on purpose by the plan.
-    needs: [plan, build, unit, suites, golden, go-lint, govulncheck, go-test, rust, sync, codeql, docker, secrets, site]
+    needs: [plan, build, unit, suites, golden, go-lint, govulncheck, go-test, rust, sync, team-browser, gpu-browser, codeql, docker, secrets, site]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
