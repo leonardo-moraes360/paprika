@@ -10,6 +10,7 @@
     "test:e2e": "vitest run test/e2e",
     "test:perf": "vitest run test/perf",
     "test:gpu": "PAPRIKA_GPU=1 vitest run test/gpu",
+    "test:team": "PAPRIKA_TEAM=1 vitest run test/team",
     "seed": "node scripts/seed-demo.mjs"
   },
   "dependencies": {

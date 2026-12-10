@@ -1,0 +1,134 @@
+/**
+ * Team mode in the browser: two Go servers, each with its paprika-sync sidecar, talking over loopback (no relays). Everything a
+ * person does goes through the app: create the team, invite, join with the link, share the workspace, edit the canvas. The Go
+ * tests in server/internal/team cover the sync itself; this covers the app on top of it (team chip and panel, invite and join
+ * dialogs, a peer's edit reaching the canvas over the WebSocket).
+ *
+ *   pnpm --filter @paprika/e2e test:team
+ *
+ * Needs the sidecar: `cargo build` in crates/sync (found in target/debug or target/release) or PAPRIKA_SYNC=<path>. Without it the
+ * run fails instead of skipping, since CI runs it on purpose.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
+import { startServer, type ExternalServer } from "../harness.js";
+import { pinLocale } from "../e2e/locale.js";
+import { repoRoot, webDist } from "../e2e/seededCanvas.js";
+
+const enabled = process.env.PAPRIKA_TEAM === "1";
+
+function sidecar(): string {
+  const env = process.env.PAPRIKA_SYNC;
+  if (env) return env;
+  for (const profile of ["release", "debug"]) {
+    const p = join(repoRoot, "crates/sync/target", profile, "paprika-sync");
+    if (existsSync(p)) return p;
+  }
+  throw new Error("paprika-sync not built: run `cargo build` in crates/sync, or set PAPRIKA_SYNC");
+}
+
+type Peer = { name: string; server: ExternalServer; page: Page; errors: string[] };
+
+async function peer(browser: Browser, name: string, bin: string): Promise<Peer> {
+  const server = await startServer({
+    seed: join(repoRoot, "packages/e2e/fixtures/demo.paprika.json"),
+    webRoot: webDist,
+    env: { PAPRIKA_SYNC: bin },
+    args: ["--team", "--team-name", name, "--team-no-relay", "--team-bind", "127.0.0.1:0"],
+  });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await pinLocale(page, "pt-BR");
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  return { name, server, page, errors };
+}
+
+async function activeId(base: string): Promise<string> {
+  return ((await (await fetch(`${base}/api/workspaces`)).json()) as { active: string }).active;
+}
+
+/** The right panel's tabs (Propriedades | Time) show only in team mode. */
+async function rightTab(page: Page, name: "Propriedades" | "Time") {
+  await page.getByLabel("Painel direito").getByText(name, { exact: true }).click();
+}
+
+describe.skipIf(!enabled)("E2E: team mode between two browsers", () => {
+  let browser: Browser;
+  let ana: Peer;
+  let bruno: Peer;
+  let docId: string;
+
+  beforeAll(async () => {
+    const bin = sidecar();
+    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    [ana, bruno] = await Promise.all([peer(browser, "Ana", bin), peer(browser, "Bruno", bin)]);
+    docId = await activeId(ana.server.url);
+    await ana.page.goto(`${ana.server.url}/w/${encodeURIComponent(docId)}`);
+    await ana.page.waitForSelector('[data-testid="viewport"] [data-paprika-id="login"]');
+  }, 60_000);
+
+  afterAll(async () => {
+    await browser?.close();
+    await Promise.all([ana?.server.stop(), bruno?.server.stop()]);
+  });
+
+  it("creates the team, invites, joins with the link and shares the workspace", async () => {
+    const a = ana.page;
+    await rightTab(a, "Time");
+    await a.getByRole("textbox", { name: "Nome" }).fill("Estúdio Norte");
+    await a.getByRole("button", { name: "Criar time" }).click();
+    await a.getByRole("button", { name: "Convidar" }).click();
+    const field = a.getByRole("textbox", { name: "Link de convite" });
+    await expect.poll(() => field.inputValue(), { timeout: 20_000 }).toMatch(/^paprika:\/\/join\//);
+    const link = await field.inputValue();
+    await a.keyboard.press("Escape");
+
+    const b = bruno.page;
+    await b.goto(`${bruno.server.url}/w/${encodeURIComponent(await activeId(bruno.server.url))}`);
+    await b.waitForSelector('[data-testid="viewport"] [data-paprika-id]');
+    await rightTab(b, "Time");
+    await b.getByRole("button", { name: "Entrar com convite" }).click();
+    await b.getByRole("textbox", { name: "Link de convite" }).fill(link);
+    await b.getByTestId("invite-preview").waitFor({ timeout: 20_000 });
+    await b.getByRole("button", { name: "Entrar", exact: true }).click();
+    await b
+      .getByText("Você entrou no time.", { exact: false })
+      .waitFor({ timeout: 30_000 })
+      .catch(async (e: Error) => {
+        throw new Error(`${e.message}\nalerts: ${(await b.getByRole("alert").allInnerTexts()).join(" | ")}\nserver: ${bruno.server.log().slice(-3000)}`);
+      });
+    await b.keyboard.press("Escape");
+
+    await a.getByRole("button", { name: "Compartilhar este workspace" }).click();
+    await a.getByText(/Sincronizado/).waitFor({ timeout: 30_000 });
+    await expect.poll(() => a.locator("header button", { hasText: /Estúdio Norte · 2 online/ }).count(), { timeout: 30_000 }).toBe(1);
+
+    await expect
+      .poll(async () => ((await (await fetch(`${bruno.server.url}/api/workspaces`)).json()) as { workspaces: { id: string }[] }).workspaces.some((w) => w.id === docId), { timeout: 30_000 })
+      .toBe(true);
+    await b.goto(`${bruno.server.url}/w/${encodeURIComponent(docId)}`);
+    await b.waitForSelector('[data-testid="viewport"] [data-paprika-id="login"]', { timeout: 30_000 });
+    await expect.poll(() => b.locator("header button", { hasText: /Estúdio Norte · 2 online/ }).count(), { timeout: 30_000 }).toBe(1);
+  }, 120_000);
+
+  it("an edit in one browser reaches the other one's canvas, both ways", async () => {
+    const opacityOf = (page: Page) => page.locator('[data-testid="viewport"] [data-paprika-id="login"]').evaluate((el) => getComputedStyle(el).opacity);
+    const setOpacity = async (page: Page, value: string) => {
+      await rightTab(page, "Propriedades");
+      await page.locator('[data-layer-id="login"]').click();
+      await expect.poll(() => page.getByLabel("Nome", { exact: true }).inputValue(), { timeout: 10_000 }).toBe("Login · mobile");
+      const field = page.getByLabel("Opacidade", { exact: true });
+      await field.selectText();
+      await field.pressSequentially(value);
+      await field.press("Enter");
+    };
+    await setOpacity(ana.page, "50");
+    await expect.poll(() => opacityOf(bruno.page), { timeout: 30_000 }).toBe("0.5");
+    await setOpacity(bruno.page, "80");
+    await expect.poll(() => opacityOf(ana.page), { timeout: 30_000 }).toBe("0.8");
+    expect(ana.errors).toEqual([]);
+    expect(bruno.errors).toEqual([]);
+  }, 90_000);
+});

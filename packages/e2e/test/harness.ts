@@ -18,6 +18,8 @@ export interface ExternalServer {
   version(): Promise<number>;
   stop(): Promise<void>;
   stdioCommand(): { command: string; args: string[] };
+  /** What the server wrote to stderr so far, for the report of a failed test. */
+  log(): string;
 }
 
 export async function startServer(opts: { seed?: string; webRoot?: string; env?: Record<string, string>; args?: string[] } = {}): Promise<ExternalServer> {
@@ -55,6 +57,7 @@ export async function startServer(opts: { seed?: string; webRoot?: string; env?:
     doc: async () => (await getJSON()).doc,
     version: async () => (await getJSON()).version,
     stdioCommand: () => ({ command: serverBin, args: ["mcp", "--db", db, "--no-ui"] }),
+    log: () => log,
     stop: async () => {
       if (proc.exitCode === null) {
         const exited = new Promise((ok) => proc.once("exit", ok));
