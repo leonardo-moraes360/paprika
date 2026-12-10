@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **MCP: `historyLabel` names the undo history entry on every write tool** (PAP-A-205): it replaces the top-level `label`, which keeps working as a deprecated alias and is no longer advertised. In `draw_diagram`, `label` inside an edge stays the text on the arrow.
 - **MCP: the text of `get_nodes`, `get_history` and `list_workspace_ops` is the same object as `structuredContent`** (PAP-A-204, breaking for clients that parse the text): `{nodes, missing?}`, `{entries, redo, steps, canUndo, canRedo}` and `{entries}` instead of a bare array. Read `structuredContent`, or the `nodes`/`entries` field of the text.
 - **Re-import starts with a clean history** (PAP-A-056): `paprika import --replace` no longer leaves the old document's recorded undo and redo steps in the History panel, and updating a library imported from a package clears them too.
 - **First login setup through Docker** (PAP-A-197): with `PAPRIKA_LOGIN=1` and the usual port mapping, the setup page now tells you to run `docker compose exec paprika /app/paprika setup-link`, which prints a one-time link (10 minutes) that reserves the setup for your browser. Before, the setup only worked with host networking. The setup is still never open to the network, and nothing secret goes to the log.

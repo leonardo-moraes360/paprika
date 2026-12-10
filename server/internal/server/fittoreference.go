@@ -537,8 +537,8 @@ func (m *MCP) fitToReference(ctx context.Context, a *jsonv.Object, head Workspac
 		warnings = append(warnings, fmt.Sprintf("not applied: the rendered frame scores the tuned numbers worse (%.3f, was %.3f) than the rasterizer predicted; nothing was written", chromAfter, chromBefore))
 	case !out.DryRun:
 		lbl := "fit to reference"
-		if a.Has("label") {
-			lbl = a.Str("label")
+		if a.Has("historyLabel") {
+			lbl = a.Str("historyLabel")
 		}
 		_, wrote, werr := m.store.ApplyIn(head.ID, ops, m.actorName(), lbl, a.Str("batch"))
 		if werr != nil {

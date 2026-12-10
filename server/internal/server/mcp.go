@@ -222,7 +222,7 @@ func workspaceID() z.Field {
 	return z.Field{Name: "workspaceId", Schema: z.Optional(z.String().Min(1))}
 }
 
-func label() z.Field { return z.Field{Name: "label", Schema: z.Optional(z.String().Max(200))} }
+func label() z.Field { return z.Field{Name: "historyLabel", Schema: z.Optional(z.String().Max(200))} }
 
 func batch() z.Field { return z.Field{Name: "batch", Schema: z.Optional(z.String().Min(1).Max(200))} }
 
@@ -321,8 +321,8 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		return resultWithRoots(out, head.Doc, r.Created), head.Doc, nil
 	}
 	labelOr := func(args *jsonv.Object, def string) string {
-		if args.Has("label") {
-			return args.Str("label")
+		if args.Has("historyLabel") {
+			return args.Str("historyLabel")
 		}
 		return def
 	}
@@ -1232,13 +1232,13 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			node.Set("fill", "#000000")
 		}
 		args := jsonv.NewObject("nodes", []any{node})
-		for _, k := range []string{"parentId", "index", "place", "label", "batch", "workspaceId"} {
+		for _, k := range []string{"parentId", "index", "place", "historyLabel", "batch", "workspaceId"} {
 			if v, ok := a.Get(k); ok {
 				args.Set(k, v)
 			}
 		}
-		if !a.Has("label") {
-			args.Set("label", "create "+a.Str("kind")+" shape")
+		if !a.Has("historyLabel") {
+			args.Set("historyLabel", "create "+a.Str("kind")+" shape")
 		}
 		return m.tools["create_nodes"].handler(ctx, args)
 	})
@@ -2984,7 +2984,7 @@ func (m *MCP) CallTool(ctx context.Context, name string, rawArgs any, present bo
 			rawArgs = jsonv.NewObject()
 		}
 		if o, ok := rawArgs.(*jsonv.Object); ok {
-			o = rootIDAlias(o, t.schema.Keys())
+			o = applyArgAliases(o, t.schema.Keys())
 			if msg := unknownArgs(name, o, t.schema.Keys()); msg != "" {
 				return errorResult((&mcpError{codeInvalidParams, "Input validation error: Invalid arguments for tool " + name + ": " + msg}).Error())
 			}
@@ -3043,15 +3043,24 @@ var argAliases = map[string][]string{
 	"workspace": {"workspaceId"},
 }
 
-func rootIDAlias(args *jsonv.Object, valid []string) *jsonv.Object {
-	if !args.Has("id") || args.Has("rootId") || !slices.Contains(valid, "rootId") || slices.Contains(valid, "id") {
+var renamedArgs = [][2]string{{"id", "rootId"}, {"label", "historyLabel"}}
+
+func applyArgAliases(args *jsonv.Object, valid []string) *jsonv.Object {
+	for _, al := range renamedArgs {
+		args = argAlias(args, valid, al[0], al[1])
+	}
+	return args
+}
+
+func argAlias(args *jsonv.Object, valid []string, from, to string) *jsonv.Object {
+	if !args.Has(from) || args.Has(to) || !slices.Contains(valid, to) || slices.Contains(valid, from) {
 		return args
 	}
 	out := jsonv.NewObject()
 	for _, k := range args.Keys() {
 		v, _ := args.Get(k)
-		if k == "id" {
-			k = "rootId"
+		if k == from {
+			k = to
 		}
 		out.Set(k, v)
 	}

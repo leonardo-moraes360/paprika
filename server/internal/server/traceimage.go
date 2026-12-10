@@ -183,8 +183,8 @@ func traceImage(a *jsonv.Object, doc func() (*core.Document, error), apply trace
 		extra = append(extra, "placed", jsonv.FromGo(res.Placed))
 	}
 	label := "trace image (" + summaryCount(len(paths)) + " paths)"
-	if a.Has("label") {
-		label = a.Str("label")
+	if a.Has("historyLabel") {
+		label = a.Str("historyLabel")
 	}
 	r, err := apply(ops, label, extra...)
 	if err != nil {

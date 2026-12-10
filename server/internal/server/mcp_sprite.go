@@ -35,8 +35,8 @@ func defaultPixelScale(w, h int) int {
 const spriteMinSide = 256
 
 func spriteArgLabel(a *jsonv.Object, def string) string {
-	if a.Has("label") {
-		return a.Str("label")
+	if a.Has("historyLabel") {
+		return a.Str("historyLabel")
 	}
 	return def
 }
