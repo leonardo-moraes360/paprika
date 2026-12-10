@@ -10,10 +10,10 @@
  *   PAPRIKA_GPU_DPR      device scale factor (default 1)
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
@@ -36,6 +36,14 @@ const headless = process.env.PAPRIKA_GPU_HEADLESS === "1";
 // Headless Chromium resolves `device.lost` ("destroyed") as soon as a WebGPU canvas is configured, while it keeps drawing; on the
 // Vulkan SwiftShader adapter it does not, so the GPU layer stays on.
 const SWIFTSHADER_ARGS = ["--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--use-angle=vulkan"];
+/**
+ * The Vulkan loader of a machine without a GPU driver (a GitHub runner) finds no ICD, and Chromium then loses the WebGPU device the
+ * same way; pointing it at the SwiftShader ICD shipped next to the browser keeps it (probed on the runner, PR #520).
+ */
+function swiftshaderIcd(browser: string): Record<string, string> {
+  const icd = join(dirname(realpathSync(browser)), "vk_swiftshader_icd.json");
+  return existsSync(icd) ? { VK_ICD_FILENAMES: icd } : {};
+}
 /** Same measure as `wasm.e2e`: a pixel differs when a channel is off by more than 40. */
 const TOLERANCE = 40;
 /** The `wasm.e2e` limit, used for the verdicts that are reported (`ok`, `aa-only`, `dom-vs-vello`). */
@@ -357,8 +365,9 @@ describe.skipIf(!enabled)("GPU parity: DOM × WASM on a real GPU", () => {
       // Headless runs on the Playwright Chromium (pinned with the lockfile), not on whatever Chrome the machine has.
       executablePath: headless ? process.env.PAPRIKA_CHROMIUM : browserPath(),
       args: ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--disable-lcd-text", ...(headless ? SWIFTSHADER_ARGS : [])],
-      // Headless: the full Chromium in the new headless mode (the one checked locally), not chrome-headless-shell.
+      // Headless: the full Chromium in the new headless mode, not chrome-headless-shell.
       ...(headless && !process.env.PAPRIKA_CHROMIUM ? { channel: "chromium" } : {}),
+      ...(headless ? { env: { ...process.env, ...swiftshaderIcd(process.env.PAPRIKA_CHROMIUM ?? chromium.executablePath()) } } : {}),
     });
     const probe = await webgpuProbe(browser);
     console.log(`WebGPU probe: ${probe}`);
