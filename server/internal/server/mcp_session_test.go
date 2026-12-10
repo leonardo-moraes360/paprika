@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -71,9 +72,7 @@ func TestStdioProxyReinitializesAfterUnknownSession(t *testing.T) {
 			return
 		}
 		defer res.Body.Close()
-		for k, v := range res.Header {
-			w.Header()[k] = v
-		}
+		maps.Copy(w.Header(), res.Header)
 		if strings.Contains(string(body), `"initialize"`) && inits.Add(1) == 1 {
 			w.Header().Set("Mcp-Session-Id", "forgotten-by-a-restart")
 		}

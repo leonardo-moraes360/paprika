@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 )
@@ -24,9 +25,7 @@ func httpActor(t *testing.T, headers map[string]string, lines ...string) string 
 	t.Helper()
 	c, s := startMCPHTTP(t)
 	h := map[string]string{}
-	for k, v := range headers {
-		h[k] = v
-	}
+	maps.Copy(h, headers)
 	for _, line := range lines {
 		code, rh, res := c.post(h, line)
 		if code >= 400 || (res != nil && res.Obj("result").Bool("isError")) {
