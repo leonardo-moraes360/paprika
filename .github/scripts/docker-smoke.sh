@@ -7,11 +7,13 @@ set -euo pipefail
 #   HARDEN=0      run without --read-only, --cap-drop=ALL and no-new-privileges (default: hardened,
 #                 which is how docs/en-US/docker.md says to run it)
 #   PORT          host port (default 4777: the server only accepts Host/Origin localhost:4777)
+#   SLOW=N        wait N times longer for the server and the health check (an image run under QEMU)
 image="${1:?usage: docker-smoke.sh IMAGE}"
 port="${PORT:-4777}"
 screenshot="${SCREENSHOT:-1}"
 team="${TEAM:-1}"
 harden="${HARDEN:-1}"
+slow="${SLOW:-1}"
 name="paprika-smoke-$$"
 volume="paprika-smoke-$$"
 base="http://127.0.0.1:${port}"
@@ -39,7 +41,7 @@ extra_env=()
 start() {
   docker rm -f "$name" >/dev/null 2>&1 || true
   docker run -d --name "$name" "${run_flags[@]}" ${extra_env[@]+"${extra_env[@]}"} -p "127.0.0.1:${port}:4777" -v "${volume}:/data" "$image" "$@" >/dev/null
-  for _ in $(seq 1 50); do
+  for _ in $(seq 1 $((50 * slow))); do
     curl -fsS -o /dev/null "$base/api/health" 2>/dev/null && return 0
     sleep 0.2
   done
@@ -97,7 +99,7 @@ start
 
 # --- the container as it runs
 health=""
-for _ in $(seq 1 40); do
+for _ in $(seq 1 $((40 * slow))); do
   health=$(docker inspect -f '{{.State.Health.Status}}' "$name")
   [[ "$health" = healthy ]] && break
   sleep 0.5
@@ -201,7 +203,7 @@ extra_env=()
 if [[ "$team" = "1" ]]; then
   team_args=(serve --host 0.0.0.0 --port 4777 --team --team-name smoke --team-no-relay --team-bind 0.0.0.0:4778)
   team_id() {
-    for _ in $(seq 1 50); do
+    for _ in $(seq 1 $((50 * slow))); do
       local body
       body=$(curl -fsS "$base/api/team" 2>/dev/null) && grep -q '"fingerprint"' <<<"$body" && { json 'r.id' <<<"$body"; return 0; }
       sleep 0.2

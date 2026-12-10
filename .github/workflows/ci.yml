@@ -502,7 +502,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.docker == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -526,6 +526,10 @@ jobs:
       # Read-only here: .github/workflows/docker-cache.yml writes the cache from main, which every
       # PR can read. Writing from the PR too cost ~210 s per run (mode=max, ~90 layers) for entries
       # only that same PR could ever read.
+      # QEMU only runs the arm64 image below: its build cross-compiles (see the Dockerfile header).
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -547,6 +551,27 @@ jobs:
       # (the image has no Chrome, ADR 0012), restart persistence, team mode, `docker stop`.
       - name: Smoke test
         run: .github/scripts/docker-smoke.sh paprika:ci
+      # The arm64 image the release publishes too (PAP-A-200): built for one platform so it can be
+      # loaded, then the same smoke test under QEMU, with longer waits.
+      - name: Build (arm64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          tags: paprika:ci-arm64
+          cache-from: type=gha,scope=docker
+          build-args: |
+            REVISION=${{ github.sha }}
+            CREATED=${{ github.event.pull_request.updated_at }}
+          provenance: false
+      - name: Smoke test (arm64)
+        env:
+          DOCKER_DEFAULT_PLATFORM: linux/arm64
+          SLOW: "10"
+        run: |
+          docker image inspect paprika:ci-arm64 --format '{{.Architecture}}' | grep -qx arm64
+          .github/scripts/docker-smoke.sh paprika:ci-arm64
       - name: Image sizes
         run: docker image ls paprika --format '| {{.Tag}} | {{.Size}} |' | tee -a "$GITHUB_STEP_SUMMARY"
 
