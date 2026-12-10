@@ -10,6 +10,8 @@ import { startServer, type ExternalServer } from "../harness.js";
 
 export const repoRoot = resolve(import.meta.dirname, "../../../..");
 export const webDist = join(repoRoot, "apps/web/dist/client");
+/** `PAPRIKA_E2E_CPU_THROTTLE=4` slows the page's CPU that many times (CDP), to bring out on a fast machine the races a busy CI runner hits. */
+const cpuThrottle = Number(process.env.PAPRIKA_E2E_CPU_THROTTLE ?? 1);
 
 export type CanvasSession = {
   dir: string;
@@ -18,6 +20,8 @@ export type CanvasSession = {
   browser: Browser;
   page: Page;
   pageErrors: string[];
+  /** The last console errors and warnings of the page, for the report of a failed test. */
+  consoleTail: string[];
 };
 
 export async function openSeededCanvas(prefix: string): Promise<CanvasSession> {
@@ -28,13 +32,20 @@ export async function openSeededCanvas(prefix: string): Promise<CanvasSession> {
   const browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await pinLocale(page, "pt-BR");
+  if (cpuThrottle > 1) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle });
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  const consoleTail: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() !== "error" && message.type() !== "warning") return;
+    consoleTail.push(`${message.type()}: ${message.text()}`);
+    if (consoleTail.length > 20) consoleTail.shift();
+  });
   const { active } = (await (await fetch(`${external.url}/api/workspaces`)).json()) as { active: string };
   await page.goto(`${external.url}/w/${encodeURIComponent(active)}`);
   await page.waitForSelector('[data-testid="viewport"] [data-paprika-id="login"]');
   expect(pageErrors).toEqual([]);
-  return { dir, external, url: external.url, browser, page, pageErrors };
+  return { dir, external, url: external.url, browser, page, pageErrors, consoleTail };
 }
 
 export async function closeSeededCanvas(session: CanvasSession | undefined, clients: Client[]) {

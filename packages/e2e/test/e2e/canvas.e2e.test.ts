@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, type Page } from "playwright";
@@ -20,14 +20,28 @@ describe("E2E: canvas + agente via MCP", () => {
   let browser: Browser;
   let page: Page;
   let agent: Client;
+  let demoId: string;
 
   beforeAll(async () => {
     session = await openSeededCanvas("paprika-e2e-canvas-");
     ({ external, url, browser, page } = session);
     page.setDefaultTimeout(8_000);
-    expect(new URL(page.url()).pathname).toBe(`/w/${(await doc()).id}`);
+    demoId = (await doc()).id;
+    expect(new URL(page.url()).pathname).toBe(`/w/${demoId}`);
     agent = await connectAgent(url, "e2e-agent", clients);
   }, 60_000);
+
+  // The tests share one page and one server. A test that fails before its last lines leaves another workspace active and
+  // the page wherever it stopped, and every later test would fail on that instead of on its own check.
+  afterEach(async ({ task }) => {
+    if (task.result?.state !== "fail") return;
+    const notices = await page.locator('[role="status"], [role="alert"]').allInnerTexts().catch(() => []);
+    console.log(`after the failure: ${page.url()}\nnotices: ${JSON.stringify(notices)}\nconsole: ${JSON.stringify(session?.consoleTail ?? [])}`);
+    await page.keyboard.press("Escape").catch(() => undefined);
+    if ((await doc()).id !== demoId) await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demoId } });
+    await page.goto(`${url}/w/${demoId}`);
+    await page.waitForSelector('[data-testid="viewport"]');
+  });
 
   afterAll(async () => {
     await closeSeededCanvas(session, clients);
