@@ -26,8 +26,8 @@ O mantenedor parou as features em 2026-12-09 para estabilizar a 1.0 e escolheu e
 
 1. ✅ PAP-A-196: canvas acelerados divergem da referência em CPU no `pnpm test:gpu`.
 2. ✅ PAP-A-105: paridade DOM × vello em zoom fracionário.
-3. PAP-A-197: primeira configuração do login pela imagem Docker.
-4. PAP-A-056: passos do histórico que sobram depois de reimportar.
+3. ✅ PAP-A-197: primeira configuração do login pela imagem Docker.
+4. ✅ PAP-A-056: passos do histórico que sobram depois de reimportar.
 5. Q "Limpezas de contrato para a próxima versão incompatível" (MCP).
 6. PAP-A-198: E2E instáveis (com o PAP-A-092).
 7. PAP-A-177: aceitar o ADR 0021.
@@ -486,7 +486,7 @@ O que ficou em aberto depois da leva de correções dos atritos registrados no f
 | PAP-A-053 | `htmlImport` mapeia flex-grow para `layoutGrow` | `layoutGrow` existe nos nós, mas HTML colado ou importado perde o `flex-grow` | ⬜ | P3 |
 | PAP-A-054 | Controle de `layoutGrow` no inspetor (UI) | Só dá para definir pelo MCP; o inspetor não tem controle. Design-first | ⬜ | P3 |
 | PAP-A-055 | O schema de nó do `apply_ops` lista `layoutPositioning`, `constraints` e `layoutGrow` | O schema de nó no contrato do `apply_ops` omite esses campos, então os agentes não os descobrem. Feito: o schema de nó do `create_nodes` e do `apply_ops` lista os três, com os mesmos enums e limites do `packages/core/src/schema.ts`; o `TestNodeSchemaListsLayoutChildFields` garante isso | ✅ | P2 |
-| PAP-A-056 | Passos do histórico limpos ao reimportar | Reimportar um documento deixa os passos gravados (autor, redo) do antigo. Causa (2026-11-28): `ImportDocument` com `replace` (`server/internal/server/store.go`) apaga `history` mas não `history_steps` | ⬜ | P1 |
+| PAP-A-056 | Passos do histórico limpos ao reimportar | Reimportar um documento deixa os passos gravados (autor, redo) do antigo. Causa (2026-11-28): `ImportDocument` com `replace` (`server/internal/server/store.go`) apaga `history` mas não `history_steps`. **Feito 2026-12-10:** a reimportação com `replace` também apaga `history_steps`, e o mesmo vale para atualizar uma biblioteca importada de pacote (`ImportLibraryPackage`, a mesma brecha); um servidor rodando que recarrega o documento reimportado mostra o histórico vazio (nada para desfazer ou refazer, nenhum passo gravado) | ✅ | P1 |
 
 ## W. Desempenho do canvas e estabilização (2026-11-25)
 
@@ -772,7 +772,7 @@ Achados no levantamento do que não é feature, na `main` 7a631a1. A ordem do po
 | Id | Item | Escopo | Status | Pri. |
 |---|---|---|---|---|
 | PAP-A-196 | Canvas acelerados divergem da referência em CPU | Desde o #475 a camada CPU usa `willReadFrequently` e virou referência exata; no corte da 0.7.0 o `pnpm test:gpu` deu 8 cenas `gpu-divergent` na `main` (18/18 com `init_cpu` sem a flag): os canvas acelerados perdem a última linha ou coluna e misturam cores em zoom alto. DOM × GPU não mudou. Hipótese: `sizeCanvas` em `apps/web/src/components/frontends/canvas/wasm/layer.ts` arredonda o tamanho. Falta: confirmar na máquina do mantenedor (Chrome com Vulkan), corrigir e deixar o `test:gpu` limpo (passo 4 do checklist de release). Causas achadas em 2026-12-09 na GPU do mantenedor: (1) o Chrome desenhava o canvas WebGPU por cima do divisor do painel (z-index 5), que pinta meio pixel sobre a primeira coluna do viewport; o divisor ganhou camada própria (`will-change: transform`); (2) a última linha era uma linha além da janela (o Chrome com janela faz o layout com 800,43 px para 800), agora cortada da captura; o canvas também fica em pixels inteiros do dispositivo (#511). Resultado: 12 → 2 `gpu-divergent`, ambas `scene:connectors`, por texto do DOM sobre o canvas WebGPU perder o antialiasing de subpixel (LCD); o mantenedor escolheu rodar o Chrome do `test:gpu` com `--disable-lcd-text`. Concluído em 2026-12-10: `test:gpu` 18/18, 0 `gpu-divergent` (#511, #512 e esta mudança) | ✅ | P1 |
-| PAP-A-197 | Primeira configuração do login pela imagem Docker | Feito (PR pendente): `paprika setup-link` pede ao servidor, pelo loopback dele, um link de uso único (10 min) que reserva a configuração; no Docker roda com `docker compose exec`. Nada secreto no log (a regra de 2026-12-02 vale); a página sem dono mostra o comando | ✅ | P1 |
+| PAP-A-197 | Primeira configuração do login pela imagem Docker | Feito (PR #516): `paprika setup-link` pede ao servidor, pelo loopback dele, um link de uso único (10 min) que reserva a configuração; no Docker roda com `docker compose exec`. Nada secreto no log (a regra de 2026-12-02 vale); a página sem dono mostra o comando | ✅ | P1 |
 | PAP-A-198 | E2E instáveis | `wasm.e2e.test.ts` falhou duas vezes na CI e passou ao reexecutar sem mudança de código (o resto das pontas soltas do porte está no PAP-A-092: a espera de 150 ms antes do Delete, `esbuild` não declarado). Falta: a causa, a correção e N execuções limpas na CI | ⬜ | P1 |
 | PAP-A-199 | Desligar ou remapear os atalhos de uma letra | Limitação conhecida 1 do [ACCESSIBILITY.md](../ACCESSIBILITY.md) (WCAG 2.1.4, a meta AA declarada). Prancha antes; atualizar as duas versões do ACCESSIBILITY.md na entrega | ⬜ | P1 |
 | PAP-A-200 | Imagem arm64 | [Docker](docker.md): os estágios Rust e o download do `wasm-bindgen` estão fixos em x86_64, então a imagem publicada é só amd64. Falta: build multi-arch no `release-image.yml`, o smoke em arm64 e a doc | ⬜ | P1 |

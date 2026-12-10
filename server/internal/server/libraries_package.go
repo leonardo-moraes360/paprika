@@ -331,8 +331,10 @@ func ImportLibraryPackage(db *sql.DB, raw []byte, o ImportOptions) (ImportResult
 			if err := writeDocument(tx, live, prev, docVersion+1, now, nil); err != nil {
 				return out, err
 			}
-			if _, err := tx.Exec(`DELETE FROM history WHERE doc_id = ?`, m.Library.ID); err != nil {
-				return out, err
+			for _, q := range []string{`DELETE FROM history WHERE doc_id = ?`, `DELETE FROM history_steps WHERE doc_id = ?`} {
+				if _, err := tx.Exec(q, m.Library.ID); err != nil {
+					return out, err
+				}
 			}
 			if _, err := tx.Exec(`UPDATE documents SET description = ? WHERE id = ?`, strings.TrimSpace(m.Library.Description), m.Library.ID); err != nil {
 				return out, err

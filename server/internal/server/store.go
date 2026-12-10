@@ -777,6 +777,7 @@ func ImportDocument(db *sql.DB, raw []byte, replace bool) (*core.Document, error
 			`DELETE FROM token_meta WHERE doc_id = ?`,
 			`DELETE FROM assets WHERE doc_id = ?`,
 			`DELETE FROM history WHERE doc_id = ?`,
+			`DELETE FROM history_steps WHERE doc_id = ?`,
 		} {
 			if _, err := tx.Exec(q, id); err != nil {
 				return nil, err
