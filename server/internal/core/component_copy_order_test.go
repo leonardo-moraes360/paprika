@@ -43,7 +43,7 @@ func TestCopyOfAComponentInSlotContentHasNoComponentProps(t *testing.T) {
 			t.Fatalf("copy %q kept componentProps: %s", k, jsonv.Stringify(n, ""))
 		}
 	}
-	if err := validateInstances(doc); err != nil {
+	if err := validateInstances(doc, nil); err != nil {
 		t.Fatal(err)
 	}
 }

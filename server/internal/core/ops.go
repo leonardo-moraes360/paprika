@@ -1361,6 +1361,7 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 	created := []string{}
 	deleted := map[string]bool{}
 	var touched []string
+	restored := map[string]bool{}
 	for i, raw := range ops {
 		parsed, err := z.Parse(OpSchema, raw)
 		if err != nil {
@@ -1382,6 +1383,7 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 			for _, n := range op.Arr("nodes") {
 				if no, ok := n.(*jsonv.Object); ok {
 					touched = append(touched, no.Str("id"))
+					restored[no.Str("id")] = true
 				}
 			}
 		}
@@ -1402,6 +1404,7 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 		inverse = append(flatten(inv), inverse...)
 	}
 	if len(ops) > 0 {
+		check := &slotCheck{prev: doc, restored: restored}
 		if err := checkPages(draft, len(ops)-1); err != nil {
 			return nil, err
 		}
@@ -1414,7 +1417,7 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 		if d != nil {
 			first := d.beforeSync()
 			if !d.plain {
-				if err := syncInstances(doc, draft, !d.structural); err != nil {
+				if err := syncInstances(doc, draft, !d.structural, check); err != nil {
 					return nil, opErr(len(ops)-1, "%s", err.Error())
 				}
 			}
@@ -1437,7 +1440,7 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 			if settled {
 				base = doc
 			}
-			if err := syncInstances(base, draft, false); err != nil {
+			if err := syncInstances(base, draft, false, check); err != nil {
 				return nil, opErr(len(ops)-1, "%s", err.Error())
 			}
 			inverse = append(fitGroups(draft), inverse...)

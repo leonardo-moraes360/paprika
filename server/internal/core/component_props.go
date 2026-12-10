@@ -326,7 +326,33 @@ func validateBind(comp, n *Node) error {
 	return nil
 }
 
-func validateInstanceValues(doc *Document, inst, comp *Node) error {
+// slotCheck tells a slot reference to a missing node that is left from before a write (it renders as an empty slot and
+// lint_design lists it as dangling-slot) from one the write creates (deleting a node a slot shows, or pointing a slot at a
+// missing node), which is refused. Undo (restore) brings back what was there. A nil check treats every such reference as old.
+type slotCheck struct {
+	prev     *Document
+	restored map[string]bool
+}
+
+func (c *slotCheck) stale(inst *Node, name, id string) bool {
+	if c == nil {
+		return true
+	}
+	if before := GetNode(c.prev, id); before != nil && before.Str("type") != "page" {
+		return false
+	}
+	if c.restored[inst.Str("id")] {
+		return true
+	}
+	old := GetNode(c.prev, inst.Str("id"))
+	if old == nil || old.Str("type") != "frame" {
+		return false
+	}
+	sl := old.Obj("slots")
+	return sl != nil && slices.Contains(sl.Strings(name), id)
+}
+
+func validateInstanceValues(doc *Document, inst, comp *Node, check *slotCheck) error {
 	byName := map[string]*jsonv.Object{}
 	for _, raw := range comp.Arr("componentProps") {
 		p := asObj(raw)
@@ -379,6 +405,9 @@ func validateInstanceValues(doc *Document, inst, comp *Node) error {
 			for _, id := range sl.Strings(name) {
 				node := GetNode(doc, id)
 				if node == nil || node.Str("type") == "page" {
+					if check.stale(inst, name, id) {
+						continue
+					}
 					return instErr(`instance "%s": slot "%s" node "%s" does not exist`, inst.Str("id"), name, id)
 				}
 				if insideOf(doc, id, inst.Str("id")) || subtreeHas(doc, id, inst.Str("id")) {
@@ -894,6 +923,9 @@ func materialize(doc *Document, inst *Node) (*builtTree, error) {
 		}
 		out := []any{}
 		for _, id := range ids {
+			if src := GetNode(doc, id); src == nil || src.Str("type") == "page" {
+				continue
+			}
 			cid, err := walk(id, parentID)
 			if err != nil {
 				return nil, err
@@ -917,7 +949,7 @@ func materialize(doc *Document, inst *Node) (*builtTree, error) {
 	return &builtTree{root: next, nodes: want}, nil
 }
 
-func SyncInstances(doc *Document) error { return syncInstances(nil, doc, false) }
+func SyncInstances(doc *Document) error { return syncInstances(nil, doc, false, nil) }
 
 type instanceDiff struct {
 	prev, cur *Document
@@ -1026,9 +1058,9 @@ func (d *instanceDiff) unchanged(inst *Node) bool {
 	return true
 }
 
-func syncInstances(prev, doc *Document, skipValidation bool) error {
+func syncInstances(prev, doc *Document, skipValidation bool, check *slotCheck) error {
 	if !skipValidation {
-		if err := validateInstances(doc); err != nil {
+		if err := validateInstances(doc, check); err != nil {
 			return err
 		}
 	}
@@ -1055,7 +1087,7 @@ func syncInstances(prev, doc *Document, skipValidation bool) error {
 	return nil
 }
 
-func validateInstances(doc *Document) error {
+func validateInstances(doc *Document, check *slotCheck) error {
 	for _, id := range Nodes(doc).Keys() {
 		n := GetNode(doc, id)
 		if n == nil || n.Str("type") == "page" {
@@ -1091,7 +1123,7 @@ func validateInstances(doc *Document) error {
 			if c.Str("type") != "frame" || !c.Bool("component") {
 				return instErr(`instance "%s": "%s" is not a component (set component: true on a frame)`, id, cid)
 			}
-			if err := validateInstanceValues(doc, n, c); err != nil {
+			if err := validateInstanceValues(doc, n, c, check); err != nil {
 				return err
 			}
 		}

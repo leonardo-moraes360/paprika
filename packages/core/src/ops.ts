@@ -1278,12 +1278,16 @@ export function applyOps(doc: DocumentT, ops: readonly Op[]): ApplyResult {
   const created: string[] = [];
   const deleted = new Set<string>();
   const touched: string[] = [];
+  const restored = new Set<string>();
   ops.forEach((raw, i) => {
     const parsed = Op.safeParse(raw);
     if (!parsed.success) throw new OpError(`invalid operation: ${formatZod(parsed.error)}`, i);
     const op = parsed.data;
     if (op.op === "update" || op.op === "move") touched.push(op.id);
-    if (op.op === "restore") touched.push(...op.nodes.map((n) => n.id));
+    if (op.op === "restore") {
+      touched.push(...op.nodes.map((n) => n.id));
+      for (const n of op.nodes) restored.add(n.id);
+    }
     if (op.op === "sprite_frames") touched.push(op.id);
     if (op.op === "paint") {
       const layer = nodeAt(draft, op.id);
@@ -1301,7 +1305,7 @@ export function applyOps(doc: DocumentT, ops: readonly Op[]): ApplyResult {
     applyConstraints(doc, draft);
     inverse.unshift(...fitGroups(draft));
     try {
-      syncInstances(draft);
+      syncInstances(draft, { prev: doc, restored });
     } catch (e) {
       if (e instanceof InstanceError) throw new OpError(e.message, last);
       throw e;
