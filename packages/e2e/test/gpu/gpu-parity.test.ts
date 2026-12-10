@@ -302,7 +302,9 @@ describe.skipIf(!enabled)("GPU parity: DOM × WASM on a real GPU", () => {
     if (missingBuild) throw new Error(missingBuild);
     report = process.env.PAPRIKA_GPU_REPORT ?? (await mkdtemp(join(tmpdir(), "paprika-gpu-parity-")));
     mkdirSync(report, { recursive: true });
-    browser = await chromium.launch({ headless: false, executablePath: browserPath(), args: ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
+    // `--disable-lcd-text`: Chrome draws DOM text over a WebGPU canvas with greyscale AA and elsewhere with subpixel AA, so text
+    // over the GPU layer differed from the DOM and the CPU captures in AA type alone. Greyscale everywhere keeps the gate on the renderers.
+    browser = await chromium.launch({ headless: false, executablePath: browserPath(), args: ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--disable-lcd-text"] });
   }, 60_000);
 
   afterAll(async () => {
