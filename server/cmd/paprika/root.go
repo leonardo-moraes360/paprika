@@ -2,8 +2,10 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -58,6 +60,7 @@ type handlers struct {
 	libRotate  func(libRotateOptions) error
 	federation func(federationOptions) error
 	explore    func(exploreOptions) error
+	setupLink  func(setupLinkOptions) error
 }
 
 func defaultHandlers() handlers {
@@ -76,6 +79,9 @@ func defaultHandlers() handlers {
 		libRotate:  func(o libRotateOptions) error { return runLibRotate(o, os.Stdout, os.Stderr) },
 		federation: func(o federationOptions) error { return runFederation(o, os.Stdin, os.Stdout, os.Stderr) },
 		explore:    func(o exploreOptions) error { return runExplore(o, os.Stdin, os.Stdout, os.Stderr) },
+		setupLink: func(o setupLinkOptions) error {
+			return runSetupLink(o, os.Stdout, os.Stderr, &http.Client{Timeout: 10 * time.Second})
+		},
 	}
 }
 
@@ -156,6 +162,7 @@ func newRootCmd(h handlers) *cobra.Command {
 		newBackupCmd(h),
 		newRestoreCmd(h),
 		newKeyFileCmd(h),
+		newSetupLinkCmd(h),
 		newLibCmd(h),
 		newFederationCmd(h),
 		newExploreCmd(h),

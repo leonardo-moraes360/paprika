@@ -608,7 +608,11 @@ func loginLine(keys string, keyFile bool) string {
 	if _, err := os.Stat(keys); err == nil {
 		return "login: ligado (experimental) · travado até o dono entrar com a senha · chaveiro " + keys
 	}
-	return "login: ligado (experimental) · sem perfil: abra o canvas neste computador para a primeira configuração · chaveiro " + keys
+	how := "abra o canvas neste computador ou rode paprika setup-link"
+	if os.Getenv("PAPRIKA_INSTALL") == "docker" {
+		how = "rode docker compose exec paprika /app/paprika setup-link e abra o link"
+	}
+	return "login: ligado (experimental) · sem perfil: para a primeira configuração, " + how + " · chaveiro " + keys
 }
 
 func accessLine(token, host string, team bool) string {
