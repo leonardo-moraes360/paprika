@@ -1027,3 +1027,28 @@ describe.skipIf(!wasmBuilt)("E2E: a camada WASM pinta o texto em Inter como o DO
     expect(fx.errors).toEqual([]);
   });
 });
+
+describe.skipIf(!wasmBuilt)("E2E: bordas, tracejado, giro e clip batem com o DOM em zoom fracionário (PAP-A-105)", () => {
+  const fx = useFixtureServer("wasm-fractional-zoom.paprika.json", { consoleErrors: true });
+
+  it.each([0, 1, 2, 3])("DOM e WASM ficam iguais depois de %i aumentos de zoom", async (zoomIns) => {
+    const open = async (renderer: Renderer) => {
+      await openCanvas(fx.page, fx.url, renderer);
+      for (let i = 0; i < zoomIns; i++) await fx.page.getByRole("button", { name: "Aumentar zoom" }).click();
+      await fx.page.waitForTimeout(300);
+      return viewportShot(fx.page);
+    };
+    const dom = await open("dom");
+    const wasm = await open("cpu");
+    expect(["cpu", "webgpu"]).toContain(await layerAttr(fx.page, "data-backend"));
+    for (const id of ["solid1", "dash3", "round6", "center1", "center3", "outside2", "outlined", "spin", "clipper", "ring", "dframe"])
+      expect(await fx.page.locator(`[data-paprika-id="${id}"]`).evaluate((el) => getComputedStyle(el).backgroundColor), id).toBe("rgba(0, 0, 0, 0)");
+    expect(await fx.page.locator('[data-paprika-id="icon"] path').count()).toBe(0);
+    if (shots) {
+      await writeFile(join(shots, `fractional-zoom-${zoomIns}-dom.png`), dom);
+      await writeFile(join(shots, `fractional-zoom-${zoomIns}-wasm.png`), wasm);
+    }
+    expect(await diffRatio(fx.page, dom, wasm)).toBeLessThan(0.002);
+    expect(fx.errors.filter((e) => !/WebSocket|adapters/i.test(e))).toEqual([]);
+  });
+});

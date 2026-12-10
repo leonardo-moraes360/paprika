@@ -556,7 +556,11 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 	if scale <= 0 {
 		scale = 1
 	}
-	snapBox := func(b LayoutBox) LayoutBox {
+	snapBox := func(b LayoutBox, rotation float64) LayoutBox {
+		if rotation != 0 {
+			snap := func(v float64) float64 { return math.Floor(v*scale+0.5) / scale }
+			return LayoutBox{X: snap(b.X), Y: snap(b.Y), Width: snap(b.Width), Height: snap(b.Height)}
+		}
 		x0 := math.Floor(b.X*scale + 0.5)
 		y0 := math.Floor(b.Y*scale + 0.5)
 		b.Width = (math.Floor((b.X+b.Width)*scale+0.5) - x0) / scale
@@ -564,15 +568,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		b.X, b.Y = x0/scale, y0/scale
 		return b
 	}
-	snapWidth := func(w float64) float64 {
-		switch {
-		case w <= 0:
-			return 0
-		case w*scale < 1:
-			return 1 / scale
-		}
-		return math.Floor(w*scale+1e-6) / scale
-	}
+	snapWidth := func(w float64) float64 { return snapBorderWidth(w, scale) }
 
 	cornerRadius := func(n *Node, mode string) float64 {
 		if t := n.Str("type"); t == "ellipse" || t == "path" {
@@ -655,9 +651,12 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			sh, hasSh = fieldColor(doc, one, "color", mode)
 		}
 		out = append(out, kind, b.X, b.Y, b.Width, b.Height, cornerRadius(n, mode), n.Num("rotation"), opacity, f[0], f[1], f[2], f[3])
-		if hasS {
+		switch {
+		case hasS:
 			out = append(out, sw, s[0], s[1], s[2], s[3])
-		} else {
+		case !paint && kind == kindPushClip && st != nil && StrokePositionOf(n) == "inside":
+			out = append(out, sw, 0, 0, 0, 0)
+		default:
 			out = append(out, 0, 0, 0, 0, 0)
 		}
 		if hasSh {
@@ -669,7 +668,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		if hasS {
 			dashW = sw
 		}
-		out = append(out, displayExtras(doc, n, dashW, mode)...)
+		out = append(out, displayExtras(doc, n, dashW, mode, scale)...)
 		out = append(out, grad)
 	}
 
@@ -727,7 +726,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		}
 		off := 0.0
 		if ol.Has("offset") {
-			off = lengthOf(doc, ol, "offset", mode)
+			off = snapOutlineOffset(lengthOf(doc, ol, "offset", mode), scale)
 		}
 		grow := func(r float64) float64 {
 			if r > 0 {
@@ -750,6 +749,10 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		switch style {
 		case "dashed":
 			dash = [3]float64{w * 3, w * 2.5, 0}
+			if n.Str("type") != "ellipse" && grow(radii[0]) <= 0 && grow(radii[1]) <= 0 && grow(radii[2]) <= 0 && grow(radii[3]) <= 0 {
+				d, g := borderDash(w, scale)
+				dash = [3]float64{d, g, 0}
+			}
 		case "dotted":
 			dash = [3]float64{w, w * 1.5, 1}
 		}
@@ -882,7 +885,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			item[0], item[19] = kindFilter, blur
 			out = append(out, item...)
 		}
-		pb := snapBox(b)
+		pb := snapBox(b, rot)
 		if onWASM && isDisplayShape(n) {
 			if bd := backdropBlur(doc, n); bd > 0 {
 				emit(kindBackdrop, n, pb, o, false, "all")
@@ -935,7 +938,9 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 					}
 				}
 				paths = append(paths, numList(vb)+" "+n.Str("fillRule")+" "+n.Str("strokeCap")+" "+n.Str("strokeJoin")+"|"+spaceRunRe.ReplaceAllString(n.Str("d"), " "))
-				emit(kindPath, n, b, o, true, "all")
+				pathBox := b
+				pathBox.X, pathBox.Y = math.Floor(b.X*scale+0.5)/scale, math.Floor(b.Y*scale+0.5)/scale
+				emit(kindPath, n, pathBox, o, true, "all")
 				out[len(out)-DisplayStride+5] = float64(len(paths) - 1)
 			}
 		case "image", "sprite":
@@ -980,7 +985,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		}
 	}
 	if opts.Backdrop != nil {
-		emit(kindRect, opts.Backdrop, snapBox(opts.BackdropBox), 1, true, "fill")
+		emit(kindRect, opts.Backdrop, snapBox(opts.BackdropBox, 0), 1, true, "fill")
 	}
 	for _, id := range roots {
 		walk(id, 1, nil)
@@ -1067,24 +1072,77 @@ func TextGlyphRunOf(doc *Document, n *Node, boxWidth, scale float64) *GlyphRun {
 
 var strokePositionCode = map[string]float64{"inside": 0, "center": 1, "outside": 2}
 
-func displayExtras(doc *Document, n *Node, sw float64, mode string) []float64 {
+func snapBorderWidth(w, scale float64) float64 {
+	switch {
+	case w <= 0:
+		return 0
+	case w*scale < 1:
+		return 1 / scale
+	}
+	return math.Floor(w*scale+1e-6) / scale
+}
+
+func snapOutlineOffset(o, scale float64) float64 {
+	switch {
+	case o > 0:
+		return snapBorderWidth(o, scale)
+	case o < 0:
+		return -snapBorderWidth(-o, scale)
+	}
+	return 0
+}
+
+func borderDash(w, scale float64) (float64, float64) {
+	if math.Floor(w*scale+0.5) >= 3 {
+		return w * 2, w
+	}
+	return w * 3, w * 2
+}
+
+func strokePlace(pos string, sw, scale float64) float64 {
+	if pos != "center" || sw <= 0 {
+		return strokePositionCode[pos]
+	}
+	inset := -snapOutlineOffset(-sw/2, scale) - sw/2
+	return 1 - 2*inset/sw
+}
+
+func displayExtras(doc *Document, n *Node, sw float64, mode string, scale float64) []float64 {
 	out := []float64{-1, -1, -1, 0, 0, 0, 0}
-	if t := n.Str("type"); t == "frame" || t == "rect" || imageLike(t) {
+	sharp := true
+	t := n.Str("type")
+	if t == "frame" || t == "rect" || imageLike(t) {
 		if r, _ := n.Get("radius"); r != nil {
 			if _, isArr := r.([]any); isArr {
 				c := ResolveCorners(doc, r, mode)
 				out[0], out[1], out[2] = c[1], c[2], c[3]
+				sharp = c[0] <= 0 && c[1] <= 0 && c[2] <= 0 && c[3] <= 0
+			} else if v, _ := ResolveLength(doc, r, mode); v > 0 {
+				sharp = false
 			}
+		}
+	} else if t == "ellipse" || t == "path" {
+		sharp = false
+	} else if r, _ := n.Get("radius"); r != nil {
+		if v, _ := ResolveLength(doc, r, mode); v > 0 {
+			sharp = false
 		}
 	}
 	st := n.Obj("stroke")
 	if st != nil {
-		out[3] = strokePositionCode[StrokePositionOf(n)]
+		if t == "path" {
+			out[3] = strokePositionCode["center"]
+		} else {
+			out[3] = strokePlace(StrokePositionOf(n), sw, scale)
+		}
 	}
 	if sw > 0 && st != nil {
 		switch StrokeStyleOf(st) {
 		case "dashed":
 			out[4], out[5] = sw*3, sw*2.5
+			if sharp {
+				out[4], out[5] = borderDash(sw, scale)
+			}
 		case "dotted":
 			out[4], out[5], out[6] = sw, sw*1.5, 1
 		}

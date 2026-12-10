@@ -6,6 +6,8 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **WASM canvas matches the DOM when zoomed** (PAP-A-105): borders keep square corners, dashed borders on boxes without radius follow Chrome's dash pattern, rotated boxes, centred strokes, outline offsets and paths land on the same pixels, and a clipping frame clips its children inside its border. Switching between DOM and WASM no longer moves edges at fractional zoom.
+
 ## 0.8.0 - 2026-12-09
 
 The eighth release. What it brings:
