@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Canvas WASM igual ao DOM com zoom** (PAP-A-105): bordas mantêm os cantos retos, bordas tracejadas em caixas sem raio seguem o padrão de traço do Chrome, caixas giradas, traços centralizados, deslocamentos de outline e paths caem nos mesmos pixels, e o frame que recorta recorta os filhos dentro da borda. Trocar entre DOM e WASM não move mais as bordas em zoom fracionário.
+
 ## 0.8.0 - 2026-12-09
 
 A oitava versão. O que ela traz:
