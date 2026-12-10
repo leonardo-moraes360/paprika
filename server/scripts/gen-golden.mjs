@@ -512,6 +512,22 @@ const rich = () =>
     },
   ]).doc;
 
+/** PAP-A-203: an instance whose slot content vanished outside any op (as the move to a library left it). */
+function danglingSlot() {
+  const doc = structuredClone(
+    applyOps(createDocument("Slots", "ds"), [
+      { op: "create", node: { type: "frame", id: "btn", component: true, width: 120, height: 40, children: [{ type: "frame", id: "icon", slot: "icon", width: 16, height: 16 }] } },
+      { op: "create", node: { type: "frame", id: "box", x: 300, width: 40, height: 40, children: [{ type: "rect", id: "dot", width: 4, height: 4 }] } },
+      { op: "create", node: { type: "frame", id: "i1", instanceOf: "btn", x: 0, y: 100, slots: { icon: ["box"] } } },
+      { op: "create", node: { type: "frame", id: "i2", instanceOf: "btn", x: 0, y: 200 } },
+    ]).doc,
+  );
+  delete doc.nodes.box;
+  delete doc.nodes.dot;
+  doc.rootIds = doc.rootIds.filter((id) => id !== "box");
+  return doc;
+}
+
 const docs = {
   empty: base(),
   rich: rich(),
@@ -541,6 +557,7 @@ const docs = {
   gridded: parseDocument(gridded()),
   sprites: parseDocument(sprites()),
   rigged: parseDocument(riggedSprites()),
+  danglingSlot: danglingSlot(),
 };
 
 const chain = (n, p) => {
@@ -565,6 +582,11 @@ const dsFull = {
   ],
 };
 const opCases = [
+  ["danglingSlot", [R({ x: 500, width: 10, height: 10 })]],
+  ["danglingSlot", [{ op: "update", id: "i1", props: { x: 10 } }]],
+  ["danglingSlot", [{ op: "update", id: "i2", props: { slots: { icon: ["ghost"] } } }]],
+  ["danglingSlot", [{ op: "update", id: "i1", props: { slots: { icon: [] } } }]],
+  ["danglingSlot", [{ op: "delete", id: "i1" }]],
   ["sprites", [SL({ "0": spriteCel(0, 0, 1, 1, [1]) }, { name: "new" })]],
   ["sprites", [SL({ "5": spriteCel(0, 0, 1, 1, [1]) })]],
   ["sprites", [SL({ "0": spriteCel(0, 0, 2, 1, [1]) })]],

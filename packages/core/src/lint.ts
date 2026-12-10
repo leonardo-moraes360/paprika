@@ -227,6 +227,13 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
       if (tokenValue(doc, ref, mode) === undefined)
         issues.push({ rule: "unknown-token", severity: "error", nodeId: id, message: `token "$${ref}" does not exist` });
     }
+    if (node.type === "frame" && node.instanceOf && node.sourceId === undefined)
+      for (const [name, refs] of Object.entries(node.slots ?? {}))
+        for (const ref of refs) {
+          const target = doc.nodes[ref];
+          if (!target || target.type === "page")
+            issues.push({ rule: "dangling-slot", severity: "warning", nodeId: id, message: `slot "${name}" shows "${ref}", which no longer exists; it renders empty (update_nodes "slots.${name}")` });
+        }
 
     if (node.type === "text" || node.type === "shape") {
       if (node.type === "text" && !node.text.trim())

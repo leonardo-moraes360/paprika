@@ -399,6 +399,17 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 				add("unknown-token", "error", id, `token "$`+ref+`" does not exist`)
 			}
 		}
+		if typ == "frame" && node.Str("instanceOf") != "" && !node.Has("sourceId") {
+			if sl := node.Obj("slots"); sl != nil {
+				for _, name := range sl.Keys() {
+					for _, ref := range sl.Strings(name) {
+						if t := GetNode(doc, ref); t == nil || t.Str("type") == "page" {
+							add("dangling-slot", "warning", id, `slot "`+name+`" shows "`+ref+`", which no longer exists; it renders empty (update_nodes "slots.`+name+`")`)
+						}
+					}
+				}
+			}
+		}
 
 		if typ == "text" || typ == "shape" {
 			if typ == "text" && jsonv.Trim(node.Str("text")) == "" {

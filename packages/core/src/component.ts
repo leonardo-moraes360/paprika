@@ -370,7 +370,24 @@ function propMap(comp: FrameNode): Map<string, PropDecl> {
   return byName;
 }
 
-function validateInstanceValues(doc: Document, inst: FrameNode & { instanceOf: string }, comp: FrameNode) {
+/**
+ * A slot reference to a node that no longer exists, kept from before this write, renders as an empty slot and is listed by
+ * `lint_design` (`dangling-slot`), so it never blocks an unrelated write. A write that creates one is refused: deleting a node
+ * a slot shows, or pointing a slot at a missing node. Undo (`restore`) brings back what was there, old references included.
+ * Without `prev` (a whole-document check) every such reference is old.
+ */
+export type SlotCheck = { prev: Document; restored: ReadonlySet<string> };
+
+function staleSlotRef(check: SlotCheck | undefined, inst: FrameNode, name: string, id: string): boolean {
+  if (!check) return true;
+  const before = check.prev.nodes[id];
+  if (before && before.type !== "page") return false;
+  if (check.restored.has(inst.id)) return true;
+  const old = check.prev.nodes[inst.id];
+  return old?.type === "frame" && (old.slots?.[name] ?? []).includes(id);
+}
+
+function validateInstanceValues(doc: Document, inst: FrameNode & { instanceOf: string }, comp: FrameNode, check?: SlotCheck) {
   const byName = propMap(comp);
   for (const [k, v] of Object.entries(inst.propValues ?? {})) {
     const p = byName.get(k);
@@ -385,7 +402,10 @@ function validateInstanceValues(doc: Document, inst: FrameNode & { instanceOf: s
     if (!slots.has(name)) throw new InstanceError(`instance "${inst.id}": unknown slot "${name}"`);
     for (const id of ids) {
       const n = doc.nodes[id];
-      if (!n || n.type === "page") throw new InstanceError(`instance "${inst.id}": slot "${name}" node "${id}" does not exist`);
+      if (!n || n.type === "page") {
+        if (staleSlotRef(check, inst, name, id)) continue;
+        throw new InstanceError(`instance "${inst.id}": slot "${name}" node "${id}" does not exist`);
+      }
       if (insideOf(doc, id, inst.id) || subtreeHas(doc, id, inst.id))
         throw new InstanceError(`instance "${inst.id}": slot "${name}" node "${id}" is inside the instance`);
     }
@@ -416,7 +436,7 @@ function ownedBy(doc: Document, nodeId: string | null, instId: string): boolean 
   return false;
 }
 
-export function syncInstances(doc: Document): void {
+export function syncInstances(doc: Document, check?: SlotCheck): void {
   const all = Object.values(doc.nodes);
   for (const n of all) {
     if (n.type === "page") continue;
@@ -434,7 +454,7 @@ export function syncInstances(doc: Document): void {
       if (!c) throw new InstanceError(`instance "${n.id}": component "${n.instanceOf}" does not exist`);
       if (c.type !== "frame" || !c.component)
         throw new InstanceError(`instance "${n.id}": "${n.instanceOf}" is not a component (set component: true on a frame)`);
-      else validateInstanceValues(doc, n, c);
+      else validateInstanceValues(doc, n, c, check);
     }
     if (nodeBind(n) && nodeSource(n) === undefined && !(n.type === "frame" && n.component)) {
       const owner = owningComponent(doc, n.id);
@@ -609,7 +629,7 @@ function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): {
       want[slot] = parsed.data;
       return id;
     };
-    return ids.map((id) => walk(id, parentId));
+    return ids.filter((id) => doc.nodes[id] && doc.nodes[id].type !== "page").map((id) => walk(id, parentId));
   }
   const children: string[] = [];
   for (const c of comp.children) {

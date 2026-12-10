@@ -7079,7 +7079,7 @@
     {
       "name": "lint_design",
       "title": "Review design",
-      "description": "Runs deterministic visual and accessibility checks: WCAG AA text & non-text contrast, overflow, layout-overflow, hug-was-meant, grid-span-overflow, missing tokens, small text, missing alt text, geometry issues (detached-sibling, near-gap, fully-hidden), overlapping-boards, covered-by-overlay, and design-system rules.\n\nScope with rootIds (or rootId) for fast per-frame checks. Result always includes severity-ordered groups; pass issues: false for a compact summary, ignoreRules to skip specific rules, minSeverity / minFontSize to filter noise, or report: \"contrast\" to include all measured contrast ratios. Use after drawing and before render_screenshot.",
+      "description": "Runs deterministic visual and accessibility checks: WCAG AA text & non-text contrast, overflow, layout-overflow, hug-was-meant, grid-span-overflow, missing tokens, small text, missing alt text, geometry issues (detached-sibling, near-gap, fully-hidden), dangling-slot (a slot that shows a node that no longer exists), overlapping-boards, covered-by-overlay, and design-system rules.\n\nScope with rootIds (or rootId) for fast per-frame checks. Result always includes severity-ordered groups; pass issues: false for a compact summary, ignoreRules to skip specific rules, minSeverity / minFontSize to filter noise, or report: \"contrast\" to include all measured contrast ratios. Use after drawing and before render_screenshot.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
