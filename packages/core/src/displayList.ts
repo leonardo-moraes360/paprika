@@ -308,18 +308,27 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
   const regions: AABB[] = [];
   const clips: AABB[] = [];
   const scale = opts.deviceScale ?? 1;
-  const snapBox = (b: Box): Box => {
+  const snapBox = (b: Box, rotation = 0): Box => {
+    if (rotation) return { x: Math.round(b.x * scale) / scale, y: Math.round(b.y * scale) / scale, w: Math.round(b.w * scale) / scale, h: Math.round(b.h * scale) / scale };
     const x0 = Math.round(b.x * scale);
     const y0 = Math.round(b.y * scale);
     return { x: x0 / scale, y: y0 / scale, w: (Math.round((b.x + b.w) * scale) - x0) / scale, h: (Math.round((b.y + b.h) * scale) - y0) / scale };
   };
   const snapWidth = (w: number): number => (w <= 0 ? 0 : w * scale < 1 ? 1 / scale : Math.floor(w * scale + 1e-6) / scale);
+  const borderDash = (w: number): number[] => (Math.round(w * scale) >= 3 ? [w * 2, w] : [w * 3, w * 2]);
+  const snapOffset = (o: number): number => Math.sign(o) * snapWidth(Math.abs(o));
+  const strokePlace = (pos: keyof typeof STROKE_POSITION, sw: number): number => {
+    if (pos !== "center" || sw <= 0) return STROKE_POSITION[pos];
+    const inset = -snapOffset(-sw / 2) - sw / 2;
+    return 1 - (2 * inset) / sw;
+  };
 
   const extras = (n: Shape, sw: number, mode: string | undefined): number[] => {
     const radii = (n.type === "frame" || n.type === "rect" || imageLike(n.type)) && "radius" in n && Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : null;
     const style = sw > 0 && n.stroke ? strokeStyleOf(n.stroke) : "solid";
-    const dash = style === "dashed" ? [sw * 3, sw * 2.5] : style === "dotted" ? [sw, sw * 1.5] : [0, 0];
-    return [radii ? radii[1] : -1, radii ? radii[2] : -1, radii ? radii[3] : -1, n.stroke ? STROKE_POSITION[strokePositionOf(n)] : 0, ...dash, style === "dotted" ? 1 : 0];
+    const sharp = n.type !== "ellipse" && n.type !== "path" && !(radii ?? [cornerRadius(n, mode)]).some((r) => r > 0);
+    const dash = style === "dashed" ? (sharp ? borderDash(sw) : [sw * 3, sw * 2.5]) : style === "dotted" ? [sw, sw * 1.5] : [0, 0];
+    return [radii ? radii[1] : -1, radii ? radii[2] : -1, radii ? radii[3] : -1, n.stroke ? (n.type === "path" ? STROKE_POSITION.center : strokePlace(strokePositionOf(n), sw)) : 0, ...dash, style === "dotted" ? 1 : 0];
   };
 
   const cornerRadius = (n: Shape, mode: string | undefined): number => {
@@ -361,7 +370,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
       n.rotation,
       opacity,
       ...f,
-      s ? sw : 0,
+      s ? sw : !paint && kind === KIND.pushClip && strokePositionOf(n) === "inside" ? sw : 0,
       ...(s ?? [0, 0, 0, 0]),
       sh && one ? len(one.x) : 0,
       sh && one ? len(one.y) : 0,
@@ -389,11 +398,12 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const w = snapWidth(len(n.outline.width));
     const c = solidColor(doc, n.outline.color, mode);
     if (w <= 0 || !c || c[3] <= 0) return;
-    const off = n.outline.offset !== undefined ? len(n.outline.offset) : 0;
+    const off = n.outline.offset !== undefined ? snapOffset(len(n.outline.offset)) : 0;
     const grow = (r: number) => (r > 0 ? Math.max(0, r + off) : 0);
     const radii = n.type === "ellipse" || n.type === "path" ? [0, 0, 0, 0] : Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : [len(n.radius), len(n.radius), len(n.radius), len(n.radius)];
     const style = n.outline.style ?? "solid";
-    const dash = style === "dashed" ? [w * 3, w * 2.5] : style === "dotted" ? [w, w * 1.5] : [0, 0];
+    const sharp = n.type !== "ellipse" && !radii.some((r) => grow(r) > 0);
+    const dash = style === "dashed" ? (sharp ? borderDash(w) : [w * 3, w * 2.5]) : style === "dotted" ? [w, w * 1.5] : [0, 0];
     out.push(n.type === "ellipse" ? KIND.ellipse : KIND.rect, b.x - off, b.y - off, b.w + 2 * off, b.h + 2 * off, grow(radii[0]!), n.rotation, opacity, 0, 0, 0, 0, w, ...c, 0, 0, 0, 0, 0, 0, 0, 0, grow(radii[1]!), grow(radii[2]!), grow(radii[3]!), STROKE_POSITION.outside, ...dash, style === "dotted" ? 1 : 0, 0);
   };
 
@@ -460,7 +470,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const childPivots = rot ? [{ cx: originX, cy: originY, rad: (rot * Math.PI) / 180 }, ...pivots] : pivots;
     const blur = onWasm ? layerBlur(doc, n) : 0;
     if (blur > 0) out.push(KIND.pushFilter, ...new Array<number>(18).fill(0), blur, ...new Array<number>(DISPLAY_STRIDE - 20).fill(0));
-    const pb = snapBox(b);
+    const pb = snapBox(b, rot);
     const backdrop = onWasm ? backdropBlur(doc, n) : 0;
     if (backdrop > 0 && isShape(n)) {
       emit(KIND.backdrop, n, pb, o, false);
@@ -495,7 +505,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
         if (onWasm) {
           const vb = n.viewBox ?? [0, 0, 0, 0];
           paths.push(`${vb.join(" ")} ${n.fillRule} ${n.strokeCap} ${n.strokeJoin}|${n.d.replace(/\s+/g, " ")}`);
-          emit(KIND.path, n, b, o, true);
+          emit(KIND.path, n, { ...b, x: Math.round(b.x * scale) / scale, y: Math.round(b.y * scale) / scale }, o, true);
           out[out.length - DISPLAY_STRIDE + 5] = paths.length - 1;
         }
         break;

@@ -228,7 +228,7 @@ impl Painter<'_> {
                 }
                 Kind::PushClip => {
                     self.paint(it);
-                    self.ctx.push_clip_layer(&path(&it.path()));
+                    self.ctx.push_clip_layer(&path(&it.clip_path()));
                     depth += 1;
                 }
                 _ => self.paint(it),
@@ -303,11 +303,11 @@ impl Painter<'_> {
         if let Some((g, bt)) = scene.fill_gradient(it) {
             self.ctx.set_paint(g);
             self.ctx.set_paint_transform(affine(bt));
-            self.ctx.fill_path(&path(&it.path()));
+            self.ctx.fill_path(&path(&it.fill_path()));
             self.ctx.reset_paint_transform();
         } else if it.fill[3] > 0.0 {
             self.ctx.set_paint(AlphaColor::<Srgb>::new(it.fill));
-            self.ctx.fill_path(&path(&it.path()));
+            self.ctx.fill_path(&path(&it.fill_path()));
         }
         if let Some(p) = it.stroke_path() {
             self.ctx.set_stroke(it.box_stroke());
@@ -513,6 +513,30 @@ mod tests {
         assert!(
             ink > 20 && ink < 45,
             "dashed top edge has gaps: {ink} of 60 inked"
+        );
+    }
+
+    #[test]
+    fn dashes_each_side_of_a_sharp_box_like_chromium() {
+        let mut it = item(0.0, 0.0, 0.0, 40.0, 30.0, [0.0; 4]);
+        it[12..17].copy_from_slice(&[2.0, 0.0, 0.0, 0.0, 1.0]);
+        it[29..31].copy_from_slice(&[6.0, 4.0]);
+        let buf = draw(&it, 40);
+        let ink = |x: usize, y: usize| px(&buf, 40, x, y)[0] < 128;
+        let top: Vec<bool> = (0..40).map(|x| ink(x, 0)).collect();
+        assert!(
+            top[0] && top[5] && !top[7] && top[39] && top[34],
+            "top side starts and ends with a dash: {top:?}"
+        );
+        assert!(ink(3, 1) && !ink(3, 2), "the dash sits inside the box");
+        assert!(
+            ink(0, 29) && ink(39, 29) && ink(39, 0),
+            "every corner is inked"
+        );
+        let left: Vec<bool> = (0..30).map(|y| ink(0, y)).collect();
+        assert!(
+            left[0] && left[29] && left.iter().any(|b| !b),
+            "left side is dashed too: {left:?}"
         );
     }
 

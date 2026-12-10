@@ -1,5 +1,5 @@
 use vello::kurbo::{
-    Affine, BezPath, Cap, Ellipse, Rect, RoundedRect, RoundedRectRadii, Shape, Stroke,
+    Affine, BezPath, Cap, Ellipse, Join, Rect, RoundedRect, RoundedRectRadii, Shape, Stroke,
 };
 
 pub const STRIDE: usize = 33;
@@ -181,20 +181,13 @@ pub struct Item {
     pub stroke: [f32; 4],
     pub shadow: Option<Shadow>,
     pub radii: [f64; 4],
-    pub stroke_position: StrokePosition,
+    pub stroke_place: f64,
     pub dash: [f64; 2],
     pub dotted: bool,
     pub gradient: Option<usize>,
     pub fit: u8,
     pub pixelated: bool,
     pub blur: f64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum StrokePosition {
-    Inside,
-    Center,
-    Outside,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -311,8 +304,63 @@ impl Item {
         vello::kurbo::dash(p.iter(), 0.0, &pattern).collect()
     }
 
+    pub fn fill_path(&self) -> BezPath {
+        let raw_alpha = if self.opacity > 0.0 {
+            self.stroke[3] / self.opacity
+        } else {
+            0.0
+        };
+        let w = self.stroke_width;
+        if w <= 0.0
+            || raw_alpha < 0.999
+            || self.stroke_place != 0.0
+            || self.dash[0] > 0.0
+            || (self.kind != Kind::Ellipse && !self.rounded())
+        {
+            return self.path();
+        }
+        let inset = (w / 2.0).min(self.w / 2.0).min(self.h / 2.0);
+        let inner = Item {
+            x: 0.0,
+            y: 0.0,
+            w: self.w - 2.0 * inset,
+            h: self.h - 2.0 * inset,
+            radii: self
+                .radii
+                .map(|r| if r > 0.0 { (r - inset).max(0.0) } else { 0.0 }),
+            rotation: 0.0,
+            ..*self
+        };
+        let mut p = inner.path();
+        p.apply_affine(Affine::translate((inset, inset)));
+        p
+    }
+
+    pub fn clip_path(&self) -> BezPath {
+        let b = if self.stroke_place == 0.0 {
+            self.stroke_width.max(0.0)
+        } else {
+            0.0
+        };
+        if b <= 0.0 {
+            return self.path();
+        }
+        let inner = Item {
+            x: 0.0,
+            y: 0.0,
+            w: (self.w - 2.0 * b).max(0.0),
+            h: (self.h - 2.0 * b).max(0.0),
+            radii: self.radii.map(|r| (r - b).max(0.0)),
+            rotation: 0.0,
+            ..*self
+        };
+        let mut p = inner.path();
+        p.apply_affine(Affine::translate((b, b)));
+        p
+    }
+
     pub fn box_stroke(&self) -> Stroke {
-        let st = Stroke::new(self.stroke_width);
+        let st = Stroke::new(self.stroke_width).with_join(Join::Miter);
         match (self.dash[0] > 0.0, self.dotted) {
             (false, _) => st,
             (true, true) => st.with_caps(Cap::Round),
@@ -367,11 +415,7 @@ impl Item {
         if self.stroke_width <= 0.0 || self.stroke[3] <= 0.0 {
             return None;
         }
-        let i = match self.stroke_position {
-            StrokePosition::Inside => self.stroke_width / 2.0,
-            StrokePosition::Center => 0.0,
-            StrokePosition::Outside => -self.stroke_width / 2.0,
-        };
+        let i = (1.0 - self.stroke_place) * self.stroke_width / 2.0;
         let inner = Item {
             x: 0.0,
             y: 0.0,
@@ -383,10 +427,58 @@ impl Item {
             rotation: 0.0,
             ..*self
         };
+        if self.dash[0] > 0.0 && !self.dotted && self.kind != Kind::Ellipse && !self.rounded() {
+            return Some(self.side_dashes(i));
+        }
         let mut p = inner.path();
         p.apply_affine(Affine::translate((i, i)));
         Some(self.dashed(p, 1.0))
     }
+
+    fn side_dashes(&self, inset: f64) -> BezPath {
+        let half = self.stroke_width / 2.0;
+        let (x0, y0) = (inset, inset);
+        let (x1, y1) = (self.w - inset, self.h - inset);
+        let sides = [
+            ((x0 - half, y0), (x1 + half, y0)),
+            ((x1, y0 - half), (x1, y1 + half)),
+            ((x0 - half, y1), (x1 + half, y1)),
+            ((x0, y0 - half), (x0, y1 + half)),
+        ];
+        let mut out = BezPath::new();
+        for (a, b) in sides {
+            let len = (b.0 - a.0).abs() + (b.1 - a.1).abs();
+            let mut line = BezPath::new();
+            line.move_to(a);
+            line.line_to(b);
+            match border_dash(len, self.dash[0], self.dash[1]) {
+                Some(pattern) => out.extend(vello::kurbo::dash(line.iter(), 0.0, &pattern)),
+                None => out.extend(line),
+            }
+        }
+        out
+    }
+}
+
+pub fn border_dash(length: f64, dash: f64, gap: f64) -> Option<[f64; 2]> {
+    if dash <= 0.0 || length <= dash * 2.0 {
+        return None;
+    }
+    let two = dash * 2.0 + gap;
+    if length <= two {
+        let k = length / two;
+        return Some([dash * k, (gap * k).max(0.01)]);
+    }
+    let fewer = ((length + gap) / (dash + gap)).floor();
+    let more = fewer + 1.0;
+    let fewer_gap = (length - fewer * dash) / (fewer - 1.0);
+    let more_gap = (length - more * dash) / fewer;
+    let pick = if more_gap <= 0.0 || (fewer_gap - gap).abs() < (more_gap - gap).abs() {
+        fewer_gap
+    } else {
+        more_gap
+    };
+    Some([dash, pick.max(0.01)])
 }
 
 pub fn parse(data: &[f32]) -> Vec<Item> {
@@ -447,11 +539,7 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
                 let corner = |v: f32| if v < 0.0 { r } else { v as f64 };
                 [r, corner(c[25]), corner(c[26]), corner(c[27])]
             },
-            stroke_position: match c[28] as u32 {
-                1 => StrokePosition::Center,
-                2 => StrokePosition::Outside,
-                _ => StrokePosition::Inside,
-            },
+            stroke_place: (c[28] as f64).clamp(0.0, 2.0),
             dash: [c[29] as f64, c[30] as f64],
             dotted: c[31] > 0.0,
             gradient: (c[32] >= 1.0 && c[0] as u32 != 8).then(|| c[32] as usize - 1),
@@ -467,7 +555,7 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
 }
 
 pub fn parse_paths(table: &str, items: &[Item]) -> Vec<PathData> {
-    use vello::kurbo::{Cap, Join};
+    use vello::kurbo::Cap;
     let mut boxes = vec![None; table.lines().count()];
     for it in items.iter().filter(|i| i.kind == Kind::Path) {
         if let Some(b) = boxes.get_mut(it.path_index) {
@@ -788,7 +876,7 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
             }
             Kind::PushClip => {
                 paint_gpu(scene, s, it, t, Color::new);
-                scene.push_clip_layer(Fill::NonZero, t, &it.path());
+                scene.push_clip_layer(Fill::NonZero, t, &it.clip_path());
             }
             _ => paint_gpu(scene, s, it, t, Color::new),
         }
@@ -807,9 +895,9 @@ fn paint_gpu(
         scene.draw_blurred_rounded_rect(t, r, color(c), radius, std_dev);
     }
     if let Some((g, bt)) = s.fill_gradient(it) {
-        scene.fill(Fill::NonZero, t, &g, Some(bt), &it.path());
+        scene.fill(Fill::NonZero, t, &g, Some(bt), &it.fill_path());
     } else if it.fill[3] > 0.0 {
-        scene.fill(Fill::NonZero, t, color(it.fill), None, &it.path());
+        scene.fill(Fill::NonZero, t, color(it.fill), None, &it.fill_path());
     }
     if let Some(p) = it.stroke_path() {
         scene.stroke(&it.box_stroke(), t, color(it.stroke), None, &p);
