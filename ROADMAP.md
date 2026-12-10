@@ -10,7 +10,7 @@ Feature work is paused until 1.0 (the maintainer's call, 2026-12-09). The [1.0 g
 
 - **Rendering parity:** accelerated canvases match the CPU reference on a real GPU (PAP-A-196), and DOM × vello match at fractional zoom (PAP-A-105).
 - **Bugs that bite today:** the first login setup through the Docker image (PAP-A-197) and history steps left after a re-import (PAP-A-056).
-- **The MCP contract, once:** the cleanups saved for the next breaking version land before 1.0 ([backlog, Q](docs/en-US/backlog.md#q-from-the-agent-feedback-log-2026-11-22)).
+- **The MCP contract, once:** the cleanups saved for the next breaking version land before 1.0, with a stability policy for 1.x (PAP-A-204..209, [backlog, Q](docs/en-US/backlog.md#q-from-the-agent-feedback-log-2026-11-22)).
 - **Trustworthy CI:** the flaky E2E fixed (PAP-A-198, PAP-A-092).
 - **Decisions on paper:** ADR 0021 accepted (PAP-A-177).
 - **Reach:** single-letter shortcuts can be turned off (WCAG 2.1.4, PAP-A-199), and an arm64 image (PAP-A-200).

@@ -10,7 +10,7 @@ As features estão paradas até a 1.0 (decisão do mantenedor, 2026-12-09). O [p
 
 - **Paridade de renderização:** os canvas acelerados batem com a referência em CPU numa GPU real (PAP-A-196), e DOM × vello batem em zoom fracionário (PAP-A-105).
 - **Bugs que doem hoje:** a primeira configuração do login pela imagem Docker (PAP-A-197) e os passos do histórico que sobram depois de reimportar (PAP-A-056).
-- **O contrato do MCP, de uma vez:** as limpezas guardadas para a próxima versão incompatível entram antes da 1.0 ([backlog, Q](backlog.md#q-do-log-de-feedback-dos-agentes-2026-11-22)).
+- **O contrato do MCP, de uma vez:** as limpezas guardadas para a próxima versão incompatível entram antes da 1.0, com uma política de estabilidade para a 1.x (PAP-A-204..209, [backlog, Q](backlog.md#q-do-log-de-feedback-dos-agentes-2026-11-22)).
 - **CI confiável:** os E2E instáveis corrigidos (PAP-A-198, PAP-A-092).
 - **Decisões no papel:** ADR 0021 aceito (PAP-A-177).
 - **Alcance:** dá para desligar os atalhos de uma letra (WCAG 2.1.4, PAP-A-199), e uma imagem arm64 (PAP-A-200).

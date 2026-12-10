@@ -14,11 +14,11 @@ describe.skipIf(!existsSync(webDist))("E2E: centralizar o conteúdo de uma forma
 
   const node = async (id: string): Promise<Probe> => {
     const r = (await agent.callTool({ name: "get_nodes", arguments: { ids: [id] } })) as { content: { text: string }[] };
-    return JSON.parse(r.content[0]!.text)[0] as Probe;
+    return JSON.parse(r.content[0]!.text).nodes[0] as Probe;
   };
   const history = async () => {
     const r = (await agent.callTool({ name: "get_history", arguments: {} })) as { content: { text: string }[] };
-    return JSON.parse(r.content[0]!.text) as { actor: string; label: string }[];
+    return JSON.parse(r.content[0]!.text).entries as { actor: string; label: string }[];
   };
   const select = async (id: string) => {
     await revealLayer(page, id);

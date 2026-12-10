@@ -17,11 +17,11 @@ describe.skipIf(!existsSync(webDist))("E2E: seletor de contorno do frame (PAP-A-
 
   const node = async (id: string): Promise<Probe | undefined> => {
     const r = (await agent.callTool({ name: "get_nodes", arguments: { ids: [id] } })) as { content: { text: string }[] };
-    return (JSON.parse(r.content[0]!.text) as Probe[])[0];
+    return (JSON.parse(r.content[0]!.text).nodes as Probe[])[0];
   };
   const history = async () => {
     const r = (await agent.callTool({ name: "get_history", arguments: {} })) as { content: { text: string }[] };
-    return JSON.parse(r.content[0]!.text) as { actor: string; label: string }[];
+    return JSON.parse(r.content[0]!.text).entries as { actor: string; label: string }[];
   };
   const select = async (id: string) => {
     await revealLayer(page, id);

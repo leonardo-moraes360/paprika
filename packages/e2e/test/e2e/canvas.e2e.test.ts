@@ -218,11 +218,11 @@ describe("E2E: canvas + agente via MCP", () => {
     await page.mouse.up();
     await expect.poll(async () => ((await doc()).nodes.plano as FrameNode | undefined)?.x).not.toBe(460);
     const r = (await agent.callTool({ name: "get_nodes", arguments: { ids: ["plano"] } })) as { content: { text: string }[] };
-    const plano = JSON.parse(r.content[0]!.text)[0];
+    const plano = JSON.parse(r.content[0]!.text).nodes[0];
     expect(plano.x).toBeGreaterThan(460);
     expect(plano.y).toBeGreaterThan(0);
     const hist = (await agent.callTool({ name: "get_history", arguments: {} })) as { content: { text: string }[] };
-    expect(JSON.parse(hist.content[0]!.text).at(-1)).toMatchObject({ actor: "user", label: "mover" });
+    expect(JSON.parse(hist.content[0]!.text).entries.at(-1)).toMatchObject({ actor: "user", label: "mover" });
   });
 
   it("inspector altera propriedades e Ctrl+Z desfaz", async () => {
@@ -1019,7 +1019,7 @@ describe("E2E: canvas + agente via MCP", () => {
     await expect.poll(() => page.getByTestId("path-edit").count()).toBe(0);
     await expect(page.getByTestId("selection").count()).resolves.toBe(1);
     const hist = (await agent.callTool({ name: "get_history", arguments: {} })) as { content: { text: string }[] };
-    expect(JSON.parse(hist.content[0]!.text).slice(-4).map((h: { label: string }) => h.label)).toEqual(["mover ponto", "inserir ponto", "remover ponto", "alternar canto/suave"]);
+    expect(JSON.parse(hist.content[0]!.text).entries.slice(-4).map((h: { label: string }) => h.label)).toEqual(["mover ponto", "inserir ponto", "remover ponto", "alternar canto/suave"]);
   }, 30_000);
   it("modos de tema: o agente define o modo escuro, o canvas pinta cada frame no seu modo e o inspector troca", async () => {
     await page.keyboard.press("Escape");
@@ -1068,7 +1068,7 @@ describe("E2E: canvas + agente via MCP", () => {
     await expect.poll(() => name("tema0t")).toBe("Amostra clara");
     await expect.poll(() => layerInput.count()).toBe(0);
     const hist = (await agent.callTool({ name: "get_history", arguments: {} })) as { content: { text: string }[] };
-    expect(JSON.parse(hist.content[0]!.text).at(-1)).toMatchObject({ actor: "user", label: "renomear camada" });
+    expect(JSON.parse(hist.content[0]!.text).entries.at(-1)).toMatchObject({ actor: "user", label: "renomear camada" });
 
     await revealLayer(page, "tema0t");
     await layer("tema0t").dblclick();
@@ -1706,7 +1706,7 @@ describe("E2E: canvas + agente via MCP", () => {
     const labelOf = async (id: string) => (await connector(id)).label;
     const history = async () => {
       const hist = (await agent.callTool({ name: "get_history", arguments: {} })) as { content: { text: string }[] };
-      return JSON.parse(hist.content[0]!.text).at(-1);
+      return JSON.parse(hist.content[0]!.text).entries.at(-1);
     };
 
     for (const id of ["lbl-a-to-lbl-b", "lbl-a-to-lbl-c"]) {

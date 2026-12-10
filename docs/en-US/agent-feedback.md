@@ -46,7 +46,7 @@ Task: reimplement the server in Go with the same contract, storing data in SQLit
 | 19 | Know what the server promises to agents | The tool list and instructions only existed as TypeScript code; a second implementation would drift | Done: `server/scripts/gen-contract.mjs` dumps `tools/list` and the instructions into `server/contract/mcp.json`, and the parity suite checks both servers return the same contract. Since the TypeScript server was removed, `mcp.json` is the contract itself, edited by hand and checked by `packages/e2e` | — |
 | 20 | Undo after a restart | With the file server, the history lived in memory and was lost on restart | Done in the Go server: both stacks are committed to SQLite with each change | — |
 | 21 | Query the design without loading it all | Agents had to call `get_document`/`query_nodes` | The Go server's `nodes` table can be read with plain SQL (`type`, `name`, `parent_id`); an MCP `sql_query` tool (read-only) could expose it | P3 |
-| 22 | Same actor name everywhere | Still taken from the HTTP User-Agent (see #10); kept identical in Go for parity | Switch both servers to `clientInfo.name` together | P3 |
+| 22 | Same actor name everywhere | Still taken from the HTTP User-Agent (see #10); kept identical in Go for parity | Done (2026-12-10, PAP-A-207): one server now; `clientInfo.name` names the actor over stdio and HTTP alike, held by a parity test | — |
 
 ## 2026-11-21: canvas renderer in Rust/WASM (ADR 0002)
 
@@ -135,9 +135,9 @@ Task: `outputSchema` + `structuredContent` on the JSON tools, `batch` on every w
 
 | # | Needed | What happened | Proposal | Pri. |
 |---|--------|---------------|----------|------|
-| 48 | Read results without parsing text | `structuredContent` now matches each tool's `outputSchema`; `get_nodes` and `get_history` keep the plain array as text and wrap it (`{ nodes }`, `{ entries }`) in `structuredContent`, because MCP requires an object there | In the next breaking change, make the text the same object | P3 |
+| 48 | Read results without parsing text | `structuredContent` now matches each tool's `outputSchema`; `get_nodes` and `get_history` keep the plain array as text and wrap it (`{ nodes }`, `{ entries }`) in `structuredContent`, because MCP requires an object there | Done (2026-12-10, PAP-A-204): the text is the same object as `structuredContent`, also on `list_workspace_ops` | — |
 | 49 | One undo step for a long script | `batch` merges consecutive writes of the same agent; any human edit or undo in between closes it, and the next call starts a second entry | Show an open batch in the canvas activity list, so the human knows an edit will split it | P3 |
-| 50 | Same actor name after a server restart | Over HTTP the name lives in an in-memory map keyed by `Mcp-Session-Id`; after a restart the client keeps its old session id and the actor falls back to the User-Agent until it initializes again | Accept unknown session ids with a 404, as the spec suggests, so clients re-initialize | P3 |
+| 50 | Same actor name after a server restart | Over HTTP the name lives in an in-memory map keyed by `Mcp-Session-Id`; after a restart the client keeps its old session id and the actor falls back to the User-Agent until it initializes again | Done (2026-12-10, PAP-A-206): an unknown session id answers 404 (`-32001`) and the stdio proxy re-initializes by itself | — |
 | 51 | One language in the activity list | Default history labels from the tools are now English (`create 1 node(s)`) while the canvas's own labels and UI stay in pt-BR | Translate the canvas UI or localize both by a setting | P3 |
 
 ## 2026-11-21: workspace overview
@@ -224,7 +224,7 @@ Task: draw the arrow-label and team screens over MCP before building them (desig
 | # | Needed | What happened | Proposal | Pri. |
 |---|--------|---------------|----------|------|
 | 73 | Put a label in the middle of an arrow (before `label` existed) | Had to read the connector's derived `d`, find the middle of the first subpath by hand and place a `text` there; it drifts when the arrow moves | Done (2026-11-22): `label` on `connector` and on `draw_diagram` edges, drawn at the middle with a halo | — |
-| 74 | Tell a diagram's history label from an edge label | `draw_diagram` already takes a top-level `label` (the history entry); edges now take `label` too, so the same word means two things in one call | Rename the top-level one to `historyLabel` in a future contract version (keep `label` as an alias), or say it in both descriptions | P3 |
+| 74 | Tell a diagram's history label from an edge label | `draw_diagram` already takes a top-level `label` (the history entry); edges now take `label` too, so the same word means two things in one call | Done (2026-12-10, PAP-A-205): `historyLabel` on every write tool, `label` a deprecated alias | — |
 | 75 | Copy a board into the user's own Paprika | Same as #72: the cloud session drew in its own server; to put it in the user's Paprika it exported the workspace, turned it into nested `create_nodes` (dropping the derived `x/y/width/height/d` of connectors, which `create_nodes` refuses) and ran that script on the user's machine through Remote Control. `create_workspace` + `open_workspace` also switched the active workspace of the user's server, and putting the previous one back by id missed once (the active one changed under it) | An `import_document` MCP tool (a `.paprika.json` in, a new workspace out, without switching the active one), and `create_nodes` ignoring derived connector fields instead of refusing them | P1 |
 
 - #69 and #70 came back on the team panel: `lint_design` flagged the app's own 11 px labels (22 warnings) and missed a "Remover" button that overflowed its row.
@@ -1350,7 +1350,7 @@ Task: draw "Barras de rolagem · um estilo só" (the list in a ScrollArea, a nat
 |---|--------|---------------|----------|------|
 | 301 | Screenshot from a cloud server with a Chrome installed | `render_screenshot` failed with "Chromium build 1243 is installed, but Playwright expects build 1255" although `/usr/bin/google-chrome` was there; only `PAPRIKA_CHROMIUM` fixed it | When the Playwright build does not match, fall back to a system Chrome on the PATH before giving up, and name the one it tried | P3 |
 | 302 | Draw a list that overflows on purpose to show scrolling | `lint_design` reported `layout-overflow` ten times for children of a frame with `clip: true` | Do not count overflow inside a clipping frame, or say in the warning that `lintIgnore` fits a scroll container | P3 |
-| 303 | Filter `find_nodes` by page | `pageId` was refused ("valid arguments: exact, limit, name, text, type, within, workspaceId"); the page filter is `within`, while the other tools speak of pages | Accept `pageId` as an alias of `within`, or name it in the error | P3 |
+| 303 | Filter `find_nodes` by page | `pageId` was refused ("valid arguments: exact, limit, name, text, type, within, workspaceId"); the page filter is `within`, while the other tools speak of pages | Done (2026-12-10, PAP-A-208): `pageId` is an alias of `within` | — |
 | 304 | Read the document of a workspace that is not active over HTTP | `GET /api/workspaces/<id>/document` is a 404; only MCP with `workspaceId` reads it | Add the read-only route, or point to the MCP tool in the 404 body | P3 |
 | 305 | Hand-check the decorative card borders | `non-text-contrast` flagged every card border (1.26–1.43:1) on every board, though they are the theme's `--color-line` | Let a token or a frame mark its stroke as decorative once, instead of `lintIgnore` per node | P3 |
 

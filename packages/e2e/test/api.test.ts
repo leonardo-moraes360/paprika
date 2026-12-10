@@ -292,7 +292,7 @@ describe("API: MCP", () => {
     expect(bad.isError).toBe(true);
     expect(textOf(bad)).toMatchInlineSnapshot(`"op[0]: "i1-0bzyiqi0vw20y4" is a copy inside the instance "i1": only fill, color, text, src, alt, visible, opacity, runs can change (they become overrides); edit the component or detach it (got x)"`);
     await call(c, "update_nodes", { updates: [{ id: "lbl", props: { fontSize: 20 } }, { id: "i1", props: { fill: "#000000" } }] });
-    const nodes = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["i1", JSON.parse(textOf(inst)).copies.lbl] })));
+    const nodes = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["i1", JSON.parse(textOf(inst)).copies.lbl] }))).nodes;
     expect(nodes).toMatchInlineSnapshot(`
       [
         {
@@ -493,7 +493,7 @@ describe("API: MCP", () => {
     });
     const g = await call(c, "group_nodes", { ids: ["b", "a"], id: "g", name: "Par" });
     expect(textBody(g)).toBe('{\n  "group": "g",\n  "created": [\n    "g"\n  ],\n  "version": 2\n}');
-    const nodes = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["g", "a", "b"] })));
+    const nodes = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["g", "a", "b"] }))).nodes;
     expect(nodes).toMatchInlineSnapshot(`
       [
         {
@@ -556,7 +556,7 @@ describe("API: MCP", () => {
     });
     const combined = JSON.parse(textOf(await call(c, "combine_paths", { ids: ["c1", "c2"], operation: "union", id: "cu" })));
     expect(combined.path).toBe("cu");
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["cu"] })))[0]).toMatchObject({ type: "path", fill: "#c43d27", id: "cu" });
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["cu"] }))).nodes[0]).toMatchObject({ type: "path", fill: "#c43d27", id: "cu" });
     expect(textOf(await call(c, "get_nodes", { ids: ["c1"] }))).toMatch(/do not exist/);
     expect(JSON.parse(textOf(await call(c, "create_page", { id: "p2", name: "Variações" }))).page).toBe("p2");
     expect(textOf(await call(c, "create_nodes", { nodes: [{ type: "rect", x: 1, y: 1 }] }))).toMatch(/has pages/);
@@ -573,7 +573,7 @@ describe("API: MCP", () => {
       content: page=P1 x=0 y=0 w=300 h=200
       next: x=380 y=0"
     `);
-    const hist = JSON.parse(textOf(await call(c, "get_history", { limit: 4 })));
+    const hist = JSON.parse(textOf(await call(c, "get_history", { limit: 4 }))).entries;
     expect(hist.map((h: { label: string }) => h.label)).toEqual(["create 2 node(s)", "combine 2 path(s)", "create page", "create 1 node(s)"]);
     await call(c, "create_nodes", {
       parentId: "p2",
@@ -597,12 +597,12 @@ describe("API: MCP", () => {
       ),
     );
     expect(ring.path).toBe("ring");
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["ring"] })))[0]).toMatchObject({ type: "path", name: "Anel", fill: "#1e2336", fillRule: "evenodd", gradient: { type: "linear" } });
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["ring"] }))).nodes[0]).toMatchObject({ type: "path", name: "Anel", fill: "#1e2336", fillRule: "evenodd", gradient: { type: "linear" } });
     for (const gone of ["bd", "bm", "bh"]) expect(textOf(await call(c, "get_nodes", { ids: [gone] }))).toMatch(/do not exist/);
     const bad = textOf(await call(c, "combine_paths", { operations: [{ op: "union", ids: ["ring", "nope"] }] }));
     expect(bad).toMatch(/operations\[0\] \(union\): nodes do not exist: nope/);
     await call(c, "step_history", { direction: "undo" });
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["bd", "bm", "bh"] }))).map((n: { id: string }) => n.id)).toEqual(["bd", "bm", "bh"]);
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["bd", "bm", "bh"] }))).nodes.map((n: { id: string }) => n.id)).toEqual(["bd", "bm", "bh"]);
   });
 
   it("create_shape_path e round_path_corners geram caminhos comuns", async () => {
@@ -612,14 +612,14 @@ describe("API: MCP", () => {
     })) as ToolResult & { structuredContent?: { ids: string[]; roots: { id: string; type: string; x: number; y: number; width: number; height: number }[] } };
     assertOutput("create_shape_path", made.structuredContent);
     expect(made.structuredContent?.ids).toEqual(["st"]);
-    const star = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["st"] })))[0];
+    const star = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["st"] }))).nodes[0];
     expect(star).toMatchObject({ type: "path", fill: "#c43d27" });
     expect(star.d).toContain("A");
     expect(star.x + star.width / 2).toBeGreaterThan(290);
     expect(star.x + star.width / 2).toBeLessThan(310);
     const ring = (await call(c, "create_shape_path", { kind: "ring", id: "rg", x: 0, y: 0, radius: 20, thickness: 5, place: "none" })) as ToolResult & { structuredContent?: { ids: string[] } };
     expect(ring.structuredContent?.ids).toEqual(["rg"]);
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["rg"] })))[0]).toMatchObject({ x: -20, y: -20, width: 40, height: 40, fillRule: "evenodd" });
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["rg"] }))).nodes[0]).toMatchObject({ x: -20, y: -20, width: 40, height: 40, fillRule: "evenodd" });
     const bad = await call(c, "create_shape_path", { kind: "ring", radius: 10, thickness: 10 });
     expect(textOf(bad)).toMatch(/hole radius/);
 
@@ -629,7 +629,7 @@ describe("API: MCP", () => {
     await call(c, "create_nodes", { nodes: [{ type: "path", id: "sq", x: 500, y: 0, d: "M0 0 L40 0 L40 40 L0 40 Z", fill: "#000000" }] });
     const rounded = (await call(c, "round_path_corners", { id: "sq", radius: 8 })) as ToolResult & { structuredContent?: unknown };
     assertOutput("round_path_corners", rounded.structuredContent);
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["sq"] })))[0].d).toContain("A8 8 0 0 1");
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["sq"] }))).nodes[0].d).toContain("A8 8 0 0 1");
     expect(textOf(await call(c, "round_path_corners", { d: "M0 0 C1 1 2 2 3 3", radius: 2 }))).toMatch(/straight edges/);
   });
 
@@ -651,14 +651,14 @@ describe("API: MCP", () => {
     };
     assertOutput("repeat_nodes", rep.structuredContent);
     expect(rep.structuredContent?.copies).toHaveLength(11);
-    const third = JSON.parse(textOf(await call(c, "get_nodes", { ids: [rep.structuredContent!.copies[2]!] })))[0];
+    const third = JSON.parse(textOf(await call(c, "get_nodes", { ids: [rep.structuredContent!.copies[2]!] }))).nodes[0];
     expect(third).toMatchObject({ type: "rect", x: 350, y: 180, rotation: 90, parentId: "ring" });
     expect(textOf(await call(c, "repeat_nodes", { id: "ring", count: 3, mode: "radial" }))).toMatch(/sized frame/);
 
     const out = (await call(c, "outline_stroke", { id: "ln" })) as ToolResult & { structuredContent?: { id: string; bounds: { width: number; height: number } } };
     assertOutput("outline_stroke", out.structuredContent);
     expect(out.structuredContent).toMatchObject({ id: "ln", bounds: { x: 100, y: 195, width: 100, height: 10 } });
-    const ln = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["ln"] })))[0];
+    const ln = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["ln"] }))).nodes[0];
     expect(ln).toMatchObject({ type: "path", fill: "#112233", d: "M0 10 L100 10 L100 0 L0 0 Z" });
     expect(ln.stroke).toBeUndefined();
     expect(textOf(await call(c, "outline_stroke", { id: "ln" }))).toMatch(/no stroke/);
@@ -714,9 +714,9 @@ describe("API: MCP", () => {
     });
     const converted = JSON.parse(textOf(await call(c, "convert_to_path", { ids: ["r"] })));
     expect(converted.created).toContain("r");
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["r"] })))[0]).toMatchObject({ type: "path", id: "r", fill: "#112233" });
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["r"] }))).nodes[0]).toMatchObject({ type: "path", id: "r", fill: "#112233" });
     expect(textOf(await call(c, "step_history", { direction: "undo" }))).toMatch(/"undone": true/);
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["r"] })))[0].type).toBe("rect");
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["r"] }))).nodes[0].type).toBe("rect");
     expect((await call(c, "set_assets", { assets: { logo: "https://example.com/a.png" } })).isError).toBeFalsy();
     expect((await call(c, "create_nodes", { parentId: "f", nodes: [{ type: "image", id: "im", src: "$logo", width: 24, height: 24, decorative: true }] })).isError).toBeFalsy();
     const missing = await call(c, "create_nodes", { parentId: "f", nodes: [{ type: "image", id: "bad", src: "$nope", width: 10, height: 10 }] });
@@ -756,19 +756,19 @@ describe("API: MCP", () => {
     assertOutput("create_nodes", sc);
     expect(sc.converted).toEqual([{ id: "badge", from: "ellipse", contour: "ellipse" }]);
     expect((sc.warnings as string[]).join("\n")).toMatch(/"badge" was given children, so it was created as a frame with contour "ellipse"/);
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["badge", "bt"] })))).toMatchObject([
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["badge", "bt"] }))).nodes).toMatchObject([
       { type: "frame", contour: "ellipse", children: ["bt"] },
       { parentId: "badge" },
     ]);
-    const before = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["p", "oval"] })));
+    const before = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["p", "oval"] }))).nodes;
     expect((await call(c, "apply_ops", { ops: [{ op: "convert_to_frame", id: "p" }, { op: "convert_to_frame", id: "oval" }] })).isError).toBeFalsy();
-    const [p, oval] = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["p", "oval"] })));
+    const [p, oval] = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["p", "oval"] }))).nodes;
     expect(p).toMatchObject({ type: "frame", contour: "path", rotation: 10, contourPath: { d: star, viewBox: [-50, 0, 200, 100] }, stroke: { width: 1.4, position: "center" } });
     expect(oval).toMatchObject({ type: "frame", contour: "ellipse", width: 120, height: 60 });
     const svg = textOf(await call(c, "export_code", { rootId: "f", format: "svg" }));
     expect(svg).toContain(star);
     await call(c, "step_history", { direction: "undo" });
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["p", "oval"] })))).toEqual(before);
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["p", "oval"] }))).nodes).toEqual(before);
     const copyRefused = await call(c, "apply_ops", { ops: [{ op: "convert_to_frame", id: "f", adopt: [] }] });
     expect(textOf(copyRefused)).toMatch(/only a rect, ellipse or path can become a frame/);
   });
@@ -787,21 +787,21 @@ describe("API: MCP", () => {
     });
     const aligned = JSON.parse(textOf(await call(c, "arrange_nodes", { action: "align", ids: ["a", "b", "c"], edge: "left" })));
     expect(aligned.created).toEqual([]);
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["a", "b", "c"] }))).map((n: { x: number }) => n.x)).toEqual([10, 10, 10]);
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["a", "b", "c"] }))).nodes.map((n: { x: number }) => n.x)).toEqual([10, 10, 10]);
     await call(c, "step_history", { direction: "undo" });
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["b"] })))[0].x).toBe(80);
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["b"] }))).nodes[0].x).toBe(80);
     expect((await call(c, "arrange_nodes", { action: "distribute", ids: ["a", "b"], axis: "horizontal" })).isError).toBe(true);
     await call(c, "arrange_nodes", { action: "distribute", ids: ["a", "b", "c"], axis: "horizontal" });
     const wrapped = JSON.parse(textOf(await call(c, "group_nodes", { action: "wrap", ids: ["a", "b"], id: "wf", name: "Caixa" })));
     expect(wrapped.frame).toBe("wf");
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["wf", "a"] })))).toMatchObject([
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["wf", "a"] }))).nodes).toMatchObject([
       { type: "frame", id: "wf", clip: false, fill: "transparent", name: "Caixa" },
       { parentId: "wf" },
     ]);
     expect(JSON.parse(textOf(await call(c, "reveal_nodes", { kind: "hidden" }))).ids).toEqual(["c"]);
     expect(JSON.parse(textOf(await call(c, "reveal_nodes", { kind: "locked" }))).ids).toEqual(["c"]);
     await call(c, "step_history", { direction: "undo" });
-    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["c"] })))[0].locked).toBe(true);
+    expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["c"] }))).nodes[0].locked).toBe(true);
     expect(JSON.parse(textOf(await call(c, "reveal_nodes", { kind: "hidden" }))).ids).toEqual([]);
   });
 
@@ -876,7 +876,7 @@ describe("API: MCP", () => {
     expect(undo).toMatchObject({ direction: "undo", applied: true, undone: true, canUndo: true, canRedo: true });
     const sub = (await srv.doc()).nodes.sub!;
     expect(sub.type === "text" && sub.color).toBe("$faint");
-    const hist = JSON.parse(textOf(await call(c, "get_history", { limit: 2 })));
+    const hist = JSON.parse(textOf(await call(c, "get_history", { limit: 2 }))).entries;
     expect(hist).toHaveLength(2);
     expect(hist[1]).toMatchObject({ label: "create 1 node(s)", ops: 1 });
     expect(hist[1].actor).toMatch(/^agent:/);
@@ -895,7 +895,7 @@ describe("API: MCP", () => {
         },
       ],
     });
-    const nodes = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["rich"] })));
+    const nodes = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["rich"] }))).nodes;
     expect(nodes[0].runs).toEqual([
       { start: 6, end: 10, fontWeight: 700, color: "#c43d27" },
       { start: 11, end: 15, italic: true, href: "https://paprika.dev", fontSize: 28 },
@@ -978,7 +978,7 @@ describe("API: MCP", () => {
     expect(edited.structuredContent?.props).toEqual({ d: "M0 0 L15 3 L15 13", x: 95, y: 47, width: 15, height: 13 });
     const again = JSON.parse(textOf(await call(c, "path_info", { id: "wave2" }))) as { anchors: unknown };
     expect(again.anchors).toEqual(edited.structuredContent?.anchors);
-    const hist = JSON.parse(textOf(await call(c, "get_history", { limit: 1 }))) as { label: string }[];
+    const hist = JSON.parse(textOf(await call(c, "get_history", { limit: 1 }))).entries as { label: string }[];
     expect(hist[0]?.label).toBe("move point");
     const missing = await call(c, "edit_path", { id: "wave2", index: 0 });
     expect(missing.isError).toBe(true);
@@ -1251,13 +1251,13 @@ describe("API: MCP", () => {
     expect(elbow.route).toBe("elbow");
     expect(routeHitsBox(elbow, box)).toBe(false);
     expect(routeHitsBox(straight, box)).toBe(true);
-    const before = (JSON.parse(textOf(await call(c, "get_history", { limit: 10 }))) as unknown[]).length;
+    const before = (JSON.parse(textOf(await call(c, "get_history", { limit: 10 }))).entries as unknown[]).length;
     const again = await call(c, "draw_diagram", { relayout: true, nodes: [{ id: "a", x: 0, y: 12 }] });
     expect(again.isError).toBeFalsy();
     expect(jsonOf(again).nodes).toEqual(["a"]);
     expect((await srv.doc()).nodes.a).toMatchObject({ x: 0, y: 12 });
     expect(routeHitsBox((await srv.doc()).nodes.ab as { x: number; y: number; d: string }, box)).toBe(false);
-    expect((JSON.parse(textOf(await call(c, "get_history", { limit: 10 }))) as unknown[]).length).toBe(before + 1);
+    expect((JSON.parse(textOf(await call(c, "get_history", { limit: 10 }))).entries as unknown[]).length).toBe(before + 1);
     await call(c, "step_history", { direction: "undo" });
     expect((await srv.doc()).nodes.a).toMatchObject({ x: 0, y: 0 });
     const bad = await call(c, "draw_diagram", { relayout: true, nodes: [{ id: "ab" }] });
@@ -1278,7 +1278,7 @@ describe("API: MCP", () => {
     await call(c, "update_nodes", { updates: [{ id: "z1", props: { index: "front", name: "top" } }] });
     expect(await box()).toMatchObject({ children: ["z2", "z3", "z1"] });
     expect((await srv.doc()).nodes.z1).toMatchObject({ name: "top" });
-    const nEntries = async () => (JSON.parse(textOf(await call(c, "get_history", { limit: 10 }))) as unknown[]).length;
+    const nEntries = async () => (JSON.parse(textOf(await call(c, "get_history", { limit: 10 }))).entries as unknown[]).length;
     const before = await nEntries();
     await call(c, "step_history", { direction: "undo" });
     expect(await nEntries()).toBe(before - 1);
@@ -1368,7 +1368,7 @@ describe("API: MCP", () => {
     expect(ref.isError, textOf(ref)).toBeFalsy();
     assertOutput("import_image", ref.structuredContent);
     expect(ref.structuredContent).toMatchObject({ locked: true, opacity: 0.5, frameId: "screen" });
-    const nodes = JSON.parse(textOf(await call(client, "get_nodes", { ids: ["screen"] }))) as { children?: string[] }[];
+    const nodes = JSON.parse(textOf(await call(client, "get_nodes", { ids: ["screen"] }))).nodes as { children?: string[] }[];
     expect(nodes[0]?.children?.[0]).toBe(ref.structuredContent.id);
 
     const plain = await call(client, "render_screenshot", { rootId: "screen" });
@@ -1531,7 +1531,7 @@ describe("API: MCP", () => {
     expect(sprite.isError, textOf(sprite)).toBeFalsy();
     type Got = { type: string; text?: string; fill?: string; color?: string; children?: string[]; layout?: { mode?: string; gap?: number } };
     const walk = async (ids: string[]): Promise<Got[]> => {
-      const nodes = JSON.parse(textOf(await call(c, "get_nodes", { ids }))) as Got[];
+      const nodes = JSON.parse(textOf(await call(c, "get_nodes", { ids }))).nodes as Got[];
       const kids = nodes.flatMap((n) => n.children ?? []);
       return kids.length ? nodes.concat(await walk(kids)) : nodes;
     };
@@ -2040,15 +2040,15 @@ describe("API: MCP", () => {
       expect(gifOut.warnings.join(" ")).toMatch(/first frame/i);
       const created = await call(c, "resize_image", { src: join(fixtures, "pixel.png"), preset: { width: 20, height: 15 }, fit: "fill" });
       const id = JSON.parse(textOf(created)).created[0] as string;
-      const before = JSON.parse(textOf(await call(c, "get_nodes", { ids: [id] })))[0].src as string;
+      const before = JSON.parse(textOf(await call(c, "get_nodes", { ids: [id] }))).nodes[0].src as string;
       const resized = await call(c, "resize_image", { nodeId: id, preset: { width: 40, height: 30 }, fit: "fill" });
       expect(resized.isError, textOf(resized)).toBeFalsy();
       expect(JSON.parse(textOf(resized))).toMatchObject({ id, width: 40, height: 30 });
-      const after = JSON.parse(textOf(await call(c, "get_nodes", { ids: [id] })))[0].src as string;
+      const after = JSON.parse(textOf(await call(c, "get_nodes", { ids: [id] }))).nodes[0].src as string;
       expect(after).not.toBe(before);
       const undo = await call(c, "step_history", { direction: "undo" });
       expect(undo.isError).toBeFalsy();
-      expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: [id] })))[0].src).toBe(before);
+      expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: [id] }))).nodes[0].src).toBe(before);
       const avif = await call(c, "resize_image", { src: join(fixtures, "pixel.avif"), preset: "hd", fit: "cover" });
       expect(avif.isError).toBe(true);
       expect(textOf(avif)).toMatch(/AVIF/);
@@ -2153,7 +2153,7 @@ describe("API: MCP", () => {
     expect(disc.curves).toBeLessThanOrEqual(8);
     expect(ring).toMatchObject({ holes: 1, rings: 2 });
     expect(sc.paths.every((p: any) => p.error <= 2.5 && p.id)).toBe(true);
-    const nodes = JSON.parse(textOf(await call(c, "get_nodes", { ids: [ring.id, disc.id] }))) as { type: string; fill: string; fillRule?: string; d: string }[];
+    const nodes = JSON.parse(textOf(await call(c, "get_nodes", { ids: [ring.id, disc.id] }))).nodes as { type: string; fill: string; fillRule?: string; d: string }[];
     expect(nodes[0]).toMatchObject({ type: "path", fill: "#14286e", fillRule: "evenodd" });
     expect(nodes[0]!.d.match(/M/g)).toHaveLength(2);
     expect(nodes[1]!.fillRule ?? "nonzero").toBe("nonzero");
@@ -2178,7 +2178,7 @@ describe("API: MCP", () => {
     expect(agree / total).toBeGreaterThanOrEqual(0.95);
 
     expect((await call(c, "step_history", { direction: "undo" })).isError).toBeFalsy();
-    expect((JSON.parse(textOf(await call(c, "get_nodes", { ids: ["trace"] }))) as { children?: string[] }[])[0]!.children ?? []).toHaveLength(0);
+    expect((JSON.parse(textOf(await call(c, "get_nodes", { ids: ["trace"] }))).nodes as { children?: string[] }[])[0]!.children ?? []).toHaveLength(0);
 
     const dry = (await c.callTool({ name: "trace_image", arguments: { src, parentId: "trace", dryRun: true, maxPaths: 1 } })) as ToolResult & { structuredContent?: any };
     expect(dry.isError, textOf(dry)).toBeFalsy();
@@ -2186,7 +2186,7 @@ describe("API: MCP", () => {
     expect(dry.structuredContent).toMatchObject({ dryRun: true, nodeCount: 0, truncated: true, pathCount: 2 });
     expect(dry.structuredContent.paths).toHaveLength(1);
     expect(dry.structuredContent.paths[0].d).toMatch(/^M.*Z$/);
-    expect((JSON.parse(textOf(await call(c, "get_nodes", { ids: ["trace"] }))) as { children?: string[] }[])[0]!.children ?? []).toHaveLength(0);
+    expect((JSON.parse(textOf(await call(c, "get_nodes", { ids: ["trace"] }))).nodes as { children?: string[] }[])[0]!.children ?? []).toHaveLength(0);
 
     const noParent = await call(c, "trace_image", { src });
     expect(noParent.isError).toBe(true);
@@ -2207,7 +2207,7 @@ describe("API: MCP", () => {
     assertOutput("import_image", crop.structuredContent);
     expect(crop.structuredContent).toMatchObject({ naturalWidth: 70, naturalHeight: 60, width: 70, height: 60, format: "png" });
     expect(crop.structuredContent.warnings.join(" ")).toMatch(/clamped/);
-    const cropped = JSON.parse(textOf(await call(c, "get_nodes", { ids: [crop.structuredContent.roots[0].id] }))) as { src: string; width: number; height: number }[];
+    const cropped = JSON.parse(textOf(await call(c, "get_nodes", { ids: [crop.structuredContent.roots[0].id] }))).nodes as { src: string; width: number; height: number }[];
     expect(cropped[0]).toMatchObject({ width: 70, height: 60 });
     expect(cropped[0]!.src).not.toBe(src);
     const out = await call(c, "import_image", { src, crop: { x: 400, y: 0, width: 10, height: 10 } });
@@ -2417,13 +2417,13 @@ describe("API: MCP", () => {
         expect(out.warnings).toHaveLength(want.animated ? 1 : 0);
         expect(out.roots).toHaveLength(1);
         assertOutput("import_image", out);
-        const [node] = JSON.parse(textOf(await call(c, "get_nodes", { ids: out.ids })));
+        const [node] = JSON.parse(textOf(await call(c, "get_nodes", { ids: out.ids }))).nodes;
         expect(node).toMatchObject({ type: "image", width: 4, height: 3 });
         expect(node.src).toBe(`data:image/${want.format};base64,${readFileSync(join(allowed, file)).toString("base64")}`);
       }
       const shrunk = await call(c, "import_image", { src: "pixel.png", width: 2, fit: "contain", x: 5, y: 6, label: "logo" });
       expect(shrunk.isError, textOf(shrunk)).toBeFalsy();
-      const [small] = JSON.parse(textOf(await call(c, "get_nodes", { ids: jsonOf(shrunk).ids })));
+      const [small] = JSON.parse(textOf(await call(c, "get_nodes", { ids: jsonOf(shrunk).ids }))).nodes;
       expect(small).toMatchObject({ width: 2, height: 1.5, fit: "contain", x: 5, y: 6 });
       const version = await own.version();
       for (const src of ["../outside/secret.png", join(outside, "secret.png"), "escape.png", "../../../../../../../../etc/passwd"]) {
@@ -2609,7 +2609,7 @@ describe("API: MCP", () => {
     expect(sc.created).toHaveLength(4);
     expect(sc.roots).toHaveLength(1);
     expect(textOf(r)).toContain(`frame#${sc.roots[0]!.id}`);
-    const copy = JSON.parse(textOf(await call(c, "get_nodes", { ids: [sc.copies[0]!, sc.map.ab!] }))) as {
+    const copy = JSON.parse(textOf(await call(c, "get_nodes", { ids: [sc.copies[0]!, sc.map.ab!] }))).nodes as {
       id: string; mode?: string; name: string; x: number; from?: { nodeId: string }; to?: { nodeId: string };
     }[];
     expect(copy[0]).toMatchObject({ id: sc.copies[0], mode: "dark", name: "Board dark", x: 340 });
@@ -2638,7 +2638,7 @@ describe("API: MCP", () => {
     const g = (await c.callTool({ name: "group_nodes", arguments: { ids: ["b1"], id: "gb", batch: "draw 3" } })) as ToolResult & { structuredContent?: unknown };
     expect(g.structuredContent).toEqual(await withWorkspace({ group: "gb", created: ["gb"], version: 3 }));
     const nodes = (await c.callTool({ name: "get_nodes", arguments: { ids: ["gb"] } })) as ToolResult & { structuredContent?: { nodes: unknown[] } };
-    expect(JSON.parse(textOf(nodes))).toEqual(nodes.structuredContent?.nodes);
+    expect(JSON.parse(textOf(nodes))).toEqual(nodes.structuredContent);
     const hist = (await c.callTool({ name: "get_history", arguments: {} })) as ToolResult & { structuredContent?: { entries: { actor: string; label: string; ops: number }[] } };
     expect(hist.structuredContent?.entries.map(({ actor, label, ops }) => ({ actor, label, ops }))).toEqual([{ actor: "agent:parity", label: "draw 3", ops: 3 }]);
     const lint = (await c.callTool({ name: "lint_design", arguments: {} })) as ToolResult & { structuredContent?: { ok: boolean } };
@@ -2666,7 +2666,7 @@ describe("API: MCP", () => {
         { type: "connector", id: "arrow", from: { nodeId: "box" }, to: { nodeId: "far" } },
       ],
     });
-    const lbl = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["lbl"] })))[0];
+    const lbl = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["lbl"] }))).nodes[0];
     expect([lbl.width, lbl.height]).toEqual(["hug", "hug"]);
     const del = (await c.callTool({ name: "delete_nodes", arguments: { ids: ["box"] } })) as ToolResult & { structuredContent?: { deleted: string[] } };
     expect(del.structuredContent?.deleted).toEqual(["box", "lbl", "arrow"]);
@@ -3074,7 +3074,7 @@ describe("API: MCP", () => {
     const upd = (await call(client, "update_library", { libraryId: lib, workspaceId: wsId })) as Out<{ to: number }>;
     expect(upd.isError, textOf(upd)).toBeFalsy();
     assertOutput("update_library", upd.structuredContent);
-    const nodes = JSON.parse(textOf(await call(client, "get_nodes", { workspaceId: wsId, ids: ["kitUse"] })));
+    const nodes = JSON.parse(textOf(await call(client, "get_nodes", { workspaceId: wsId, ids: ["kitUse"] }))).nodes;
     expect(nodes[0].height).toBe(48);
 
     const ask = (await call(client, "unload_library", { libraryId: lib, workspaceId: wsId })) as Out<{ confirmToken: string; instances: number }>;
@@ -3169,7 +3169,7 @@ describe("API: MCP", () => {
     assertOutput("create_library", moved.structuredContent);
     expect(moved.structuredContent.move).toMatchObject({ version: 1, components: ["mvBtn"], retargeted: ["mvUse"] });
     const lib = moved.structuredContent.library.id;
-    const nodes = JSON.parse(textOf(await call(client, "get_nodes", { workspaceId: wsId, ids: ["mvBtn", "mvUse"] }))) as { instanceOf?: string; component?: boolean }[];
+    const nodes = JSON.parse(textOf(await call(client, "get_nodes", { workspaceId: wsId, ids: ["mvBtn", "mvUse"] }))).nodes as { instanceOf?: string; component?: boolean }[];
     expect(nodes[0]!.component).toBeFalsy();
     expect(nodes[0]!.instanceOf).toBe(nodes[1]!.instanceOf);
     const refused = await call(client, "update_nodes", { workspaceId: wsId, updates: [{ id: nodes[0]!.instanceOf, props: { width: 10 } }] });
@@ -3186,7 +3186,7 @@ describe("API: MCP", () => {
     const made = (await call(client, "create_workspace", { name: "Placement intent" })) as ToolResult & { structuredContent: { workspace: { id: string } } };
     const workspaceId = made.structuredContent.workspace.id;
     const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-    const nodeOf = async (id: string) => (JSON.parse(textOf(await call(client, "get_nodes", { workspaceId, ids: [id] }))) as Record<string, unknown>[])[0]!;
+    const nodeOf = async (id: string) => (JSON.parse(textOf(await call(client, "get_nodes", { workspaceId, ids: [id] }))).nodes as Record<string, unknown>[])[0]!;
 
     await call(client, "create_nodes", {
       workspaceId,
@@ -3381,7 +3381,7 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
     expect(write.body.result.isError).toBeUndefined();
     expect((await srv.doc()).nodes.era).toBeDefined();
     const history = await call(client, "get_history", {});
-    expect(JSON.parse(textOf(history)).map((h: { actor: string }) => h.actor)).toContain("agent:modern-e2e");
+    expect(JSON.parse(textOf(history)).entries.map((h: { actor: string }) => h.actor)).toContain("agent:modern-e2e");
   });
 
   it("2026-07-28: erros modernos que um cliente das duas eras reconhece", async () => {

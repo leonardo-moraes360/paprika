@@ -1746,11 +1746,15 @@ func serveMCPHTTP(w http.ResponseWriter, r *http.Request, m *MCP, clients *clien
 	}
 	if hasInitName {
 		w.Header().Set("Mcp-Session-Id", clients.remember(initName))
-	} else {
-		m.SetSession(r.Header.Get("Mcp-Session-Id"))
-		if name, ok := clients.get(r.Header.Get("Mcp-Session-Id")); ok {
-			m.SetClient(name)
+	} else if sid := r.Header.Get("Mcp-Session-Id"); sid != "" {
+		name, ok := clients.get(sid)
+		if !ok {
+			id, _ := batch[0].(*jsonv.Object).Get("id")
+			writeRPC(w, http.StatusNotFound, rpcError(id, codeSessionNotFound, "Session not found: send initialize again to start a new session"))
+			return
 		}
+		m.SetSession(sid)
+		m.SetClient(name)
 	}
 	var responses []any
 	for _, msg := range batch {

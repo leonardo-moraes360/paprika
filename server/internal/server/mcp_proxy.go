@@ -34,6 +34,7 @@ func (p StdioProxy) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 		wmu           sync.Mutex
 		session       string
 		legacyVersion string
+		initLine      []byte
 	)
 	write := func(data []byte) {
 		wmu.Lock()
@@ -87,7 +88,17 @@ func (p StdioProxy) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 				extra["MCP-Protocol-Version"] = legacyVersion
 			}
 		}
-		body, sid, err := p.post(ctx, line, extra)
+		if isInit {
+			initLine = append([]byte(nil), line...)
+		}
+		body, sid, status, err := p.post(ctx, line, extra)
+		if err == nil && status == http.StatusNotFound && !isModern && !isInit && session != "" && initLine != nil {
+			if fresh, ok := p.reinitialize(ctx, initLine); ok {
+				session = fresh
+				extra["Mcp-Session-Id"] = fresh
+				body, sid, _, err = p.post(ctx, line, extra)
+			}
+		}
 		if !isModern {
 			if sid != "" {
 				session = sid
@@ -115,10 +126,30 @@ func (p StdioProxy) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 	return sc.Err()
 }
 
-func (p StdioProxy) post(ctx context.Context, body []byte, extra map[string]string) ([]byte, string, error) {
+func (p StdioProxy) reinitialize(ctx context.Context, initLine []byte) (string, bool) {
+	v, err := jsonv.Parse(initLine)
+	if err != nil {
+		return "", false
+	}
+	o, ok := v.(*jsonv.Object)
+	if !ok {
+		return "", false
+	}
+	o = o.Spread()
+	o.Set("id", "paprika-proxy-reinitialize")
+	_, sid, status, err := p.post(ctx, []byte(jsonv.Stringify(o, "")), nil)
+	if err != nil || status != http.StatusOK || sid == "" {
+		return "", false
+	}
+	note := jsonv.NewObject("jsonrpc", "2.0", "method", "notifications/initialized")
+	_, _, _, _ = p.post(ctx, []byte(jsonv.Stringify(note, "")), map[string]string{"Mcp-Session-Id": sid})
+	return sid, true
+}
+
+func (p StdioProxy) post(ctx context.Context, body []byte, extra map[string]string) ([]byte, string, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.URL, bytes.NewReader(body))
 	if err != nil {
-		return nil, "", err
+		return nil, "", 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
@@ -131,24 +162,24 @@ func (p StdioProxy) post(ctx context.Context, body []byte, extra map[string]stri
 	}
 	res, err := p.client().Do(req)
 	if err != nil {
-		return nil, "", fmt.Errorf("the Paprika server at %s is not answering: %v", p.URL, err)
+		return nil, "", 0, fmt.Errorf("the Paprika server at %s is not answering: %v", p.URL, err)
 	}
 	defer res.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
 	if err != nil {
-		return nil, "", err
+		return nil, "", res.StatusCode, err
 	}
 	sid := res.Header.Get("Mcp-Session-Id")
 	if strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
 		data = sseData(data)
 	}
 	if res.StatusCode == http.StatusAccepted {
-		return nil, sid, nil
+		return nil, sid, res.StatusCode, nil
 	}
 	if res.StatusCode >= 400 && !jsonRPCBody(data) {
-		return nil, sid, fmt.Errorf("the Paprika server answered %s", res.Status)
+		return nil, sid, res.StatusCode, fmt.Errorf("the Paprika server answered %s", res.Status)
 	}
-	return data, sid, nil
+	return data, sid, res.StatusCode, nil
 }
 
 func jsonRPCBody(data []byte) bool {
