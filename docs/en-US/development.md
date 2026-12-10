@@ -45,7 +45,8 @@ pnpm check        # build + typecheck + fixtures up to date + unit and Go tests 
 pnpm dev          # server with the demo (dev.db, reset on start); in another terminal: pnpm --filter @paprika/web dev (proxies /api, /ws, /mcp and /fonts to the server; `PAPRIKA_URL` changes the target)
 pnpm test:api     # black-box MCP/HTTP/WS suite against server/bin/paprika
 pnpm test:e2e     # canvas E2E (Playwright) against server/bin/paprika
-pnpm test:gpu     # DOM × WASM parity on a real GPU (headed Chrome; manual, before a release)
+pnpm test:gpu     # DOM × WASM parity on a real GPU (headed Chrome; manual, before a release); PAPRIKA_GPU_HEADLESS=1 runs it headless on SwiftShader, as CI does
+pnpm --filter @paprika/e2e test:team  # team mode in two browsers (needs `cargo build` in crates/sync or PAPRIKA_SYNC)
 pnpm test:render  # Rust renderer (crates/render): native tests with vello_cpu, then the paprika-render sidecar against the Go client
 ```
 
