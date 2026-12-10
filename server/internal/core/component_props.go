@@ -348,14 +348,8 @@ func (c *slotCheck) stale(inst *Node, name, id string) bool {
 	if old == nil || old.Str("type") != "frame" {
 		return false
 	}
-	if sl := old.Obj("slots"); sl != nil {
-		for _, was := range sl.Strings(name) {
-			if was == id {
-				return true
-			}
-		}
-	}
-	return false
+	sl := old.Obj("slots")
+	return sl != nil && slices.Contains(sl.Strings(name), id)
 }
 
 func validateInstanceValues(doc *Document, inst, comp *Node, check *slotCheck) error {
