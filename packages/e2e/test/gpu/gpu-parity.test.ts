@@ -30,6 +30,10 @@ const missingBuild = !existsSync(webDist)
     ? `the web build in ${webDist} has no WASM renderer: run \`pnpm --filter ./apps/web build:wasm\`, then \`pnpm build\``
     : null;
 const dpr = Number(process.env.PAPRIKA_GPU_DPR ?? 1);
+const headless = process.env.PAPRIKA_GPU_HEADLESS === "1";
+// Headless Chromium resolves `device.lost` ("destroyed") as soon as a WebGPU canvas is configured, while it keeps drawing; on the
+// Vulkan SwiftShader adapter it does not, so the GPU layer stays on.
+const SWIFTSHADER_ARGS = ["--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--use-angle=vulkan"];
 /** Same measure as `wasm.e2e`: a pixel differs when a channel is off by more than 40. */
 const TOLERANCE = 40;
 /** The `wasm.e2e` limit, used for the verdicts that are reported (`ok`, `aa-only`, `dom-vs-vello`). */
@@ -255,9 +259,13 @@ async function open(page: Page, url: string, renderer: "dom" | "gpu" | "cpu", zo
       return b === "cpu" || b === "webgpu" || b === "error" || b === "unavailable";
     });
   }
-  await settledCamera(page);
-  for (let i = 0; i < zoomIns; i++) await page.getByRole("button", { name: "Aumentar zoom" }).click();
-  const camera = await settledCamera(page);
+  // One step at a time: a click during the previous zoom's animation can merge into it, and a slower renderer (SwiftShader) then
+  // lands on another zoom than the DOM capture.
+  let camera = await settledCamera(page);
+  for (let i = 0; i < zoomIns; i++) {
+    await page.getByRole("button", { name: "Aumentar zoom" }).click();
+    camera = await settledCamera(page);
+  }
   if (renderer !== "dom") {
     const backend = await page.getByTestId("wasm-layer").getAttribute("data-backend");
     if (backend === "cpu" || backend === "webgpu")
@@ -304,7 +312,12 @@ describe.skipIf(!enabled)("GPU parity: DOM × WASM on a real GPU", () => {
     mkdirSync(report, { recursive: true });
     // `--disable-lcd-text`: Chrome draws DOM text over a WebGPU canvas with greyscale AA and elsewhere with subpixel AA, so text
     // over the GPU layer differed from the DOM and the CPU captures in AA type alone. Greyscale everywhere keeps the gate on the renderers.
-    browser = await chromium.launch({ headless: false, executablePath: browserPath(), args: ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--disable-lcd-text"] });
+    browser = await chromium.launch({
+      headless,
+      // Headless runs on the Playwright Chromium (pinned with the lockfile), not on whatever Chrome the machine has.
+      executablePath: headless ? process.env.PAPRIKA_CHROMIUM : browserPath(),
+      args: ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--disable-lcd-text", ...(headless ? SWIFTSHADER_ARGS : [])],
+    });
   }, 60_000);
 
   afterAll(async () => {
