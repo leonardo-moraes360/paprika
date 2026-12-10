@@ -2,7 +2,7 @@
 
 # ADR 0021: Conta, chaves e backups no app desktop, no modo time e na federação
 
-- **Status:** Proposto (o mantenedor escolheu D1 a D4 em 2026-12-04, ver Decisões; espera revisão para virar Aceito)
+- **Status:** Aceito (2026-12-10, PAP-A-177). O mantenedor escolheu D1 a D4 em 2026-12-04; os PAP-A-178..189 estão implementados. Onde o código difere do texto, ver [Notas de implementação](#notas-de-implementação-2026-12-10)
 - **Data:** 2026-12-04
 - **Backlog:** PAP-A-177 (este ADR) a PAP-A-189, seção AK
 - **Parte de:** [ADR 0015](0015-acesso-criptografia-backups.md) (aceito em 2026-12-02), que continua valendo. Este ADR não reabre as decisões dele; completa o que mudou depois.
@@ -103,9 +103,20 @@ orçamentos de desempenho, o passo 5 para e volta como decisão.
 Todo item (UI) é desenhado antes no Paprika local, pelo MCP, com os componentes do guia da marca, e aprovado antes do
 código: PAP-A-184, 185, 187, 188 e 189. O PAP-A-178 não tem tela nova.
 
+## Notas de implementação (2026-12-10)
+
+Conferidas na main `a4fae5f` quando o ADR foi aceito. São os pontos em que o código difere do texto acima. O código é a referência:
+
+- **Chave de publicador (ADR 0020):** continua no arquivo `<db>.publisher-key` (ed25519, 0600). Ela não está no keystore nem no arquivo de backup, então um restore em outro computador a perde. Isso quebra o D1 ("nada mais precisa ser guardado") para quem publica uma biblioteca. O PAP-A-211 corrige: com login a chave mora no keystore, e o backup a leva nos dois casos.
+- **Chaves de HTTP Signatures:** as chaves RSA-2048 dos atores (Mastodon e GoToSocial recusam ed25519) ficam na tabela `federation_keys`, não no keystore. Elas ficam cifradas em repouso junto com o banco quando a criptografia está ligada (PAP-A-186) e vão em todo backup.
+- **Chaveiro do desktop (§3):** "Lembrar neste computador" guarda a chave do cofre, e não só a do banco, como o `--key-file` (PAP-A-189). O shell do desktop grava e apaga a entrada quando o servidor pede pelo stdout, e devolve a chave pelo stdin na próxima inicialização.
+- **`<db>.backup-key` (§1):** com o login, a identidade vai para o keystore e a metade pública vai para `<db>.backup-pub`. O arquivo antigo não é apagado automaticamente, porque os backups feitos antes ainda precisam dele. O CLI avisa para apagá-lo quando eles não forem mais necessários.
+- **Código de recuperação no restore (§1):** o `paprika restore` aceita um código mas não o gasta. O código é gasto no primeiro destravamento da instância restaurada, que pede uma senha nova.
+
 ## Consequências
 
-- Um arquivo novo ao lado do banco antes do passo 4 (`<db>.backup-key`), apagado depois do passo 4.
+- Um arquivo novo ao lado do banco antes do passo 4 (`<db>.backup-key`). Depois do passo 4 o keystore guarda a identidade e o arquivo fica até a pessoa apagá-lo (ver Notas de implementação).
+- Retenção padrão: 7 backups diários e 4 semanais (PAP-A-179).
 - O `paprika restore` precisa ler arquivos antigos: o formato do backup é versionado (`paprika-backup/1`).
 - O app desktop depende de uma biblioteca de chaveiro no shell Tauri (Rust), não no servidor Go.
 - O SECURITY.md muda duas vezes: depois do PAP-A-178 (toda superfície pede credencial) e depois do PAP-A-186 (dados
@@ -113,5 +124,4 @@ código: PAP-A-184, 185, 187, 188 e 189. O PAP-A-178 não tem tela nova.
 
 ## Em aberto
 
-- Os parâmetros do Argon2id, medidos em hardware modesto no PAP-A-182. A parte 1 parte da segunda recomendação da RFC 9106 (t=3, 64 MiB, 4 faixas): cerca de 50 ms em 4 vCPUs da nuvem, 150 ms com uma faixa. O keystore guarda os parâmetros, então eles podem subir sem quebrar arquivos existentes; `go test ./internal/keystore -bench Argon2id` mede em outra máquina.
-- Padrões de retenção (proposta: 7 diários e 4 semanais).
+- Os parâmetros do Argon2id, medidos em hardware modesto no PAP-A-182 (ainda não medidos em 2026-12-10). A parte 1 parte da segunda recomendação da RFC 9106 (t=3, 64 MiB, 4 faixas): cerca de 50 ms em 4 vCPUs da nuvem, 150 ms com uma faixa. O keystore guarda os parâmetros, então eles podem subir sem quebrar arquivos existentes; `go test ./internal/keystore -bench Argon2id` mede em outra máquina.
