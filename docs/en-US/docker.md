@@ -189,7 +189,7 @@ Labels (`org.opencontainers.image.source`, `.licenses`, `.version`, `.revision`,
 
 ## Published images
 
-Each release is published by [`release-image.yml`](../../.github/workflows/release-image.yml) to the GitHub Container Registry and to Docker Hub (linux/amd64):
+Each release is published by [`release-image.yml`](../../.github/workflows/release-image.yml) to the GitHub Container Registry and to Docker Hub, for linux/amd64 and linux/arm64 under the same tags (`docker pull` picks the machine's one):
 
 | Registry | Image |
 | --- | --- |
@@ -202,7 +202,7 @@ Tags: the version (`0.1.0`) always; `<major>.<minor>` (`0.1`), `<major>` (from 1
 docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:0.1.0
 ```
 
-What the workflow does, in order: builds the image from the tag with `VERSION`, `REVISION` and `CREATED` (the tag's commit time) set; checks that `paprika --version` prints the version; runs the CI smoke test ([CI](#ci)); pushes the same build with a BuildKit **SBOM** (SPDX) and **provenance** (`mode=max`) attached; checks that every tag points to the pushed digest; **signs** the digest in each registry with cosign, keyless (Sigstore: the certificate names this workflow and the tag, no key is stored); **attests** the SBOM with the same signature; verifies both; and keeps `sbom.spdx.json`, `digests.txt` and `SHA256SUMS` as a workflow artifact. The digest (`sha256:…`) is the image's checksum: pull and run by digest to get exactly what was signed.
+What the workflow does, in order: builds the image from the tag with `VERSION`, `REVISION` and `CREATED` (the tag's commit time) set; checks that `paprika --version` prints the version; runs the CI smoke test ([CI](#ci)); does the same for the arm64 build, run under QEMU; pushes both platforms as one image index with a BuildKit **SBOM** (SPDX) and **provenance** (`mode=max`) attached; checks that every tag points to the pushed digest; **signs** the digest in each registry with cosign (`--recursive`: the index and each platform's image), keyless (Sigstore: the certificate names this workflow and the tag, no key is stored); **attests** the SBOM of each platform with the same signature; verifies both; and keeps `sbom-amd64.spdx.json`, `sbom-arm64.spdx.json` (and `sbom.spdx.json`, the amd64 one under its old name), `digests.txt` and `SHA256SUMS` as a workflow artifact. The digest (`sha256:…`) is the image's checksum: pull and run by digest to get exactly what was signed.
 
 Verify a published image before running it:
 
@@ -230,15 +230,15 @@ One-time setup in the repository settings:
 
 `cosign-release` in the workflow is not an action, so Dependabot does not bump it: update it by hand with the installer.
 
-arm64 is not published yet: the Rust stages and the `wasm-bindgen` download are fixed to x86_64.
+Both platforms come from one build on an amd64 runner, with no emulation: every stage that compiles runs on the build machine (`--platform=$BUILDPLATFORM`) and cross-compiles to the target (PAP-A-200). See [how the image is built](#how-the-image-is-built).
 
 ## How the image is built
 
-`# syntax=docker/dockerfile:1`, BuildKit. The stages are independent, so the Rust, Go and Node builds run in parallel; each splits "dependencies" from "our code" so an edit to a source file rebuilds only the last step:
+`# syntax=docker/dockerfile:1`, BuildKit, for `linux/amd64` and `linux/arm64` (`docker buildx build --platform linux/amd64,linux/arm64 .`). Every stage that compiles runs on the build machine and cross-compiles: the WASM and the web app do not depend on the target, Go builds with `GOARCH=$TARGETARCH`, and the Rust sidecars build for `<arch>-unknown-linux-musl`, with the Debian cross gcc (`gcc-<arch>-linux-gnu`) as linker and C compiler (for `ring`) when the target differs from the build machine. The last stage only copies, so no stage needs QEMU. `wasm-bindgen` runs on the build machine, so it has one checksum-pinned download per build architecture. The stages are independent, so the Rust, Go and Node builds run in parallel; each splits "dependencies" from "our code" so an edit to a source file rebuilds only the last step:
 
 1. **wasm** (`rust`): `cargo build --release --target wasm32-unknown-unknown` + `wasm-bindgen` (release binary, checksum-pinned, same version and checksum as `.github/actions/setup-rust-wasm`). Dependencies compile first against an empty crate (a layer keyed by `Cargo.toml`/`Cargo.lock`/`.cargo/config.toml`, which turns on WASM SIMD), then the crate itself. The stage fails if `WASM_BINDGEN_VERSION` differs from the `=` pin in `crates/render/Cargo.toml`.
-2. **sync** (`rust` + `musl-tools`): the sidecar `paprika-sync`, a static musl binary with symbols stripped and build paths remapped (through cargo's environment, not `Cargo.toml`), same dependency split.
-   **render** (`rust` + `musl-tools`): the render sidecar `paprika-render` (`--features server`), built the same way; `build.rs` compiles `proto/render/v1/render.proto` with `protox`, so no `protoc` is needed.
+2. **sync** (`rust` + `musl-tools`, or the cross gcc): the sidecar `paprika-sync`, a static musl binary with symbols stripped and build paths remapped (through cargo's environment, not `Cargo.toml`), same dependency split.
+   **render** (`rust` + `musl-tools`, or the cross gcc): the render sidecar `paprika-render` (`--features server`), built the same way; `build.rs` compiles `proto/render/v1/render.proto` with `protox`, so no `protoc` is needed.
 3. **web** (`node`, pnpm from `packageManager`, checked): `pnpm install --frozen-lockfile --ignore-scripts --filter @paprika/web...` with the pnpm store in a cache mount, then `packages/core` build and `vite build` with the WASM from stage 1 copied to `apps/web/src/wasm`. It checks that `dist/client/_shell.html` and a `.wasm` exist.
 4. **server** (`golang`): modules in one layer, the compiled third-party packages in the next (their list comes from `go list -deps`), then the server itself; `CGO_ENABLED=0 -tags nodynamic -trimpath -ldflags "-s -w"` (`modernc.org/sqlite` is pure Go; webp/avif stay on WASM so purego does not pull libc). A cache mount seeded from that layer keeps local rebuilds at a few seconds. The **healthcheck** client is a small program written out in the same Dockerfile.
 5. **slim** / **runtime** (distroless `static`): binary at `/app/paprika` (and `/app/paprika-sync` next to it, found by `serve --team`, and `/app/paprika-render`), canvas at `/app/web` (`PAPRIKA_WEB_ROOT`).
@@ -251,14 +251,14 @@ Base images and downloads are pinned: every `FROM` is `name:tag@sha256:digest`; 
 
 - **Base image digests.** Dependabot (`docker` ecosystem in `.github/dependabot.yml`) updates the tag and the digest in the `FROM` lines together. By hand: `docker buildx imagetools inspect <image>:<tag> --format '{{.Manifest.Digest}}'`, then replace the `@sha256:` part.
 - **Overriding a base** (a mirror, an internal registry, a CA injected for a proxy): the name to override is the full pinned reference: `docker buildx build --build-context rust:1.100-slim-trixie@sha256:<digest>=docker-image://<other> .`
-- **wasm-bindgen.** `wasm-bindgen = "=…"` in `crates/render/Cargo.toml` → `WASM_BINDGEN_VERSION` and its checksum in the `wasm-bindgen-tgz` stage and in `.github/actions/setup-rust-wasm` (the build checks the first two against each other; Dependabot ignores that crate).
+- **wasm-bindgen.** `wasm-bindgen = "=…"` in `crates/render/Cargo.toml` → `WASM_BINDGEN_VERSION` and its checksums in the `wasm-bindgen-tgz-amd64` and `wasm-bindgen-tgz-arm64` stages, and the x86_64 one in `.github/actions/setup-rust-wasm` (the build checks the first two against each other; Dependabot ignores that crate).
 - **pnpm.** `packageManager` in `package.json` → `PNPM_VERSION` and the checksum in the `pnpm-tgz` stage (the build fails if the version differs; the checksum is `curl -sL https://registry.npmjs.org/pnpm/-/pnpm-<version>.tgz | sha256sum`).
 - **Go.** The `golang:` tag must be at least the `go` line of `server/go.mod` (`GOTOOLCHAIN=local` stops the toolchain from downloading another one).
 - **Node.** The `node:` tag follows the `engines` floor and what CI uses.
 
 ## CI
 
-The `docker` job of `.github/workflows/ci.yml` lints the `Dockerfile` with hadolint, builds the image with a layer cache in the GitHub Actions cache, and runs `.github/scripts/docker-smoke.sh` against it. The smoke test runs the image hardened (`--read-only --cap-drop=ALL --security-opt no-new-privileges`, memory and pid limits) and checks: numeric non-root user, no shell, the `HEALTHCHECK` turning healthy, no capabilities left, the canvas and WASM asset served, foreign `Host` refused, MCP `initialize` + `tools/list` + `create_nodes` + `render_screenshot` (drawn by `paprika-render`, with no warnings) + `export_image` over `/mcp`, `/app/paprika-sync` present and `0555`, the database surviving a container restart, team mode (sidecar up, key kept on the volume) and a clean `docker stop` in under 8 seconds. It runs when the PR touches the `Dockerfile`, `.dockerignore`, `compose.yaml`, or anything that goes into the image (`server/`, `apps/web/`, `crates/render/`, `crates/sync/`, `packages/core/`), plus on full runs. See [ci.md](ci.md).
+The `docker` job of `.github/workflows/ci.yml` lints the `Dockerfile` with hadolint, builds the image with a layer cache in the GitHub Actions cache, and runs `.github/scripts/docker-smoke.sh` against it. The smoke test runs the image hardened (`--read-only --cap-drop=ALL --security-opt no-new-privileges`, memory and pid limits) and checks: numeric non-root user, no shell, the `HEALTHCHECK` turning healthy, no capabilities left, the canvas and WASM asset served, foreign `Host` refused, MCP `initialize` + `tools/list` + `create_nodes` + `render_screenshot` (drawn by `paprika-render`, with no warnings) + `export_image` over `/mcp`, `/app/paprika-sync` present and `0555`, the database surviving a container restart, team mode (sidecar up, key kept on the volume) and a clean `docker stop` in under 8 seconds. Then it builds the arm64 image and runs the same smoke test on it under QEMU, with `SLOW=10` (ten times the waits). It runs when the PR touches the `Dockerfile`, `.dockerignore`, `compose.yaml`, or anything that goes into the image (`server/`, `apps/web/`, `crates/render/`, `crates/sync/`, `packages/core/`), plus on full runs. See [ci.md](ci.md).
 
 Run the same checks locally (the port must be 4777):
 

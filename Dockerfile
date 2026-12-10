@@ -11,6 +11,12 @@
 # One image on distroless/static (no shell, no package manager, no libc). The `slim` target is
 # the same image, kept as a name for builds that still pass --target slim.
 #
+# linux/amd64 and linux/arm64 (PAP-A-200). Every stage that compiles runs on the build machine
+# ($BUILDPLATFORM) and cross-compiles to $TARGETARCH: the WASM and the web app do not depend on the
+# target, Go cross-compiles with GOARCH, and the Rust sidecars build for <arch>-unknown-linux-musl
+# with the Debian cross gcc. Only the last stage is per target, and it has no RUN, so no emulation:
+#   docker buildx build --platform linux/amd64,linux/arm64 .
+#
 # Every base image is pinned by digest (the tag stays in front of it so Dependabot can bump both);
 # downloads are pinned by checksum. Versions that move together (docs/en-US/docker.md): Node 26 +
 # pnpm from package.json `packageManager`, Go minor from go.mod, wasm-bindgen from
@@ -19,13 +25,23 @@
 #   docker buildx build --build-context ubuntu:26.04@sha256:<digest>=docker-image://<other> .
 
 # ------------------------------------------------------------------ downloads (checksum-pinned)
-FROM scratch AS wasm-bindgen-tgz
-# Must match `wasm-bindgen = "=…"` in crates/render/Cargo.toml; same release and checksum as
-# .github/actions/setup-rust-wasm (bump the three together).
+# wasm-bindgen runs on the build machine, so there is one download per build architecture.
+# Must match `wasm-bindgen = "=…"` in crates/render/Cargo.toml; the x86_64 release and checksum are the
+# ones of .github/actions/setup-rust-wasm (bump them together).
+FROM scratch AS wasm-bindgen-tgz-amd64
 ARG WASM_BINDGEN_VERSION=0.2.130
 ADD --checksum=sha256:9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f \
     https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl.tar.gz \
     /wasm-bindgen.tgz
+
+FROM scratch AS wasm-bindgen-tgz-arm64
+ARG WASM_BINDGEN_VERSION=0.2.130
+ADD --checksum=sha256:99ffc93ce80081b91632e2b539b782821a8f3439ab0fddc645287462b2f55d3d \
+    https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/wasm-bindgen-${WASM_BINDGEN_VERSION}-aarch64-unknown-linux-musl.tar.gz \
+    /wasm-bindgen.tgz
+
+# hadolint ignore=DL3006
+FROM wasm-bindgen-tgz-${BUILDARCH} AS wasm-bindgen-tgz
 
 FROM scratch AS pnpm-tgz
 # Must match `packageManager` in package.json (checked in the `web` stage); the checksum is the
@@ -35,11 +51,11 @@ ADD --checksum=sha256:43abf6e720fb7bc53c591b0862605c7d323d0a9d2dd33bcac07b062e13
     https://registry.npmjs.org/pnpm/-/pnpm-${PNPM_VERSION}.tgz /pnpm.tgz
 
 # ------------------------------------------------------------------ WASM renderer (crates/render)
-FROM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS wasm
+FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS wasm
 ARG WASM_BINDGEN_VERSION=0.2.130
 RUN --mount=type=bind,from=wasm-bindgen-tgz,source=/wasm-bindgen.tgz,target=/tmp/wasm-bindgen.tgz \
-    tar -xzf /tmp/wasm-bindgen.tgz -C /usr/local/bin --strip-components=1 \
-      "wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl/wasm-bindgen" \
+    tar -xzf /tmp/wasm-bindgen.tgz -C /usr/local/bin --strip-components=1 --wildcards \
+      "wasm-bindgen-${WASM_BINDGEN_VERSION}-*-unknown-linux-musl/wasm-bindgen" \
  && rustup target add wasm32-unknown-unknown
 WORKDIR /src/crates/render
 # .cargo/config.toml turns on WASM SIMD (`+simd128`): it must be in the layer that compiles the
@@ -65,51 +81,89 @@ RUN touch src/lib.rs \
 # ------------------------------------------------------------------ team sync sidecar (crates/sync)
 # Static musl binary, so it needs no libc next to it (ADR 0004). Symbols stripped and build paths
 # remapped through cargo's environment, so crates/sync/Cargo.toml stays as it is.
-FROM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS sync
+FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS sync
 ENV CARGO_PROFILE_RELEASE_STRIP=symbols \
     RUSTFLAGS="--remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/src=/src"
-# hadolint ignore=DL3008
-RUN apt-get update \
- && apt-get install -y --no-install-recommends musl-tools \
- && rm -rf /var/lib/apt/lists/* \
- && rustup target add x86_64-unknown-linux-musl
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+ARG TARGETARCH
+ARG BUILDARCH
+# /cargo-target.env names the musl target of $TARGETARCH and, when it differs from the build machine,
+# points cargo and the cc crate (ring, blake3) at the Debian cross gcc for it.
+# hadolint ignore=DL3008,SC2086
+RUN case "$TARGETARCH" in amd64) arch=x86_64 deb=amd64 ;; arm64) arch=aarch64 deb=arm64 ;; *) echo "unsupported TARGETARCH=$TARGETARCH"; exit 1 ;; esac; \
+    triple="$arch-unknown-linux-musl"; \
+    echo "TRIPLE=$triple" > /cargo-target.env; \
+    if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
+      pkgs=musl-tools; \
+    else \
+      gcc="$(echo "$arch" | tr _ -)-linux-gnu-gcc"; \
+      pkgs="gcc-$(echo "$arch" | tr _ -)-linux-gnu libc6-dev-$deb-cross"; \
+      under="$(echo "$triple" | tr - _)"; \
+      upper="$(echo "$under" | tr '[:lower:]' '[:upper:]')"; \
+      printf 'export CC_%s=%s\nexport CARGO_TARGET_%s_LINKER=%s\n' "$under" "$gcc" "$upper" "$gcc" >> /cargo-target.env; \
+    fi; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends $pkgs; \
+    rm -rf /var/lib/apt/lists/*; \
+    rustup target add "$triple"
 WORKDIR /src/crates/sync
 COPY crates/sync/Cargo.toml crates/sync/Cargo.lock ./
-RUN mkdir src && : > src/lib.rs && echo 'fn main() {}' > src/main.rs \
- && cargo build --locked --release --target x86_64-unknown-linux-musl \
- && cargo clean --release --target x86_64-unknown-linux-musl -p paprika-sync \
+RUN . /cargo-target.env \
+ && mkdir src && : > src/lib.rs && echo 'fn main() {}' > src/main.rs \
+ && cargo build --locked --release --target "$TRIPLE" \
+ && cargo clean --release --target "$TRIPLE" -p paprika-sync \
  && rm -rf src
 COPY crates/sync/src/ src/
-RUN touch src/lib.rs src/main.rs \
- && cargo build --locked --release --target x86_64-unknown-linux-musl \
- && install -D target/x86_64-unknown-linux-musl/release/paprika-sync /out/paprika-sync
+RUN . /cargo-target.env \
+ && touch src/lib.rs src/main.rs \
+ && cargo build --locked --release --target "$TRIPLE" \
+ && install -D "target/$TRIPLE/release/paprika-sync" /out/paprika-sync
 
 # ------------------------------------------------------------------ render sidecar (crates/render, ADR 0012)
 # paprika-render: the vello_cpu painter behind an internal gRPC API on a Unix socket. Static musl
 # binary like paprika-sync; build.rs compiles proto/render/v1/render.proto with protox (no protoc).
-FROM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS render
+FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS render
 ENV CARGO_PROFILE_RELEASE_STRIP=symbols \
     RUSTFLAGS="--remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/src=/src"
-# hadolint ignore=DL3008
-RUN apt-get update \
- && apt-get install -y --no-install-recommends musl-tools \
- && rm -rf /var/lib/apt/lists/* \
- && rustup target add x86_64-unknown-linux-musl
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+ARG TARGETARCH
+ARG BUILDARCH
+# /cargo-target.env names the musl target of $TARGETARCH and, when it differs from the build machine,
+# points cargo and the cc crate (ring, blake3) at the Debian cross gcc for it.
+# hadolint ignore=DL3008,SC2086
+RUN case "$TARGETARCH" in amd64) arch=x86_64 deb=amd64 ;; arm64) arch=aarch64 deb=arm64 ;; *) echo "unsupported TARGETARCH=$TARGETARCH"; exit 1 ;; esac; \
+    triple="$arch-unknown-linux-musl"; \
+    echo "TRIPLE=$triple" > /cargo-target.env; \
+    if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
+      pkgs=musl-tools; \
+    else \
+      gcc="$(echo "$arch" | tr _ -)-linux-gnu-gcc"; \
+      pkgs="gcc-$(echo "$arch" | tr _ -)-linux-gnu libc6-dev-$deb-cross"; \
+      under="$(echo "$triple" | tr - _)"; \
+      upper="$(echo "$under" | tr '[:lower:]' '[:upper:]')"; \
+      printf 'export CC_%s=%s\nexport CARGO_TARGET_%s_LINKER=%s\n' "$under" "$gcc" "$upper" "$gcc" >> /cargo-target.env; \
+    fi; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends $pkgs; \
+    rm -rf /var/lib/apt/lists/*; \
+    rustup target add "$triple"
 COPY proto/ /src/proto/
 COPY server/internal/export/fonts/*.ttf /src/server/internal/export/fonts/
 WORKDIR /src/crates/render
 COPY crates/render/Cargo.toml crates/render/Cargo.lock crates/render/build.rs ./
-RUN mkdir -p src/bin && : > src/lib.rs && echo 'fn main() {}' > src/bin/paprika-render.rs \
- && cargo build --locked --release --features server --bin paprika-render --target x86_64-unknown-linux-musl \
- && cargo clean --release --target x86_64-unknown-linux-musl -p paprika-render \
+RUN . /cargo-target.env \
+ && mkdir -p src/bin && : > src/lib.rs && echo 'fn main() {}' > src/bin/paprika-render.rs \
+ && cargo build --locked --release --features server --bin paprika-render --target "$TRIPLE" \
+ && cargo clean --release --target "$TRIPLE" -p paprika-render \
  && rm -rf src
 COPY crates/render/src/ src/
-RUN touch src/lib.rs src/bin/paprika-render.rs \
- && cargo build --locked --release --features server --bin paprika-render --target x86_64-unknown-linux-musl \
- && install -D target/x86_64-unknown-linux-musl/release/paprika-render /out/paprika-render
+RUN . /cargo-target.env \
+ && touch src/lib.rs src/bin/paprika-render.rs \
+ && cargo build --locked --release --features server --bin paprika-render --target "$TRIPLE" \
+ && install -D "target/$TRIPLE/release/paprika-render" /out/paprika-render
 
 # ------------------------------------------------------------------ web app (apps/web + packages/core)
-FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS web
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS web
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1 npm_config_update_notifier=false
 # Node 25+ no longer ships corepack, so pnpm comes from npm: the checksum-pinned tarball of the
 # `pnpm-tgz` stage, whose version must be the one in package.json `packageManager` (checked below).
@@ -140,8 +194,9 @@ RUN pnpm --filter @paprika/core build \
 # ------------------------------------------------------------------ server (Go)
 # The SQLite driver (ncruces/go-sqlite3) is pure Go; `nodynamic` keeps gen2brain webp/avif on WASM so purego does not
 # pull libc (the image has none). GOTOOLCHAIN=local: never download a toolchain.
-FROM golang:1.27-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS go-base
-ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS="-mod=readonly -trimpath -buildvcs=false -tags=nodynamic"
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS go-base
+ARG TARGETARCH
+ENV CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH GOTOOLCHAIN=local GOFLAGS="-mod=readonly -trimpath -buildvcs=false -tags=nodynamic"
 WORKDIR /src/server
 
 # Modules first: this layer changes only with go.mod/go.sum.
