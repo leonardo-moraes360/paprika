@@ -2,7 +2,7 @@
 
 # ADR 0021: Account, keys and backups across the desktop app, team mode and federation
 
-- **Status:** Proposed (the maintainer chose D1 to D4 on 2026-12-04, see Decisions; waits for review to become Accepted)
+- **Status:** Accepted (2026-12-10, PAP-A-177). The maintainer chose D1 to D4 on 2026-12-04; PAP-A-178..189 are implemented. Where the code differs from the text, see [Implementation notes](#implementation-notes-2026-12-10)
 - **Date:** 2026-12-04
 - **Backlog:** PAP-A-177 (this ADR) to PAP-A-189, section AK
 - **Builds on:** [ADR 0015](0015-access-encryption-backups.md) (accepted 2026-12-02), which stays in force. This ADR does not reopen its decisions; it fills what changed after it.
@@ -103,9 +103,20 @@ budgets, step 5 stops and comes back as a decision.
 Every (UI) item is drawn first in the local Paprika, through the MCP, with the brand guide's components, and approved
 before code: PAP-A-184, 185, 187, 188 and 189. PAP-A-178 has no new screen.
 
+## Implementation notes (2026-12-10)
+
+Checked against main `a4fae5f` when the ADR was accepted. These are the places where the code differs from the text above. The code is the reference:
+
+- **Publisher key (ADR 0020):** it is still the file `<db>.publisher-key` (ed25519, 0600). It is not in the keystore and not in the backup archive, so a restore on a new computer loses it. This breaks D1 ("nothing else has to be kept") for anyone who publishes a library. PAP-A-211 fixes it: with login the key lives in the keystore, and the archive carries it either way.
+- **HTTP Signatures keys:** the RSA-2048 actor keys (Mastodon and GoToSocial refuse ed25519) live in the `federation_keys` table, not in the keystore. They are encrypted at rest with the database once encryption is on (PAP-A-186), and they travel in every backup.
+- **Desktop keychain (§3):** "Remember on this computer" stores the vault key, not only the database key, as `--key-file` does (PAP-A-189). The desktop shell writes and deletes the entry when the server asks over stdout, and passes the key back on stdin at the next start.
+- **`<db>.backup-key` (§1):** when login arrives, the identity moves into the keystore and the public half goes to `<db>.backup-pub`. The old file is not deleted for you, because archives made before still need it. The CLI says to delete it once they are no longer needed.
+- **Recovery code on restore (§1):** `paprika restore` accepts a code but does not spend it. The code is spent on the first unlock of the restored instance, which asks for a new password.
+
 ## Consequences
 
-- One new file next to the database before step 4 (`<db>.backup-key`), removed after step 4.
+- One new file next to the database before step 4 (`<db>.backup-key`). After step 4 the keystore holds the identity and the file stays until the person deletes it (see Implementation notes).
+- Retention defaults: 7 daily and 4 weekly backups (PAP-A-179).
 - `paprika restore` must read old archives: the archive format is versioned (`paprika-backup/1`).
 - The desktop app depends on a keychain library in the Tauri shell (Rust), not in the Go server.
 - SECURITY.md changes twice: after PAP-A-178 (every surface needs a credential) and after PAP-A-186 (data encrypted at
@@ -113,5 +124,4 @@ before code: PAP-A-184, 185, 187, 188 and 189. PAP-A-178 has no new screen.
 
 ## Open
 
-- The Argon2id parameters, measured on low-end hardware in PAP-A-182. Part 1 starts from RFC 9106's second recommendation (t=3, 64 MiB, 4 lanes): about 50 ms on 4 cloud vCPUs, 150 ms with one lane. The keystore stores its parameters, so they can rise without breaking existing files; `go test ./internal/keystore -bench Argon2id` measures them on another machine.
-- Retention defaults (proposed: 7 daily and 4 weekly).
+- The Argon2id parameters, measured on low-end hardware in PAP-A-182 (still not measured on 2026-12-10). Part 1 starts from RFC 9106's second recommendation (t=3, 64 MiB, 4 lanes): about 50 ms on 4 cloud vCPUs, 150 ms with one lane. The keystore stores its parameters, so they can rise without breaking existing files; `go test ./internal/keystore -bench Argon2id` measures them on another machine.
