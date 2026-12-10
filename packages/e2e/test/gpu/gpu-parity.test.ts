@@ -14,6 +14,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { wasmFallbackRule, type Document } from "@paprika/core";
 import { startServer, type ExternalServer } from "../harness.js";
@@ -297,6 +299,44 @@ function cases(): Case[] {
   return out;
 }
 
+/**
+ * A plain WebGPU page (no Paprika code): configures a canvas and draws for a second. Tells a browser or machine that cannot keep a
+ * WebGPU device (headless without the SwiftShader flags loses it as soon as the canvas is configured) from a renderer divergence.
+ */
+async function webgpuProbe(b: Browser): Promise<string> {
+  const page = `<canvas width=64 height=64></canvas><script>
+window.probe = (async () => {
+  if (!navigator.gpu) return "no navigator.gpu";
+  const a = await navigator.gpu.requestAdapter();
+  if (!a) return "no adapter";
+  const d = await a.requestDevice();
+  let lost = "";
+  d.lost.then((i) => (lost = i.reason + ": " + i.message));
+  const ctx = document.querySelector("canvas").getContext("webgpu");
+  ctx.configure({ device: d, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: "premultiplied" });
+  for (let i = 0; i < 30; i++) {
+    const e = d.createCommandEncoder();
+    e.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: "clear", clearValue: [1, 0, 0, 1], storeOp: "store" }] }).end();
+    d.queue.submit([e.finish()]);
+    await new Promise((r) => setTimeout(r, 33));
+  }
+  const info = [a.info.vendor, a.info.architecture, a.info.description].filter(Boolean).join(" ");
+  return (lost ? "device lost (" + lost + ")" : "ok") + " - adapter " + (info || "unnamed");
+})().catch((e) => "error " + e);
+</script>`;
+  const server = createServer((_, res) => res.writeHead(200, { "content-type": "text/html" }).end(page));
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const context = await b.newContext();
+  try {
+    const p = await context.newPage();
+    await p.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    return await p.evaluate(() => (window as unknown as { probe: Promise<string> }).probe);
+  } finally {
+    await context.close();
+    server.close();
+  }
+}
+
 const pct = (x: number, d = 3) => `${(x * 100).toFixed(d)}%`;
 const strip = ({ diff: _diff, ...m }: Metrics) => m;
 
@@ -317,7 +357,12 @@ describe.skipIf(!enabled)("GPU parity: DOM × WASM on a real GPU", () => {
       // Headless runs on the Playwright Chromium (pinned with the lockfile), not on whatever Chrome the machine has.
       executablePath: headless ? process.env.PAPRIKA_CHROMIUM : browserPath(),
       args: ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--disable-lcd-text", ...(headless ? SWIFTSHADER_ARGS : [])],
+      // Headless: the full Chromium in the new headless mode (the one checked locally), not chrome-headless-shell.
+      ...(headless && !process.env.PAPRIKA_CHROMIUM ? { channel: "chromium" } : {}),
     });
+    const probe = await webgpuProbe(browser);
+    console.log(`WebGPU probe: ${probe}`);
+    if (!probe.startsWith("ok")) throw new Error(`this browser cannot keep a WebGPU device on a canvas, so no scene can pass: ${probe}`);
   }, 60_000);
 
   afterAll(async () => {
