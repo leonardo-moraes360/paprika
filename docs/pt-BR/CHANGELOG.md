@@ -6,6 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Reimportar começa com o histórico limpo** (PAP-A-056): `paprika import --replace` não deixa mais no painel Histórico os passos de desfazer e refazer gravados do documento antigo, e atualizar uma biblioteca importada de pacote também os apaga.
 - **Primeira configuração do login pelo Docker** (PAP-A-197): com `PAPRIKA_LOGIN=1` e o mapeamento de porta de sempre, a página de configuração agora manda rodar `docker compose exec paprika /app/paprika setup-link`, que imprime um link de uso único (10 minutos) que reserva a configuração para o seu navegador. Antes, a configuração só funcionava com a rede do host. A configuração continua nunca aberta para a rede, e nada secreto vai para o log.
 - **Canvas WASM igual ao DOM com zoom** (PAP-A-105): bordas mantêm os cantos retos, bordas tracejadas em caixas sem raio seguem o padrão de traço do Chrome, caixas giradas, traços centralizados, deslocamentos de outline e paths caem nos mesmos pixels, e o frame que recorta recorta os filhos dentro da borda. Trocar entre DOM e WASM não move mais as bordas em zoom fracionário.
 

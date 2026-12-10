@@ -76,9 +76,15 @@ func TestImportedLibraryUpdatesWithTheSameKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	v2, _, _ := ExportLibraryPackage(src.db, lib, PackageOptions{}, k1)
+	if _, err := dst.db.Exec(`INSERT INTO history_steps(doc_id, kind, actor, label, at) VALUES (?, 'undo', 'user', 'old', 1)`, lib); err != nil {
+		t.Fatal(err)
+	}
 	res, err := ImportLibraryPackage(dst.db, v2, ImportOptions{})
 	if err != nil || !res.Updated || res.KeyChanged {
 		t.Fatalf("v2 from the same key comes in: %+v %v", res, err)
+	}
+	if n := countHistorySteps(t, dst, lib); n != 0 {
+		t.Fatalf("the steps recorded before v2 are gone: %d", n)
 	}
 	after := mustRead(t, dst, lib)
 	if core.GetNode(after, "btn").Str("fill") != "#0000ff" || core.FirstPage(after).Str("id") != pageBefore {
