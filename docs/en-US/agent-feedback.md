@@ -46,7 +46,7 @@ Task: reimplement the server in Go with the same contract, storing data in SQLit
 | 19 | Know what the server promises to agents | The tool list and instructions only existed as TypeScript code; a second implementation would drift | Done: `server/scripts/gen-contract.mjs` dumps `tools/list` and the instructions into `server/contract/mcp.json`, and the parity suite checks both servers return the same contract. Since the TypeScript server was removed, `mcp.json` is the contract itself, edited by hand and checked by `packages/e2e` | — |
 | 20 | Undo after a restart | With the file server, the history lived in memory and was lost on restart | Done in the Go server: both stacks are committed to SQLite with each change | — |
 | 21 | Query the design without loading it all | Agents had to call `get_document`/`query_nodes` | The Go server's `nodes` table can be read with plain SQL (`type`, `name`, `parent_id`); an MCP `sql_query` tool (read-only) could expose it | P3 |
-| 22 | Same actor name everywhere | Still taken from the HTTP User-Agent (see #10); kept identical in Go for parity | Switch both servers to `clientInfo.name` together | P3 |
+| 22 | Same actor name everywhere | Still taken from the HTTP User-Agent (see #10); kept identical in Go for parity | Done (2026-12-10, PAP-A-207): one server now; `clientInfo.name` names the actor over stdio and HTTP alike, held by a parity test | — |
 
 ## 2026-11-21: canvas renderer in Rust/WASM (ADR 0002)
 
