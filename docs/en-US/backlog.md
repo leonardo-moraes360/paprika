@@ -631,7 +631,7 @@ From the spike in [desktop app with Tauri](research/desktop-tauri.md) (PR #412):
 | PAP-A-138 | Desktop screens, designed first | F4: splash, "Connect an agent" with the real MCP URL, desktop menu, about/update, download page on the site; drawn in Paprika before any code | ⬜ | P3 |
 | PAP-A-139 | Reproduce F1 on a Linux desktop with a GPU and report it to WebKit | Drop the shell's software check if `auto` is safe there | ⬜ | P3 |
 | PAP-A-140 | WebKit in the test suites and a desktop perf script | Playwright `webkit` project for parity, E2E and canvas perf; `apps/desktop/scripts/perf.mjs` for startup, memory and shutdown | ⬜ | P3 |
-| PAP-A-141 | Desktop releases for every platform | `release-desktop.yml`: Linux first, then macOS and Windows after the signing decision; Homebrew tap and winget after that | ⬜ | P3 |
+| PAP-A-141 | Desktop releases for every platform | `release-desktop.yml`: Linux first, then macOS and Windows after the signing decision; Homebrew tap and winget after that. 2026-12-10, the maintainer's choice: macOS (`.dmg`, Apple Silicon and Intel, ad-hoc signature) and Windows (NSIS, x64) ship **unsigned** now, each smoke-tested in CI. Left: signing and notarization (Apple Developer account, Windows certificate), Windows on ARM, Homebrew tap, winget | 🟡 | P3 |
 
 ## AI. Wave 4 themes picked up again (2026-12-03)
 

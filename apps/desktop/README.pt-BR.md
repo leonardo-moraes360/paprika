@@ -17,6 +17,8 @@ cd apps/desktop/src-tauri
 pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage
 ```
 
+No macOS e no Windows os mesmos passos valem com `--bundles app,dmg` ou `--bundles nsis` (e `--target <triple>` com `TAURI_TARGET_TRIPLE` para outra arquitetura); o release passa `mainBinaryName: "paprika-desktop"` para o binário do app nunca colidir com o sidecar `paprika` num disco que ignora maiúsculas. Esses builds ainda não são assinados (PAP-A-141).
+
 `GO` e `RUSTC` trocam as ferramentas que o `prepare.mjs` roda. Os pacotes saem em `src-tauri/target/release/bundle/`. `pnpm dlx @tauri-apps/cli@2.13.0 dev` roda sem empacotar.
 
 ## Em execução
