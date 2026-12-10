@@ -21,6 +21,7 @@ import {
   samePixelTimeline,
 } from "@/adapters/pixel";
 import { useLive, useLiveClient } from "@/data/live";
+import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 import { paletteAddOps, paletteColorOps } from "../pixel-palette";
 import {
@@ -332,6 +333,7 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
   const speed = useEditor((s) => s.pixelSpeed);
   const activeTag = useEditor((s) => s.pixelTag);
   const previewOpen = useEditor((s) => s.pixelPreviewOpen);
+  const [keys] = useSingleKeyShortcuts();
   const data = useLive(
     (s) => pixelTimeline(s.doc, pixel?.spriteId ?? null),
     samePixelTimeline,
@@ -448,6 +450,7 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
     <div className="pointer-events-none absolute inset-x-3 bottom-16 z-10 flex max-h-[40%] justify-center">
       <PixelTimeline
         className="pointer-events-auto max-w-full"
+        frameShortcuts={keys}
         layers={data.layers}
         durations={data.durations}
         tags={data.tags}

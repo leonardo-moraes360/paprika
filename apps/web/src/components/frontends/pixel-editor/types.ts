@@ -74,6 +74,8 @@ export type PixelOnionOptions = {
 export const PIXEL_PLAYBACK_SPEEDS = [0.25, 0.5, 1, 2] as const;
 
 export type PixelTimelineProps = {
+  /** `false` when the one-key shortcuts are off: the frame buttons no longer announce `,` and `.`. */
+  frameShortcuts?: boolean;
   layers: readonly PixelTimelineLayer[];
   durations: readonly number[];
   tags: readonly PixelTimelineTag[];

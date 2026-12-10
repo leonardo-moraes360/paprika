@@ -1,14 +1,17 @@
-import { Languages, Library, MapPin } from "lucide-react";
+import { Keyboard, Languages, Library, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentStack } from "@/components/ui/agent-stack";
 import { AgentsTrigger } from "@/components/ui/agents-trigger";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
+import { Checkbox } from "@/components/ui/checkbox";
+import { IconButton } from "@/components/ui/icon-button";
 import { Button } from "@/components/ui/button";
 import { ConnectionStatus } from "@/components/ui/connection-status";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { Pill, PillDot } from "@/components/ui/pill";
+import { Popover } from "@/components/ui/popover";
 import { Tag } from "@/components/ui/tag";
 import { ThemeSwitch } from "@/components/ui/theme-switch";
 import { cn, focusRing } from "@/lib/utils";
@@ -26,6 +29,44 @@ function Chip({ label, onClick, children }: { label: string; onClick?: () => voi
     <button type="button" aria-label={label} onClick={onClick} className={chip}>
       {children}
     </button>
+  );
+}
+
+/** Below 1280 px the chips keep their icon and number: the full text stays for screen readers (and as the chip's name) but leaves the row to the path. */
+function Compact({ full, short }: { full: ReactNode; short?: ReactNode }) {
+  return (
+    <>
+      <span className="sr-only xl:not-sr-only">{full}</span>
+      {short !== undefined ? (
+        <span aria-hidden="true" className="xl:hidden">
+          {short}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+function KeyboardSettings({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const { t } = useTranslation();
+  return (
+    <Popover
+      align="end"
+      tooltip={t("frontends.editorHeader.keyboard.label")}
+      title={t("frontends.editorHeader.keyboard.label")}
+      trigger={
+        <IconButton size="sm" aria-label={t("frontends.editorHeader.keyboard.label")} data-testid="keyboard-settings">
+          <Keyboard aria-hidden="true" />
+        </IconButton>
+      }
+    >
+      <Checkbox
+        checked={on}
+        onCheckedChange={(checked) => onChange(checked === true)}
+        label={t("frontends.editorHeader.keyboard.singleKey")}
+        description={t(on ? "frontends.editorHeader.keyboard.on" : "frontends.editorHeader.keyboard.off")}
+      />
+      <p className="text-xs leading-normal text-muted">{t("frontends.editorHeader.keyboard.always")}</p>
+    </Popover>
   );
 }
 
@@ -72,6 +113,8 @@ export function EditorHeader({
   onLanguageChange,
   theme,
   onThemeChange,
+  singleKeyShortcuts = true,
+  onSingleKeyShortcutsChange,
   className,
 }: EditorHeaderProps) {
   const { t } = useTranslation();
@@ -88,7 +131,7 @@ export function EditorHeader({
       aria-label={t("frontends.editorHeader.agentsShow", { count: agents })}
       onClick={onAgentsClick}
       stack={<AgentStack count={agents} />}
-      label={t("frontends.editorHeader.agentsActive", { count: agents })}
+      label={<Compact full={t("frontends.editorHeader.agentsActive", { count: agents })} />}
     />
   );
 
@@ -108,13 +151,13 @@ export function EditorHeader({
       {pinsForYou > 0 ? (
         <Chip label={t("frontends.editorHeader.pinsForYouShow", { count: pinsForYou })} onClick={onPinsClick}>
           <Pill tone="green" icon={<MapPin />}>
-            {t("frontends.editorHeader.pinsForYou", { count: pinsForYou })}
+            <Compact full={t("frontends.editorHeader.pinsForYou", { count: pinsForYou })} short={pinsForYou} />
           </Pill>
         </Chip>
       ) : pins > 0 ? (
         <Chip label={t("frontends.editorHeader.pinsShow", { count: pins })} onClick={onPinsClick}>
           <Pill tone="red" icon={<MapPin />}>
-            {t("frontends.editorHeader.pinsOpen", { count: pins })}
+            <Compact full={t("frontends.editorHeader.pinsOpen", { count: pins })} short={pins} />
           </Pill>
         </Chip>
       ) : null}
@@ -127,13 +170,16 @@ export function EditorHeader({
       ) : null}
       {team ? (
         <Chip label={t("frontends.editorHeader.teamShow", { name: team.name })} onClick={onTeamClick}>
-          <Pill icon={<PillDot className="bg-green" />}>{t("frontends.editorHeader.team", { name: team.name, count: team.online })}</Pill>
+          <Pill icon={<PillDot className="bg-green" />}>
+            <Compact full={t("frontends.editorHeader.team", { name: team.name, count: team.online })} short={team.online} />
+          </Pill>
         </Chip>
       ) : null}
       <Divider />
       <ConnectionStatus
         connected={connected}
-        label={connected ? (connectionLabel ?? t("frontends.editorHeader.connected")) : t("frontends.editorHeader.disconnected")}
+        label={<Compact full={connected ? (connectionLabel ?? t("frontends.editorHeader.connected")) : t("frontends.editorHeader.disconnected")} />}
+        className="max-xl:gap-0 max-xl:px-2"
       />
       <Menu pendingAnnouncement={t("common.working")}>
         <MenuTrigger aria-label={t("frontends.editorHeader.languageCurrent", { code: short })} className={cn(chip, "items-center gap-1.5 bg-panel px-2.5 h-6 text-xs font-semibold text-muted hover:bg-surface")}>
@@ -150,6 +196,7 @@ export function EditorHeader({
           </MenuRadioGroup>
         </MenuContent>
       </Menu>
+      {onSingleKeyShortcutsChange ? <KeyboardSettings on={singleKeyShortcuts} onChange={onSingleKeyShortcutsChange} /> : null}
       <ThemeSwitch
         compact
         value={theme}

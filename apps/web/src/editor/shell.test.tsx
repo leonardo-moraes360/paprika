@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Op } from "@paprika/core";
 import { dismissToasts } from "@/lib/notify";
+import { setSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 import { fakeWasm } from "@/test/fake-wasm";
 import { deltaMessage, makeDocument, renderEditorRig, serveDocument } from "@/test/live-harness";
 
@@ -468,6 +469,30 @@ describe("keyboard", () => {
     await user.keyboard("v");
     expect(screen.getByRole("button", { name: "Select" })).toHaveAttribute("aria-pressed", "true");
     view.unmount();
+  });
+
+  it("with the single-key shortcuts off (WCAG 2.1.4), letters and Shift+I do nothing and the Keyboard button turns them back on", async () => {
+    const user = userEvent.setup();
+    setSingleKeyShortcuts(false);
+    try {
+      const view = await openShell();
+      (document.activeElement as HTMLElement | null)?.blur();
+      await user.keyboard("r");
+      expect(screen.getByRole("button", { name: "Rectangle" })).toHaveAttribute("aria-pressed", "false");
+      await user.keyboard("{Shift>}i{/Shift}");
+      expect(screen.queryByRole("region", { name: "Comments" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Keyboard" }));
+      await user.click(await screen.findByRole("checkbox", { name: "Single-key shortcuts" }));
+      expect(localStorage.getItem("paprika.single-key-shortcuts")).toBe("1");
+      await user.keyboard("{Escape}");
+      (document.activeElement as HTMLElement | null)?.blur();
+      await user.keyboard("r");
+      expect(screen.getByRole("button", { name: "Rectangle" })).toHaveAttribute("aria-pressed", "true");
+      view.unmount();
+    } finally {
+      setSingleKeyShortcuts(true);
+      localStorage.removeItem("paprika.single-key-shortcuts");
+    }
   });
 
   it("Ctrl+Z asks for the own undo, with the toast of the answer; a conflict explains itself", async () => {

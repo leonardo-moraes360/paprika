@@ -1,11 +1,11 @@
 import { WifiOff } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Pill, PillDot } from "./pill";
 
 export type ConnectionStatusProps = Omit<ComponentProps<typeof Pill>, "tone" | "icon" | "children"> & {
   connected: boolean;
-  label: string;
+  label: ReactNode;
 };
 
 export function ConnectionStatus({ className, connected, label, ...props }: ConnectionStatusProps) {

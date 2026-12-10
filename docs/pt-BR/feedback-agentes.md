@@ -1531,3 +1531,19 @@ Tarefa: desenhar a prancha "Login · link de configuração" (PAP-A-197) com `do
 | 354 | Achar todos os slots quebrados de uma vez | `update_nodes` na primeira instância apontou a gêmea do tema claro, depois uma terceira: um bloqueio por chamada. Precisou de `find_nodes` em 432 instâncias e `get_nodes` para listar as 50 | Listar toda referência de slot solta num erro só (ou no `lint_design`), com os ids das instâncias | P2 |
 
 - Bom: com os slots limpos, uma execução desenhou os dois temas e o `lint_design` não achou erros.
+
+
+## 2026-12-10 · Prancha para desligar os atalhos de uma tecla (Paprika local 0.8.0 pelo MCP, login ligado)
+
+Tarefa: desenhar a prancha "PAP-A-199 · Atalhos de uma tecla" com `docs/en-US/design/draw-single-key-shortcuts.mjs` no workspace `Paprika` (`ybtt2h84fl`), página `7i00otpkmw`.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 355 | Criar uma instância de componente do guia da marca pela chave | `create_nodes` com `instanceOf: "lib-d-pilula"` falhou com `component does not exist`: desde o move para a biblioteca "Paprika · Componentes" (`8dsnfq2x8l`) o workspace só tem cópias ligadas com ids gerados (`lib-8dsnfq2x8l-…`), com a chave em `libraryRef.key`. Foi preciso ler os 328 filhos da página Libraries para mapear, e todo script feito com o kit do guia quebrou | Aceitar `instanceOf: { libraryId, key }` (ou uma chave de biblioteca) no `create_nodes`, como o `create_instance` faz | P1 |
+| 356 | Achar a cópia local de um componente da biblioteca | `find_nodes` não filtra por `libraryRef.key`: uma busca por nome ("Dica") devolveu 4 cópias | Filtro `libraryKey` no `find_nodes` | P2 |
+| 357 | Ler 100 nós grandes de uma vez | `get_nodes` com 100 ids de instâncias grandes voltou sem o array `nodes` (o script falhou com `ns is not iterable`); com 20 ids funcionou | Responder sempre `{ nodes, truncated }`, dizendo quantos ficaram de fora | P2 |
+| 358 | Coluna que abraça uma instância de texto quebrado | O hug da coluna "Regras" saiu 17,4 px menor que o filho "Nota do inspector" com texto quebrado, e o clip cortou a nota; contornado com altura fixa de 392 | Medir o texto das instâncias na largura final no passe de hug, com teste de ouro | P1 |
+| 359 | Exportar o guia com os ids das cópias locais | O export do guia continua manual (como no #346) e agora também precisa do mapa chave → cópia local (o script lê `libraryCopy` dele quando existe) | `export_workspace` ou `get_component` devolver o id da cópia local | P2 |
+
+- Visto na prancha: no tema claro as pílulas "Conectado" e "PT" ficam sem fundo visível contra o painel (conferir `lib-l-pilula`).
+- Bom: o `lint_design` achou 0 erros (21 avisos de contraste não textual da borda `line`, 196 infos de cor crua).

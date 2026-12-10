@@ -183,4 +183,33 @@ describe("EditorHeader", () => {
     expect(screen.queryByTestId("library-badge")).not.toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Paprika" })).toBeInTheDocument();
   });
+
+  it("shows no Keyboard button unless the owner wires the single-key shortcuts", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: "Keyboard" })).toBeNull();
+  });
+
+  it("the Keyboard button opens the single-key shortcuts box and emits the change (WCAG 2.1.4)", async () => {
+    const user = userEvent.setup();
+    const onSingleKeyShortcutsChange = vi.fn();
+    const { rerender } = setup({ singleKeyShortcuts: true, onSingleKeyShortcutsChange });
+    await user.click(screen.getByRole("button", { name: "Keyboard" }));
+    const box = await screen.findByRole("checkbox", { name: "Single-key shortcuts" });
+    expect(box).toBeChecked();
+    expect(screen.getByText(/Single letters pick tools/)).toBeInTheDocument();
+    await user.click(box);
+    expect(onSingleKeyShortcutsChange).toHaveBeenCalledWith(false);
+    rerender(<EditorHeader path={path} connected language="en" theme="system" onLanguageChange={vi.fn()} onThemeChange={vi.fn()} singleKeyShortcuts={false} onSingleKeyShortcutsChange={onSingleKeyShortcutsChange} />);
+    expect(screen.getByRole("checkbox", { name: "Single-key shortcuts" })).not.toBeChecked();
+    expect(screen.getByText(/Off: single letters do nothing/)).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Keyboard" })).toHaveFocus();
+  });
+
+  it("keeps the full text of each chip for screen readers when the row is compact", () => {
+    setup({ pins: 3, onPinsClick: vi.fn(), team: { name: "Leonardo", online: 2 } });
+    expect(screen.getByText("3 open")).toHaveClass("sr-only", "xl:not-sr-only");
+    expect(screen.getByText("Leonardo · 2 online")).toHaveClass("sr-only");
+    expect(screen.getByRole("status")).toHaveTextContent("Connected");
+  });
 });
