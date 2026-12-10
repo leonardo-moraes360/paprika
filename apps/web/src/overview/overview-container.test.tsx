@@ -9,6 +9,7 @@ import { createLiveRig, type LiveRig } from "@/test/live-harness";
 import { createQueryClient } from "@/data/query-client";
 import { dismissToasts } from "@/lib/notify";
 import i18n from "@/i18n";
+import { writePersisted } from "@/lib/persist";
 import { themeStorageKey } from "@/lib/theme";
 import { OverviewContainer } from "./overview-container";
 
@@ -29,7 +30,7 @@ const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON
 
 type Handler = (url: string, init?: RequestInit) => Promise<Response>;
 
-function mount(handler: Handler, rig: LiveRig = createLiveRig()) {
+function mount(handler: Handler, rig: LiveRig = createLiveRig(), editorLoader?: (workspaceId: string) => Promise<void> | undefined) {
   const fetchMock = vi.fn(handler);
   vi.stubGlobal("fetch", fetchMock);
   window.scrollTo = () => {};
@@ -45,7 +46,7 @@ function mount(handler: Handler, rig: LiveRig = createLiveRig()) {
     ),
   });
   const home = createRoute({ getParentRoute: () => root, path: "/", component: OverviewContainer });
-  const editor = createRoute({ getParentRoute: () => root, path: "/w/$workspaceId", component: () => <div data-testid="editor-route">{editor.useParams().workspaceId}</div> });
+  const editor = createRoute({ getParentRoute: () => root, path: "/w/$workspaceId", loader: ({ params }) => editorLoader?.(params.workspaceId), component: () => <div data-testid="editor-route">{editor.useParams().workspaceId}</div> });
   const router = createRouter({ routeTree: root.addChildren([home, editor]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   render(<RouterProvider router={router} />);
   return { fetchMock, router, rig, queryClient };
@@ -74,6 +75,48 @@ describe("/ (overview)", () => {
     expect(await screen.findByTestId("editor-route")).toHaveTextContent("b");
     expect(router.state.location.pathname).toBe("/w/b");
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/workspaces/b/open", expect.objectContaining({ method: "POST" })));
+  });
+
+  it("opens another card after the person came back while the canvas was still loading", async () => {
+    writePersisted("open-transition", "view");
+    let finish = () => {};
+    const finished = new Promise<void>((resolve) => (finish = resolve));
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: (update: () => Promise<void>) => {
+        void update();
+        return { finished };
+      },
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const { router } = mount(
+        (url, init) => {
+          if (url.startsWith("/api/workspaces?") || url === "/api/workspaces") return reply({ active: "a", workspaces: [workspace("a", "Demo Paprika", { active: true }), workspace("b", "Checkout"), workspace("c", "Landing")], folders: [] });
+          const open = /^\/api\/workspaces\/(\w)\/open$/.exec(url);
+          if (open && init?.method === "POST") return reply({ workspace: workspace(open[1]!, open[1]!, { active: true }), version: 3 });
+          return reply({}, 404);
+        },
+        createLiveRig(),
+        (workspaceId) => (workspaceId === "b" ? new Promise<void>(() => {}) : undefined),
+      );
+      await user.click(await screen.findByRole("button", { name: /Checkout/ }));
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(router.latestLocation.pathname).toBe("/w/b");
+      router.history.back();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(router.latestLocation.pathname).toBe("/");
+      await user.click(await screen.findByRole("button", { name: /Landing/ }));
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(await screen.findByTestId("editor-route")).toHaveTextContent("c");
+    } finally {
+      vi.useRealTimers();
+      finish();
+      Reflect.deleteProperty(document, "startViewTransition");
+      writePersisted("open-transition", null);
+    }
   });
 
   it("tells the user when the open request is refused (one warning, the app's own sentence, the server's text only in the console)", async () => {

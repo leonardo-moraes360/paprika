@@ -119,11 +119,15 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
 
   const [opening, setOpening] = useState(false);
   const transitionMode = useRef<OpenTransitionMode | null>(null);
-  const inFlight = useRef(false);
+  const inFlight = useRef<{ id: string; navigated: boolean } | null>(null);
   const onOpen = useCallback(
     (id: string) => {
-      if (inFlight.current) return;
-      inFlight.current = true;
+      const pending = inFlight.current;
+      // A second press on the way to the canvas is the same request. Once the route was asked for, another card means the
+      // person came back before the canvas showed (the overview stays mounted while the route loads): that one opens.
+      if (pending && (!pending.navigated || pending.id === id)) return;
+      const current = { id, navigated: false };
+      inFlight.current = current;
       openWorkspace(id).catch((error: unknown) => showOpenFailure(t, error));
       const view = live.view(id);
       view.catch(() => {});
@@ -136,13 +140,16 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
         root,
         card: document.querySelector<HTMLElement>(`[data-workspace-id="${CSS.escape(id)}"]`),
         ready: (ms) => documentShown(live, id, view, ms),
-        navigate: () => navigate({ to: "/w/$workspaceId", params: { workspaceId: id } }),
+        navigate: () => {
+          current.navigated = true;
+          return navigate({ to: "/w/$workspaceId", params: { workspaceId: id } });
+        },
         committed: routeCommitted,
         showPattern: () => setOpening(true),
         now: () => performance.now(),
         sleep,
       }).finally(() => {
-        inFlight.current = false;
+        if (inFlight.current === current) inFlight.current = null;
       });
     },
     [live, navigate, t],
