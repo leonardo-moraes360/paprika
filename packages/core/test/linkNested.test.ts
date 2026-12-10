@@ -1,4 +1,4 @@
-import { createRequire } from "node:module";
+import { transformSync } from "esbuild";
 import { describe, expect, it } from "vitest";
 import {
   applyOps,
@@ -237,12 +237,7 @@ describe("JSX attribute values are valid for any node name or link", () => {
     ],
   });
 
-  const esbuildTransform = (src: string): string => {
-    const resolveFrom = (from: string, id: string) => createRequire(from).resolve(id);
-    const vite = resolveFrom(resolveFrom(import.meta.url, "vitest"), "vite");
-    const esbuild = createRequire(resolveFrom(vite, "esbuild"))("esbuild") as { transformSync: (s: string, o: { loader: string }) => { code: string } };
-    return esbuild.transformSync(src, { loader: "tsx" }).code;
-  };
+  const esbuildTransform = (src: string): string => transformSync(src, { loader: "tsx" }).code;
 
   const outputs: [string, string][] = [
     ["react", exportReact(doc, "a")],
