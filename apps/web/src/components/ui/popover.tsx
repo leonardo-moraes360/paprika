@@ -1,6 +1,7 @@
 import { Popover as PopoverPrimitive, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { popupBase } from "./overlay-surface";
+import { Tooltip } from "./tooltip";
 import { slot } from "@/lib/utils";
 
 export const popoverSurfaceClasses =
@@ -15,13 +16,21 @@ export type PopoverProps = Omit<ComponentProps<typeof PopoverPrimitive>, "childr
   align?: ComponentProps<typeof PopoverContent>["align"];
   sideOffset?: number;
   contentProps?: Omit<ComponentProps<typeof PopoverContent>, "children" | "side" | "align" | "sideOffset">;
+  /** A tooltip on the trigger (an icon-only trigger names itself with it). */
+  tooltip?: ReactNode;
 };
 
-export function Popover({ trigger, title, description, children, side = "bottom", align = "start", sideOffset = 8, contentProps, ...props }: PopoverProps) {
+export function Popover({ trigger, title, description, children, side = "bottom", align = "start", sideOffset = 8, contentProps, tooltip, ...props }: PopoverProps) {
   const { className, ...rest } = contentProps ?? {};
   return (
     <PopoverPrimitive {...props}>
-      <PopoverTrigger render={trigger} />
+      {tooltip ? (
+        <Tooltip content={tooltip} side="bottom">
+          <PopoverTrigger render={trigger} />
+        </Tooltip>
+      ) : (
+        <PopoverTrigger render={trigger} />
+      )}
       <PopoverContent
         side={side}
         align={align}

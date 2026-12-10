@@ -1529,3 +1529,19 @@ Task: draw the board "Login · link de configuração" (PAP-A-197) with `docs/en
 | 354 | Find every broken slot at once | `update_nodes` on the first instance named the light-theme twin, then a third: one blocker per call. It took `find_nodes` over 432 instances plus `get_nodes` to list the 50 | Report every dangling slot reference in one error (or in `lint_design`), with the instance ids | P2 |
 
 - Fine: once the slots were cleared, one run drew both themes and `lint_design` found no errors.
+
+
+## 2026-12-10 · Board for turning off single-key shortcuts (local Paprika 0.8.0 over MCP, login on)
+
+Task: draw the board "PAP-A-199 · Atalhos de uma tecla" with `docs/en-US/design/draw-single-key-shortcuts.mjs` in the `Paprika` workspace (`ybtt2h84fl`), page `7i00otpkmw`.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 355 | Make an instance of a brand guide component by its key | `create_nodes` with `instanceOf: "lib-d-pilula"` failed with `component does not exist`: since the move to the library "Paprika · Componentes" (`8dsnfq2x8l`) the workspace only holds linked copies with generated ids (`lib-8dsnfq2x8l-…`), the key sitting in `libraryRef.key`. It took reading the 328 children of the Libraries page to map them, and every script built on the guide kit broke | Accept `instanceOf: { libraryId, key }` (or a library key) in `create_nodes`, as `create_instance` does | P1 |
+| 356 | Find the local copy of one library component | `find_nodes` has no filter on `libraryRef.key`: a search by name ("Dica") returned 4 copies | A `libraryKey` filter on `find_nodes` | P2 |
+| 357 | Read 100 large nodes at once | `get_nodes` with 100 ids of large instances came back without the `nodes` array (the script failed with `ns is not iterable`); with 20 ids it worked | Always answer `{ nodes, truncated }`, saying how many were left out | P2 |
+| 358 | A column that hugs a wrapped text instance | The hug of the "Regras" column came out 17.4 px shorter than its "Nota do inspector" child with wrapped text, so the clip cut the note; worked around with a fixed height of 392 | Measure the text of instances at their final width in the hug pass, with a golden test | P1 |
+| 359 | Export the guide with the local copy ids | The guide export is still manual (as in #346) and now also needs the key → local copy map (the script reads `libraryCopy` from it when present) | `export_workspace` or `get_component` returning the id of the local copy | P2 |
+
+- Seen on the board: in the light theme the "Conectado" and "PT" pills have no visible fill against the panel (check `lib-l-pilula`).
+- Fine: `lint_design` found 0 errors (21 warnings for the non-text contrast of the `line` border, 196 infos for raw colors).

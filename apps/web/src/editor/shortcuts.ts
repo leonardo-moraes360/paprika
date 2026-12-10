@@ -8,6 +8,7 @@ import { useHistoryActions } from "./use-history-actions";
 import { usePixelEdit } from "./use-pixel-edit";
 import { useCopyLink } from "./use-node-link";
 import { useSelectionActions } from "./use-selection-actions";
+import { singleKeyShortcutsOn } from "@/lib/single-key-shortcuts";
 
 /**
  * The editor's global keys: the same ones as the old app that make sense without a canvas. They listen on the document
@@ -141,7 +142,7 @@ export function useEditorShortcuts() {
       };
     const nudge = (dx: number, dy: number) => act(() => void selection.nudge(dx, dy), "arrows");
     const pixelKey = (action: () => void) => (event: KeyboardEvent) => {
-      if (editor.state.pixel === null || standsAside(event, "letters")) return;
+      if (editor.state.pixel === null || !singleKeyShortcutsOn() || standsAside(event, "letters")) return;
       event.preventDefault();
       action();
     };
@@ -198,7 +199,7 @@ export function useEditorShortcuts() {
       { hotkey: "Shift+ArrowRight", callback: nudge(NUDGE_BIG, 0) },
       { hotkey: "Shift+ArrowUp", callback: nudge(0, -NUDGE_BIG) },
       { hotkey: "Shift+ArrowDown", callback: nudge(0, NUDGE_BIG) },
-      { hotkey: "Shift+I", callback: act(() => actions.toggleDialog("pins"), "app") },
+      { hotkey: "Shift+I", callback: (event) => void (singleKeyShortcutsOn() && act(() => actions.toggleDialog("pins"), "app")(event)) },
       // Enter and Tab take the key only when they have something to do: otherwise the focus moves as it always does.
       { hotkey: "Enter", callback: enter },
       { hotkey: "X", callback: pixelKey(() => actions.swapPixelColors()) },
@@ -220,6 +221,7 @@ export function useEditorShortcuts() {
       [...new Set([...Object.keys(toolHotkeys), ...Object.keys(pixelHotkeys)])].map((key) => ({
         hotkey: key,
         callback: (event: KeyboardEvent) => {
+          if (!singleKeyShortcutsOn()) return;
           const pixel = editor.state.pixel !== null;
           const pixelTool = pixelHotkeys[key];
           const tool = toolHotkeys[key];

@@ -45,6 +45,7 @@ const ARROWS: Record<string, string> = {
 };
 
 export function PixelTimeline({
+  frameShortcuts = true,
   layers,
   durations,
   tags,
@@ -166,7 +167,7 @@ export function PixelTimeline({
       >
         <ToolbarButton
           aria-label={t("frontends.pixelEditor.timeline.previous")}
-          aria-keyshortcuts=","
+          aria-keyshortcuts={frameShortcuts ? "," : undefined}
           onClick={() => onFrameChange((frame - 1 + count) % count)}
         >
           <SkipBack aria-hidden="true" />
@@ -185,7 +186,7 @@ export function PixelTimeline({
         </ToolbarButton>
         <ToolbarButton
           aria-label={t("frontends.pixelEditor.timeline.next")}
-          aria-keyshortcuts="."
+          aria-keyshortcuts={frameShortcuts ? "." : undefined}
           onClick={() => onFrameChange((frame + 1) % count)}
         >
           <SkipForward aria-hidden="true" />

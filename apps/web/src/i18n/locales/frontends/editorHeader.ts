@@ -21,6 +21,13 @@ export const editorHeaderEn = {
   connected: "Connected",
   disconnected: "Disconnected",
   languageCurrent: "Language: {{code}}",
+  keyboard: {
+    label: "Keyboard",
+    singleKey: "Single-key shortcuts",
+    on: "Single letters pick tools: V F R O T P S D G C B U A N I, and Shift+I shows the comments. In pixel mode: B E G I L U, X, comma and period.",
+    off: "Off: single letters do nothing. Pick the tool on the toolbar (Tab reaches it) or in the properties panel.",
+    always: "Always on: Ctrl or Cmd + key, Alt + key, arrows, Enter, Tab, Delete and Esc.",
+  },
   library: {
     badge: "Library",
     publish: "Publish version",
@@ -56,6 +63,13 @@ export const editorHeaderPtBR = {
   connected: "Conectado",
   disconnected: "desconectado",
   languageCurrent: "Idioma: {{code}}",
+  keyboard: {
+    label: "Teclado",
+    singleKey: "Atalhos de uma tecla",
+    on: "Letras sozinhas escolhem ferramentas: V F R O T P S D G C B U A N I, e Shift+I mostra os comentários. No modo pixel: B E G I L U, X, vírgula e ponto.",
+    off: "Desligados: letras sozinhas não fazem nada. Escolha a ferramenta na barra (Tab chega nela) ou pelo painel de propriedades.",
+    always: "Continuam sempre: Ctrl ou Cmd + tecla, Alt + tecla, setas, Enter, Tab, Delete e Esc.",
+  },
   library: {
     badge: "Biblioteca",
     publish: "Publicar versão",

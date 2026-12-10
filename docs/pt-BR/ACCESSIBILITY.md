@@ -7,7 +7,7 @@ O Paprika deve ser usável por quem depende de teclado, leitor de tela, alto con
 ## Situação e meta
 
 - **Meta:** [WCAG 2.2](https://www.w3.org/TR/WCAG22/) nível AA para o app web (o overview e o editor em volta do canvas) e para o site (`apps/site`).
-- **Situação atual: não conforme, e nenhuma conformidade é declarada.** A interface foi revisada contra a WCAG 2.1 AA em novembro de 2026 (PR #70), e as verificações listadas abaixo rodam na CI. Não houve auditoria completa, e nenhuma sessão com leitor de tela (NVDA, JAWS, VoiceOver, Orca) foi registrada. As [limitações conhecidas](#limitações-conhecidas) incluem pelo menos uma falha de nível AA.
+- **Situação atual: não conforme, e nenhuma conformidade é declarada.** A interface foi revisada contra a WCAG 2.1 AA em novembro de 2026 (PR #70), e as verificações listadas abaixo rodam na CI. Não houve auditoria completa, e nenhuma sessão com leitor de tela (NVDA, JAWS, VoiceOver, Orca) foi registrada. As [limitações conhecidas](#limitações-conhecidas) ainda impedem declarar conformidade.
 - **Escopo:** o app web e o site. O conteúdo do canvas é o seu design: o quanto ele é acessível depende do que você ou o seu agente desenham (veja [Designs acessíveis](#designs-acessíveis)).
 
 ## O que já existe
@@ -45,6 +45,8 @@ Tudo nesta lista é verificado pela suíte ponta a ponta [`packages/e2e/test/e2e
 
 `Mod` é `Ctrl` no Windows e no Linux e `Cmd` no macOS. Os atalhos do editor ficam em [`apps/web/src/editor/shortcuts.ts`](../../apps/web/src/editor/shortcuts.ts). Eles são ignorados enquanto você digita num campo de texto e dentro de diálogos e menus.
 
+**Os atalhos de uma tecla podem ser desligados (WCAG 2.1.4).** O botão Teclado no cabeçalho do editor abre a caixa *Atalhos de uma tecla*, ligada por padrão. Desmarcada, as teclas de um caractere imprimível não fazem nada: as letras das ferramentas, `Shift+I` e, no modo pixel, `B E G I L U`, `X`, `,` e `.`. As letras também saem das dicas e do `aria-keyshortcuts`. Teclas com `Mod` ou `Alt`, as setas, `Enter`, `Tab`, `Delete`, `Backspace`, `Esc`, `PageUp`/`PageDown` e `F2` continuam valendo. A escolha fica neste navegador, como o tema e o idioma.
+
 | Teclas | Ação |
 |---|---|
 | `Mod+Z` / `Mod+Shift+Z`, `Mod+Y` | Desfazer / refazer as suas próprias mudanças |
@@ -61,23 +63,24 @@ Tudo nesta lista é verificado pela suíte ponta a ponta [`packages/e2e/test/e2e
 | `Esc` | Fechar o histórico ou os comentários, senão selecionar o pai |
 | `Alt+C` | Centralizar o conteúdo |
 | `Alt+L` | Copiar um link para a seleção, senão para a página |
-| `Shift+I` | Mostrar ou ocultar os comentários |
-| `V F R O T P S D G C B U A N I` | Escolher uma ferramenta |
+| `Shift+I` ¹ | Mostrar ou ocultar os comentários |
+| `V F R O T P S D G C B U A N I` ¹ | Escolher uma ferramenta |
 | `F2` (árvore de camadas) | Renomear a camada focada |
 | `Ctrl+Shift+H` (árvore de camadas) | Ocultar ou mostrar a camada focada |
 
-O modo de edição de pixels (`Enter` ou duplo clique num sprite selecionado) tem teclas próprias: `B E G I L U` para as ferramentas de pixel, `X` para trocar as cores, `Enter` para tocar ou pausar, `,` e `.` para o frame anterior e o próximo, e `Esc` para sair.
+¹ Desligado quando *Atalhos de uma tecla* está desmarcada.
+
+O modo de edição de pixels (`Enter` ou duplo clique num sprite selecionado) tem teclas próprias: `B E G I L U` para as ferramentas de pixel, `X` para trocar as cores, `Enter` para tocar ou pausar, `,` e `.` para o frame anterior e o próximo, e `Esc` para sair. As teclas de um caractere entre elas ficam desligadas quando *Atalhos de uma tecla* está desmarcada.
 
 ## Limitações conhecidas
 
 Estas são conhecidas e ainda não foram corrigidas. Se uma delas te bloqueia, diga numa issue: isso ajuda a decidir o que vem primeiro.
 
-1. **Atalhos de uma letra não podem ser desligados (falha na WCAG 2.1.4).** As teclas de ferramenta (`V`, `F`, `R`, …) agem a partir de qualquer foco fora de um campo de texto, e não há configuração para desligá-las ou trocá-las. Quem usa entrada por voz pode acioná-las sem querer.
-2. **Desenhar no canvas exige um ponteiro.** Criar uma forma com uma ferramenta e arrastar as alças dela são gestos de ponteiro. Pelo teclado dá para selecionar, mover, reordenar, agrupar, duplicar, renomear, ocultar e excluir; tamanho e posição também podem ser digitados no painel de propriedades. Agentes criam qualquer coisa pelo MCP.
-3. **O canvas não é descrito para leitores de tela.** A árvore de camadas é o caminho estruturado por um documento. As formas no canvas não têm papéis nem descrições e, com o renderizador WASM/GPU, são pixels num `<canvas>`. Pinos e alças desenhados sobre o canvas ficam ocultos para tecnologia assistiva.
-4. **Sem teste com leitor de tela.** Nomes e papéis são verificados no código, mas ninguém registrou o uso do app com um leitor de tela.
-5. **Zoom e refluxo não foram verificados** (1.4.4, 1.4.10, 1.4.12). O editor foi feito para uma janela de desktop; o comportamento com zoom de 200% ou numa janela estreita não foi conferido.
-6. **Sem varredura automática completa.** A CI roda as verificações pontuais listadas acima, não uma varredura automática de todas as telas (axe ou similar).
+1. **Desenhar no canvas exige um ponteiro.** Criar uma forma com uma ferramenta e arrastar as alças dela são gestos de ponteiro. Pelo teclado dá para selecionar, mover, reordenar, agrupar, duplicar, renomear, ocultar e excluir; tamanho e posição também podem ser digitados no painel de propriedades. Agentes criam qualquer coisa pelo MCP.
+2. **O canvas não é descrito para leitores de tela.** A árvore de camadas é o caminho estruturado por um documento. As formas no canvas não têm papéis nem descrições e, com o renderizador WASM/GPU, são pixels num `<canvas>`. Pinos e alças desenhados sobre o canvas ficam ocultos para tecnologia assistiva.
+3. **Sem teste com leitor de tela.** Nomes e papéis são verificados no código, mas ninguém registrou o uso do app com um leitor de tela.
+4. **Zoom e refluxo não foram verificados** (1.4.4, 1.4.10, 1.4.12). O editor foi feito para uma janela de desktop; o comportamento com zoom de 200% ou numa janela estreita não foi conferido.
+5. **Sem varredura automática completa.** A CI roda as verificações pontuais listadas acima, não uma varredura automática de todas as telas (axe ou similar).
 
 ## Designs acessíveis
 

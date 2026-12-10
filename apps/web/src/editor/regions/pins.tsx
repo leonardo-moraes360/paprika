@@ -1,4 +1,5 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
+import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 import { layout, type Document } from "@paprika/core";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -114,7 +115,8 @@ function NewPin({ docId }: { docId: string }) {
 function PinsPanels({ docId }: { docId: string }) {
   const { t } = useTranslation();
   const format = useFormatForDisplay();
-  const shortcut = useMemo(() => format("Shift+I", { parts: true }), [format]);
+  const [keys] = useSingleKeyShortcuts();
+  const shortcut = useMemo(() => (keys ? format("Shift+I", { parts: true }) : undefined), [format, keys]);
   const query = usePins(docId);
   const pins = query.data ?? NO_PINS;
   const actions = usePinActions(docId);

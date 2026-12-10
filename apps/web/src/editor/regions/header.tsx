@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { EditorHeader, type EditorHeaderCrumb } from "@/components/frontends/editor-header";
 import { resolvePageId } from "@/adapters/pages";
 import { useLive } from "@/data/live";
+import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 import { useThemePreference } from "@/lib/use-theme-preference";
 import { useAssignPresenceTones } from "../collab";
 import { useEditor } from "../editor-store";
@@ -39,6 +40,7 @@ export function Header() {
   const { library, dialog } = useLibraryHeader();
   const isLibrary = library !== null;
   const [theme, setTheme] = useThemePreference();
+  const [singleKeyShortcuts, setSingleKeyShortcuts] = useSingleKeyShortcuts();
   useAssignPresenceTones();
 
   const path = useMemo<EditorHeaderCrumb[]>(() => {
@@ -86,6 +88,8 @@ export function Header() {
         onLanguageChange={(language) => void i18n.changeLanguage(language)}
         theme={theme}
         onThemeChange={setTheme}
+        singleKeyShortcuts={singleKeyShortcuts}
+        onSingleKeyShortcutsChange={setSingleKeyShortcuts}
       />
       {dialog}
     </>

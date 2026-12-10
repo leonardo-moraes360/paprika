@@ -51,5 +51,8 @@ export type EditorHeaderProps = {
   onLanguageChange: (language: string) => void;
   theme: EditorHeaderTheme;
   onThemeChange: (theme: EditorHeaderTheme) => void;
+  /** WCAG 2.1.4: whether the one-key shortcuts are on. With `onSingleKeyShortcutsChange` the header shows the Keyboard button that turns them off. */
+  singleKeyShortcuts?: boolean;
+  onSingleKeyShortcutsChange?: (on: boolean) => void;
   className?: string;
 };

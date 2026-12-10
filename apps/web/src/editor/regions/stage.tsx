@@ -19,6 +19,7 @@ import { CanvasRegion } from "./canvas";
 import { DesignSystemRegion } from "./design-system";
 import { FollowOverlay } from "./follow";
 import { PixelBarRegion, PixelGuard, PixelPreviewRegion, PixelTimelineRegion, PixelUnlinkRegion } from "./pixel";
+import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 
 /** The page in view is on its way from the server (ADR 0008): the strip of the design (`PAP-A-071`), over an empty canvas. */
 const PageLoading = memo(function PageLoading() {
@@ -52,11 +53,12 @@ const hotkeyOf = (tool: EditorTool) => Object.entries(toolHotkeys).find(([, id])
 const isTool = (id: string): id is EditorTool => (editorTools as readonly string[]).includes(id);
 
 /** The tools of the old app (`TOOL_DEFS`), with its keys; the diagram shapes share one button, as in the design. */
-function useTools(): ToolbarTool[] {
+function useTools(keys: boolean): ToolbarTool[] {
   const { t } = useTranslation();
   return useMemo(() => {
-    const one = (id: EditorTool, label: string, icon: ToolbarTool["icon"], extra: Partial<ToolbarTool> = {}): ToolbarTool => ({ id, label, icon, hotkey: hotkeyOf(id), ...extra });
-    const option = (id: EditorTool, label: string, icon: ToolbarTool["icon"]) => ({ id, label, icon, hotkey: hotkeyOf(id) });
+    const key = (id: EditorTool) => (keys ? hotkeyOf(id) : undefined);
+    const one = (id: EditorTool, label: string, icon: ToolbarTool["icon"], extra: Partial<ToolbarTool> = {}): ToolbarTool => ({ id, label, icon, hotkey: key(id), ...extra });
+    const option = (id: EditorTool, label: string, icon: ToolbarTool["icon"]) => ({ id, label, icon, hotkey: key(id) });
     return [
       one("select", t("app.shell.tools.select"), <MousePointer2 />),
       one("frame", t("app.shell.tools.frame"), <Frame />),
@@ -81,24 +83,25 @@ function useTools(): ToolbarTool[] {
       one("connector", t("app.shell.tools.connector"), <ArrowUpRight />),
       one("pin", t("app.shell.tools.pin"), <MapPin />, { separatorBefore: true }),
     ];
-  }, [t]);
+  }, [t, keys]);
 }
 
 const isPixelTool = (id: string): id is PixelTool => (pixelTools as readonly string[]).includes(id);
 const pixelHotkeyOf = (tool: PixelTool) => Object.entries(pixelHotkeys).find(([, id]) => id === tool)?.[0];
 
-function usePixelTools(): ToolbarTool[] {
+function usePixelTools(keys: boolean): ToolbarTool[] {
   const { t } = useTranslation();
   return useMemo(() => {
     const icons: Record<PixelTool, ToolbarTool["icon"]> = { pencil: <Pencil />, eraser: <Eraser />, bucket: <PaintBucket />, eyedropper: <Pipette />, line: <Slash />, rect: <Square /> };
-    return pixelTools.map((id) => ({ id, label: t(`app.shell.pixelTools.${id}`), icon: icons[id], hotkey: pixelHotkeyOf(id) }));
-  }, [t]);
+    return pixelTools.map((id) => ({ id, label: t(`app.shell.pixelTools.${id}`), icon: icons[id], hotkey: keys ? pixelHotkeyOf(id) : undefined }));
+  }, [t, keys]);
 }
 
 /** Tools, undo/redo, history, import/export and the dock. Reads the tool, `canUndo` and `canRedo`: nothing else of the document. */
 const StageToolbar = memo(function StageToolbar() {
-  const designTools = useTools();
-  const pixelToolList = usePixelTools();
+  const [keys] = useSingleKeyShortcuts();
+  const designTools = useTools(keys);
+  const pixelToolList = usePixelTools(keys);
   const pixelTool = useEditor((s) => s.pixel?.tool ?? null);
   const designTool = useEditor((s) => s.tool);
   const tools = pixelTool ? pixelToolList : designTools;

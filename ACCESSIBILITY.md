@@ -7,7 +7,7 @@ Paprika should be usable by people who rely on a keyboard, a screen reader, high
 ## Status and target
 
 - **Target:** [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA for the web app (the overview and the editor around the canvas) and for the site (`apps/site`).
-- **Current status: not conformant, and no conformance is claimed.** The interface was reviewed against WCAG 2.1 AA in November 2026 (PR #70), and the checks listed below run in CI. There has been no full audit, and no session with a screen reader (NVDA, JAWS, VoiceOver, Orca) has been recorded. The [known gaps](#known-limitations) include at least one AA failure.
+- **Current status: not conformant, and no conformance is claimed.** The interface was reviewed against WCAG 2.1 AA in November 2026 (PR #70), and the checks listed below run in CI. There has been no full audit, and no session with a screen reader (NVDA, JAWS, VoiceOver, Orca) has been recorded. The [known gaps](#known-limitations) still stand in the way of a conformance claim.
 - **Scope:** the web app and the site. The canvas content is your design: how accessible it is depends on what you or your agent draw (see [Accessible designs](#accessible-designs)).
 
 ## What is in place
@@ -45,6 +45,8 @@ Everything in this list is checked by the end-to-end suite [`packages/e2e/test/e
 
 `Mod` is `Ctrl` on Windows and Linux and `Cmd` on macOS. The editor's shortcuts are defined in [`apps/web/src/editor/shortcuts.ts`](apps/web/src/editor/shortcuts.ts). They are ignored while you type in a text field and inside dialogs and menus.
 
+**Single-key shortcuts can be turned off (WCAG 2.1.4).** The Keyboard button in the editor header opens a box, *Single-key shortcuts*, on by default. Unchecked, the keys of one printable character do nothing: the tool letters, `Shift+I`, and the pixel mode's `B E G I L U`, `X`, `,` and `.`. Their letters also leave the tooltips and `aria-keyshortcuts`. Keys with `Mod` or `Alt`, the arrows, `Enter`, `Tab`, `Delete`, `Backspace`, `Esc`, `PageUp`/`PageDown` and `F2` keep working. The choice stays in this browser, like the theme and the language.
+
 | Keys | Action |
 |---|---|
 | `Mod+Z` / `Mod+Shift+Z`, `Mod+Y` | Undo / redo your own changes |
@@ -61,23 +63,24 @@ Everything in this list is checked by the end-to-end suite [`packages/e2e/test/e
 | `Esc` | Close the history or the comments, otherwise select the parent |
 | `Alt+C` | Center the content |
 | `Alt+L` | Copy a link to the selection, otherwise to the page |
-| `Shift+I` | Show or hide the comments |
-| `V F R O T P S D G C B U A N I` | Pick a tool |
+| `Shift+I` ¹ | Show or hide the comments |
+| `V F R O T P S D G C B U A N I` ¹ | Pick a tool |
 | `F2` (layers tree) | Rename the focused layer |
 | `Ctrl+Shift+H` (layers tree) | Hide or show the focused layer |
 
-Pixel edit mode (`Enter` or a double click on a selected sprite) has its own keys: `B E G I L U` for the pixel tools, `X` to swap the colors, `Enter` to play or pause, `,` and `.` for the previous and next frame, and `Esc` to leave.
+¹ Off when *Single-key shortcuts* is unchecked.
+
+Pixel edit mode (`Enter` or a double click on a selected sprite) has its own keys: `B E G I L U` for the pixel tools, `X` to swap the colors, `Enter` to play or pause, `,` and `.` for the previous and next frame, and `Esc` to leave. The one-character keys among them are off when *Single-key shortcuts* is unchecked.
 
 ## Known limitations
 
 These are known and not fixed yet. If one of them blocks you, please say so in an issue: it helps decide what comes first.
 
-1. **Single-letter shortcuts cannot be turned off (fails WCAG 2.1.4).** The tool keys (`V`, `F`, `R`, …) act from any focus outside a text field, and there is no setting to turn them off or remap them. Speech input users can trigger them by accident.
-2. **Drawing on the canvas needs a pointer.** Creating a shape with a tool, and dragging its handles, are pointer gestures. With the keyboard you can select, move, reorder, group, duplicate, rename, hide and delete; size and position can also be typed into the properties panel. Agents can create anything over MCP.
-3. **The canvas is not described to screen readers.** The layers tree is the structured way through a document. The shapes on the canvas have no roles or descriptions, and with the WASM/GPU renderer they are pixels in a `<canvas>`. Pins and handles drawn over the canvas are hidden from assistive technology.
-4. **No screen reader testing.** Names and roles are checked in code, but no one has recorded using the app with a screen reader.
-5. **Zoom and reflow are not verified** (1.4.4, 1.4.10, 1.4.12). The editor is built for a desktop window; how it behaves at 200% zoom or on a narrow window has not been checked.
-6. **No full automated scan.** CI runs the targeted checks listed above, not an automated scan of every screen (axe or similar).
+1. **Drawing on the canvas needs a pointer.** Creating a shape with a tool, and dragging its handles, are pointer gestures. With the keyboard you can select, move, reorder, group, duplicate, rename, hide and delete; size and position can also be typed into the properties panel. Agents can create anything over MCP.
+2. **The canvas is not described to screen readers.** The layers tree is the structured way through a document. The shapes on the canvas have no roles or descriptions, and with the WASM/GPU renderer they are pixels in a `<canvas>`. Pins and handles drawn over the canvas are hidden from assistive technology.
+3. **No screen reader testing.** Names and roles are checked in code, but no one has recorded using the app with a screen reader.
+4. **Zoom and reflow are not verified** (1.4.4, 1.4.10, 1.4.12). The editor is built for a desktop window; how it behaves at 200% zoom or on a narrow window has not been checked.
+5. **No full automated scan.** CI runs the targeted checks listed above, not an automated scan of every screen (axe or similar).
 
 ## Accessible designs
 

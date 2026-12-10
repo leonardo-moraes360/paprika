@@ -5,7 +5,7 @@ import { focusRing, slot } from "@/lib/utils";
 
 export type AgentsTriggerProps = Omit<ComponentProps<typeof ButtonPrimitive>, "children"> & {
   stack: ReactNode;
-  label: string;
+  label: ReactNode;
 };
 
 export function AgentsTrigger({ className, stack, label, pendingAnnouncement = "", ...props }: AgentsTriggerProps) {
