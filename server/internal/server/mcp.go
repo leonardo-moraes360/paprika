@@ -170,11 +170,12 @@ type mcpError struct {
 func (e *mcpError) Error() string { return fmt.Sprintf("MCP error %d: %s", e.code, e.msg) }
 
 const (
-	codeParseError     = -32700
-	codeInvalidRequest = -32600
-	codeMethodNotFound = -32601
-	codeInvalidParams  = -32602
-	codeInternal       = -32603
+	codeParseError      = -32700
+	codeInvalidRequest  = -32600
+	codeMethodNotFound  = -32601
+	codeInvalidParams   = -32602
+	codeInternal        = -32603
+	codeSessionNotFound = -32001
 )
 
 type tool struct {

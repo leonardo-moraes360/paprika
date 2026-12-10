@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **MCP: an unknown session id answers 404** (PAP-A-206): after a server restart, an MCP client over HTTP that still sends its old `Mcp-Session-Id` gets HTTP 404 (`-32001`) and initializes again, as the protocol says, so its writes keep its name in the history instead of the User-Agent. The `paprika mcp` stdio proxy re-initializes by itself. Requests with no session id are unchanged.
 - **MCP: `historyLabel` names the undo history entry on every write tool** (PAP-A-205): it replaces the top-level `label`, which keeps working as a deprecated alias and is no longer advertised. In `draw_diagram`, `label` inside an edge stays the text on the arrow.
 - **MCP: the text of `get_nodes`, `get_history` and `list_workspace_ops` is the same object as `structuredContent`** (PAP-A-204, breaking for clients that parse the text): `{nodes, missing?}`, `{entries, redo, steps, canUndo, canRedo}` and `{entries}` instead of a bare array. Read `structuredContent`, or the `nodes`/`entries` field of the text.
 - **Re-import starts with a clean history** (PAP-A-056): `paprika import --replace` no longer leaves the old document's recorded undo and redo steps in the History panel, and updating a library imported from a package clears them too.
