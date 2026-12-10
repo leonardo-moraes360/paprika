@@ -25,22 +25,24 @@ import (
 
 	"filippo.io/age"
 
+	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
 	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
 )
 
 const (
-	Format       = "paprika-backup/1"
-	Ext          = ".paprika-backup"
-	KeySuffix    = ".backup-key"
-	PubSuffix    = ".backup-pub"
-	VaultKey     = "backup"
-	manifestName = "manifest.json"
-	dbName       = "paprika.db"
-	keysName     = "paprika.db.keys"
-	teamPrefix   = "team/"
-	nameLayout   = "20060102T150405Z"
-	maxHeader    = 64 * 1024
-	privateMode  = 0o600
+	Format        = "paprika-backup/1"
+	Ext           = ".paprika-backup"
+	KeySuffix     = ".backup-key"
+	PubSuffix     = ".backup-pub"
+	VaultKey      = "backup"
+	manifestName  = "manifest.json"
+	dbName        = "paprika.db"
+	keysName      = "paprika.db.keys"
+	publisherName = "paprika.db" + libpkg.KeySuffix
+	teamPrefix    = "team/"
+	nameLayout    = "20060102T150405Z"
+	maxHeader     = 64 * 1024
+	privateMode   = 0o600
 )
 
 var (
@@ -72,12 +74,15 @@ type Header struct {
 }
 
 type Source struct {
-	DB      string
-	Key     []byte
-	Keys    string
-	TeamDir string
-	Version string
+	DB        string
+	Key       []byte
+	Keys      string
+	Publisher string
+	TeamDir   string
+	Version   string
 }
+
+var publisherSuffixes = []string{"", libpkg.RotationsSuffix, libpkg.PrevSuffix}
 
 type Result struct {
 	Path     string
@@ -310,6 +315,19 @@ func snapshot(ctx context.Context, src Source, stage string) ([]staged, error) {
 			files = append(files, staged{keysName, dst})
 		}
 	}
+	for _, suffix := range publisherSuffixes {
+		if src.Publisher == "" {
+			break
+		}
+		if _, err := os.Stat(src.Publisher + suffix); err != nil {
+			continue
+		}
+		dst := filepath.Join(stage, publisherName+suffix)
+		if err := copyFile(src.Publisher+suffix, dst, privateMode); err != nil {
+			return nil, err
+		}
+		files = append(files, staged{publisherName + suffix, dst})
+	}
 	if src.TeamDir == "" {
 		return files, nil
 	}
@@ -493,14 +511,21 @@ func readLine(r *bufio.Reader) (string, error) {
 }
 
 type Target struct {
-	DB      string
-	Key     []byte
-	Keys    string
-	TeamDir string
+	DB        string
+	Key       []byte
+	Keys      string
+	Publisher string
+	TeamDir   string
 }
 
 func Restore(archive string, id *age.HybridIdentity, dst Target) (Manifest, error) {
-	for _, p := range []string{dst.DB, dst.DB + "-wal", dst.Keys, dst.TeamDir} {
+	targets := []string{dst.DB, dst.DB + "-wal", dst.Keys, dst.TeamDir}
+	if dst.Publisher != "" {
+		for _, suffix := range publisherSuffixes {
+			targets = append(targets, dst.Publisher+suffix)
+		}
+	}
+	for _, p := range targets {
 		if p == "" {
 			continue
 		}
@@ -623,6 +648,11 @@ func validName(name string) bool {
 	if name == dbName || name == keysName {
 		return true
 	}
+	for _, suffix := range publisherSuffixes {
+		if name == publisherName+suffix {
+			return true
+		}
+	}
 	rest, ok := strings.CutPrefix(name, teamPrefix)
 	if !ok || rest == "" || strings.Contains(name, "\\") {
 		return false
@@ -668,6 +698,15 @@ func place(stage string, m Manifest, dst Target) error {
 	}
 	if hasKeys && dst.Keys != "" {
 		if err := os.Rename(filepath.Join(stage, keysName), dst.Keys); err != nil {
+			return err
+		}
+	}
+	for _, e := range m.Files {
+		suffix, ok := strings.CutPrefix(e.Name, publisherName)
+		if !ok || dst.Publisher == "" {
+			continue
+		}
+		if err := os.Rename(filepath.Join(stage, e.Name), dst.Publisher+suffix); err != nil {
 			return err
 		}
 	}

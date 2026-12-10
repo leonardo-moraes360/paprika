@@ -22,6 +22,7 @@ import (
 	"github.com/leonardo-moraes360/paprika/server/internal/federation/ap"
 	"github.com/leonardo-moraes360/paprika/server/internal/fonts"
 	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
+	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
 	"github.com/leonardo-moraes360/paprika/server/internal/render"
 	"github.com/leonardo-moraes360/paprika/server/internal/server"
 	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
@@ -449,6 +450,7 @@ func (r *serverRun) unlocked(v server.Vault, dbPath string) {
 	r.vault = v
 	r.keyMu.Unlock()
 	ensureBackupKey(v, dbPath)
+	importPublisherKey(v, dbPath)
 	if r.backup != nil {
 		r.backup.Wake()
 	}
@@ -470,7 +472,7 @@ func (r *serverRun) scheduleBackup(o serveOptions, dbPath string, encrypted bool
 		Destination: dest,
 		Every:       o.BackupEvery,
 		Retention:   backup.DefaultRetention,
-		Source:      backup.Source{DB: dbPath, Keys: dbPath + ".keys", TeamDir: teamDir, Version: server.Version},
+		Source:      backup.Source{DB: dbPath, Keys: dbPath + ".keys", Publisher: dbPath + libpkg.KeySuffix, TeamDir: teamDir, Version: server.Version},
 		Key:         r.key,
 		Recipient: func() (*age.HybridRecipient, error) {
 			if o.Login && !keystore.Exists(dbPath+".keys") {

@@ -1,7 +1,7 @@
 Exporta uma versão publicada da biblioteca (a mais recente, sem --version) como pacote paprika-lib/1:
 um zip com o manifesto, a assinatura ed25519 do publicador e o snapshot da versão.
-Na primeira vez cria a chave de publicador em <db>.publisher-key (0600): quem importar
-seus pacotes reconhece você por ela, então guarde uma cópia fora deste computador.
+Na primeira vez cria a chave de publicador em <db>.publisher-key (0600); com login ela fica no
+chaveiro e o comando pede a senha. Quem importar seus pacotes reconhece você por ela, e todo backup a leva.
 
 Uso:
   paprika lib export ID_DA_BIBLIOTECA [flags]

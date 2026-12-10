@@ -19,6 +19,7 @@ import (
 
 	"github.com/leonardo-moraes360/paprika/server/internal/backup"
 	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
+	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
 	"github.com/leonardo-moraes360/paprika/server/internal/server"
 	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
 )
@@ -181,7 +182,7 @@ func runBackup(o backupOptions, stdin io.Reader, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	src := backup.Source{DB: dbPath, Key: key, Keys: dbPath + ".keys", TeamDir: teamDir, Version: server.Version}
+	src := backup.Source{DB: dbPath, Key: key, Keys: dbPath + ".keys", Publisher: dbPath + libpkg.KeySuffix, TeamDir: teamDir, Version: server.Version}
 	sent, err := backup.Send(context.Background(), src, recipient, dest, backup.Retention{Daily: o.KeepDaily, Weekly: o.KeepWeekly}, time.Now())
 	if sent.Location != "" {
 		logf(fmt.Sprintf("backup: %s (%s, %d arquivos)", sent.Location, humanSize(sent.Size), len(sent.Manifest.Files)))
@@ -338,7 +339,7 @@ func runRestore(o restoreOptions, stdin io.Reader, stderr io.Writer) error {
 		return err
 	}
 	byCode := keys.byCode
-	m, err := backup.Restore(o.File, keys.id, backup.Target{DB: dbPath, Key: keys.db, Keys: dbPath + ".keys", TeamDir: teamDir})
+	m, err := backup.Restore(o.File, keys.id, backup.Target{DB: dbPath, Key: keys.db, Keys: dbPath + ".keys", Publisher: dbPath + libpkg.KeySuffix, TeamDir: teamDir})
 	if err != nil {
 		return err
 	}
