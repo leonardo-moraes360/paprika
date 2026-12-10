@@ -439,6 +439,9 @@ jobs:
       - uses: ./.github/actions/setup-playwright
       # The release gate `pnpm test:gpu` runs headed on a real GPU; here headless Chromium on the Vulkan SwiftShader
       # adapter, so the WebGPU path (device, surface, vello shaders, compositing over the DOM) runs on every change to it.
+      - name: WebGPU probe (temporary diagnostic)
+        continue-on-error: true
+        run: pnpm --filter @paprika/e2e exec node scripts/webgpu-probe.mjs
       - name: test:gpu (headless)
         env:
           PAPRIKA_SERVER_BIN: ${{ github.workspace }}/server/bin/paprika
