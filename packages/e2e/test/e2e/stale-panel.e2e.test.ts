@@ -4,7 +4,8 @@ import type { ElementHandle, Page } from "playwright";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { callTool, closeSeededCanvas, connectAgent, dismissToasts, openSeededCanvas, revealLayer, webDist, type CanvasSession } from "./seededCanvas.js";
 
-// PAP-A-108: the properties panel shows the document at most every 100 ms. An agent write that lands in that window
+// PAP-A-108: the properties panel shows the document at most every 100 ms (`PANEL_REFRESH_MS`; these tests widen it to
+// `PANEL_WINDOW_MS`, so a busy runner still lands the agent write inside it). An agent write that lands in that window
 // must survive a person's click on what the panel still shows: the panel sends only what the person changed, merged
 // into the live node, and when both changed the same field it keeps the newer one and offers the person's in a toast.
 
@@ -15,8 +16,10 @@ type Shown = { at: () => Promise<ElementHandle<HTMLElement>>; read: "value" | "t
 
 const STALE_TOAST = "Um agente mudou isto agora há pouco";
 const APPLY_ANYWAY = "Aplicar o meu mesmo assim";
-/** Longer than the panel's interval (`PANEL_REFRESH_MS`, 100 ms), so the first agent write of a race is shown at once. */
-const PANEL_IDLE_MS = 150;
+/** The panel's interval in these tests: a round trip through the test process on a busy runner can outlast 100 ms. */
+const PANEL_WINDOW_MS = 1000;
+/** Longer than the panel's interval, so the first agent write of a race is shown at once. */
+const PANEL_IDLE_MS = PANEL_WINDOW_MS + 100;
 
 describe.skipIf(!existsSync(webDist))("E2E: o painel nunca grava por cima de uma escrita mais nova de agente (PAP-A-108)", { timeout: 60_000 }, () => {
   let session!: CanvasSession;
@@ -122,6 +125,9 @@ describe.skipIf(!existsSync(webDist))("E2E: o painel nunca grava por cima de uma
   beforeAll(async () => {
     session = await openSeededCanvas("paprika-stale-panel-");
     page = session.page;
+    await page.addInitScript((ms) => void ((window as unknown as { __paprikaPanelRefreshMs: number }).__paprikaPanelRefreshMs = ms), PANEL_WINDOW_MS);
+    await page.reload();
+    await page.waitForSelector('[data-testid="viewport"] [data-paprika-id="login"]');
     agent = await connectAgent(session.url, "e2e-stale", clients);
     await callTool(agent, "create_nodes", {
       nodes: [

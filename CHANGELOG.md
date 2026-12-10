@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **Opening a workspace after coming back** (PAP-A-198): opening a card, going back before the canvas showed and opening another card did nothing until the first opening animation ended. The other card now opens.
 - **MCP contract stability policy for 1.x** (PAP-A-209): within 1.x the contract only grows; a renamed tool or argument stays as a deprecated alias and leaves only in 2.0 ([contract stability](docs/en-US/mcp.md#contract-stability-1x)).
 - **MCP: more argument aliases** (PAP-A-208): `id` works for `nodeId` on `analyze_image`, `trace_image` and `resize_image`, and `pageId` for `within` on `find_nodes`.
 - **MCP: an unknown session id answers 404** (PAP-A-206): after a server restart, an MCP client over HTTP that still sends its old `Mcp-Session-Id` gets HTTP 404 (`-32001`) and initializes again, as the protocol says, so its writes keep its name in the history instead of the User-Agent. The `paprika mcp` stdio proxy re-initializes by itself. Requests with no session id are unchanged.

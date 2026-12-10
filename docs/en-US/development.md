@@ -53,6 +53,8 @@ The render sidecar (`paprika-render`, [ADR 0012](adr/0012-server-render-without-
 
 Text is measured from tables of the embedded Inter files (advances and kerning). They are generated, not edited: after changing a font in `server/internal/export/fonts`, run `python3 -m venv /tmp/paprika-fonts && /tmp/paprika-fonts/bin/pip install -r scripts/fonts/requirements.txt && /tmp/paprika-fonts/bin/python scripts/fonts/gen-metrics.py`, which rewrites `packages/core/src/fontMetrics.ts` and `server/internal/core/fontmetrics_data.go`, then `pnpm go:golden`.
 
+E2E races that only show on a busy CI runner come out locally with `PAPRIKA_E2E_CPU_THROTTLE=4` (slows the page's CPU four times through CDP) and two suites in parallel; `CI=1` runs two workers, as CI does. Every `expect.poll` in `packages/e2e` waits up to 8 s (the Playwright action timeout), not Vitest's 1 s, and `canvas.e2e` puts the demo workspace back after a failed test, so one failure does not take the rest of the file with it.
+
 CI runs on pull requests only and picks the jobs from the files the PR changes: see [docs/en-US/ci.md](ci.md).
 
 This repository uses [toolbelt](https://github.com/leonardo-moraes360/toolbelt) (`tb`) as its agent harness: invariants live in `.toolbelt/invariants.yaml` (`tb mem list`), and `tb verify run` / `tb stack verify guard` run before work is called done. Claude Code cloud sessions install the pinned `tb` on start ([docs/en-US/agent-sessions.md](agent-sessions.md)).

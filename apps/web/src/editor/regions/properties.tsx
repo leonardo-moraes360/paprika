@@ -35,6 +35,15 @@ export function migrateSectionsKey() {
 /** Shortest gap between two renders of the panel caused by document deltas (a burst of edits to what it shows). */
 export const PANEL_REFRESH_MS = 100;
 
+/**
+ * The interval in use: `PANEL_REFRESH_MS`, or `window.__paprikaPanelRefreshMs` when an E2E test set it. The stale-panel
+ * tests widen the window so a busy runner still lands an agent write inside it; the logic they check is the same.
+ */
+function panelRefreshMs(): number {
+  const override = (globalThis as { __paprikaPanelRefreshMs?: unknown }).__paprikaPanelRefreshMs;
+  return typeof override === "number" && override > 0 ? override : PANEL_REFRESH_MS;
+}
+
 export type PanelView = {
   input: PanelInput;
   /** Shows the latest document now when a refresh is waiting for the rest of its interval (nothing otherwise). */
@@ -49,7 +58,7 @@ export type PanelView = {
  * `flush` cuts the wait short: the panel calls it before the person acts on it, so a click never lands on a value the
  * document no longer has.
  */
-export function usePanelInput(refreshMs = PANEL_REFRESH_MS): PanelView {
+export function usePanelInput(refreshMs = panelRefreshMs()): PanelView {
   const live = useLiveClient().store;
   const editor = useEditorStore();
   const [input, setInput] = useState(() => panelInput(null, live.state.doc, editor.state.selection));
