@@ -6,6 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Política de estabilidade do contrato do MCP na 1.x** (PAP-A-209): dentro da 1.x o contrato só cresce; uma ferramenta ou argumento renomeado fica como alias deprecado e só sai na 2.0 ([estabilidade do contrato](mcp.md#estabilidade-do-contrato-1x)).
 - **MCP: mais aliases de argumento** (PAP-A-208): `id` vale por `nodeId` em `analyze_image`, `trace_image` e `resize_image`, e `pageId` por `within` no `find_nodes`.
 - **MCP: id de sessão desconhecido responde 404** (PAP-A-206): depois de o servidor reiniciar, um cliente MCP pelo HTTP que ainda manda o `Mcp-Session-Id` antigo recebe HTTP 404 (`-32001`) e inicializa de novo, como diz o protocolo, e as escritas dele continuam com o nome dele no histórico em vez do User-Agent. O proxy stdio do `paprika mcp` reinicializa sozinho. Pedidos sem id de sessão não mudam.
 - **MCP: `historyLabel` dá nome à entrada do histórico em toda ferramenta de escrita** (PAP-A-205): substitui o `label` do topo, que continua funcionando como alias deprecado e não é mais anunciado. No `draw_diagram`, `label` dentro de uma ligação continua sendo o texto da seta.
