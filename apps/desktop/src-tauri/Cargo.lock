@@ -2606,7 +2606,7 @@ dependencies = [
 name = "paprika-desktop"
 version = "0.0.1"
 dependencies = [
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "keyring",
  "serde_json",
  "tauri",
