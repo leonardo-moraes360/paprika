@@ -50,6 +50,7 @@ func (l *login) liveSessionsLocked() {
 	for k, s := range l.sessions {
 		if now.Sub(s.lastSeen) > sessionIdle || now.Sub(s.created) > sessionMax {
 			delete(l.sessions, k)
+			go l.closeSessionWS(k)
 		}
 	}
 }
@@ -96,9 +97,11 @@ func (l *login) handleEndSession(c *gin.Context) {
 	l.mu.Lock()
 	current, _ := l.sessionKey(c.Request)
 	found, wasCurrent := false, false
+	var endedKey [32]byte
 	for k, s := range l.sessions {
 		if s.id == id {
 			delete(l.sessions, k)
+			endedKey = k
 			found, wasCurrent = true, k == current
 			break
 		}
@@ -108,6 +111,7 @@ func (l *login) handleEndSession(c *gin.Context) {
 		send(c.Writer, http.StatusNotFound, errBody("session not found"), "")
 		return
 	}
+	l.closeSessionWS(endedKey)
 	if wasCurrent {
 		clearCookie(c.Writer, SessionCookie)
 	}
@@ -122,9 +126,11 @@ func (l *login) handleEndOtherSessions(c *gin.Context) {
 	}
 	l.mu.Lock()
 	before := len(l.sessions)
+	keep, hasKeep := l.sessionKey(c.Request)
 	l.dropOtherSessions(c.Request)
 	ended := before - len(l.sessions)
 	l.mu.Unlock()
+	l.closeOtherWS(keep, hasKeep)
 	l.logf(fmt.Sprintf("login: %d outras sessões encerradas pelo dono (de %s)", ended, remoteHost(c.Request)))
 	send(c.Writer, http.StatusOK, jsonv.NewObject("ended", float64(ended)), "")
 }

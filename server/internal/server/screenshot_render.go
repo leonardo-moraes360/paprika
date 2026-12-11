@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"os"
 	"sort"
 	"strings"
 
@@ -20,26 +19,10 @@ type painterNoter interface {
 }
 
 func (c *Chrome) sidecar() *render.Client {
-	if c.Render == nil || chromiumProblem() == "" {
-		return nil
-	}
 	return c.Render
 }
 
-func (c *Chrome) sidecarFor(doc *core.Document, rootID, mode string) *render.Client {
-	if c.Render == nil {
-		return nil
-	}
-	if chromiumProblem() != "" {
-		return c.Render
-	}
-	if os.Getenv("PAPRIKA_PAINTER") == "chromium" {
-		return nil
-	}
-	s, err := buildSidecarScene(docForMode(doc, rootID, mode), rootID, c.shapeFonts(context.Background()))
-	if err != nil || len(s.notes()) > 0 {
-		return nil
-	}
+func (c *Chrome) sidecarFor(_ *core.Document, _, _ string) *render.Client {
 	return c.Render
 }
 
@@ -248,7 +231,7 @@ func (s *sidecarScene) notes() []string {
 		notes = append(notes, fmt.Sprintf("some characters have no glyph in the node's font or the fallback fonts and are drawn as empty boxes in %s", listIDs(s.list.Missing)))
 	}
 	if len(colorless) > 0 {
-		notes = append(notes, fmt.Sprintf("color filters (saturate, grayscale, brightness, sepia, invert, hue-rotate) are drawn without their effect on %s; blur is kept. Install Chromium for the full screenshot: %s", listIDs(colorless), chromiumInstallCommand))
+		notes = append(notes, fmt.Sprintf("color filters (saturate, grayscale, brightness, sepia, invert, hue-rotate) are drawn without their effect on %s; blur is kept", listIDs(colorless)))
 	}
 	if len(reasons) == 0 {
 		return notes
@@ -268,7 +251,7 @@ func (s *sidecarScene) notes() []string {
 	if total == 1 {
 		count = "1 node is"
 	}
-	return append(notes, fmt.Sprintf("drawn by %s without Chromium; %s not drawn yet (%s). Install Chromium for the full screenshot: %s", sidecarPainter, count, strings.Join(parts, "; "), chromiumInstallCommand))
+	return append(notes, fmt.Sprintf("drawn by %s; %s not drawn yet (%s)", sidecarPainter, count, strings.Join(parts, "; ")))
 }
 
 func listIDs(ids []string) string {

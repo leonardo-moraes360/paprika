@@ -103,6 +103,7 @@ jobs:
             apps/web/dist
             apps/web/src/wasm
             server/bin/paprika
+            server/bin/paprika-render
 
   unit:
     name: Unit ${{ matrix.target.pkg }} (${{ matrix.target.mode }}, shard ${{ matrix.shard }}/2)
@@ -158,10 +159,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build
-      - name: Make the Go binary executable
-        run: chmod +x server/bin/paprika
-      # Both suites call render_screenshot, which launches Chromium (e2e also drives the canvas).
+      - name: Make the server binaries executable
+        run: chmod +x server/bin/paprika server/bin/paprika-render
+      # e2e drives the canvas in Playwright; api uses paprika-render directly.
       - uses: ./.github/actions/setup-playwright
+        if: matrix.suite == 'e2e'
       - name: Run ${{ matrix.suite }} against the Go server
         env:
           SUITE: ${{ matrix.suite }}

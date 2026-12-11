@@ -6,7 +6,7 @@ O servidor do Paprika: todas as ferramentas MCP ([a lista](../docs/pt-BR/mcp.md#
 
 ## Compilar e rodar
 
-Requisitos: Go 1.26+ (o comando `go` baixa o toolchain se precisar). Screenshots e exportações raster são desenhados pelo sidecar `paprika-render` (`crates/render`, montado pelo `pnpm build`; `$PAPRIKA_RENDER` ou ao lado do binário), sem navegador ([ADR 0012](../docs/pt-BR/adr/0012-render-no-servidor-sem-chromium.md)). O Chromium é opcional: capturar o canvas de verdade, `import_html` com `computed: true` e screenshots com nós que o sidecar não desenha usam ele quando existe (`$PAPRIKA_CHROMIUM`, depois os navegadores do Playwright em `$PLAYWRIGHT_BROWSERS_PATH` ou `~/.cache/ms-playwright`, depois `chromium`/`google-chrome` no `PATH`).
+Requisitos: Go 1.26+ (o comando `go` baixa o toolchain se precisar). Screenshots e exportações raster são desenhados pelo sidecar `paprika-render` (`crates/render`, montado pelo `pnpm build`; `$PAPRIKA_RENDER` ou ao lado do binário), sem navegador ([ADR 0012](../docs/pt-BR/adr/0012-render-no-servidor-sem-chromium.md)). `import_html` com `computed: true` usa o parser de CSS embutido em `internal/core` (sem Chromium).
 
 ```bash
 pnpm install && pnpm build            # compila o app web (apps/web/dist/client) e o servidor (pnpm go:build)
@@ -99,7 +99,7 @@ contract/          contrato MCP servido como está (definições das ferramentas
 internal/jsonv     valores JSON com semântica de JavaScript (ordem de chaves, formato de números, JSON.stringify)
 internal/zod       o subconjunto do zod v4 usado pelo core, com as mesmas mensagens
 internal/core      port de @paprika/core: schema, applyOps, History, nodeStyle, render/export, lint, outline, path
-internal/server    store SQLite, MCP (JSON-RPC via stdio e HTTP), API HTTP, WebSocket, screenshot (paprika-render, chromedp quando há Chromium)
+internal/server    store SQLite, MCP (JSON-RPC via stdio e HTTP), API HTTP, WebSocket, screenshot (sidecar paprika-render)
 internal/…         backup, keystore e totp (login), team, federation e explore, libpkg (pacotes de biblioteca), export, render, fonts, vision e visualdiff (ferramentas de imagem), aseprite, sqlitedriver
 scripts/           geradores das fixtures e do script de medida (rodam com Node sobre o build do @paprika/core)
 ```

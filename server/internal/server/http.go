@@ -277,6 +277,47 @@ type wsHub struct {
 	order    []*websocket.Conn
 	renderer map[*websocket.Conn]string
 	view     map[*websocket.Conn]string
+	sessions map[*websocket.Conn][32]byte
+}
+
+func (h *wsHub) closeAll() {
+	h.mu.Lock()
+	conns := make([]*websocket.Conn, 0, len(h.conns))
+	for c := range h.conns {
+		conns = append(conns, c)
+	}
+	h.mu.Unlock()
+	for _, c := range conns {
+		c.CloseNow()
+	}
+}
+
+func (h *wsHub) closeSession(key [32]byte) {
+	h.mu.Lock()
+	var conns []*websocket.Conn
+	for c, k := range h.sessions {
+		if k == key {
+			conns = append(conns, c)
+		}
+	}
+	h.mu.Unlock()
+	for _, c := range conns {
+		c.CloseNow()
+	}
+}
+
+func (h *wsHub) closeOtherSessions(keep [32]byte, hasKeep bool) {
+	h.mu.Lock()
+	var conns []*websocket.Conn
+	for c, k := range h.sessions {
+		if !hasKeep || k != keep {
+			conns = append(conns, c)
+		}
+	}
+	h.mu.Unlock()
+	for _, c := range conns {
+		c.CloseNow()
+	}
 }
 
 func (h *wsHub) rendererLine() string {
@@ -326,20 +367,11 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 	port := ln.Addr().(*net.TCPAddr).Port
 	gate := newAccessGate(opts.AccessToken)
 	var lg *login
-	canvasCookie := gate.cookie
 	if opts.Login != nil {
 		lg = newLogin(store, gate, *opts.Login, logf)
-		canvasCookie = lg.internal
 	} else if store == nil {
 		ln.Close()
 		return nil, errors.New("StartHTTP: sem banco só com login")
-	}
-	if ep, ok := opts.Shot.(canvasEndpoint); ok {
-		if webRoot != "" {
-			ep.SetCanvas(canvasBase(opts.Host, port), canvasCookie)
-		} else {
-			ep.SetCanvas("", "")
-		}
 	}
 
 	gin.SetMode(gin.ReleaseMode)
@@ -368,7 +400,7 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 	if lg != nil && opts.Login.Desktop != nil {
 		lg.startDesktop(opts.Login.Desktop.Key)
 	}
-	if msg := chromiumStartup(opts.Shot); msg != "" {
+	if msg := rendererStartup(opts.Shot); msg != "" {
 		logf(msg)
 	}
 	srv := &http.Server{Handler: rs}
@@ -420,7 +452,10 @@ func (e *httpEnv) middleware() gin.HandlerFunc {
 func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func()) {
 	opts, logf, webRoot, lg, gate := e.opts, e.logf, e.webRoot, e.lg, e.gate
 	opts.Team = team
-	hub := &wsHub{conns: map[*websocket.Conn]*outbox{}, renderer: map[*websocket.Conn]string{}, view: map[*websocket.Conn]string{}}
+	hub := &wsHub{conns: map[*websocket.Conn]*outbox{}, renderer: map[*websocket.Conn]string{}, view: map[*websocket.Conn]string{}, sessions: map[*websocket.Conn][32]byte{}}
+	if lg != nil {
+		lg.wsHub.Store(hub)
+	}
 	renderers := &rendererSource{line: hub.rendererLine}
 	canvasRenderers.Store(renderers)
 	docMessage := func(doc *core.Document, version int64, actor, label, kind string, canUndo, canRedo bool) string {
@@ -1095,12 +1130,17 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		sendEmbedded(c.Writer, c.Request, raw, "font/ttf")
 	})
 	engine.GET("/ws", func(c *gin.Context) {
+		var sessKey [32]byte
+		var hasSess bool
+		if lg != nil {
+			sessKey, hasSess = lg.sessionKey(c.Request)
+		}
 		conn, err := websocket.Accept(c.Writer, c.Request, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionContextTakeover})
 		if err != nil {
 			return
 		}
 		conn.SetReadLimit(maxBody)
-		serveWS(c.Request.Context(), conn, store, hub, docMessage, opts.Team)
+		serveWS(c.Request.Context(), conn, store, hub, docMessage, opts.Team, sessKey, hasSess)
 	})
 	engine.NoRoute(func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
@@ -1119,11 +1159,10 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		unsubscribeAside()
 		unsubscribePresence()
 		unsubscribeTeam()
-		hub.mu.Lock()
-		for c := range hub.conns {
-			c.CloseNow()
+		if lg != nil {
+			lg.wsHub.CompareAndSwap(hub, nil)
 		}
-		hub.mu.Unlock()
+		hub.closeAll()
 	}
 }
 
@@ -1330,13 +1369,16 @@ func serveStatic(w http.ResponseWriter, r *http.Request, webRoot string) {
 }
 
 func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub,
-	docMessage func(*core.Document, int64, string, string, string, bool, bool) string, team TeamRoutes) {
+	docMessage func(*core.Document, int64, string, string, string, bool, bool) string, team TeamRoutes, sessKey [32]byte, hasSess bool) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	out := newOutbox(cancel)
 	out.reserveDoc()
 	hub.mu.Lock()
 	hub.conns[conn] = out
+	if hasSess {
+		hub.sessions[conn] = sessKey
+	}
 	hub.order = append(hub.order, conn)
 	hub.mu.Unlock()
 	defer func() {
@@ -1344,6 +1386,7 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 		delete(hub.conns, conn)
 		delete(hub.renderer, conn)
 		delete(hub.view, conn)
+		delete(hub.sessions, conn)
 		hub.order = slices.DeleteFunc(hub.order, func(c *websocket.Conn) bool { return c == conn })
 		hub.mu.Unlock()
 		conn.CloseNow()

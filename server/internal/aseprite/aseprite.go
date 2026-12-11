@@ -10,11 +10,13 @@ import (
 )
 
 const (
-	headerSize  = 128
-	fileMagic   = 0xA5E0
-	frameMagic  = 0xF1FA
-	maxSide     = 1 << 14
-	maxCelBytes = 64 << 20
+	headerSize       = 128
+	fileMagic        = 0xA5E0
+	frameMagic       = 0xF1FA
+	maxSide          = 1 << 14
+	maxCelBytes      = 64 << 20
+	maxTotalCelBytes = 128 << 20
+	maxFrames        = 4096
 )
 
 const (
@@ -173,9 +175,13 @@ func Decode(data []byte) (*File, error) {
 	if frames < 1 {
 		return nil, errors.New("the file has no frames")
 	}
+	if frames > maxFrames {
+		return nil, fmt.Errorf("too many frames: %d (limit %d)", frames, maxFrames)
+	}
 	r := &reader{b: data, off: headerSize}
 	var newPalette bool
 	var oldPalette []Color
+	totalCelBytes := 0
 	for i := range frames {
 		start := r.off
 		size := r.u32()
@@ -223,7 +229,7 @@ func Decode(data []byte) (*File, error) {
 				f.Layers = append(f.Layers, readLayer(cr, flags))
 			case 0x2005:
 				var cel Cel
-				cel, err = readCel(cr, f.BytesPerPixel())
+				cel, err = readCel(cr, f.BytesPerPixel(), &totalCelBytes)
 				if err == nil {
 					frame.Cels = append(frame.Cels, cel)
 				}
@@ -329,7 +335,7 @@ func readLayer(r *reader, headerFlags int) Layer {
 	return l
 }
 
-func readCel(r *reader, bpp int) (Cel, error) {
+func readCel(r *reader, bpp int, totalBytes *int) (Cel, error) {
 	c := Cel{Layer: r.u16(), X: r.i16(), Y: r.i16(), Opacity: uint8(r.u8()), Link: -1}
 	kind := r.u16()
 	c.ZIndex = r.i16()
@@ -342,10 +348,14 @@ func readCel(r *reader, bpp int) (Cel, error) {
 		if r.err != nil {
 			return c, r.err
 		}
-		if c.W < 1 || c.H < 1 || c.W*c.H*bpp > maxCelBytes {
+		if c.W < 1 || c.H < 1 || uint64(c.W)*uint64(c.H)*uint64(bpp) > maxCelBytes {
 			return c, fmt.Errorf("invalid cel size %d×%d", c.W, c.H)
 		}
 		n := c.W * c.H * bpp
+		if *totalBytes+n > maxTotalCelBytes {
+			return c, fmt.Errorf("decoded cel data exceeds the %d MiB limit", maxTotalCelBytes>>20)
+		}
+		*totalBytes += n
 		rest := r.bytes(len(r.b) - r.off)
 		if kind == 0 {
 			if len(rest) < n {
@@ -358,6 +368,7 @@ func readCel(r *reader, bpp int) (Cel, error) {
 		if err != nil {
 			return c, fmt.Errorf("cel data: %w", err)
 		}
+		defer zr.Close()
 		c.Pixels = make([]byte, n)
 		if _, err := io.ReadFull(zr, c.Pixels); err != nil {
 			return c, fmt.Errorf("cel data: %w", err)

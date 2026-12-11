@@ -54,7 +54,6 @@ func fitScene(t *testing.T, w, h int, in func(x, y float64) bool) string {
 
 func fitSetup(t *testing.T, children ...any) (*MCP, *Store, *rasterShot) {
 	t.Helper()
-	t.Setenv("PAPRIKA_CHROMIUM", "")
 	s, _ := openTemp(t)
 	shot := &rasterShot{}
 	m := NewMCP(s, "agent:test", shot)

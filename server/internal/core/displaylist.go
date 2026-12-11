@@ -895,7 +895,24 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		switch t {
 		case "frame":
 			clip := n.Bool("clip") && !ovalFrame(n)
+			bleed := 0.0
+			if clip {
+				bleed = outlineBleed(doc, n, ModeOf(doc, n))
+			}
 			switch {
+			case clip && bleed > 0:
+				if onWASM {
+					paintShape(kindRect, n, pb, o)
+				}
+				cb := LayoutBox{X: pb.X - bleed, Y: pb.Y - bleed, Width: pb.Width + bleed*2, Height: pb.Height + bleed*2}
+				emit(kindPushClip, n, cb, o, false, "all")
+				base := len(out) - DisplayStride
+				for _, idx := range []int{5, 25, 26, 27} {
+					if out[base+idx] > 0 {
+						out[base+idx] += bleed
+					}
+				}
+				out[base+12] = 0
 			case clip && onWASM:
 				paintShape(kindPushClip, n, pb, o)
 			case clip:
@@ -904,7 +921,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				paintShape(kindRect, n, pb, o)
 			}
 			if n.Bool("clip") {
-				clips = append(clips, placedBox(aabb{b.X, b.Y, b.X + b.Width, b.Y + b.Height}, originX, originY, rot, pivots))
+				clips = append(clips, placedBox(aabb{b.X - bleed, b.Y - bleed, b.X + b.Width + bleed, b.Y + b.Height + bleed}, originX, originY, rot, pivots))
 			}
 			for _, c := range n.Strings("children") {
 				walk(c, o, childPivots)

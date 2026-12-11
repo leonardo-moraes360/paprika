@@ -498,23 +498,12 @@ func TestScreenshotCookieWorksWithLogin(t *testing.T) {
 	}
 	t.Cleanup(func() { srv.Close() })
 	e := &loginEnv{srv: srv, store: s, keys: keys, clock: &clock{t: time.Now()}}
-	shot.mu.Lock()
-	internal := shot.canvasCookie
-	shot.mu.Unlock()
-	if internal == "" || internal == newAccessGate("tok3n").cookie {
-		t.Fatal("with login on, the headless canvas must get its own random cookie")
-	}
-	headless := e.browser(t)
-	headless.cookies[AccessCookie] = internal
-	if r := headless.do("GET", "/api/document", nil); r.status != http.StatusLocked {
-		t.Fatalf("internal cookie while in setup: %d", r.status)
-	}
-	setupOwner(t, e)
-	if r := headless.do("GET", "/api/document", nil); r.status != 200 {
-		t.Fatalf("internal cookie after unlock: %d", r.status)
-	}
 	forged := e.browser(t)
 	forged.cookies[AccessCookie] = newAccessGate("tok3n").cookie
+	if r := forged.do("GET", "/api/document", nil); r.status != http.StatusLocked {
+		t.Fatalf("access cookie while in setup: %d", r.status)
+	}
+	setupOwner(t, e)
 	if r := forged.do("GET", "/api/document", nil); r.status != 401 {
 		t.Fatalf("the token-derived browser cookie must not bypass login: %d", r.status)
 	}

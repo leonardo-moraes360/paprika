@@ -16,9 +16,10 @@ type textStyle struct {
 }
 
 type htmlCtx struct {
-	mode string
-	text textStyle
-	warn func(string)
+	mode     string
+	text     textStyle
+	computed bool
+	warn     func(string)
 }
 
 var (
@@ -635,7 +636,7 @@ func convertElement(e *MarkupElement, ctx *htmlCtx) []*jsonv.Object {
 	if htmlSkip[e.Tag] {
 		return nil
 	}
-	if e.Attrs["class"] != "" {
+	if !ctx.computed && e.Attrs["class"] != "" {
 		ctx.warn("CSS classes are not applied; only inline styles (style=\"\")")
 	}
 	css := ParseStyle(e.Attrs["style"])
@@ -762,7 +763,7 @@ func convertElement(e *MarkupElement, ctx *htmlCtx) []*jsonv.Object {
 	if theme, ok := e.Attr("data-paprika-mode"); ok && !isGroup && themeModeRe.MatchString(theme) {
 		n.Set("mode", theme)
 	}
-	kids := convertChildren(e, &htmlCtx{mode: mode, text: text, warn: ctx.warn})
+	kids := convertChildren(e, &htmlCtx{mode: mode, text: text, computed: ctx.computed, warn: ctx.warn})
 	n.Set("children", nodesAny(kids))
 	if isGroup && len(kids) == 0 {
 		return nil
@@ -784,11 +785,18 @@ func ImportHTML(src string, opts ImportOptions) (ImportResult, error) {
 	if err != nil {
 		return ImportResult{}, err
 	}
+	if opts.Computed {
+		inlineStyles(root, warn)
+	}
 	body := FindElement(root, "body")
 	if body == nil {
 		body = root
 	}
-	nodes := convertChildren(body, &htmlCtx{warn: warn})
+	baseCtx := &htmlCtx{computed: opts.Computed, warn: warn}
+	if opts.Computed && body != root {
+		baseCtx.text = textStyleOf(ParseStyle(body.Attrs["style"]), "body", textStyle{}, baseCtx)
+	}
+	nodes := convertChildren(body, baseCtx)
 	for _, n := range nodes {
 		if opts.X != 0 {
 			n.Set("x", Round4(n.Num("x")+opts.X))

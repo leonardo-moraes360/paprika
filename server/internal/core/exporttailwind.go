@@ -350,7 +350,7 @@ func RenderTailwindHTML(doc *Document, opts RenderOptions) (string, Bounds, erro
 	}
 	tokens := ""
 	if p.vars {
-		tokens = "\n<style>" + TokenStylesheet(doc) + "</style>"
+		tokens = "\n<style>" + SafeStyleCSS(TokenStylesheet(doc)) + "</style>"
 	}
 	html := "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>" + EscapeHTML(doc.Str("name")) + "</title>\n" +
 		`<script src="` + tailwindCDN + `"></script>` + tokens + "\n" +

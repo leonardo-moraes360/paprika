@@ -1544,16 +1544,12 @@ describe("API: MCP", () => {
       computed: true,
       place: "none",
     });
-    if (computed.isError && /Chromium/.test(textOf(computed))) {
-      expect(textOf(computed)).toMatch(/playwright install chromium|PAPRIKA_CHROMIUM/);
-    } else {
-      expect(computed.isError, textOf(computed)).toBeFalsy();
-      expect(textOf(computed)).toMatch(/Chromium computed style/);
-      const styled = await walk((jsonOf(computed) as { ids: string[] }).ids);
-      const label = styled.find((n) => n.type === "text" && n.text === "Estilo");
-      expect(label?.color === "#112233" || label?.color === "rgb(17, 34, 51)").toBe(true);
-      expect(styled.some((n) => n.type === "frame" && n.layout?.mode === "row" && n.layout.gap === 8)).toBe(true);
-    }
+    expect(computed.isError, textOf(computed)).toBeFalsy();
+    expect(textOf(computed)).toMatch(/resolved from <style> rules/);
+    const styled = await walk((jsonOf(computed) as { ids: string[] }).ids);
+    const label = styled.find((n) => n.type === "text" && n.text === "Estilo");
+    expect(label?.color === "#112233" || label?.color === "rgb(17, 34, 51)").toBe(true);
+    expect(styled.some((n) => n.type === "frame" && n.layout?.mode === "row" && n.layout.gap === 8)).toBe(true);
 
     const fig = await call(c, "import_image", { src: "nope.fig" });
     expect(fig.isError).toBe(true);
@@ -2266,8 +2262,8 @@ describe("API: MCP", () => {
     expect(created.isError, textOf(created)).toBeFalsy();
     const reference = `data:image/png;base64,${scene(10, 6).toString("base64")}`;
     const r = (await c.callTool({ name: "compare_reference", arguments: { reference, rootId: "cmpf", path: "compare/offset.png" } })) as ToolResult & { structuredContent?: any };
-    if (r.isError && /Chromium/.test(textOf(r))) {
-      expect(textOf(r)).toMatch(/playwright install chromium|PAPRIKA_CHROMIUM/);
+    if (r.isError && /paprika-render/.test(textOf(r))) {
+      expect(textOf(r)).toMatch(/paprika-render|PAPRIKA_RENDER/);
       return;
     }
     expect(r.isError, textOf(r)).toBeFalsy();
@@ -2339,8 +2335,8 @@ describe("API: MCP", () => {
     const nodeOf = async (id: string) => (await srv.doc()).nodes[id] as any;
 
     const dry = (await c.callTool({ name: "fit_to_reference", arguments: { rootId: "fitf", ids: ["fit-disc", "fit-bar"], reference, dryRun: true } })) as ToolResult & { structuredContent?: any };
-    if (dry.isError && /Chromium/.test(textOf(dry))) {
-      expect(textOf(dry)).toMatch(/playwright install chromium|PAPRIKA_CHROMIUM/);
+    if (dry.isError && /paprika-render/.test(textOf(dry))) {
+      expect(textOf(dry)).toMatch(/paprika-render|PAPRIKA_RENDER/);
       return;
     }
     expect(dry.isError, textOf(dry)).toBeFalsy();
@@ -3582,7 +3578,7 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
     expect(ref.structuredContent.openPins).toBeGreaterThanOrEqual(1);
 
     const fit = (await call(client, "fit_to_reference", { rootId: "op-frame", ids: ["op-disc"], reference: ref.structuredContent.id as string })) as WithStruct;
-    if (!(fit.isError && /Chromium/.test(textOf(fit)))) {
+    if (!(fit.isError && /paprika-render/.test(textOf(fit)))) {
       expect(fit.isError, textOf(fit)).toBeFalsy();
       assertOutput("fit_to_reference", fit.structuredContent);
       expect(fit.structuredContent.applied).toBe(true);
@@ -3690,7 +3686,7 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
       expect(textOf(shotDenied)).toContain("viewer");
 
       const cmpOk = await call(viewer, "compare_reference", { rootId: "vf", reference: refPng });
-      if (!(cmpOk.isError && /Chromium/.test(textOf(cmpOk)))) {
+      if (!(cmpOk.isError && /paprika-render/.test(textOf(cmpOk)))) {
         expect(cmpOk.isError, textOf(cmpOk)).toBeFalsy();
       }
       const cmpDenied = await call(viewer, "compare_reference", { rootId: "vf", reference: refPng, path: "viewer-cmp.png" });

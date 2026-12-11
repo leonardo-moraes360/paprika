@@ -1,3 +1,4 @@
+import { inlineStyles } from "./cssInline.js";
 import { elements, findElement, parseMarkup, parseStyle, type MarkupElement } from "./markup.js";
 import { round4 } from "./num.js";
 import type { NodeInput } from "./ops.js";
@@ -19,6 +20,7 @@ interface TextStyle {
 interface Ctx {
   mode: Mode;
   text: TextStyle;
+  computed?: boolean;
   warn(w: string): void;
 }
 
@@ -369,7 +371,7 @@ function convertChildren(el: MarkupElement, ctx: Ctx): NodeInput[] {
 
 function convertElement(el: MarkupElement, ctx: Ctx): NodeInput[] | undefined {
   if (SKIP.has(el.tag)) return undefined;
-  if (el.attrs.get("class")) ctx.warn("CSS classes are not applied; only inline styles (style=\"\")");
+  if (!ctx.computed && el.attrs.get("class")) ctx.warn("CSS classes are not applied; only inline styles (style=\"\")");
   const css = parseStyle(el.attrs.get("style"));
   const declared = el.attrs.get("data-paprika-type");
   const ptype = declared && PAPRIKA_TYPES.has(declared) ? declared : undefined;
@@ -450,19 +452,24 @@ function convertElement(el: MarkupElement, ctx: Ctx): NodeInput[] | undefined {
   const theme = el.attrs.get("data-paprika-mode");
   if (!isGroup && theme && /^[A-Za-z0-9_-]{1,40}$/.test(theme)) n.mode = theme;
   const mode = (layout?.mode as Mode | undefined) ?? null;
-  n.children = convertChildren(el, { mode, text, warn: ctx.warn });
+  n.children = convertChildren(el, { mode, text, computed: ctx.computed, warn: ctx.warn });
   if (isGroup && !n.children.length) return undefined;
   return [named(n)];
 }
 
-export function importHTML(src: string, opts: { x?: number; y?: number } = {}): ImportResult {
+export function importHTML(src: string, opts: { x?: number; y?: number; computed?: boolean } = {}): ImportResult {
   const warnings: string[] = [];
   const warn = (w: string) => {
     if (!warnings.includes(w)) warnings.push(w);
   };
   const root = parseMarkup(src);
+  if (opts.computed) inlineStyles(root, warn);
   const body = findElement(root, "body") ?? root;
-  const nodes = convertChildren(body, { mode: null, text: {}, warn });
+  const baseCtx: Ctx = { mode: null, text: {}, computed: !!opts.computed, warn };
+  if (opts.computed && body !== root) {
+    baseCtx.text = textStyleOf(parseStyle(body.attrs.get("style")), "body", {}, baseCtx);
+  }
+  const nodes = convertChildren(body, baseCtx);
   for (const n of nodes) {
     if (opts.x) n.x = round4(((n.x as number | undefined) ?? 0) + opts.x);
     if (opts.y) n.y = round4(((n.y as number | undefined) ?? 0) + opts.y);

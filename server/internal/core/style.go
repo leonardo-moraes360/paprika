@@ -177,7 +177,11 @@ func paintValue(doc *Document, v any, mode string, vars bool) any {
 	if s, ok := v.(string); vars && ok && strings.HasPrefix(s, "$") && isKnownToken(doc, s[1:]) {
 		return "var(" + CSSVarName(s[1:]) + ")"
 	}
-	return ResolveValue(doc, v, mode)
+	resolved := ResolveValue(doc, v, mode)
+	if s, ok := resolved.(string); ok {
+		return cssVarValue(s)
+	}
+	return resolved
 }
 
 func cssVarValue(v string) string {
@@ -1308,8 +1312,34 @@ func shadowTokenProblem(doc *Document, id, ref, mode string) string {
 	return ""
 }
 
-func colorTokenProblem(doc *Document, id, field string, value any) string {
-	return typeMismatch(doc, id, field, value, "color")
+var (
+	reColorTokenForbidden = regexp.MustCompile(`[;{}<>\\]`)
+	reColorTokenFunc      = regexp.MustCompile(`(?i)(gradient|url|image-set)\s*\(`)
+)
+
+func SafeStyleCSS(css string) string {
+	css = strings.ReplaceAll(css, "</", `\3c /`)
+	return strings.ReplaceAll(css, "<!--", `\3c !--`)
+}
+
+func colorTokenProblem(doc *Document, id, field string, value any, mode string) string {
+	if msg := typeMismatch(doc, id, field, value, "color"); msg != "" {
+		return msg
+	}
+	s, ok := value.(string)
+	if !ok || !strings.HasPrefix(s, "$") {
+		return ""
+	}
+	resolved := ResolveValue(doc, s, mode)
+	if t, ok := resolved.(string); ok && strings.HasPrefix(t, "$") {
+		return ""
+	}
+	text, isStr := resolved.(string)
+	if !isStr || text == "" || len(text) > 200 || reColorTokenForbidden.MatchString(text) || reColorTokenFunc.MatchString(text) {
+		shown, _ := json.Marshal(resolved)
+		return fmt.Sprintf("node %q %s: token %q resolved to %s, expected a color", id, field, s, shown)
+	}
+	return ""
 }
 
 func fontFamilyProblem(doc *Document, id string, value any, mode string) string {
@@ -1359,7 +1389,7 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 		return ""
 	case "page":
 		if fill, ok := n.Get("fill"); ok {
-			return colorTokenProblem(doc, n.Str("id"), "fill", fill)
+			return colorTokenProblem(doc, n.Str("id"), "fill", fill, ModeOf(doc, n))
 		}
 		return ""
 	}
@@ -1374,7 +1404,7 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 			msg = check("stroke.width", w, new(float64(0)), new(float64(1000)), "length")
 			c, _ := st.Get("color")
 			if msg == "" {
-				msg = colorTokenProblem(doc, n.Str("id"), "stroke.color", c)
+				msg = colorTokenProblem(doc, n.Str("id"), "stroke.color", c, mode)
 			}
 		}
 	} else {
@@ -1394,7 +1424,7 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 			msg = check("stroke.width", w, new(float64(0)), new(float64(1000)), "length")
 			c, _ := st.Get("color")
 			if msg == "" {
-				msg = colorTokenProblem(doc, n.Str("id"), "stroke.color", c)
+				msg = colorTokenProblem(doc, n.Str("id"), "stroke.color", c, mode)
 			}
 		}
 		if ref, ok := shadowTokenRef(n); ok && msg == "" {
@@ -1424,7 +1454,7 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 				}
 				c, _ := sh.Get("color")
 				if msg == "" {
-					msg = colorTokenProblem(doc, n.Str("id"), p+".color", c)
+					msg = colorTokenProblem(doc, n.Str("id"), p+".color", c, mode)
 				}
 				if msg != "" {
 					break
@@ -1441,7 +1471,7 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 			}
 			if msg == "" {
 				c, _ := o.Get("color")
-				msg = colorTokenProblem(doc, n.Str("id"), "outline.color", c)
+				msg = colorTokenProblem(doc, n.Str("id"), "outline.color", c, mode)
 			}
 		}
 		if f := n.Obj("filter"); f != nil && msg == "" {
@@ -1456,7 +1486,17 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 		}
 		if msg == "" {
 			if fill, ok := n.Get("fill"); ok {
-				msg = colorTokenProblem(doc, n.Str("id"), "fill", fill)
+				msg = colorTokenProblem(doc, n.Str("id"), "fill", fill, mode)
+			}
+		}
+		if g := n.Obj("gradient"); g != nil && msg == "" {
+			for i, item := range g.Arr("stops") {
+				if st, ok := item.(*jsonv.Object); ok {
+					c, _ := st.Get("color")
+					if msg = colorTokenProblem(doc, n.Str("id"), fmt.Sprintf("gradient.stops.%d.color", i), c, mode); msg != "" {
+						break
+					}
+				}
 			}
 		}
 		if typ == "frame" && msg == "" {
@@ -1486,7 +1526,7 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 			}
 			if msg == "" {
 				color, _ := n.Get("color")
-				msg = colorTokenProblem(doc, n.Str("id"), "color", color)
+				msg = colorTokenProblem(doc, n.Str("id"), "color", color, mode)
 			}
 			if msg == "" {
 				fam, _ := n.Get("fontFamily")

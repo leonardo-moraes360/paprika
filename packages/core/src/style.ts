@@ -166,7 +166,8 @@ const isKnownToken = (doc: Document, name: string) =>
 
 function paintValue(doc: Document, v: string | number, mode: string | undefined, vars: boolean | undefined): string | number {
   if (vars && typeof v === "string" && v.startsWith("$") && isKnownToken(doc, v.slice(1))) return `var(${cssVarName(v.slice(1))})`;
-  return resolveValue(doc, v, mode);
+  const resolved = resolveValue(doc, v, mode);
+  return typeof resolved === "string" ? cssValue(resolved) : resolved;
 }
 
 function xmlEscape(s: string): string {
@@ -254,7 +255,7 @@ export function svgGradientInner(doc: Document, node: Node, w: number, h: number
   return { fill: "none", inner: `${mask ? `<defs>${mask}</defs>` : ""}${under}` };
 }
 
-function cssValue(v: string): string {
+export function cssValue(v: string): string {
   return v.replace(/[<>{};\\]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `);
 }
 
@@ -929,8 +930,24 @@ export function cssToString(css: CSS): string {
 
 type LengthBound = { min?: number; max?: number };
 
-function colorTokenProblem(doc: Document, id: string, field: string, value: unknown): string | undefined {
-  return typeMismatch(doc, id, field, value, "color");
+export function safeStyleCSS(css: string): string {
+  return css.replace(/<\//g, "\\3c /").replace(/<!--/g, "\\3c !--");
+}
+
+function colorTokenProblem(doc: Document, id: string, field: string, value: unknown, mode?: string): string | undefined {
+  const mismatch = typeMismatch(doc, id, field, value, "color");
+  if (mismatch) return mismatch;
+  if (typeof value !== "string" || !value.startsWith("$")) return;
+  const resolved = resolveValue(doc, value, mode);
+  if (typeof resolved === "string" && resolved.startsWith("$")) return;
+  if (
+    typeof resolved !== "string" ||
+    resolved.length === 0 ||
+    resolved.length > 200 ||
+    /[;{}<>\\]/.test(resolved) ||
+    /(gradient|url|image-set)\s*\(/i.test(resolved)
+  )
+    return `node "${id}" ${field}: token "${value}" resolved to ${JSON.stringify(resolved)}, expected a color`;
 }
 
 function shadowTokenProblem(doc: Document, id: string, value: string, mode?: string): string | undefined {
@@ -1004,7 +1021,7 @@ export function lengthTokenError(doc: Document): string | undefined {
     }
     if (n.type === "sprite_layer") return;
     if (n.type === "page") {
-      const fill = colorTokenProblem(doc, n.id, "fill", n.fill);
+      const fill = colorTokenProblem(doc, n.id, "fill", n.fill, modeOf(doc, n));
       if (fill) return fill;
       for (const c of n.children) {
         const m = visit(c);
@@ -1018,14 +1035,14 @@ export function lengthTokenError(doc: Document): string | undefined {
     let msg: string | undefined;
     if (n.type === "connector") {
       msg = check("stroke.width", n.stroke.width, { min: 0, max: 1000 }, "length");
-      msg = msg ?? colorTokenProblem(doc, n.id, "stroke.color", n.stroke.color);
+      msg = msg ?? colorTokenProblem(doc, n.id, "stroke.color", n.stroke.color, mode);
     } else {
       if (Array.isArray(n.radius)) {
         for (let i = 0; i < n.radius.length && !msg; i++) msg = check(`radius.${i}`, n.radius[i], { min: 0 }, "length");
       } else msg = check("radius", n.radius, { min: 0 }, "length");
       if (n.stroke) {
         msg = msg ?? check("stroke.width", n.stroke.width, { min: 0, max: 1000 }, "length");
-        msg = msg ?? colorTokenProblem(doc, n.id, "stroke.color", n.stroke.color);
+        msg = msg ?? colorTokenProblem(doc, n.id, "stroke.color", n.stroke.color, mode);
       }
       if (typeof n.shadow === "string") msg = msg ?? shadowTokenProblem(doc, n.id, n.shadow, mode);
       shadowsOf(doc, n.shadow, mode).forEach((s, i) => {
@@ -1034,16 +1051,21 @@ export function lengthTokenError(doc: Document): string | undefined {
         msg = msg ?? check(`${p}.y`, s.y, {}, "length");
         msg = msg ?? check(`${p}.blur`, s.blur, { min: 0 }, "length");
         msg = msg ?? check(`${p}.spread`, s.spread, {}, "length");
-        msg = msg ?? colorTokenProblem(doc, n.id, `${p}.color`, s.color);
+        msg = msg ?? colorTokenProblem(doc, n.id, `${p}.color`, s.color, mode);
       });
       if (n.outline) {
         msg = msg ?? check("outline.width", n.outline.width, { min: 0, max: 1000 }, "length");
         if (n.outline.offset !== undefined) msg = msg ?? check("outline.offset", n.outline.offset, { min: -1000, max: 1000 }, "length");
-        msg = msg ?? colorTokenProblem(doc, n.id, "outline.color", n.outline.color);
+        msg = msg ?? colorTokenProblem(doc, n.id, "outline.color", n.outline.color, mode);
       }
       if (n.filter?.blur !== undefined) msg = msg ?? check("filter.blur", n.filter.blur, { min: 0, max: 1000 }, "length");
       if (n.backdropFilter?.blur !== undefined) msg = msg ?? check("backdropFilter.blur", n.backdropFilter.blur, { min: 0, max: 1000 }, "length");
-      msg = msg ?? colorTokenProblem(doc, n.id, "fill", n.fill);
+      msg = msg ?? colorTokenProblem(doc, n.id, "fill", n.fill, mode);
+      if (n.gradient) {
+        for (let i = 0; i < n.gradient.stops.length && !msg; i++) {
+          msg = colorTokenProblem(doc, n.id, `gradient.stops.${i}.color`, n.gradient.stops[i]!.color, mode);
+        }
+      }
       if (n.type === "frame" && n.layout) {
         msg = msg ?? check("layout.gap", n.layout.gap, { min: 0 }, "length");
         const p = n.layout.padding;
@@ -1054,7 +1076,7 @@ export function lengthTokenError(doc: Document): string | undefined {
       if (n.type === "text" || n.type === "shape") {
         msg = msg ?? check("fontSize", n.fontSize, { min: 1, max: 1000 }, "fontSize");
         msg = msg ?? check("lineHeight", n.lineHeight, { min: 0, max: 10 }, "lineHeight");
-        msg = msg ?? colorTokenProblem(doc, n.id, "color", n.color);
+        msg = msg ?? colorTokenProblem(doc, n.id, "color", n.color, mode);
         msg = msg ?? fontFamilyProblem(doc, n.id, n.fontFamily, mode);
         msg = msg ?? fontWeightProblem(doc, n.id, n.fontWeight, mode);
       }

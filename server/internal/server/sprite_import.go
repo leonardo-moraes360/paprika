@@ -272,6 +272,13 @@ func decodeSpritePNG(data []byte, label string) (*image.NRGBA, error) {
 	if !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
 		return nil, fmt.Errorf("%s: import_sprite reads .aseprite/.ase files and PNG images; export the frames as PNG", label)
 	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("%s: invalid PNG: %w", label, err)
+	}
+	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > maxImageSide || cfg.Height > maxImageSide || uint64(cfg.Width)*uint64(cfg.Height) > maxImagePixels {
+		return nil, fmt.Errorf("%s: PNG size %dx%d exceeds the maximum %d pixels", label, cfg.Width, cfg.Height, maxImagePixels)
+	}
 	img, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("%s: invalid PNG: %w", label, err)
@@ -280,14 +287,17 @@ func decodeSpritePNG(data []byte, label string) (*image.NRGBA, error) {
 }
 
 func decodeSpriteRaster(data []byte, label string) (*image.NRGBA, error) {
+	info, err := sniffRaster(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: unsupported raster format for pixelate; expected PNG, JPEG or WebP (%w)", label, err)
+	}
 	var img image.Image
-	var err error
-	switch {
-	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
+	switch info.mime {
+	case "image/png":
 		img, err = png.Decode(bytes.NewReader(data))
-	case len(data) >= 3 && data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff:
+	case "image/jpeg":
 		img, err = jpeg.Decode(bytes.NewReader(data))
-	case len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP":
+	case "image/webp":
 		img, err = webp.Decode(bytes.NewReader(data))
 	default:
 		return nil, fmt.Errorf("%s: unsupported raster format for pixelate; expected PNG, JPEG or WebP", label)

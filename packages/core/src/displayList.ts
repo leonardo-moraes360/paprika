@@ -3,7 +3,7 @@ import { parseColor } from "./lint.js";
 import { contourPathOf, isOval, pageRoots, resolveAsset, type Document, type Node, type SceneNode, type ShadowSpec } from "./schema.js";
 import { textGlyphRun } from "./layout.js";
 import { textFace } from "./textMetrics.js";
-import { modeOf, nodeGradient, resolvedFontFamily, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
+import { modeOf, nodeGradient, outlineBleed, resolvedFontFamily, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
 
 export const DISPLAY_STRIDE = 33;
 const STROKE_POSITION = { inside: 0, center: 1, outside: 2 } as const;
@@ -479,10 +479,20 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     switch (n.type) {
       case "frame": {
         const clip = n.clip && !ovalFrame(n);
-        if (clip && onWasm) paintShape(KIND.pushClip, n, pb, o);
+        const bleed = clip ? outlineBleed(doc, n, modeOf(doc, n)) : 0;
+        if (clip && bleed > 0) {
+          if (onWasm) paintShape(KIND.rect, n, pb, o);
+          const cb = { ...pb, x: pb.x - bleed, y: pb.y - bleed, w: pb.w + bleed * 2, h: pb.h + bleed * 2 };
+          emit(KIND.pushClip, n, cb, o, false);
+          const base = out.length - DISPLAY_STRIDE;
+          for (const idx of [5, 25, 26, 27]) {
+            if (out[base + idx]! > 0) out[base + idx] = out[base + idx]! + bleed;
+          }
+          out[base + 12] = 0;
+        } else if (clip && onWasm) paintShape(KIND.pushClip, n, pb, o);
         else if (clip) emit(KIND.pushClip, n, pb, o, false);
         else if (onWasm) paintShape(KIND.rect, n, pb, o);
-        if (n.clip) clips.push(placed({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }, originX, originY, rot, pivots));
+        if (n.clip) clips.push(placed({ minX: b.x - bleed, minY: b.y - bleed, maxX: b.x + b.w + bleed, maxY: b.y + b.h + bleed }, originX, originY, rot, pivots));
         for (const c of n.children) walk(c, o, childPivots);
         if (n.clip) clips.pop();
         if (clip) out.push(KIND.popClip, ...new Array<number>(DISPLAY_STRIDE - 1).fill(0));

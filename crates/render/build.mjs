@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const crate = dirname(fileURLToPath(import.meta.url));
+const repo = join(crate, "../..");
 // The artifact goes to `apps/web/src/wasm/` (gitignored), which the app imports.
-const outs = ["apps/web"].map((app) => join(crate, "../..", app, "src/wasm"));
+const outs = ["apps/web"].map((app) => join(repo, app, "src/wasm"));
 const want = readFileSync(join(crate, "Cargo.toml"), "utf8").match(/wasm-bindgen = "=([\d.]+)"/)?.[1];
 const require = process.env.PAPRIKA_REQUIRE_WASM === "1";
 
@@ -41,3 +42,11 @@ for (const out of outs) {
   run("wasm-bindgen", ["--target", "web", "--out-dir", out, wasm]);
 }
 console.log(`[render-wasm] built -> ${outs.join(", ")}`);
+
+const ext = process.platform === "win32" ? ".exe" : "";
+run("cargo", ["build", "--release", "--features", "server", "--bin", "paprika-render"]);
+const sidecarSrc = join(crate, "target/release", `paprika-render${ext}`);
+const sidecarDst = join(repo, "server/bin", `paprika-render${ext}`);
+mkdirSync(dirname(sidecarDst), { recursive: true });
+copyFileSync(sidecarSrc, sidecarDst);
+console.log(`[render-sidecar] built -> ${sidecarDst}`);

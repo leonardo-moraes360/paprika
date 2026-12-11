@@ -380,9 +380,7 @@ func (r *serverRun) startExplore() {
 	}
 	svc := &explore.Service{
 		DB: func() *sql.DB {
-			r.keyMu.Lock()
-			s := r.store
-			r.keyMu.Unlock()
+			s := r.unlockedStore()
 			if s == nil {
 				return nil
 			}

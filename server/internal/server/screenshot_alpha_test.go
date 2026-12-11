@@ -11,9 +11,7 @@ import (
 )
 
 func TestChromeScreenshotTransparentRoot(t *testing.T) {
-	if FindChromium() == "" {
-		t.Skip("Chromium not found")
-	}
+	c := sidecarChrome(t)
 	ops, err := jsonv.Parse([]byte(`[{"op":"create","node":{"type":"path","id":"p","x":0,"y":0,"width":40,"height":40,"d":"M 5 5 L 35 35","stroke":{"color":"#ff0000","width":4}}}]`))
 	if err != nil {
 		t.Fatal(err)
@@ -22,8 +20,6 @@ func TestChromeScreenshotTransparentRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &Chrome{}
-	defer c.Close()
 	data, _, _, err := c.Screenshot(context.Background(), res.Doc, "p", 1)
 	if err != nil {
 		t.Fatal(err)

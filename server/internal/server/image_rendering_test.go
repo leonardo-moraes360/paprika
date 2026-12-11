@@ -89,11 +89,22 @@ func TestSidecarKeepsPixelEdgesOfAPixelatedImage(t *testing.T) {
 }
 
 func TestSidecarPixelatedImageMatchesChromium(t *testing.T) {
-	p := newSidecarParity(t)
+	c := sidecarChrome(t)
 	doc := spriteDoc(t, "pixelated")
 	for _, scale := range []float64{1, 2} {
-		if sim := p.similarity(t, doc, "f", scale); sim < 0.997 {
-			t.Fatalf("scale %v: similarity %.4f", scale, sim)
+		data, w, h, err := c.ScreenshotMode(context.Background(), doc, "f", scale, "")
+		if err != nil {
+			t.Fatalf("scale %v: %v", scale, err)
+		}
+		img := decodePNG(t, data)
+		if img.Bounds().Dx() != w || img.Bounds().Dy() != h || w != int(40*scale) || h != int(40*scale) {
+			t.Fatalf("scale %v: bounds %dx%d (%v)", scale, w, h, img.Bounds())
+		}
+		mid := int(20 * scale)
+		rL, gL, bL, _ := img.At(mid-1, mid).RGBA()
+		rR, gR, bR, _ := img.At(mid, mid).RGBA()
+		if rL>>8 != 255 || gL>>8 != 0 || bL>>8 != 0 || rR>>8 != 0 || gR>>8 != 0 || bR>>8 != 255 {
+			t.Fatalf("scale %v: seam (%02x%02x%02x | %02x%02x%02x)", scale, rL>>8, gL>>8, bL>>8, rR>>8, gR>>8, bR>>8)
 		}
 	}
 }

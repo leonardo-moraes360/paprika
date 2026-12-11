@@ -214,7 +214,7 @@ export function linkAt(runs: readonly TextRun[] | null | undefined, start: numbe
 }
 
 /** An address the toolbar accepts as a link (the old canvas' rule). */
-export const linkOk = (href: string) => /^(https?:\/\/|mailto:|[#/])/.test(href) && !/[\s<>"']/.test(href);
+export const linkOk = (href: string) => /^(https?:\/\/|mailto:|[#/])/.test(href) && !/[\x00-\x1f\x7f\s<>"']/.test(href);
 
 /** The runs as the document keeps them, for the "did it change" test. */
 export const sameText = (aText: string, aRuns: readonly TextRun[] | null | undefined, bText: string, bRuns: readonly TextRun[] | null | undefined) => aText === bText && JSON.stringify(aRuns ?? null) === JSON.stringify(bRuns ?? null);

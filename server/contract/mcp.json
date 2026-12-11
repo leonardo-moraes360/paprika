@@ -8222,7 +8222,7 @@
     {
       "name": "import_html",
       "title": "Import HTML",
-      "description": "Turns HTML with inline styles into nodes (the inverse of the export: Paprika's own HTML comes back the same). From other sources: display:flex becomes row/column layout, blocks become column, text becomes text, <img> becomes image, <svg> goes through import_svg. Classes and <style> are not applied (warnings) unless computed is true: then the server renders the HTML in Chromium, writes the computed author styles inline, and imports that. computed is server-side only; if Chromium is missing the call fails with how to install it and does not fall back. Returns ids, roots and created in the same shape as create_nodes, plus warnings. The text is that JSON plus one readable line per root. Roots honor place: \"free\" when x and y are omitted (right of the page content, gap 80), \"below\", \"right\", {near, side}, or \"none\" for the given x/y (inside a row/column frame the root also gets layoutPositioning \"absolute\", with a warning, so x/y are kept).",
+      "description": "Turns HTML with inline styles into nodes (the inverse of the export: Paprika's own HTML comes back the same). From other sources: display:flex becomes row/column layout, blocks become column, text becomes text, <img> becomes image, <svg> goes through import_svg. Classes and <style> are not applied (warnings) unless computed is true: then the built-in CSS parser evaluates <style> rules (selectors, specificity, !important, custom properties var(), and rem/em units) and writes the resolved styles inline with no browser or network access. Returns ids, roots and created in the same shape as create_nodes, plus warnings. The text is that JSON plus one readable line per root. Roots honor place: \"free\" when x and y are omitted (right of the page content, gap 80), \"below\", \"right\", {near, side}, or \"none\" for the given x/y (inside a row/column frame the root also gets layoutPositioning \"absolute\", with a warning, so x/y are kept).",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -8234,7 +8234,7 @@
             "maxLength": 2000000
           },
           "computed": {
-            "description": "When true, the server renders the HTML in Chromium and inlines computed author styles before import. Server-side only. If Chromium is missing, the call fails with how to install it and does not fall back to the inline-style path.",
+            "description": "When true, the built-in CSS parser resolves <style> rules (selectors, specificity, !important, var(), rem/em) and writes the resulting styles inline before import, without a browser or network requests.",
             "type": "boolean"
           },
           "parentId": {

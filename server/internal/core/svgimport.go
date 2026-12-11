@@ -570,10 +570,18 @@ type svgPiece struct {
 	x, y float64
 }
 
+const (
+	svgMaxUses  = 2000
+	svgMaxNodes = 10_000
+)
+
 type svgState struct {
-	ids   map[string]*MarkupElement
-	stack []string
-	warn  func(string)
+	ids      map[string]*MarkupElement
+	stack    []string
+	warn     func(string)
+	uses     int
+	produced int
+	err      string
 }
 
 func indexSVG(e *MarkupElement, ids map[string]*MarkupElement) {
@@ -878,6 +886,11 @@ func useTargetSVG(el *MarkupElement, state *svgState) *MarkupElement {
 		state.warn(fmt.Sprintf("<use> cycle on \"#%s\" skipped", id))
 		return nil
 	}
+	state.uses++
+	if state.uses > svgMaxUses {
+		state.err = fmt.Sprintf("SVG <use> expansion limit exceeded (max %d)", svgMaxUses)
+		return nil
+	}
 	state.stack = append(state.stack, id)
 	return target
 }
@@ -942,7 +955,18 @@ func expandUseSVG(el *MarkupElement, m Matrix, p paint, font svgFont, state *svg
 func convertSVG(e *MarkupElement, m Matrix, p paint, font svgFont, state *svgState) []*jsonv.Object {
 	warn := state.warn
 	var out []*jsonv.Object
+	push := func(items ...*jsonv.Object) {
+		state.produced += len(items)
+		if state.produced > svgMaxNodes {
+			state.err = fmt.Sprintf("SVG node limit exceeded (max %d)", svgMaxNodes)
+			return
+		}
+		out = append(out, items...)
+	}
 	for _, c := range e.Elements() {
+		if state.err != "" {
+			return out
+		}
 		if svgSkip[c.Tag] {
 			if c.Tag == "style" {
 				warn("CSS in <style> is not applied; use attributes or style=\"\" on the elements")
@@ -959,7 +983,7 @@ func convertSVG(e *MarkupElement, m Matrix, p paint, font svgFont, state *svgSta
 		cp := paintOf(c, p, warn)
 		cf := fontOfSVG(c, font)
 		if c.Tag == "use" {
-			out = append(out, expandUseSVG(c, m, p, font, state)...)
+			push(expandUseSVG(c, m, p, font, state)...)
 			continue
 		}
 		if svgContainers[c.Tag] {
@@ -968,13 +992,13 @@ func convertSVG(e *MarkupElement, m Matrix, p paint, font svgFont, state *svgSta
 				km = Multiply(cm, Matrix{1, 0, 0, 1, attrNum(c, "x"), attrNum(c, "y")})
 			}
 			kids := convertSVG(c, km, cp, cf, state)
-			if len(kids) == 0 {
+			if state.err != "" || len(kids) == 0 {
 				continue
 			}
 			opacity := opacityOf(c)
 			name := nameOf(c)
 			if len(kids) == 1 && opacity == 1 && name == "" {
-				out = append(out, kids[0])
+				push(kids[0])
 				continue
 			}
 			g := jsonv.NewObject("type", "group", "children", nodesAny(kids))
@@ -984,17 +1008,17 @@ func convertSVG(e *MarkupElement, m Matrix, p paint, font svgFont, state *svgSta
 			if opacity != 1 {
 				g.Set("opacity", Round4(opacity))
 			}
-			out = append(out, g)
+			push(g)
 			continue
 		}
 		if svgShapes[c.Tag] {
 			if n := shapeNode(c, cm, cp, warn); n != nil {
-				out = append(out, n)
+				push(n)
 			}
 			continue
 		}
 		if c.Tag == "text" {
-			out = append(out, textNodesSVG(c, cm, p, font, state)...)
+			push(textNodesSVG(c, cm, p, font, state)...)
 			continue
 		}
 		warn(fmt.Sprintf("<%s> is not imported", c.Tag))
@@ -1023,8 +1047,9 @@ func offsetNodes(nodes []any, dx, dy float64) {
 }
 
 type ImportOptions struct {
-	X, Y float64
-	Name *string
+	X, Y     float64
+	Name     *string
+	Computed bool
 }
 
 func newWarner() (*[]string, func(string)) {
@@ -1063,6 +1088,9 @@ func ImportSVG(src any, opts ImportOptions) (ImportResult, error) {
 	indexSVG(svg, ids)
 	state := &svgState{ids: ids, warn: warn}
 	nodes := convertSVG(svg, m, p, fontOfSVG(svg, svgFont{size: 16, anchor: "start"}), state)
+	if state.err != "" {
+		return ImportResult{}, fmt.Errorf("%s", state.err)
+	}
 	offsetNodes(nodesAny(nodes), opts.X, opts.Y)
 	if len(nodes) == 0 {
 		if len(*warnings) == 0 {

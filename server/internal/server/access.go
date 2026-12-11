@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"sync/atomic"
 )
@@ -54,7 +55,19 @@ func (g *accessGate) authorized(r *http.Request) bool {
 	return !g.enabled() || g.bearerOK(r) || g.cookieOK(r)
 }
 
+func proxiedRequest(r *http.Request) bool {
+	for _, h := range []string{"X-Forwarded-For", "Forwarded", "X-Real-IP", "Via", "CF-Connecting-IP", "True-Client-IP"} {
+		if strings.TrimSpace(r.Header.Get(h)) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func loopbackRemote(r *http.Request) bool {
+	if proxiedRequest(r) {
+		return false
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
@@ -68,14 +81,18 @@ func (g *accessGate) setCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{Name: AccessCookie, Value: g.cookie, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 }
 
-func withoutToken(u *url.URL) string {
+func safeRedirectTarget(u *url.URL, dropParam string) string {
 	q := u.Query()
-	q.Del(accessTokenParam)
-	out := url.URL{Path: u.Path, RawQuery: q.Encode()}
-	if out.Path == "" {
-		out.Path = "/"
+	if dropParam != "" {
+		q.Del(dropParam)
 	}
-	return out.String()
+	p := "/" + strings.TrimLeft(path.Clean("/"+u.Path), "/")
+	out := url.URL{Path: p, RawQuery: q.Encode()}
+	return out.RequestURI()
+}
+
+func withoutToken(u *url.URL) string {
+	return safeRedirectTarget(u, accessTokenParam)
 }
 
 const accessDeniedPage = "This Paprika requires an access credential.\n\n" +
