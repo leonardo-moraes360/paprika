@@ -56,6 +56,7 @@ function assertEverythingOn(p, why) {
 describe("infra files run everything", () => {
   const infraFiles = [
     ".github/workflows/ci.yml",
+    ".github/actions/setup-node-pnpm/action.yml",
     ".github/scripts/ci-plan.mjs",
     ".github/codeql/codeql-config.yml",
     "package.json",
@@ -210,6 +211,12 @@ describe("each area selects its jobs", () => {
     assert.deepEqual(JSON.parse(p.codeql_matrix), ["rust"]);
   });
 
+  it("apps/desktop/src-tauri triggers Rust CodeQL", () => {
+    const p = plan(["apps/desktop/src-tauri/src/main.rs"]);
+    assert.equal(p.codeql, true);
+    assert.deepEqual(JSON.parse(p.codeql_matrix), ["rust"]);
+  });
+
   it("the team browser suite runs for the sidecar, the server, the app and its own files, with the build it needs", () => {
     for (const file of ["crates/sync/src/node.rs", "server/internal/team/team.go", "apps/web/src/editor/regions/team.tsx", "packages/core/src/ops.ts", "packages/e2e/test/team/team.e2e.test.ts"]) {
       const p = plan([file]);
@@ -249,11 +256,12 @@ describe("each area selects its jobs", () => {
   });
 
 
-  it("workflow and action files add the actions CodeQL language", () => {
+  it("composite action files force a full run and include the actions CodeQL language", () => {
     const p = plan([".github/actions/setup-rust-wasm/action.yml"]);
-    assert.deepEqual(JSON.parse(p.codeql_matrix), ["actions"]);
+    assert.equal(p.full, true);
     assert.equal(p.codeql, true);
-    assert.equal(p.build, false);
+    assert.equal(p.build, true);
+    assert.ok(JSON.parse(p.codeql_matrix).includes("actions"));
   });
 
   it("a non-infra .github file is not a full run", () => {

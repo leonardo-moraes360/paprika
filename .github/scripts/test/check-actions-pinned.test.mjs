@@ -30,7 +30,7 @@ describe("the rules", () => {
     [`owner/action@${SHA}`, "v1.0.0 (updates the lock)"],
     [`"actions/checkout@${SHA}"`, "v5.0.0"],
     ["./.github/actions/setup-node-pnpm", null],
-    ["docker://ghcr.io/org/image:1.2.3", null],
+    [`docker://ghcr.io/org/image:1.2.3@sha256:${"a".repeat(64)}`, null],
   ];
   for (const [value, comment] of acceptable) {
     it(`accepts ${value}${comment ? ` # ${comment}` : ""}`, () => {
@@ -47,6 +47,7 @@ describe("the rules", () => {
     [`actions/checkout@${SHA}`, `# ${SHA}`, /unusable version comment/],
     [`actions/checkout@${SHA}`, "", /unusable version comment/],
     ["actions/checkout", null, /no commit pin/],
+    ["docker://ghcr.io/org/image:1.2.3", null, /container image not pinned to a sha256 digest/],
     ["", null, /empty uses:/],
   ];
   for (const [value, comment, expected] of rejected) {

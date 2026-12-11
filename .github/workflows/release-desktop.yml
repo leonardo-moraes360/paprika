@@ -26,15 +26,16 @@ permissions:
 
 concurrency:
   group: release-desktop-${{ github.event.pull_request.number || github.event.inputs.tag || github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  GO_VERSION: "1.26"
+  GO_VERSION: "1.27"
   TAURI_CLI_VERSION: "2.13.0"
 
 jobs:
   resolve:
     name: Release cut or tag?
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -140,9 +141,10 @@ jobs:
         working-directory: apps/desktop/src-tauri
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
+          npm_config_ignore_scripts: "true"
         run: |
           pnpm dlx "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --bundles deb,appimage \
-            --config "$(jq -nc --arg v "$VERSION" '{version: $v}')"
+            --config "$(jq -nc --arg v "$VERSION" '{version: $v}')" -- --locked
 
       # Install, start under Xvfb, a fresh install waits for the first setup (login is on in the app) with the release version,
       # and killing the shell leaves no server behind (paprika serve --exit-on-stdin-close).
@@ -189,7 +191,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: paprika-desktop-${{ needs.resolve.outputs.version }}-linux
+          name: ${{ github.event_name == 'pull_request' && format('pr-{0}-', github.event.pull_request.number) || '' }}paprika-desktop-${{ needs.resolve.outputs.version }}-linux
           retention-days: 30
           if-no-files-found: error
           path: ${{ steps.out.outputs.dir }}
@@ -282,9 +284,10 @@ jobs:
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
           TRIPLE: ${{ matrix.triple }}
+          npm_config_ignore_scripts: "true"
         run: |
           npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --target "$TRIPLE" --bundles app,dmg \
-            --config "$(jq -nc --arg v "$VERSION" '{version: $v, mainBinaryName: "paprika-desktop", bundle: {macOS: {signingIdentity: "-"}}}')"
+            --config "$(jq -nc --arg v "$VERSION" '{version: $v, mainBinaryName: "paprika-desktop", bundle: {macOS: {signingIdentity: "-"}}}')" -- --locked
 
       # Start the app, a fresh install waits for the first setup with the release version, and killing the shell leaves no server behind.
       - name: Smoke test
@@ -323,7 +326,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: paprika-desktop-${{ needs.resolve.outputs.version }}-macos-${{ matrix.arch }}
+          name: ${{ github.event_name == 'pull_request' && format('pr-{0}-', github.event.pull_request.number) || '' }}paprika-desktop-${{ needs.resolve.outputs.version }}-macos-${{ matrix.arch }}
           retention-days: 30
           if-no-files-found: error
           path: ${{ steps.out.outputs.dir }}
@@ -371,9 +374,10 @@ jobs:
         working-directory: apps/desktop/src-tauri
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
+          npm_config_ignore_scripts: "true"
         run: |
           npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --target x86_64-pc-windows-msvc --bundles nsis \
-            --config "$(jq -nc --arg v "$VERSION" '{version: $v, mainBinaryName: "paprika-desktop"}')"
+            --config "$(jq -nc --arg v "$VERSION" '{version: $v, mainBinaryName: "paprika-desktop"}')" -- --locked
 
       # Install for the current user (silent), start it, a fresh install waits for the first setup with the release
       # version, and killing the shell leaves no server behind.
@@ -412,7 +416,68 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: paprika-desktop-${{ needs.resolve.outputs.version }}-windows-x64
+          name: ${{ github.event_name == 'pull_request' && format('pr-{0}-', github.event.pull_request.number) || '' }}paprika-desktop-${{ needs.resolve.outputs.version }}-windows-x64
           retention-days: 30
           if-no-files-found: error
           path: ${{ steps.out.outputs.dir }}
+
+  finalize:
+    name: Sign checksums, SBOM and SLSA provenance
+    needs: [resolve, linux, macos, windows]
+    if: github.event_name != 'pull_request' && needs.resolve.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: paprika-desktop-${{ needs.resolve.outputs.version }}-*
+          path: dist-all
+          merge-multiple: true
+
+      - name: Generate SPDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: spdx-json
+          output-file: dist-all/sbom-desktop.spdx.json
+          upload-artifact: false
+
+      - name: Unified SHA256SUMS
+        run: |
+          rm -f dist-all/SHA256SUMS
+          (cd dist-all && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - name: Sign SHA256SUMS and SBOM (keyless)
+        run: |
+          cosign sign-blob --yes --bundle dist-all/SHA256SUMS.sigstore.json dist-all/SHA256SUMS
+          cosign sign-blob --yes --bundle dist-all/sbom-desktop.spdx.json.sigstore.json dist-all/sbom-desktop.spdx.json
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist-all/*.deb
+            dist-all/*.AppImage
+            dist-all/*.dmg
+            dist-all/*-setup.exe
+            dist-all/SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paprika-desktop-${{ needs.resolve.outputs.version }}-release
+          retention-days: 30
+          if-no-files-found: error
+          path: dist-all

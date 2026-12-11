@@ -16,6 +16,7 @@ on:
       - apps/web/**
       - crates/render/**
       - crates/sync/**
+      - proto/**
       - server/**
       - package.json
       - pnpm-lock.yaml

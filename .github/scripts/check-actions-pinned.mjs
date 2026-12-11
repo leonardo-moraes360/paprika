@@ -27,10 +27,18 @@ export function kindOf(value) {
   return "third-party";
 }
 
+const DOCKER_DIGEST = /@sha256:[0-9a-f]{64}$/;
+
 export function violation(value, comment) {
   const kind = kindOf(value);
-  if (kind === "local" || kind === "container") return null;
+  if (kind === "local") return null;
   const target = value.replace(/^["']|["']$/g, "").trim();
+  if (kind === "container") {
+    if (!DOCKER_DIGEST.test(target)) {
+      return `container image not pinned to a sha256 digest (uses: ${target})`;
+    }
+    return null;
+  }
   if (kind === "empty") return "empty uses:";
 
   const at = target.lastIndexOf("@");

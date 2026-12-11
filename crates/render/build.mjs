@@ -35,7 +35,7 @@ if (missing.length) {
 }
 
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: crate, stdio: "inherit" });
-run("cargo", ["build", "--release", "--target", "wasm32-unknown-unknown"]);
+run("cargo", ["build", "--locked", "--release", "--target", "wasm32-unknown-unknown"]);
 const wasm = join(crate, "target/wasm32-unknown-unknown/release/paprika_render.wasm");
 for (const out of outs) {
   mkdirSync(out, { recursive: true });

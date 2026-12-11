@@ -23,6 +23,11 @@ on:
         required: false
         type: boolean
         default: true
+      allow_overwrite:
+        description: Allow overwriting an existing immutable version tag
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,6 +46,7 @@ env:
 jobs:
   publish:
     name: Build, smoke-test and publish
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -126,6 +132,7 @@ jobs:
             printf '%s' "$list"
             echo "EOF"
             echo "created=$(git log -1 --format=%cI)"
+            echo "epoch=$(git log -1 --format=%ct)"
             echo "revision=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
           {
@@ -140,20 +147,19 @@ jobs:
           platforms: arm64
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # The same build as the PR job, with the release's version baked in. Loaded into the local
-      # daemon for the smoke test; no provenance here (an index cannot be loaded, see ci.yml).
+      # Built from the tag's sources only (never from shared PR/main GHA cache).
       - name: Build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           load: true
           tags: paprika:release
-          cache-from: type=gha,scope=docker
           provenance: false
           build-args: |
             VERSION=${{ steps.tag.outputs.version }}
             REVISION=${{ steps.tags.outputs.revision }}
             CREATED=${{ steps.tags.outputs.created }}
+            SOURCE_DATE_EPOCH=${{ steps.tags.outputs.epoch }}
 
       - name: The image reports the release version
         env:
@@ -166,6 +172,16 @@ jobs:
       - name: Smoke test
         run: .github/scripts/docker-smoke.sh paprika:release
 
+      - name: Vulnerability scan (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: paprika:release
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
       # The same image for arm64 (PAP-A-200), loaded alone because the docker exporter takes one
       # platform at a time, then the same checks under QEMU.
       - name: Build (arm64)
@@ -175,12 +191,12 @@ jobs:
           platforms: linux/arm64
           load: true
           tags: paprika:release-arm64
-          cache-from: type=gha,scope=docker
           provenance: false
           build-args: |
             VERSION=${{ steps.tag.outputs.version }}
             REVISION=${{ steps.tags.outputs.revision }}
             CREATED=${{ steps.tags.outputs.created }}
+            SOURCE_DATE_EPOCH=${{ steps.tags.outputs.epoch }}
 
       - name: The arm64 image reports the release version
         env:
@@ -212,6 +228,16 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      - name: Refuse overwriting an existing release tag
+        if: steps.tag.outputs.push == 'true' && github.event.inputs.allow_overwrite != 'true'
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          if docker buildx imagetools inspect "$GHCR_IMAGE:$VERSION" > /dev/null 2>&1; then
+            echo "::error::$GHCR_IMAGE:$VERSION already exists; re-run via workflow_dispatch with allow_overwrite=true to replace it"
+            exit 1
+          fi
+
       # Same inputs as the build above, so every stage comes from the builder's local cache: what is
       # pushed is the image that passed the smoke test, now with an SBOM and a provenance
       # attestation attached.
@@ -224,13 +250,13 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.tags.outputs.list }}
-          cache-from: type=gha,scope=docker
           provenance: mode=max
           sbom: true
           build-args: |
             VERSION=${{ steps.tag.outputs.version }}
             REVISION=${{ steps.tags.outputs.revision }}
             CREATED=${{ steps.tags.outputs.created }}
+            SOURCE_DATE_EPOCH=${{ steps.tags.outputs.epoch }}
 
       - name: Check what was pushed
         if: steps.tag.outputs.push == 'true'
