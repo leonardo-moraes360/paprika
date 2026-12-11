@@ -351,6 +351,20 @@
       },
       {
         "title": [
+          "Accessibility",
+          "Acessibilidade"
+        ],
+        "src": [
+          "ACCESSIBILITY.md",
+          "docs/pt-BR/ACCESSIBILITY.md"
+        ],
+        "out": [
+          "accessibility.html",
+          "acessibilidade.html"
+        ]
+      },
+      {
+        "title": [
           "Code of Conduct",
           "Código de Conduta"
         ],
@@ -397,6 +411,34 @@
         "out": [
           "go-server.html",
           "servidor-go.html"
+        ]
+      },
+      {
+        "title": [
+          "Roadmap",
+          "Roadmap"
+        ],
+        "src": [
+          "ROADMAP.md",
+          "docs/pt-BR/ROADMAP.md"
+        ],
+        "out": [
+          "roadmap.html",
+          "roadmap.html"
+        ]
+      },
+      {
+        "title": [
+          "Changelog",
+          "Changelog"
+        ],
+        "src": [
+          "CHANGELOG.md",
+          "docs/pt-BR/CHANGELOG.md"
+        ],
+        "out": [
+          "changelog.html",
+          "changelog.html"
         ]
       },
       {

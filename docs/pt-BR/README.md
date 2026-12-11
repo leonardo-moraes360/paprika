@@ -45,7 +45,7 @@ Tudo roda no seu computador. Não tem conta para criar, não tem limite de uso e
 - **O seu agente desenha, não só escreve código.** Peça uma tela de login, um fluxograma ou um conjunto de ícones e veja aparecer.
 - **Você continua no controle.** Você vê o que o agente está mexendo na hora, e os dois dividem o mesmo histórico: Ctrl+Z desfaz a sua última mudança, e o painel de histórico desfaz qualquer passo, seu ou do agente.
 - **O agente confere o próprio trabalho.** Ele tira screenshots e verifica contraste de cores, texto que não cabe e tokens de design faltando antes de dizer que terminou.
-- **Do design ao código.** Um design pode ser exportado como HTML, componente React ou SVG.
+- **Do design ao código.** Um frame é exportado como HTML, React, Tailwind, CSS Modules, Angular, Svelte ou SVG, e como PNG, JPEG, WebP, AVIF ou PDF.
 - **Continua sendo seu.** Os designs ficam num banco de dados local e podem ser exportados para um arquivo simples que você guarda no git.
 
 ## Começando
@@ -74,7 +74,7 @@ Os designs ficam guardados num volume do Docker e sobrevivem a reinícios. `dock
 
 A documentação completa também está em [paprikaspice.org/docs/pt-BR](https://paprikaspice.org/docs/pt-BR/).
 
-Prefere não usar Docker? Veja [como rodar sem Docker](desenvolvimento.md#rodar-sem-docker).
+Prefere pular o build? Cada lançamento é publicado como imagem pronta ([instalar sem montar](instalar.md#sem-montar)). Um app desktop para Linux, macOS e Windows está em prévia ([app desktop](instalar.md#app-desktop-prévia)). Prefere não usar Docker? Veja [como rodar sem Docker](desenvolvimento.md#rodar-sem-docker).
 
 ### Ou deixe o seu agente fazer o setup
 
@@ -112,6 +112,8 @@ host: o servidor só aceita essa porta.
 - Criar **componentes** e reutilizá-los como instâncias; trocar entre **tema claro e escuro** com tokens de design.
 - Fazer **diagramas**: caixas, decisões, notas adesivas e setas que acompanham as formas.
 - Colar SVG ou HTML de qualquer lugar e receber camadas editáveis; baixar o resultado em SVG.
+- Compartilhar componentes por **bibliotecas** com versões publicadas, e dar a um workspace um **design system** que o `lint_design` confere.
+- Desenhar e animar **pixel art**: sprites com camadas, frames e paleta, e importação do Aseprite.
 - Ver **cada agente conectado** no canvas, com cursor, nome e cor próprios.
 - Trabalhar **em time sem servidor**: `paprika serve --team` conecta o Paprika e os agentes de cada pessoa peer to peer (Iroh + CRDT Loro), com convite por link ou QR e só as chaves do time aceitas ([Sincronização de time](sincronizacao-time.md)).
 
@@ -133,7 +135,7 @@ A lista completa de ferramentas e atalhos está em [Usando o canvas](canvas.md).
 
 ## Bom saber
 
-- O Paprika só escuta na sua própria máquina (`localhost`) e **não tem login**. Não o exponha numa rede em que você não confia.
+- O Paprika só escuta na sua própria máquina (`localhost`) e **não tem login por padrão**. Um login do dono com banco criptografado existe como opção experimental ([primeira configuração com login](docker.md#primeira-configuração-com-login)). Em qualquer caso, não o exponha numa rede em que você não confia.
 - Screenshots e exportação de imagem são desenhados pelo renderizador do próprio Paprika, que a imagem Docker já traz; não precisa de navegador.
 - Achou um problema de segurança? Reporte de forma privada, como explica o [docs/pt-BR/SECURITY.md](SECURITY.md), e não numa issue pública.
 - O que funciona com teclado, leitor de tela e movimento reduzido, o que ainda falta e como reportar um problema de acessibilidade: [docs/pt-BR/ACCESSIBILITY.md](ACCESSIBILITY.md).

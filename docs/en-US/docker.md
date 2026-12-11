@@ -139,7 +139,7 @@ Format, retention, the S3 variables and the checks are in [the server README](..
 
 ### First setup with login
 
-With login on (`PAPRIKA_LOGIN=1`), the first setup is reserved for a browser on the same computer as the server. Behind Docker's port mapping the server sees your browser coming from the bridge (`172.x`), not from loopback, so the page asks you to set it up from the terminal. Ask the container for a one-time link and open it:
+Turn login on with `PAPRIKA_LOGIN=1 docker compose up -d` (`compose.yaml` passes it through; with `docker run`, add `-e PAPRIKA_LOGIN=1`). With login on, the first setup is reserved for a browser on the same computer as the server. Behind Docker's port mapping the server sees your browser coming from the bridge (`172.x`), not from loopback, so the page asks you to set it up from the terminal. Ask the container for a one-time link and open it:
 
 ```sh
 docker compose exec paprika /app/paprika setup-link
@@ -199,7 +199,7 @@ Each release is published by [`release-image.yml`](../../.github/workflows/relea
 Tags: the version (`0.1.0`) always; `<major>.<minor>` (`0.1`), `<major>` (from 1.0 on) and `latest` only when the release is stable and the newest one, so a patch on an older line or a pre-release never moves them. Run a published image instead of building one:
 
 ```bash
-docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:0.1.0
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:1.0.0
 ```
 
 What the workflow does, in order: builds the image from the tag with `VERSION`, `REVISION` and `CREATED` (the tag's commit time) set; checks that `paprika --version` prints the version; runs the CI smoke test ([CI](#ci)); does the same for the arm64 build, run under QEMU; pushes both platforms as one image index with a BuildKit **SBOM** (SPDX) and **provenance** (`mode=max`) attached; checks that every tag points to the pushed digest; **signs** the digest in each registry with cosign (`--recursive`: the index and each platform's image), keyless (Sigstore: the certificate names this workflow and the tag, no key is stored); **attests** the SBOM of each platform with the same signature; verifies both; and keeps `sbom-amd64.spdx.json`, `sbom-arm64.spdx.json` (and `sbom.spdx.json`, the amd64 one under its old name), `digests.txt` and `SHA256SUMS` as a workflow artifact. The digest (`sha256:…`) is the image's checksum: pull and run by digest to get exactly what was signed.

@@ -6,7 +6,7 @@
 
 - **Status:** Aceito como **renderizador híbrido opcional** (atualização abaixo). O DOM continua sendo o padrão.
 - **Data:** 2026-11-21
-- **Código:** [`crates/render`](../../../crates/render), [`packages/core/src/displayList.ts`](../../../packages/core/src/displayList.ts), [`web-legacy/src/wasmLayer.ts`](../../../web-legacy/src/wasmLayer.ts). Harness de benchmark: [`experiments/canvas-wasm/`](https://github.com/leonardo-moraes360/paprika/tree/040b843/experiments/canvas-wasm/README.pt-BR.md)
+- **Código:** [`crates/render`](../../../crates/render), [`packages/core/src/displayList.ts`](../../../packages/core/src/displayList.ts), `web-legacy/src/wasmLayer.ts`. Harness de benchmark: [`experiments/canvas-wasm/`](https://github.com/leonardo-moraes360/paprika/tree/040b843/experiments/canvas-wasm/README.pt-BR.md)
 - **Nota (2026-11-25):** o protótipo `experiments/canvas-wasm` saiu da árvore; os links abaixo apontam para o commit `040b843`, o último que o contém.
 
 ## Contexto

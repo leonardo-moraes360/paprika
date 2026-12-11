@@ -4,12 +4,14 @@
 
 ## Supported versions
 
-Paprika is pre-1.0 (`0.x`). Only the latest commit on `main` receives security fixes; there are no maintained release branches yet.
+Security fixes land on `main` and ship in the next release of the newest 1.x line: a patch (`1.0.1`) when the fix cannot wait for the next minor. Older releases are not patched; there are no maintained release branches. Upgrading within 1.x keeps your data and the MCP contract ([contract stability](docs/en-US/mcp.md#contract-stability-1x)).
 
 | Version | Supported |
 |---|---|
+| newest `1.x` release | ✅ |
 | `main` | ✅ |
-| anything older | ❌ |
+| older `1.x` releases | ❌ (upgrade to the newest) |
+| `0.x` | ❌ |
 
 ## Reporting a vulnerability
 
@@ -64,7 +66,7 @@ Paprika is a **local** tool: one owner, one instance, on a machine the owner con
 - Databases created before login stay plain text until the owner encrypts them (`POST /api/auth/encrypt`, PAP-A-187), which also removes the old plain `key` files of the team folder. Until then the plain copy it leaves (`<db>.plain-*.bak`) reads like the old database: delete it after checking the workspaces. `addrs.json`, the agent capability file and an old `<db>.backup-key` stay plain text.
 - While unlocked, the keys and the open database are in the server's memory. Locking ends sessions but keeps the database open until the process stops. Swap, core dumps and memory inspection by the same user or by root are not addressed.
 - MCP clients (agents) are trusted to edit within their scope, but their input is still validated (zod schemas in TypeScript, the equivalent checks in Go) and every write is an atomic transaction.
-- Screenshots run a headless Chromium that fetches `https://` images referenced by the document.
+- Screenshots and raster exports are drawn by the `paprika-render` sidecar, which fetches nothing. The server does reach out on its own in two cases: font files from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) the first time a family other than Inter is drawn, which `PAPRIKA_WEB_FONTS=off` stops, and the new version check, off by default. Federation and Explore are opt-in and covered by their own pages. Running from source with Chromium installed (`PAPRIKA_CHROMIUM`), a screenshot can still go to a headless Chromium, which fetches the `https://` images the document references.
 
 **In scope**, for example:
 

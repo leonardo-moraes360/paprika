@@ -7,7 +7,7 @@
 - **Status:** Accepted, amended by ADR 0005 and by [ADR 0009](0009-web-app-tanstack-ui-sdk.md) (2026-11-29: `apps/web` turns Preflight on; the canvas world and the parity tests keep the document independent of the app CSS)
 - **Date:** 2026-11-21 (amended 2026-11-22)
 - **Amended by:** [ADR 0005: shadcn components on Paprika's closed theme](0005-shadcn-ui.md) — the constraints below stay; that ADR adds how a component library lives under them.
-- **Code:** [`web-legacy/src/styles.css`](../../../web-legacy/src/styles.css) (theme), [`web-legacy/src/ui.ts`](../../../web-legacy/src/ui.ts) (shared class lists), [`web-legacy/vite.config.ts`](../../../web-legacy/vite.config.ts)
+- **Code:** `web-legacy/src/styles.css` (theme), `web-legacy/src/ui.ts` (shared class lists), `web-legacy/vite.config.ts`
 
 ## Context
 

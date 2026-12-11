@@ -1,8 +1,8 @@
 [🇺🇸 English](README.md) | 🇧🇷 Português
 
-# Paprika desktop (protótipo)
+# Paprika desktop (prévia)
 
-Um shell Tauri 2 que inicia o servidor Go `paprika` como sidecar e abre o app web numa janela. É o protótipo do [spike de desktop](../../docs/pt-BR/research/desktop-tauri.md); a decisão é o [ADR 0017](../../docs/pt-BR/adr/0017-app-desktop-tauri.md) (Aceito). Não faz parte do workspace pnpm nem do `pnpm build`; a CI só o monta num release.
+Um shell Tauri 2 que inicia o servidor Go `paprika` como sidecar e abre o app web numa janela. Nasceu do protótipo do [spike de desktop](../../docs/pt-BR/research/desktop-tauri.md); a decisão é o [ADR 0017](../../docs/pt-BR/adr/0017-app-desktop-tauri.md) (Aceito). Não faz parte do workspace pnpm nem do `pnpm build`; a CI só o monta num release.
 
 ## Build (Linux)
 

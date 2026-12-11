@@ -2,7 +2,7 @@
 
 # ADR 0015: Access control, encryption at rest and encrypted backups
 
-- **Status:** Accepted (maintainer's decisions, 2026-12-02; not implemented yet, see the revised plan)
+- **Status:** Accepted (maintainer's decisions, 2026-12-02); implemented through [ADR 0021](0021-account-keys-backups.md) (PAP-A-178..189), which revised the plan
 - **Date:** 2026-12-02
 - **Followed by:** [ADR 0021](0021-account-keys-backups.md) (2026-12-04): backup restore, desktop keychain, agent token scopes and the backlog items (section AK).
 - **Code today:** `server/internal/server/http.go` (`AllowedRequest`, `/mcp`), `server/internal/server/mcp_token.go`, `server/cmd/paprika/serve.go`, `server/internal/team/team.go` (`/api/team/*`), `crates/sync/src/keys.rs`, `compose*.yaml`

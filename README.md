@@ -45,7 +45,7 @@ Everything runs on your own computer. There is no account to create, no usage li
 - **Your agent can design, not only write code.** Ask for a login screen, a flowchart or a set of icons and see it appear.
 - **You stay in control.** You see what the agent is touching as it happens, and you share one history: Ctrl+Z undoes your own last change, and the history panel undoes any step, yours or the agent's.
 - **The agent checks its own work.** It can take screenshots and run checks for color contrast, text that doesn't fit and missing design tokens before it tells you it's done.
-- **From design to code.** A design can be exported as HTML, a React component or SVG.
+- **From design to code.** A frame exports as HTML, React, Tailwind, CSS Modules, Angular, Svelte or SVG, and as PNG, JPEG, WebP, AVIF or PDF.
 - **It stays yours.** Designs live in a local database and can be exported to a plain file you can keep in git.
 
 ## Get started
@@ -74,7 +74,7 @@ Your designs are kept in a Docker volume, so they survive restarts. `docker comp
 
 The full documentation is also at [paprikaspice.org/docs](https://paprikaspice.org/docs/).
 
-Prefer not to use Docker? See [running from source](docs/en-US/development.md#run-from-source).
+Rather skip the build? Every release is published as a ready image ([install without building](docs/en-US/install.md#without-building)). A desktop app for Linux, macOS and Windows is in preview ([desktop app](docs/en-US/install.md#desktop-app-preview)). Prefer not to use Docker? See [running from source](docs/en-US/development.md#run-from-source).
 
 ### Or let your agent set it up
 
@@ -110,6 +110,8 @@ If something fails, show me the error and what you'd suggest. Keep host port
 - Build **components** and reuse them as instances; switch **light and dark themes** with design tokens.
 - Make **diagrams**: boxes, decisions, sticky notes and arrows that follow the shapes.
 - Paste SVG or HTML from anywhere and get editable layers; download the result as SVG.
+- Share components through **libraries** with published versions, and give a workspace a **design system** that `lint_design` checks.
+- Draw and animate **pixel art**: sprites with layers, frames and a palette, and Aseprite import.
 - See **every connected agent** on the canvas with its own cursor, name and color.
 - Work as a **team without a server**: `paprika serve --team` connects each person's Paprika and agents peer to peer (Iroh + a Loro CRDT), with invites by link or QR and only the team's keys accepted ([Team sync](docs/en-US/team-sync.md)).
 
@@ -131,7 +133,7 @@ The full list of tools and shortcuts is in [Using the canvas](docs/en-US/canvas.
 
 ## Good to know
 
-- Paprika listens only on your own machine (`localhost`) and has **no login**. Don't expose it to a network you don't trust.
+- Paprika listens only on your own machine (`localhost`) and has **no login by default**. An owner login with an encrypted database is available as an experimental option ([first setup with login](docs/en-US/docker.md#first-setup-with-login)). Either way, don't expose it to a network you don't trust.
 - Screenshots and image exports are drawn by Paprika's own renderer, which the Docker image already includes; no browser is needed.
 - Found a security problem? Please report it privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
 - What works with a keyboard, screen readers and reduced motion, what is still missing, and how to report an accessibility problem: [ACCESSIBILITY.md](ACCESSIBILITY.md).

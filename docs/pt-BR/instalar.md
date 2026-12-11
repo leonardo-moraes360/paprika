@@ -53,7 +53,7 @@ docker compose up -d --build
 Pela imagem publicada, troque o container e mantenha o volume:
 
 ```bash
-VERSION=0.2.0   # a versão para a qual você vai
+VERSION=1.0.0   # a versão para a qual você vai
 docker pull ghcr.io/leonardo-moraes360/paprika:$VERSION
 docker rm -f paprika
 docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:$VERSION
@@ -63,14 +63,20 @@ Pelo código-fonte: `git pull`, `pnpm install --frozen-lockfile`, `pnpm build` e
 
 ### Ser avisado quando houver versão nova
 
-O Paprika pode avisar quando sai uma versão. O aviso vem **desligado**, então nada sai da sua máquina até você ligar: clique na versão no rodapé do menu lateral (**Paprika 0.2.0**) e marque **Avisar quando houver versão nova**. Ligado, o servidor pergunta ao GitHub pela versão mais nova uma vez por dia (uma consulta anônima à API pública de releases: sem id, nada dos seus workspaces), e um item **Nova versão** aparece no menu lateral quando houver uma. Ele abre os passos acima, com um prompt pronto para colar no seu agente, ou os comandos para rodar você mesmo. **Pular esta versão** esconde o item até a próxima. Nada é baixado nem instalado sozinho.
+O Paprika pode avisar quando sai uma versão. O aviso vem **desligado**, então nada sai da sua máquina até você ligar: clique na versão no rodapé do menu lateral (**Paprika 1.0.0**) e marque **Avisar quando houver versão nova**. Ligado, o servidor pergunta ao GitHub pela versão mais nova uma vez por dia (uma consulta anônima à API pública de releases: sem id, nada dos seus workspaces), e um item **Nova versão** aparece no menu lateral quando houver uma. Ele abre os passos acima, com um prompt pronto para colar no seu agente, ou os comandos para rodar você mesmo. **Pular esta versão** esconde o item até a próxima. Nada é baixado nem instalado sozinho.
 
 O servidor pode decidir por todos os navegadores: `PAPRIKA_UPDATE_CHECK=on` ou `off` liga ou desliga e trava a caixa no app. Um build de desenvolvimento (`dev`) não tem versão para comparar, então nunca verifica.
+
+## App desktop (prévia)
+
+Cada lançamento também anexa um app desktop ao seu [release no GitHub](https://github.com/leonardo-moraes360/paprika/releases/latest): um `.deb` e um AppImage para Linux, um `.dmg` para Apple Silicon e um para Intel, e um instalador para Windows (`-setup.exe`, x64). Ele roda o mesmo servidor numa janela, com login ligado, e guarda os dados na pasta de dados do app (`~/.local/share/org.paprikaspice.desktop/` no Linux). O endereço do MCP fica gravado em `mcp-url.txt` nessa pasta (porta 4777 quando estiver livre).
+
+É uma prévia: as versões de macOS e Windows **ainda não são assinadas**, então o macOS pergunta na primeira abertura (clique com o botão direito › Abrir, ou Ajustes do Sistema › Privacidade e Segurança › Abrir Mesmo Assim) e o SmartScreen do Windows avisa (Mais informações › Executar assim mesmo). Não tem atualização automática, e screenshots e exportações raster ainda precisam da imagem Docker ou de um build do código-fonte. Detalhes: [`apps/desktop`](../../apps/desktop/README.pt-BR.md).
 
 ## Bom saber
 
 - Mantenha a porta **4777**. O servidor só aceita essa porta, como proteção contra outros sites falando com ele.
-- O Paprika não tem login e só escuta na sua própria máquina. Não o exponha numa rede em que você não confia.
+- O Paprika só escuta na sua própria máquina e não tem login por padrão. Um login do dono com banco criptografado é uma opção experimental: `PAPRIKA_LOGIN=1 docker compose up -d` e depois siga a [primeira configuração com login](docker.md#primeira-configuração-com-login). Em qualquer caso, não o exponha numa rede em que você não confia.
 - Screenshots e export de imagem são desenhados pelo renderizador do próprio Paprika, que a imagem já traz; não precisa de navegador.
 
 ## Próximos passos
