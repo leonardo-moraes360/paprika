@@ -498,6 +498,36 @@ fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     out
 }
 
+fn assert_sealed_file(p: &std::path::Path, forbidden: &[&str]) {
+    let raw = std::fs::read(p).unwrap();
+    let text = String::from_utf8_lossy(&raw);
+    let name = p.file_name().unwrap().to_string_lossy();
+    if name.ends_with(".log") {
+        let mut lines = text.lines().filter(|l| !l.trim().is_empty()).peekable();
+        assert!(lines.peek().is_some(), "empty log {}", p.display());
+        for line in lines {
+            assert!(
+                paprika_sync::seal::is_sealed(line.as_bytes()),
+                "unsealed log line in {}",
+                p.display()
+            );
+        }
+    } else if name == "team.json" || name == "invites.json" {
+        assert!(
+            paprika_sync::seal::is_sealed(&raw),
+            "unsealed file {}",
+            p.display()
+        );
+    }
+    for needle in forbidden {
+        assert!(
+            !text.contains(needle),
+            "plain text {needle:?} in {}",
+            p.display()
+        );
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_data_key_keeps_the_team_folder_encrypted() {
     let dir = tempfile::tempdir().unwrap();
@@ -528,13 +558,7 @@ async fn a_data_key_keeps_the_team_folder_encrypted() {
         );
     }
     for p in &files {
-        let raw = std::fs::read(p).unwrap();
-        let text = String::from_utf8_lossy(&raw);
-        assert!(
-            !text.contains("igiloso") && !text.contains("Ana"),
-            "plain text in {}",
-            p.display()
-        );
+        assert_sealed_file(p, &["Estúdio Sigiloso", "texto sigiloso", "\"Ana\""]);
     }
 
     let (a, _ea) = start_keyed(dir.path(), "Ana", keys.clone()).await;
@@ -638,12 +662,7 @@ async fn a_data_key_seals_a_plain_team_folder_on_start() {
         if !(name.ends_with(".log") || name == "team.json" || name == "invites.json") {
             continue;
         }
-        let text = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).to_string();
-        assert!(
-            !text.contains("ntigo") && !text.contains("Ana"),
-            "plain text in {}",
-            p.display()
-        );
+        assert_sealed_file(&p, &["Estúdio Antigo", "texto antigo", "\"Ana\""]);
     }
     let (a, _ea) = start_keyed(dir.path(), "Ana", sealed).await;
     assert_eq!(text(&a), "texto antigo");
