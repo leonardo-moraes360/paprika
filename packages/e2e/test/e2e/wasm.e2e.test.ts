@@ -1077,3 +1077,30 @@ describe.skipIf(!wasmBuilt)("E2E: bordas pontilhadas e tracejadas com raio batem
     expect(fx.errors.filter((e) => !/WebSocket|adapters/i.test(e))).toEqual([]);
   });
 });
+
+describe.skipIf(!wasmBuilt)("E2E: texto no WASM mantém a linha de base do DOM com zoom (PAP-A-202)", () => {
+  const fx = useFixtureServer("demo.paprika.json", { consoleErrors: true });
+
+  it.each([0, 1, 2, 3])("demo: DOM e WASM ficam iguais depois de %i aumentos de zoom", async (zoomIns) => {
+    const open = async (renderer: Renderer) => {
+      await fx.page.goto(`${await workspaceCanvasUrl(fx.url)}?renderer=${renderer}`);
+      await fx.page.waitForSelector('[data-paprika-id="login"]');
+      if (renderer !== "dom") {
+        await fx.page.waitForFunction(() => document.querySelector<HTMLElement>('[data-testid="canvas-world"]')?.dataset.wasmActive === "1");
+      }
+      await fx.page.waitForTimeout(300);
+      for (let i = 0; i < zoomIns; i++) await fx.page.getByRole("button", { name: "Aumentar zoom" }).click();
+      await fx.page.waitForTimeout(300);
+      return viewportShot(fx.page);
+    };
+    const dom = await open("dom");
+    const wasm = await open("cpu");
+    expect(["cpu", "webgpu"]).toContain(await layerAttr(fx.page, "data-backend"));
+    if (shots) {
+      await writeFile(join(shots, `demo-${zoomIns}-dom.png`), dom);
+      await writeFile(join(shots, `demo-${zoomIns}-wasm.png`), wasm);
+    }
+    expect(await diffRatio(fx.page, dom, wasm, 40, 1)).toBeLessThan(0.002);
+    expect(fx.errors.filter((e) => !/WebSocket|adapters/i.test(e))).toEqual([]);
+  });
+});

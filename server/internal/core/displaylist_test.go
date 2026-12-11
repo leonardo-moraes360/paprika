@@ -131,6 +131,45 @@ func TestTextGlyphRunRoundsOnTheDeviceGrid(t *testing.T) {
 	}
 }
 
+func TestDisplayListGeometricTextMatchesChromium(t *testing.T) {
+	firstBaseline := func(text string, fontSize, lineHeight, boxY, scale float64) []float64 {
+		n := jsonv.NewObject("type", "text", "id", "t1", "text", text, "fontSize", fontSize, "lineHeight", lineHeight, "color", "#000000")
+		r, err := ApplyOps(CreateDocument("t", "doc1"), []any{jsonv.NewObject("op", "create", "node", n)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := BuildDisplayList(r.Doc, map[string]LayoutBox{"t1": {X: 0, Y: boxY, Width: 200, Height: 120}}, "", DisplayListOptions{DeviceScale: scale, GeometricText: true})
+		parts := strings.Split(l.Texts, "|")
+		var out []float64
+		for _, p := range parts[1:] {
+			f, err := strconv.ParseFloat(strings.Split(p, " ")[0], 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, f)
+		}
+		return out
+	}
+	for _, scale := range []float64{1, 2} {
+		if got := firstBaseline("Hi", 14, 1.4, 0, scale); len(got) != 1 || got[0] != 14 {
+			t.Fatalf("scale %v: got %v, want [14]", scale, got)
+		}
+	}
+	if got := firstBaseline("Hi", 14, 1.4, 503.171875, 1); len(got) != 1 || got[0] != 517-503.171875 {
+		t.Fatalf("fractional boxY: got %v, want [%v]", got, 517-503.171875)
+	}
+	got := firstBaseline("A\nB\nC", 16, 1.7, 200.4, 1)
+	want := []float64{219, 247, 274}
+	if len(got) != len(want) {
+		t.Fatalf("multi-line: got %v, want %v", got, want)
+	}
+	for i, w := range want {
+		if math.Round((200.4+got[i])*1e4)/1e4 != w {
+			t.Fatalf("line %d: boxY+baseline = %v, want %v", i, 200.4+got[i], w)
+		}
+	}
+}
+
 func TestDisplayListSnapsBoxesAndBorders(t *testing.T) {
 	n := jsonv.NewObject("type", "rect", "id", "r", "x", 10.4, "y", 3.6, "width", 20.3, "height", 10.0, "fill", "#ff0000", "stroke", jsonv.NewObject("color", "#000", "width", 0.5))
 	r, err := ApplyOps(CreateDocument("t", "doc1"), []any{jsonv.NewObject("op", "create", "node", n)})

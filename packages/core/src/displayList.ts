@@ -292,6 +292,8 @@ export interface DisplayListOptions {
   hidden?: ReadonlySet<string>;
   blur?: boolean;
   deviceScale?: number;
+  /** Match a DOM canvas whose world sets `text-rendering: geometricPrecision` under CSS `transform: scale(...)`. */
+  geometricText?: boolean;
 }
 
 const boxPainted = (n: Node): boolean => ("fill" in n && n.fill !== undefined) || ("stroke" in n && !!n.stroke) || ("shadow" in n && n.shadow !== undefined);
@@ -528,10 +530,17 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
       case "text":
         if (onWasm) {
           if (boxPainted(n)) paintShape(KIND.rect, n as unknown as Shape, pb, o);
-          const run = textGlyphRun(doc, n, b.w, scale);
+          const geometric = !!opts.geometricText;
+          const run = textGlyphRun(doc, n, b.w, scale, geometric);
           const color = solidColor(doc, n.color, modeOf(doc, n));
           if (run && run.lines.length > 0 && color && color[3] > 0) {
-            texts.push(`${run.weight} ${run.fontSize}|${run.lines.map((l) => [l.baseline, ...l.glyphs].join(" ")).join("|")}`);
+            // Blink snaps each line baseline to an integer CSS pixel before the world `transform: scale(zoom)`.
+            const baselineOf = (y: number) => {
+              if (!geometric) return y;
+              const snapped = n.rotation ? Math.round(y) : Math.round(b.y + y) - b.y;
+              return Math.round(snapped * 1e6) / 1e6;
+            };
+            texts.push(`${run.weight} ${run.fontSize}|${run.lines.map((l) => [baselineOf(l.baseline), ...l.glyphs].join(" ")).join("|")}`);
             out.push(KIND.text, b.x, b.y, b.w, b.h, texts.length - 1, n.rotation, o, ...color, ...new Array<number>(DISPLAY_STRIDE - 12).fill(0));
           }
           outlineItem(n as unknown as Shape, pb, o);

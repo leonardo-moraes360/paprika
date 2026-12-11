@@ -7,6 +7,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 ## Unreleased
 
 - **Dotted and rounded dashed borders match Chrome in WASM** (PAP-A-201): dotted borders up to 3 CSS px paint as centered squares per side and from 4 CSS px as round dots, and rounded dashed borders use Chrome's dash lengths aligned to the top-left straight edge (`wasm-strokes` DOM × WASM diff drops from 0.35–1.06 % to ≤ 0.20 % across four zoom levels).
+- **WASM text baselines match the DOM at fractional zoom** (PAP-A-202): the canvas WASM layer now computes Inter baselines with Chromium's `text-rendering: geometricPrecision` CSS-pixel metrics (`content - ceil(descent)`) and rounds each line baseline in local CSS pixels before applying the camera zoom transform. On `demo` at 148 % zoom, DOM × WASM diff dropped from 0.66 % (up to 2 device px vertical drift on 14 px lines) to 0.09 %.
 
 ## 1.0.0 - 2026-12-11
 
