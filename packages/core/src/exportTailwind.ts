@@ -1,5 +1,5 @@
 import { paintRootId, type Document, type Node } from "./schema.js";
-import { cssToString, tokenStylesheet, type CSS } from "./style.js";
+import { cssToString, safeStyleCSS, tokenStylesheet, type CSS } from "./style.js";
 import {
   componentName,
   escapeHtml,
@@ -298,7 +298,7 @@ function bodyClasses(bounds: Bounds, background: string, fluid: { min: number; m
 
 export function renderTailwindHTML(doc: Document, opts: RenderOptions = {}): { html: string; bounds: Bounds } {
   const p = exportParts(doc, opts, tailwindClassAttr);
-  const tokens = p.vars ? `\n<style>${tokenStylesheet(doc)}</style>` : "";
+  const tokens = p.vars ? `\n<style>${safeStyleCSS(tokenStylesheet(doc))}</style>` : "";
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(doc.name)}</title>
 <script src="${TAILWIND_CDN}"></script>${tokens}

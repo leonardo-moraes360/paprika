@@ -21,6 +21,7 @@ import (
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/paprikaoss/paprika/server/internal/core"
@@ -226,18 +227,34 @@ func (c *Chrome) ensure() (context.Context, error) {
 	if path == "" {
 		return nil, fmt.Errorf("screenshot unavailable: Chromium not found. Install it with '%s' or set PAPRIKA_CHROMIUM", chromiumInstallCommand)
 	}
-	opts := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.ExecPath(path),
-		chromedp.Flag("headless", true),
-		chromedp.Flag("hide-scrollbars", true),
-		chromedp.Flag("font-render-hinting", "none"),
-		chromedp.NoSandbox,
-	)
-	alloc, allocStop := chromedp.NewExecAllocator(context.Background(), opts...)
-	browser, stop := chromedp.NewContext(alloc)
-	if err := chromedp.Do(browser); err != nil {
-		stop()
-		allocStop()
+	startBrowser := func(noSandbox bool) (context.Context, context.CancelFunc, context.CancelFunc, error) {
+		opts := append(chromedp.DefaultExecAllocatorOptions[:],
+			chromedp.ExecPath(path),
+			chromedp.Flag("headless", true),
+			chromedp.Flag("hide-scrollbars", true),
+			chromedp.Flag("font-render-hinting", "none"),
+		)
+		if noSandbox {
+			opts = append(opts, chromedp.NoSandbox)
+		}
+		alloc, allocStop := chromedp.NewExecAllocator(context.Background(), opts...)
+		browser, stop := chromedp.NewContext(alloc)
+		if err := chromedp.Do(browser); err != nil {
+			stop()
+			allocStop()
+			return nil, nil, nil, err
+		}
+		return browser, stop, allocStop, nil
+	}
+	wantNoSandbox := os.Getenv("PAPRIKA_CHROMIUM_NO_SANDBOX") == "1" || os.Getenv("PAPRIKA_INSTALL") == "docker" || os.Geteuid() == 0
+	browser, stop, allocStop, err := startBrowser(wantNoSandbox)
+	if err != nil && !wantNoSandbox {
+		if c.Log != nil {
+			c.Log("chromium sandboxed start failed; retrying with --no-sandbox: " + err.Error())
+		}
+		browser, stop, allocStop, err = startBrowser(true)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("screenshot unavailable: failed to start %s: %w. Install Chromium with '%s' or set PAPRIKA_CHROMIUM", path, err, chromiumInstallCommand)
 	}
 	c.allocStop, c.browser, c.stop = allocStop, browser, stop
@@ -301,7 +318,7 @@ func (c *Chrome) ScreenshotScaled(ctx context.Context, doc *core.Document, rootI
 	if err != nil {
 		return nil, 0, 0, 0, err
 	}
-	tab, cancel := chromedp.NewContext(browser)
+	tab, cancel := chromedp.NewContext(browser, chromedp.WithNewBrowserContext())
 	defer cancel()
 	tab, cancelTimeout := context.WithTimeout(tab, 15*time.Second)
 	defer cancelTimeout()
@@ -364,8 +381,50 @@ func applyScale(width, height, scale float64) chromedp.Action[chromedp.Void] {
 	)
 }
 
+func blockExternalNetwork(allowOrigins ...string) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		if _, err := cdp.Call(ctx, t, network.Enable, network.EnableParams{}); err != nil {
+			return err
+		}
+		patterns := make([]*network.BlockPattern, 0, len(allowOrigins)*2+10)
+		for _, orig := range allowOrigins {
+			orig = strings.TrimRight(orig, "/")
+			if orig == "" {
+				continue
+			}
+			patterns = append(patterns, &network.BlockPattern{URLPattern: orig + "/*", Block: false})
+			if strings.HasPrefix(orig, "http://") {
+				patterns = append(patterns, &network.BlockPattern{URLPattern: "ws://" + strings.TrimPrefix(orig, "http://") + "/*", Block: false})
+			} else if strings.HasPrefix(orig, "https://") {
+				patterns = append(patterns, &network.BlockPattern{URLPattern: "wss://" + strings.TrimPrefix(orig, "https://") + "/*", Block: false})
+			}
+		}
+		for _, pat := range []string{
+			"http://*:*/*", "http://*/*",
+			"https://*:*/*", "https://*/*",
+			"ws://*:*/*", "ws://*/*",
+			"wss://*:*/*", "wss://*/*",
+			"ftp://*:*/*", "ftp://*/*",
+			"file://*",
+		} {
+			patterns = append(patterns, &network.BlockPattern{URLPattern: pat, Block: true})
+		}
+		_, err := cdp.Call(ctx, t, network.SetBlockedURLs, network.SetBlockedURLsParams{URLPatterns: patterns})
+		return err
+	})
+}
+
+func disablePageScripts() chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		_, err := cdp.Call(ctx, t, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+		return err
+	})
+}
+
 func loadHTML(html string, width, height float64, transparent bool) chromedp.Action[chromedp.Void] {
 	return chromedp.Steps(
+		disablePageScripts(),
+		blockExternalNetwork(),
 		chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 			_, err := cdp.Call(ctx, t, emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{Width: int64(width), Height: int64(height), DeviceScaleFactor: 1})
 			return err
@@ -526,7 +585,7 @@ func (c *Chrome) ComputedHTML(ctx context.Context, html string) (string, error) 
 	if err != nil {
 		return "", fmt.Errorf("computed styles need Chromium. %w", err)
 	}
-	tab, cancel := chromedp.NewContext(browser)
+	tab, cancel := chromedp.NewContext(browser, chromedp.WithNewBrowserContext())
 	defer cancel()
 	tab, cancelTimeout := context.WithTimeout(tab, 15*time.Second)
 	defer cancelTimeout()
@@ -538,6 +597,8 @@ func (c *Chrome) ComputedHTML(ctx context.Context, html string) (string, error) 
 		}
 	}()
 	err = chromedp.Do(tab,
+		disablePageScripts(),
+		blockExternalNetwork(),
 		chromedp.Navigate("about:blank"),
 		chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 			tree, err := cdp.Call(ctx, t, page.GetFrameTree, cdp.Empty{})

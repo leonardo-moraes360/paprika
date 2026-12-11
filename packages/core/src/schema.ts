@@ -29,7 +29,7 @@ export const Gradient = z.object({
 const HREF_MSG = "href must be a relative URL, #hash, http(s), mailto: or tel:";
 
 export function safeHref(v: string): boolean {
-  if (!v || /[\s<>"']/.test(v)) return false;
+  if (!v || /[\x00-\x1f\x7f\s<>"']/.test(v)) return false;
   if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return /^(https?:|mailto:|tel:)/i.test(v);
   return true;
 }
@@ -388,7 +388,7 @@ const TextFontFamily = z
 const hrefValue = z
   .string()
   .max(2000)
-  .refine((v) => /^(https?:\/\/|mailto:|[#/])/.test(v) && !/[\s<>"']/.test(v), "href must be http(s), mailto, or a path starting with / or #");
+  .refine((v) => /^(https?:\/\/|mailto:|[#/])/.test(v) && !/[\x00-\x1f\x7f\s<>"']/.test(v), "href must be http(s), mailto, or a path starting with / or #");
 
 export const TextRun = z.object({
   start: z.number().int().min(0),

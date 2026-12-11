@@ -366,14 +366,26 @@ func (r *serverRun) startFederation(addr string, encrypted bool) error {
 	return nil
 }
 
+func (r *serverRun) unlockedStore() *server.Store {
+	r.keyMu.Lock()
+	s := r.store
+	srv := r.http
+	r.keyMu.Unlock()
+	if s == nil {
+		return nil
+	}
+	if r.login != nil && (srv == nil || srv.LoginState() != server.StateUnlocked) {
+		return nil
+	}
+	return s
+}
+
 // federationSource reads the open store; it answers as locked while the database is locked, federation is locked off
 // or the consent is not current, so paprika federation off stops everything at once.
 func (r *serverRun) federationSource() *server.FederationSource {
 	return &server.FederationSource{
 		DB: func() *sql.DB {
-			r.keyMu.Lock()
-			s := r.store
-			r.keyMu.Unlock()
+			s := r.unlockedStore()
 			if s == nil || federationLocked() {
 				return nil
 			}

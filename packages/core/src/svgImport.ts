@@ -444,10 +444,16 @@ interface SvgFont {
   spacing?: number;
 }
 
+const SVG_MAX_USES = 2000;
+const SVG_MAX_NODES = 10_000;
+
 interface SvgState {
   ids: Map<string, MarkupElement>;
   stack: string[];
   warn: (w: string) => void;
+  uses: number;
+  produced: number;
+  err: string | null;
 }
 
 const FONT0: SvgFont = { size: 16, anchor: "start" };
@@ -603,6 +609,11 @@ function useTarget(el: MarkupElement, state: SvgState): MarkupElement | undefine
     state.warn(`<use> cycle on "#${id}" skipped`);
     return undefined;
   }
+  state.uses++;
+  if (state.uses > SVG_MAX_USES) {
+    state.err = `SVG <use> expansion limit exceeded (max ${SVG_MAX_USES})`;
+    return undefined;
+  }
   state.stack.push(id);
   return target;
 }
@@ -673,7 +684,16 @@ function rootMatrix(svg: MarkupElement): Matrix {
 function convert(el: MarkupElement, m: Matrix, paint: Paint, font: SvgFont, state: SvgState): NodeInput[] {
   const warn = state.warn;
   const out: NodeInput[] = [];
+  const push = (...items: NodeInput[]) => {
+    state.produced += items.length;
+    if (state.produced > SVG_MAX_NODES) {
+      state.err = `SVG node limit exceeded (max ${SVG_MAX_NODES})`;
+      return;
+    }
+    out.push(...items);
+  };
   for (const c of elements(el)) {
+    if (state.err) return out;
     if (SKIP.has(c.tag)) {
       if (c.tag === "style") warn("CSS in <style> is not applied; use attributes or style=\"\" on the elements");
       continue;
@@ -684,31 +704,31 @@ function convert(el: MarkupElement, m: Matrix, paint: Paint, font: SvgFont, stat
     const cp = paintOf(c, paint, warn);
     const cf = fontOf(c, font);
     if (c.tag === "use") {
-      out.push(...expandUse(c, m, paint, font, state));
+      push(...expandUse(c, m, paint, font, state));
       continue;
     }
     if (CONTAINERS.has(c.tag)) {
       const kids = convert(c, c.tag === "svg" ? multiply(cm, [1, 0, 0, 1, num(c.attrs.get("x")), num(c.attrs.get("y"))]) : cm, cp, cf, state);
-      if (!kids.length) continue;
+      if (state.err || !kids.length) continue;
       const opacity = opacityOf(c);
       const name = nameOf(c);
       if (kids.length === 1 && opacity === 1 && !name) {
-        out.push(kids[0]!);
+        push(kids[0]!);
         continue;
       }
       const g: NodeInput = { type: "group", children: kids };
       if (name) g.name = name;
       if (opacity !== 1) g.opacity = round4(opacity);
-      out.push(g);
+      push(g);
       continue;
     }
     if (SHAPES.has(c.tag)) {
       const n = shapeNode(c, cm, cp, warn);
-      if (n) out.push(n);
+      if (n) push(n);
       continue;
     }
     if (c.tag === "text") {
-      out.push(...textNodes(c, cm, paint, font, warn));
+      push(...textNodes(c, cm, paint, font, warn));
       continue;
     }
     warn(`<${c.tag}> is not imported`);
@@ -738,8 +758,9 @@ export function importSVG(src: string | MarkupElement, opts: { x?: number; y?: n
   const paint = paintOf(svg, INHERIT_DEFAULT, warn);
   const ids = new Map<string, MarkupElement>();
   indexIds(svg, ids);
-  const state: SvgState = { ids, stack: [], warn };
+  const state: SvgState = { ids, stack: [], warn, uses: 0, produced: 0, err: null };
   let nodes = convert(svg, m, paint, fontOf(svg, FONT0), state);
+  if (state.err) throw new Error(state.err);
   offset(nodes, opts.x ?? 0, opts.y ?? 0);
   if (!nodes.length) return { nodes: [], warnings: warnings.length ? warnings : ["the SVG has no shapes to import"] };
   const name = (opts.name ?? nameOf(svg)) || "SVG";

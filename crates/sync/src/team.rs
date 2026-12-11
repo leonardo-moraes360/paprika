@@ -459,7 +459,12 @@ impl<'a> Authority<'a> {
         for ev in events {
             match ev {
                 Event::Rotate(x) => {
-                    if a.ended.contains_key(&x.old) || a.chain.iter().any(|(k, _)| *k == x.new) {
+                    if x.old == x.new
+                        || a.ended.contains_key(&x.old)
+                        || a.ended.contains_key(&x.new)
+                        || a.inherited.contains_key(&x.new)
+                        || a.chain.iter().any(|(k, _)| *k == x.new)
+                    {
                         continue;
                     }
                     if a.founder() == x.old {
@@ -670,8 +675,14 @@ impl TeamFile {
             r.roles.insert(k, role);
             let mut steps: Vec<(Role, Upto)> = Vec::new();
             let mut lineage = vec![ks.clone()];
-            while let Some(prev) = auth.inherited.get(lineage.last().unwrap()) {
+            let mut seen = HashSet::from([ks.as_str()]);
+            let mut cur = ks.as_str();
+            while let Some(prev) = auth.inherited.get(cur) {
+                if !seen.insert(prev.as_str()) {
+                    break;
+                }
                 lineage.push(prev.clone());
+                cur = prev.as_str();
             }
             let mut base = e.role.unwrap_or(Role::Editor);
             if let Some(origin) = lineage.last()
@@ -1452,5 +1463,40 @@ mod tests {
             (l.team, l.name, l.addr, l.secret, l.expires)
         );
         assert!(InviteLink::parse("https://example.com").is_err());
+    }
+
+    #[test]
+    fn cyclic_and_self_key_rotations_do_not_hang_roster() {
+        let (ana, bruno, bruno2) = (key(1), key(2), key(3));
+        let mut t = TeamFile::create(&ana, "Estúdio", "Ana");
+        t.add(&ana, &bruno.public(), "Bruno", Role::Viewer).unwrap();
+        // Valid rotation bruno -> bruno2
+        t.rotate(&bruno, &bruno2, Upto::new()).unwrap();
+        // Malicious cycle bruno2 -> bruno (signed validly by both keys)
+        let make_rot = |old_sk: &SecretKey, new_sk: &SecretKey, at: u64| {
+            let old = old_sk.public().to_string();
+            let new = new_sk.public().to_string();
+            let upto = Upto::new();
+            let msg = rotation_bytes(&t.id, &old, &new, at, &upto);
+            Rotation {
+                old,
+                new,
+                at,
+                upto,
+                sig_old: hex::encode(old_sk.sign(&msg).to_bytes()),
+                sig_new: hex::encode(new_sk.sign(&msg).to_bytes()),
+            }
+        };
+        let back = make_rot(&bruno2, &bruno, t.stamp());
+        assert!(back.verifies(&t.id));
+        t.rotations.push(back);
+        let self_rot = make_rot(&bruno2, &bruno2, t.stamp());
+        assert!(!self_rot.verifies(&t.id));
+        t.rotations.push(self_rot);
+
+        let r = t.roster();
+        assert!(r.members.contains_key(&bruno2.public()));
+        assert!(!r.members.contains_key(&bruno.public()));
+        assert_eq!(r.role(&bruno2.public()), Some(Role::Viewer));
     }
 }

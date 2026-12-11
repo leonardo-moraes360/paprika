@@ -394,7 +394,7 @@ func buildExportParts(doc *Document, opts RenderOptions, emit styleEmitter) (exp
 			if g := nodeGradient(page); g != nil {
 				bg = gradientCSS(doc, g, page.Str("mode"), opts.CSSVariables)
 			} else if f, ok := page.Get("fill"); ok && f != "" {
-				bg = jsString(ResolveValue(doc, f, page.Str("mode")))
+				bg = cssVarValue(jsString(ResolveValue(doc, f, page.Str("mode"))))
 			}
 		}
 	}
@@ -527,11 +527,11 @@ func RenderHTML(doc *Document, opts RenderOptions) (string, Bounds, error) {
 	}
 	sheet := ""
 	if p.vars {
-		sheet = TokenStylesheet(doc)
+		sheet = SafeStyleCSS(TokenStylesheet(doc))
 	}
 	html := "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>" + EscapeHTML(doc.Str("name")) + "</title>\n" +
 		"<style>html,body{margin:0;padding:0}body{position:relative;" + BodySizeCSS(p.bounds, p.fluid, p.autoW, p.autoH) +
-		";background:" + EscapeHTML(p.background) + ";font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}" + sheet + "</style>\n" +
+		";background:" + SafeStyleCSS(EscapeHTML(p.background)) + ";font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}" + sheet + "</style>\n" +
 		"</head><body" + p.bodyMode + ">" + p.body + "</body></html>"
 	return html, p.bounds, nil
 }

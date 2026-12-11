@@ -18,11 +18,11 @@ var (
 	reFontForbidden  = regexp.MustCompile(`[;{}<>()]`)
 	reImageSrc       = regexp.MustCompile(`^(https?:|data:image/)`)
 	reAssetRef       = regexp.MustCompile(`^\$[A-Za-z0-9_.-]+$`)
-	reHrefSpace      = regexp.MustCompile(`[\s<>"']`)
+	reHrefSpace      = regexp.MustCompile("[\x00-\x1f\x7f\\s<>\"']")
 	reHrefScheme     = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*:`)
 	reHrefSafe       = regexp.MustCompile(`(?i)^(https?:|mailto:|tel:)`)
 	reHrefOK         = regexp.MustCompile(`^(https?://|mailto:|[#/])`)
-	reHrefBad        = regexp.MustCompile(`[\s<>"']`)
+	reHrefBad        = regexp.MustCompile("[\x00-\x1f\x7f\\s<>\"']")
 )
 
 func hrefSchema() z.Schema {

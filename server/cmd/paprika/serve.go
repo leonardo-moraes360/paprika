@@ -166,10 +166,13 @@ func (r *serverRun) startUI() error {
 	if r.backup != nil {
 		opts.Backup = r.backup
 	}
-	r.http, err = server.StartHTTP(r.store, opts)
+	srv, err := server.StartHTTP(r.store, opts)
 	if err != nil {
 		return err
 	}
+	r.keyMu.Lock()
+	r.http = srv
+	r.keyMu.Unlock()
 	logf(accessLine(r.token, r.host, r.teamHTTP != nil))
 	if r.login != nil {
 		line := loginLine(r.login.KeysPath, r.login.VaultKey != nil)

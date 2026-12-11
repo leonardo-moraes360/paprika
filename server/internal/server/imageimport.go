@@ -21,6 +21,7 @@ const (
 	MaxImportImageBytes = 3_500_000
 	ImportDirsEnv       = "PAPRIKA_IMPORT_DIRS"
 	maxImageSide        = 65535
+	maxImagePixels      = 64_000_000
 )
 
 type rasterInfo struct {
@@ -253,6 +254,9 @@ func sniffRaster(data []byte) (rasterInfo, error) {
 	}
 	if info.width < 1 || info.height < 1 || info.width > maxImageSide || info.height > maxImageSide {
 		return info, fmt.Errorf("invalid image size %dx%d", info.width, info.height)
+	}
+	if uint64(info.width)*uint64(info.height) > maxImagePixels {
+		return info, fmt.Errorf("image size %dx%d exceeds the maximum %d pixels", info.width, info.height, maxImagePixels)
 	}
 	return info, nil
 }

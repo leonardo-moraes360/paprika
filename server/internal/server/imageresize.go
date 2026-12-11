@@ -54,6 +54,9 @@ func resolveResizeTarget(preset any) (int, int, error) {
 		if w > maxImageSide || h > maxImageSide {
 			return 0, 0, fmt.Errorf("preset size %dx%d exceeds the maximum side %d", w, h, maxImageSide)
 		}
+		if uint64(w)*uint64(h) > maxImagePixels {
+			return 0, 0, fmt.Errorf("preset size %dx%d exceeds the maximum %d pixels", w, h, maxImagePixels)
+		}
 		return w, h, nil
 	default:
 		return 0, 0, fmt.Errorf("preset is required: qhd, hd, 2k, 4k or {width,height}")
@@ -166,21 +169,18 @@ func fitResize(src image.Image, tw, th int, fit string) *image.NRGBA {
 		xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, sb, xdraw.Over, nil)
 		return dst
 	case "cover":
-		scale := math.Max(float64(tw)/float64(sw), float64(th)/float64(sh))
-		rw := int(math.Round(float64(sw) * scale))
-		rh := int(math.Round(float64(sh) * scale))
-		if rw < 1 {
-			rw = 1
+		var srcRect image.Rectangle
+		if float64(sw)/float64(sh) > float64(tw)/float64(th) {
+			cw := max(1, min(sw, int(math.Round(float64(sh)*float64(tw)/float64(th)))))
+			cx := sb.Min.X + (sw-cw)/2
+			srcRect = image.Rect(cx, sb.Min.Y, cx+cw, sb.Max.Y)
+		} else {
+			ch := max(1, min(sh, int(math.Round(float64(sw)*float64(th)/float64(tw)))))
+			cy := sb.Min.Y + (sh-ch)/2
+			srcRect = image.Rect(sb.Min.X, cy, sb.Max.X, cy+ch)
 		}
-		if rh < 1 {
-			rh = 1
-		}
-		tmp := image.NewNRGBA(image.Rect(0, 0, rw, rh))
-		xdraw.CatmullRom.Scale(tmp, tmp.Bounds(), src, sb, xdraw.Over, nil)
 		dst := image.NewNRGBA(image.Rect(0, 0, tw, th))
-		ox := (rw - tw) / 2
-		oy := (rh - th) / 2
-		xdraw.Draw(dst, dst.Bounds(), tmp, image.Pt(ox, oy), xdraw.Src)
+		xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, srcRect, xdraw.Over, nil)
 		return dst
 	default:
 		scale := math.Min(float64(tw)/float64(sw), float64(th)/float64(sh))

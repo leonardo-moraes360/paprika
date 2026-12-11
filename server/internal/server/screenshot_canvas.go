@@ -106,7 +106,7 @@ func (c *Chrome) ScreenshotWASM(ctx context.Context, workspaceID string, doc *co
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	tab, cancel := chromedp.NewContext(browser)
+	tab, cancel := chromedp.NewContext(browser, chromedp.WithNewBrowserContext())
 	defer cancel()
 	tab, cancelTimeout := context.WithTimeout(tab, 60*time.Second)
 	defer cancelTimeout()
@@ -128,6 +128,7 @@ func (c *Chrome) ScreenshotWASM(ctx context.Context, workspaceID string, doc *co
 		})
 	}
 	err = chromedp.Do(tab,
+		blockExternalNetwork(base),
 		metrics(1280, 800, 1),
 		chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
 			if !transparent {

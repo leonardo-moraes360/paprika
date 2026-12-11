@@ -64,7 +64,7 @@ const themed = () =>
   applyOps(base(), [
     { op: "set_tokens", tokens: { bg: "#ffffff", fg: "#1e2336", "brand.main": "#c43d27", accent: "$brand.main", size: 16, "10": "#000" } },
     { op: "set_tokens", mode: "dark", tokens: { bg: "#14161f", fg: "#f2f2f2", only: "rgba(0,0,0,.5)", size: 18 } },
-    { op: "set_tokens", mode: "odd", tokens: { fg: "a;b}<\\/style>" } },
+    { op: "set_tokens", mode: "odd", tokens: { fg: "#777777", raw: "a;b}<\\/style>" } },
     ...["light", "dark"].map((m, i) => ({
       op: "create",
       node: {

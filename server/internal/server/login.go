@@ -154,6 +154,25 @@ type login struct {
 	argon2    chan struct{}
 	desktop   *desktop
 	docker    bool
+	wsHub     atomic.Pointer[wsHub]
+}
+
+func (l *login) closeAllWS() {
+	if h := l.wsHub.Load(); h != nil {
+		h.closeAll()
+	}
+}
+
+func (l *login) closeSessionWS(key [32]byte) {
+	if h := l.wsHub.Load(); h != nil {
+		h.closeSession(key)
+	}
+}
+
+func (l *login) closeOtherWS(keep [32]byte, hasKeep bool) {
+	if h := l.wsHub.Load(); h != nil {
+		h.closeOtherSessions(keep, hasKeep)
+	}
 }
 
 func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(string)) *login {
@@ -277,6 +296,7 @@ func (l *login) sessionOKLocked(r *http.Request) bool {
 	now := l.now()
 	if now.Sub(s.lastSeen) > sessionIdle || now.Sub(s.created) > sessionMax {
 		delete(l.sessions, key)
+		go l.closeSessionWS(key)
 		return false
 	}
 	s.lastSeen = now
@@ -897,6 +917,7 @@ func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
 	}
 	l.ks = ks
 	clear(l.sessions)
+	l.closeAllWS()
 	if wasLocked {
 		l.unlocked()
 	}
@@ -950,10 +971,14 @@ func (l *login) handleLogout(c *gin.Context) {
 		return
 	}
 	l.mu.Lock()
-	if key, ok := l.sessionKey(c.Request); ok {
+	key, hadSession := l.sessionKey(c.Request)
+	if hadSession {
 		delete(l.sessions, key)
 	}
 	l.mu.Unlock()
+	if hadSession {
+		l.closeSessionWS(key)
+	}
 	clearCookie(c.Writer, SessionCookie)
 	send(c.Writer, http.StatusOK, jsonv.NewObject("ok", true), "")
 }
@@ -984,6 +1009,7 @@ func (l *login) handleLock(c *gin.Context) {
 	l.totpDraft = nil
 	clear(l.sessions)
 	l.mu.Unlock()
+	l.closeAllWS()
 	clearCookie(c.Writer, SessionCookie)
 	l.logf("login: travado a pedido do dono (de " + remoteHost(c.Request) + ")")
 	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateLocked), "")
@@ -1052,7 +1078,9 @@ func (l *login) handlePassword(c *gin.Context) {
 		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
 		return
 	}
+	keep, hasKeep := l.sessionKey(c.Request)
 	l.dropOtherSessions(c.Request)
+	l.closeOtherWS(keep, hasKeep)
 	l.logf("login: senha trocada (de " + remoteHost(c.Request) + "); as outras sessões foram encerradas")
 	send(c.Writer, http.StatusOK, jsonv.NewObject("ok", true), "")
 }

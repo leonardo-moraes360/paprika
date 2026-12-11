@@ -60,9 +60,17 @@ func viewOf(doc *core.Document) *view {
 	if v.modes == nil {
 		v.modes = jsonv.NewObject()
 	}
-	var walk func(ids []string, parent string)
-	walk = func(ids []string, parent string) {
+	seen := map[string]bool{}
+	var walk func(ids []string, parent string, depth int)
+	walk = func(ids []string, parent string, depth int) {
+		if depth > core.MaxNesting {
+			return
+		}
 		for _, id := range ids {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
 			n := core.GetNode(doc, id)
 			if n == nil {
 				continue
@@ -76,11 +84,11 @@ func viewOf(doc *core.Document) *view {
 			v.children[parent] = append(v.children[parent], id)
 			v.order = append(v.order, id)
 			if core.HasTreeChildren(n.Str("type")) && !core.IsInstance(n) {
-				walk(n.Strings("children"), id)
+				walk(n.Strings("children"), id, depth+1)
 			}
 		}
 	}
-	walk(doc.Strings("rootIds"), "")
+	walk(doc.Strings("rootIds"), "", 1)
 	return v
 }
 
@@ -102,7 +110,9 @@ func stateDoc(raw json.RawMessage) (*core.Document, error) {
 		o.Set("rootIds", []any{})
 	}
 	for _, id := range core.Nodes(o).Keys() {
-		core.Nodes(o).Obj(id).Set("id", id)
+		if n := core.Nodes(o).Obj(id); n != nil {
+			n.Set("id", id)
+		}
 	}
 	return o, nil
 }

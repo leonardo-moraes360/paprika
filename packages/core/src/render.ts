@@ -6,12 +6,14 @@ import {
   connectorAttrs,
   connectorLabelAttrs,
   cssToString,
+  cssValue,
   gradientCSS,
   modeOf,
   nodeGradient,
   nodeStyle,
   pathAttrs,
   resolveValue,
+  safeStyleCSS,
   shapeAttrs,
   textRunCSS,
   tokenStylesheet,
@@ -349,7 +351,7 @@ export function exportParts(doc: Document, opts: RenderOptions, emit: StyleEmitt
   }
   const fluid = aggregateFluid(fluidNodes);
   const pageGradient = page ? nodeGradient(page) : undefined;
-  const background = opts.background ?? (pageGradient ? gradientCSS(doc, pageGradient, page?.mode, vars) : page?.fill ? String(resolveValue(doc, page.fill, page.mode)) : "#ffffff");
+  const background = opts.background ?? (pageGradient ? gradientCSS(doc, pageGradient, page?.mode, vars) : page?.fill ? cssValue(String(resolveValue(doc, page.fill, page.mode))) : "#ffffff");
   const inherited = node && node.type !== "page" && !modeAttr(node) ? modeOf(doc, node) : page?.mode;
   const bodyMode = vars && inherited ? ` data-paprika-mode="${escapeHtml(inherited)}"` : "";
   return { body, bounds, background, bodyMode, vars, fluid, auto };
@@ -359,7 +361,7 @@ export function renderHTML(doc: Document, opts: RenderOptions = {}): { html: str
   const p = exportParts(doc, opts, htmlStyleAttr);
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(doc.name)}</title>
-<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${escapeHtml(p.background)};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${p.vars ? tokenStylesheet(doc) : ""}</style>
+<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${safeStyleCSS(escapeHtml(p.background))};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${p.vars ? safeStyleCSS(tokenStylesheet(doc)) : ""}</style>
 </head><body${p.bodyMode}>${p.body}</body></html>`;
   return { html, bounds: p.bounds };
 }

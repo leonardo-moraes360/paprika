@@ -76,11 +76,8 @@ func (l *login) setupLinkVisit(w http.ResponseWriter, r *http.Request) bool {
 		l.logf("login: primeira configuração reservada pelo link para o navegador em " + l.claim.from + " (vale " + setupWindow.String() + ")")
 	}
 	l.mu.Unlock()
-	q.Del(setupLinkParam)
-	out := *r.URL
-	out.RawQuery = q.Encode()
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, out.RequestURI(), http.StatusSeeOther)
+	http.Redirect(w, r, safeRedirectTarget(r.URL, setupLinkParam), http.StatusSeeOther)
 	return true
 }

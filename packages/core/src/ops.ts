@@ -1336,8 +1336,9 @@ export function createDocument(name = defaultUntitledName(), id = newId()): Docu
 export function parseDocument(input: unknown): DocumentT {
   const doc = Document.parse(input);
   const seen = new Set<string>();
-  const check = (ids: string[], parentId: string | null) => {
+  const check = (ids: string[], parentId: string | null, level: number) => {
     for (const id of ids) {
+      if (level > MAX_NESTING) throw new Error(`inconsistent document: "${id}" is nested ${level} levels deep; the limit is ${MAX_NESTING} levels`);
       const n = doc.nodes[id];
       if (!n) throw new Error(`inconsistent document: "${id}" is referenced but missing`);
       if (seen.has(id)) throw new Error(`inconsistent document: "${id}" appears more than once`);
@@ -1346,10 +1347,10 @@ export function parseDocument(input: unknown): DocumentT {
       if (n.type === "page" && parentId !== null) throw new Error(`inconsistent document: page "${id}" outside the top level`);
       if (n.type === "sprite_layer" && doc.nodes[parentId ?? ""]?.type !== "sprite") throw new Error(`inconsistent document: ${LAYER_IN_SPRITE} ("${id}")`);
       if (n.type === "sprite") for (const c of n.children) if (doc.nodes[c] && doc.nodes[c]!.type !== "sprite_layer") throw new Error(`inconsistent document: sprite "${id}" only takes sprite_layer children (got ${doc.nodes[c]!.type} "${c}")`);
-      check(treeChildren(n), id);
+      check(treeChildren(n), id, level + 1);
     }
   };
-  check(doc.rootIds, null);
+  check(doc.rootIds, null, 1);
   const rootTypes = new Set(doc.rootIds.map((id) => doc.nodes[id]!.type === "page"));
   if (rootTypes.size > 1) throw new Error("inconsistent document: with pages, every top-level node must be a page");
   const orphans = Object.keys(doc.nodes).filter((id) => !seen.has(id));

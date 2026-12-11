@@ -85,3 +85,31 @@ func TestDecodeRejects(t *testing.T) {
 		t.Fatal("IsAseprite")
 	}
 }
+
+func TestDecodeRejectsFrameCountAndCelBudgetBombs(t *testing.T) {
+	good := asetest.Encode(sample(), asetest.Options{})
+	manyFrames := bytes.Clone(good)
+	// Frames u16 is at offset 6..8 little-endian: set to 5000 (> maxFrames 4096)
+	manyFrames[6] = 0x88
+	manyFrames[7] = 0x13
+	if _, err := aseprite.Decode(manyFrames); err == nil || !strings.Contains(err.Error(), "too many frames") {
+		t.Fatalf("many frames: got %v", err)
+	}
+	// Aggregate cel budget (> 128 MiB across 3 frames of 4096x3072 RGBA = 48 MiB each -> 144 MiB)
+	bigPixels := make([]byte, 4096*3072*4)
+	bomb := &aseprite.File{
+		Width: 4096, Height: 3072, Depth: 32,
+		Layers: []aseprite.Layer{{Name: "l", Visible: true, Opacity: 255}},
+		Frames: []aseprite.Frame{
+			{Duration: 100, Cels: []aseprite.Cel{{W: 4096, H: 3072, Opacity: 255, Link: -1, Pixels: bigPixels}}},
+			{Duration: 100, Cels: []aseprite.Cel{{W: 4096, H: 3072, Opacity: 255, Link: -1, Pixels: bigPixels}}},
+			{Duration: 100, Cels: []aseprite.Cel{{W: 4096, H: 3072, Opacity: 255, Link: -1, Pixels: bigPixels}}},
+		},
+	}
+	encoded := asetest.Encode(bomb, asetest.Options{})
+	bigPixels = nil
+	bomb = nil
+	if _, err := aseprite.Decode(encoded); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("aggregate cel bomb: got %v", err)
+	}
+}

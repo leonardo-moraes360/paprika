@@ -141,7 +141,7 @@ func ExportSvelte(doc *Document, rootID string, cssVariables bool) (SvelteExport
 	}
 	return SvelteExport{
 		FileName: out.name + ".svelte",
-		Source:   out.body + "\n\n<style>\n" + strings.TrimRight(styles, "\n") + "\n</style>\n",
+		Source:   out.body + "\n\n<style>\n" + SafeStyleCSS(strings.TrimRight(styles, "\n")) + "\n</style>\n",
 	}, nil
 }
 
@@ -157,8 +157,8 @@ func RenderFrameworkHTML(doc *Document, opts RenderOptions) (string, Bounds, err
 	}
 	html := "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>" + EscapeHTML(doc.Str("name")) + "</title>\n" +
 		"<style>html,body{margin:0;padding:0}body{position:relative;" + BodySizeCSS(p.bounds, p.fluid, p.autoW, p.autoH) +
-		";background:" + EscapeHTML(p.background) +
-		";font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}" + strings.TrimRight(css, "\n") +
+		";background:" + SafeStyleCSS(EscapeHTML(p.background)) +
+		";font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}" + SafeStyleCSS(strings.TrimRight(css, "\n")) +
 		"</style>\n</head><body" + p.bodyMode + ">" + p.body + "</body></html>"
 	return html, p.bounds, nil
 }

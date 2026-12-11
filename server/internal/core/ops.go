@@ -1489,9 +1489,12 @@ func ParseDocument(input any) (*Document, error) {
 	}
 	doc := out.(*Document)
 	seen := map[string]bool{}
-	var check func(ids []string, parentID any) error
-	check = func(ids []string, parentID any) error {
+	var check func(ids []string, parentID any, level int) error
+	check = func(ids []string, parentID any, level int) error {
 		for _, id := range ids {
+			if level > MaxNesting {
+				return fmt.Errorf(`inconsistent document: "%s" is nested %d levels deep; the limit is %d levels`, id, level, MaxNesting)
+			}
 			n := GetNode(doc, id)
 			if n == nil {
 				return fmt.Errorf(`inconsistent document: "%s" is referenced but missing`, id)
@@ -1518,13 +1521,13 @@ func ParseDocument(input any) (*Document, error) {
 					}
 				}
 			}
-			if err := check(TreeChildren(n), id); err != nil {
+			if err := check(TreeChildren(n), id, level+1); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-	if err := check(doc.Strings("rootIds"), nil); err != nil {
+	if err := check(doc.Strings("rootIds"), nil, 1); err != nil {
 		return nil, err
 	}
 	pages, loose := 0, 0

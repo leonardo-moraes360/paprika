@@ -52,6 +52,8 @@ impl CpuRenderer {
             fonts,
             view,
             background,
+            in_backdrop: false,
+            backdrop_count: 0,
         };
         painter.draw(scene.items.len());
         self.ctx.flush();
@@ -63,6 +65,9 @@ impl CpuRenderer {
     }
 }
 
+const MAX_BLUR: f64 = 256.0;
+const MAX_BACKDROPS: usize = 64;
+
 struct Painter<'a> {
     ctx: &'a mut RenderContext,
     resources: &'a mut Resources,
@@ -70,12 +75,22 @@ struct Painter<'a> {
     fonts: &'a Fonts,
     view: vello::kurbo::Affine,
     background: [f32; 4],
+    in_backdrop: bool,
+    backdrop_count: usize,
+}
+
+fn clamp_blur(std_dev: f64) -> f64 {
+    if std_dev.is_finite() {
+        std_dev.clamp(0.0, MAX_BLUR)
+    } else {
+        0.0
+    }
 }
 
 fn blur_filter(std_dev: f64) -> vello_common::filter_effects::Filter {
     vello_common::filter_effects::Filter::from_function(
         vello_common::filter_effects::FilterFunction::Blur {
-            radius: std_dev as f32,
+            radius: clamp_blur(std_dev) as f32,
         },
     )
 }
@@ -244,6 +259,13 @@ impl Painter<'_> {
     }
 
     fn backdrop(&mut self, index: usize, it: &Item, t: CAffine) {
+        if self.in_backdrop || self.backdrop_count >= MAX_BACKDROPS {
+            return;
+        }
+        let blur = clamp_blur(it.blur);
+        if blur <= 0.0 {
+            return;
+        }
         let (w, h) = (self.ctx.width(), self.ctx.height());
         let shape = path(&it.path());
         let device = (t * shape.clone()).bounding_box();
@@ -251,10 +273,21 @@ impl Painter<'_> {
         let y0 = device.y0.floor().max(0.0);
         let x1 = device.x1.ceil().min(w as f64);
         let y1 = device.y1.ceil().min(h as f64);
-        if x1 <= x0 || y1 <= y0 || it.blur <= 0.0 {
+        if !x0.is_finite() || !y0.is_finite() || !x1.is_finite() || !y1.is_finite() {
+            return;
+        }
+        if x1 <= x0 || y1 <= y0 {
             return;
         }
         let (cw, ch) = ((x1 - x0) as u16, (y1 - y0) as u16);
+        if cw == 0 || ch == 0 {
+            return;
+        }
+        let scale = self.view.as_coeffs()[0].hypot(self.view.as_coeffs()[1]);
+        if !scale.is_finite() {
+            return;
+        }
+        self.backdrop_count += 1;
         let mut ctx = RenderContext::new(cw, ch);
         let mut behind = Painter {
             ctx: &mut ctx,
@@ -263,18 +296,19 @@ impl Painter<'_> {
             fonts: self.fonts,
             view: vello::kurbo::Affine::translate((-x0, -y0)) * self.view,
             background: self.background,
+            in_backdrop: true,
+            backdrop_count: 0,
         };
         behind.draw(index);
         let mut crop = Pixmap::new(cw, ch);
         ctx.flush();
         ctx.render(&mut crop, self.resources);
-        let scale = self.view.as_coeffs()[0].hypot(self.view.as_coeffs()[1]);
-        let reach = it.blur * scale * 3.0;
+        let reach = blur * scale * 3.0;
         self.ctx.set_transform(t);
         self.ctx.push_clip_layer(&shape);
         self.ctx.set_transform(affine(self.view));
         self.ctx
-            .push_layer(None, None, None, None, Some(blur_filter(it.blur)));
+            .push_layer(None, None, None, None, Some(blur_filter(blur)));
         self.ctx.reset_transform();
         self.ctx.set_paint(vello_cpu::Image {
             image: vello_cpu::ImageSource::Pixmap(std::sync::Arc::new(crop)),
@@ -876,6 +910,24 @@ mod tests {
             [255, 255, 255, 255],
             "no longer horizontal"
         );
+    }
+
+    #[test]
+    fn many_backdrops_and_non_finite_blur_do_not_recurse_or_panic() {
+        let mut data = item(0.0, 0.0, 0.0, 40.0, 40.0, [1.0, 0.0, 0.0, 1.0]).to_vec();
+        for i in 0..32 {
+            let mut frost = item(0.0, (i % 8) as f32, 0.0, 20.0, 20.0, [0.0; 4]);
+            frost[0] = 10.0;
+            frost[19] = match i {
+                0 => f32::NAN,
+                1 => f32::INFINITY,
+                2 => 999_999.0,
+                _ => 4.0,
+            };
+            data.extend_from_slice(&frost);
+        }
+        let buf = draw(&data, 40);
+        assert_eq!(buf.len(), 40 * 40 * 4);
     }
 }
 

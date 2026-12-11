@@ -77,13 +77,9 @@ func (l *login) desktopLink(w http.ResponseWriter, r *http.Request) bool {
 	if sameSecret(given, l.desktop.window) {
 		setCookie(w, WindowCookie, l.desktop.window, 0)
 	}
-	q := r.URL.Query()
-	q.Del(desktopParam)
-	out := *r.URL
-	out.RawQuery = q.Encode()
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, out.RequestURI(), http.StatusSeeOther)
+	http.Redirect(w, r, safeRedirectTarget(r.URL, desktopParam), http.StatusSeeOther)
 	return true
 }
 
