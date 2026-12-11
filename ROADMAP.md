@@ -2,11 +2,11 @@
 
 # Roadmap
 
-Where Paprika is going, in three horizons. This page is the short version: every line points to the [backlog](docs/en-US/backlog.md), which holds the scope, the slices and the status. Releases are cut by hand, only with the maintainer's ok, so there are no dates here. Last revised on 2026-12-09. The same items are on the [Paprika roadmap project](https://github.com/users/leonardo-moraes360/projects/1), with a Roadmap view.
+Where Paprika is going, in three horizons. This page is the short version: every line points to the [backlog](docs/en-US/backlog.md), which holds the scope, the slices and the status. Releases are cut by hand, only with the maintainer's ok, so there are no dates here. Last revised on 2026-12-11. The same items are on the [Paprika roadmap project](https://github.com/users/leonardo-moraes360/projects/1), with a Roadmap view.
 
-## Now: stabilizing for 1.0
+## Now: releasing 1.0
 
-Feature work is paused until 1.0 (the maintainer's call, 2026-12-09). The [1.0 gate](docs/en-US/backlog.md#priority-order-10-gate-2026-12-09), in order:
+Feature work paused on 2026-12-09 until 1.0 (the maintainer's call). The [1.0 gate](docs/en-US/backlog.md#priority-order-10-gate-2026-12-09) closed on 2026-12-11, with every item below done; what changed is in the [changelog](CHANGELOG.md). Feature work resumes with **Next** once 1.0 is out. The gate was:
 
 - **Rendering parity:** accelerated canvases match the CPU reference on a real GPU (PAP-A-196), and DOM × vello match at fractional zoom (PAP-A-105).
 - **Bugs that bite today:** the first login setup through the Docker image (PAP-A-197) and history steps left after a re-import (PAP-A-056).

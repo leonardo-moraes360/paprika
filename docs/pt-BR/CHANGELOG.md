@@ -6,6 +6,33 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+## 1.0.0 - 2026-12-11
+
+A primeira versão estável. O trabalho em features parou em 2026-12-09 para fechar o [portão da 1.0](backlog.md#ordem-de-prioridade-portão-da-10-2026-12-09): nove itens sobre confiança, não sobre novidades. O que ela traz:
+
+- **Um contrato do MCP estável.** Dentro da 1.x o contrato só cresce: ferramentas e argumentos são adicionados, nunca renomeados ou removidos sem um alias deprecado que fica até a 2.0 ([estabilidade do contrato](mcp.md#estabilidade-do-contrato-1x)). As limpezas guardadas para uma versão incompatível entraram agora, de uma vez.
+- **Os renderizadores do canvas concordam.** Os canvas acelerados batem com a referência em CPU numa GPU real, e o canvas WASM bate com o DOM em zoom fracionário.
+- **O login pelo Docker funciona com o mapeamento de porta de sempre**, e a chave de publicador entrou no chaveiro e em todo backup junto com as outras chaves privadas.
+- **Alcance:** os atalhos de uma tecla podem ser desligados (WCAG 2.1.4), a imagem também é publicada para `linux/arm64` e o app desktop é gerado para macOS e Windows (ainda sem assinatura).
+- **CI confiável:** os testes ponta a ponta instáveis foram corrigidos, e o modo time e a WebGPU rodam num navegador na CI.
+
+### Como atualizar a partir da 0.8
+
+- **Seus dados:** nada a fazer. O banco é migrado na primeira subida, depois de uma cópia (`<db>.v<de>-to-v<para>.<hora UTC>.bak`), como em toda versão ([atualizar](instalar.md#atualizar)).
+- **Clientes MCP que leem o texto de `get_nodes`, `get_history` ou `list_workspace_ops`** (PAP-A-204): o texto agora é o mesmo objeto do `structuredContent` (`{nodes, missing?}`, `{entries, redo, steps, canUndo, canRedo}` e `{entries}`), não um array puro. Leia o `structuredContent`, ou o campo `nodes`/`entries` do texto. Clientes que já leem o `structuredContent` não mudam nada.
+- **Clientes MCP que mandam `label` numa ferramenta de escrita** (PAP-A-205): continua funcionando como alias deprecado de `historyLabel` durante toda a 1.x. Troque quando for conveniente.
+- **Clientes MCP pelo HTTP** (PAP-A-206): depois de o servidor reiniciar, um `Mcp-Session-Id` antigo recebe HTTP 404 e o cliente precisa inicializar de novo, como diz o protocolo. Clientes que seguem o protocolo fazem isso sozinhos; o `paprika mcp` (stdio) faz por você.
+- **Publicar bibliotecas com login** (PAP-A-211): o primeiro destravamento copia um `<db>.publisher-key` existente para o chaveiro, e o `paprika lib export` pede a senha. Girar essa chave com login exige `--key` com um arquivo por enquanto (PAP-A-212).
+
+### A lista completa
+
+- **Os atalhos de uma tecla podem ser desligados** (PAP-A-199, WCAG 2.1.4): um botão **Teclado** no cabeçalho do editor abre *Atalhos de uma tecla*, ligado por padrão e guardado neste navegador. Desligado, as teclas de um caractere imprimível não fazem nada (as letras das ferramentas, `Shift+I` e as do modo pixel, `B E G I L U X , .`) e as letras saem das dicas e do `aria-keyshortcuts` ([acessibilidade](ACCESSIBILITY.md#atalhos-de-teclado)).
+- **Imagem arm64** (PAP-A-200): a imagem publicada é um índice para `linux/amd64` e `linux/arm64`, assinado e com um SBOM por plataforma; a CI e o release fazem o smoke test da imagem arm64 no QEMU.
+- **App desktop para macOS e Windows** (PAP-A-141): o release gera um `.dmg` para Apple Silicon e um para Intel, e um instalador para Windows, ao lado do `.deb` e do AppImage do Linux. As versões de macOS e Windows **ainda não são assinadas**: o macOS pergunta na primeira abertura (clique com o botão direito › Abrir, ou Ajustes do Sistema › Privacidade e Segurança › Abrir Mesmo Assim) e o SmartScreen do Windows avisa (Mais informações › Executar assim mesmo). O app desktop ainda é uma prévia ([instalar](instalar.md#app-desktop-prévia)).
+- **Chave de publicador no chaveiro e em todo backup** (PAP-A-211): com login, a chave ed25519 que assina as bibliotecas publicadas fica no chaveiro com as outras chaves privadas; o servidor responde travado enquanto o chaveiro está fechado. Sem login ela continua um arquivo. Os backups levam a chave, as rotações e a chave anterior, e o `paprika restore` as devolve sem sobrescrever.
+- **Um slot solto não trava mais o workspace** (PAP-A-203): um slot que aponta para um nó que já não existe aparece como slot vazio e o `lint_design` o lista (`dangling-slot`), em vez de fazer falhar toda escrita no workspace. Uma escrita que criaria um continua recusada.
+- **Mover e copiar componentes com grupos e conteúdo de slot de fora**: mover páginas para uma biblioteca nova, `create_instance` com biblioteca e `update_library` não falham mais num componente que tem um grupo ou um conector, e o conteúdo que um slot mostra de fora do componente vai junto com ele.
+- **Canvas acelerado ao lado do painel esquerdo** (PAP-A-196): o canvas WebGPU não é mais desenhado por cima da alça entre o painel esquerdo e o canvas.
 - **Abrir um workspace depois de voltar** (PAP-A-198): abrir um card, voltar antes de o canvas aparecer e abrir outro card não fazia nada até a animação da primeira abertura acabar. Agora o outro card abre.
 - **Política de estabilidade do contrato do MCP na 1.x** (PAP-A-209): dentro da 1.x o contrato só cresce; uma ferramenta ou argumento renomeado fica como alias deprecado e só sai na 2.0 ([estabilidade do contrato](mcp.md#estabilidade-do-contrato-1x)).
 - **MCP: mais aliases de argumento** (PAP-A-208): `id` vale por `nodeId` em `analyze_image`, `trace_image` e `resize_image`, e `pageId` por `within` no `find_nodes`.
@@ -15,6 +42,9 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 - **Reimportar começa com o histórico limpo** (PAP-A-056): `paprika import --replace` não deixa mais no painel Histórico os passos de desfazer e refazer gravados do documento antigo, e atualizar uma biblioteca importada de pacote também os apaga.
 - **Primeira configuração do login pelo Docker** (PAP-A-197): com `PAPRIKA_LOGIN=1` e o mapeamento de porta de sempre, a página de configuração agora manda rodar `docker compose exec paprika /app/paprika setup-link`, que imprime um link de uso único (10 minutos) que reserva a configuração para o seu navegador. Antes, a configuração só funcionava com a rede do host. A configuração continua nunca aberta para a rede, e nada secreto vai para o log.
 - **Canvas WASM igual ao DOM com zoom** (PAP-A-105): bordas mantêm os cantos retos, bordas tracejadas em caixas sem raio seguem o padrão de traço do Chrome, caixas giradas, traços centralizados, deslocamentos de outline e paths caem nos mesmos pixels, e o frame que recorta recorta os filhos dentro da borda. Trocar entre DOM e WASM não move mais as bordas em zoom fracionário.
+- **Atualização de segurança:** `golang.org/x/net` v0.64.0 (GO-2026-7052).
+- **Decisões:** o [ADR 0021](adr/0021-conta-chaves-backups.md) (conta, chaves e backups) está aceito, com notas sobre onde o código difere do texto.
+- **Docs:** uma revisão contra o código para a 1.0: a política de segurança agora cobre a 1.x, a página de arquitetura lista cada ADR com o estado real, e notas velhas sobre Chromium, login e versões foram corrigidas.
 
 ## 0.8.0 - 2026-12-09
 
