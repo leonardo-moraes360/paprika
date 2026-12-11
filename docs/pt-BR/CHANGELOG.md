@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Bordas pontilhadas e tracejadas com raio seguem o Chrome no WASM** (PAP-A-201): bordas pontilhadas até 3 px CSS pintam como quadrados centrados por lado e a partir de 4 px CSS como pontos redondos, e bordas tracejadas arredondadas usam o padrão do Chrome alinhado ao início do topo reto (a diferença DOM × WASM em `wasm-strokes` cai de 0,35–1,06 % para ≤ 0,20 % em quatro níveis de zoom).
+
 ## 1.0.0 - 2026-12-11
 
 A primeira versão estável. O trabalho em features parou em 2026-12-09 para fechar o [portão da 1.0](backlog.md#ordem-de-prioridade-portão-da-10-2026-12-09): nove itens sobre confiança, não sobre novidades. O que ela traz:

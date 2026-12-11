@@ -624,11 +624,12 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			f, _ = fieldColor(doc, n, "fill", mode)
 		}
 		st := n.Obj("stroke")
-		sw := 0.0
+		rawSw, sw := 0.0, 0.0
 		if st != nil {
-			sw = lengthOf(doc, st, "width", mode)
+			rawSw = lengthOf(doc, st, "width", mode)
+			sw = rawSw
 			if n.Str("type") != "path" {
-				sw = snapWidth(sw)
+				sw = snapWidth(rawSw)
 			}
 		}
 		var s rgba4
@@ -664,11 +665,11 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		} else {
 			out = append(out, 0, 0, 0, 0, 0, 0, 0, 0)
 		}
-		dashW := 0.0
+		dashW, rawDashW := 0.0, 0.0
 		if hasS {
-			dashW = sw
+			dashW, rawDashW = sw, rawSw
 		}
-		out = append(out, displayExtras(doc, n, dashW, mode, scale)...)
+		out = append(out, displayExtras(doc, n, dashW, rawDashW, mode, scale)...)
 		out = append(out, grad)
 	}
 
@@ -719,7 +720,8 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			return
 		}
 		mode := ModeOf(doc, n)
-		w := snapWidth(lengthOf(doc, ol, "width", mode))
+		rawW := lengthOf(doc, ol, "width", mode)
+		w := snapWidth(rawW)
 		c, ok := fieldColor(doc, ol, "color", mode)
 		if w <= 0 || !ok || c[3] <= 0 {
 			return
@@ -745,16 +747,18 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			}
 		}
 		style := ol.Str("style")
+		sharp := n.Str("type") != "ellipse" && grow(radii[0]) <= 0 && grow(radii[1]) <= 0 && grow(radii[2]) <= 0 && grow(radii[3]) <= 0
 		dash := [3]float64{}
 		switch style {
 		case "dashed":
-			dash = [3]float64{w * 3, w * 2.5, 0}
-			if n.Str("type") != "ellipse" && grow(radii[0]) <= 0 && grow(radii[1]) <= 0 && grow(radii[2]) <= 0 && grow(radii[3]) <= 0 {
-				d, g := borderDash(w, scale)
-				dash = [3]float64{d, g, 0}
+			dw := rawW
+			if sharp {
+				dw = w
 			}
+			d, g := borderDash(dw, scale)
+			dash = [3]float64{d, g, 0}
 		case "dotted":
-			dash = [3]float64{w, w * 1.5, 1}
+			dash = [3]float64{rawW, rawW, 1}
 		}
 		kind := float64(kindRect)
 		if n.Str("type") == "ellipse" {
@@ -1124,7 +1128,7 @@ func strokePlace(pos string, sw, scale float64) float64 {
 	return 1 - 2*inset/sw
 }
 
-func displayExtras(doc *Document, n *Node, sw float64, mode string, scale float64) []float64 {
+func displayExtras(doc *Document, n *Node, sw, rawSw float64, mode string, scale float64) []float64 {
 	out := []float64{-1, -1, -1, 0, 0, 0, 0}
 	sharp := true
 	t := n.Str("type")
@@ -1156,12 +1160,19 @@ func displayExtras(doc *Document, n *Node, sw float64, mode string, scale float6
 	if sw > 0 && st != nil {
 		switch StrokeStyleOf(st) {
 		case "dashed":
-			out[4], out[5] = sw*3, sw*2.5
-			if sharp {
+			if t == "path" {
+				out[4], out[5] = sw*3, sw*2.5
+			} else if sharp {
 				out[4], out[5] = borderDash(sw, scale)
+			} else {
+				out[4], out[5] = borderDash(rawSw, scale)
 			}
 		case "dotted":
-			out[4], out[5], out[6] = sw, sw*1.5, 1
+			if t == "path" {
+				out[4], out[5], out[6] = sw, sw*1.5, 1
+			} else {
+				out[4], out[5], out[6] = rawSw, rawSw, 1
+			}
 		}
 	}
 	return out

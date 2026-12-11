@@ -323,11 +323,11 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     return 1 - (2 * inset) / sw;
   };
 
-  const extras = (n: Shape, sw: number, mode: string | undefined): number[] => {
+  const extras = (n: Shape, sw: number, rawSw: number, mode: string | undefined): number[] => {
     const radii = (n.type === "frame" || n.type === "rect" || imageLike(n.type)) && "radius" in n && Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : null;
     const style = sw > 0 && n.stroke ? strokeStyleOf(n.stroke) : "solid";
     const sharp = n.type !== "ellipse" && n.type !== "path" && !(radii ?? [cornerRadius(n, mode)]).some((r) => r > 0);
-    const dash = style === "dashed" ? (sharp ? borderDash(sw) : [sw * 3, sw * 2.5]) : style === "dotted" ? [sw, sw * 1.5] : [0, 0];
+    const dash = style === "dashed" ? (n.type === "path" ? [sw * 3, sw * 2.5] : borderDash(sharp ? sw : rawSw)) : style === "dotted" ? (n.type === "path" ? [sw, sw * 1.5] : [rawSw, rawSw]) : [0, 0];
     return [radii ? radii[1] : -1, radii ? radii[2] : -1, radii ? radii[3] : -1, n.stroke ? (n.type === "path" ? STROKE_POSITION.center : strokePlace(strokePositionOf(n), sw)) : 0, ...dash, style === "dotted" ? 1 : 0];
   };
 
@@ -356,7 +356,8 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
     const grad = paint && part !== "stroke" ? gradientIndex(n, mode) : 0;
     const f = (paint && part !== "stroke" && !grad && solidColor(doc, n.fill, mode)) || [0, 0, 0, 0];
-    const sw = !n.stroke ? 0 : n.type === "path" ? len(n.stroke.width) : snapWidth(len(n.stroke.width));
+    const rawSw = n.stroke ? len(n.stroke.width) : 0;
+    const sw = !n.stroke ? 0 : n.type === "path" ? rawSw : snapWidth(rawSw);
     const s = paint && part !== "fill" && n.stroke && sw > 0 ? solidColor(doc, n.stroke.color, mode) : null;
     const one = paint && part !== "stroke" ? [...nodeShadows(doc, n), ...outlineRing(n)].find((x) => !x.inner) : undefined;
     const sh = one ? solidColor(doc, one.color, mode) : null;
@@ -377,7 +378,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
       sh && one ? len(one.blur) : 0,
       sh && one ? len(one.spread) : 0,
       ...(sh ?? [0, 0, 0, 0]),
-      ...extras(n, s ? sw : 0, mode),
+      ...extras(n, s ? sw : 0, s ? rawSw : 0, mode),
       grad,
     );
   };
@@ -395,7 +396,8 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     if (!n.outline || strokeOutline(n)) return;
     const mode = modeOf(doc, n);
     const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
-    const w = snapWidth(len(n.outline.width));
+    const rawW = len(n.outline.width);
+    const w = snapWidth(rawW);
     const c = solidColor(doc, n.outline.color, mode);
     if (w <= 0 || !c || c[3] <= 0) return;
     const off = n.outline.offset !== undefined ? snapOffset(len(n.outline.offset)) : 0;
@@ -403,7 +405,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const radii = n.type === "ellipse" || n.type === "path" ? [0, 0, 0, 0] : Array.isArray(n.radius) ? resolveCorners(doc, n.radius, mode) : [len(n.radius), len(n.radius), len(n.radius), len(n.radius)];
     const style = n.outline.style ?? "solid";
     const sharp = n.type !== "ellipse" && !radii.some((r) => grow(r) > 0);
-    const dash = style === "dashed" ? (sharp ? borderDash(w) : [w * 3, w * 2.5]) : style === "dotted" ? [w, w * 1.5] : [0, 0];
+    const dash = style === "dashed" ? borderDash(sharp ? w : rawW) : style === "dotted" ? [rawW, rawW] : [0, 0];
     out.push(n.type === "ellipse" ? KIND.ellipse : KIND.rect, b.x - off, b.y - off, b.w + 2 * off, b.h + 2 * off, grow(radii[0]!), n.rotation, opacity, 0, 0, 0, 0, w, ...c, 0, 0, 0, 0, 0, 0, 0, 0, grow(radii[1]!), grow(radii[2]!), grow(radii[3]!), STROKE_POSITION.outside, ...dash, style === "dotted" ? 1 : 0, 0);
   };
 

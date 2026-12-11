@@ -578,6 +578,49 @@ mod tests {
     }
 
     #[test]
+    fn draws_dotted_borders_square_up_to_3px_and_round_from_4px() {
+        let mut sq = item(0.0, 0.0, 0.0, 62.0, 30.0, [0.0; 4]);
+        sq[12..17].copy_from_slice(&[3.0, 0.0, 0.0, 0.0, 1.0]);
+        sq[29..32].copy_from_slice(&[3.0, 3.0, 1.0]);
+        let buf = draw(&sq, 62);
+        let ink = |x: usize, y: usize| px(&buf, 62, x, y)[0] < 128;
+        assert!(
+            ink(0, 0) && ink(2, 0) && ink(0, 2) && ink(2, 2),
+            "3px dotted corner is a solid square"
+        );
+        assert!(
+            !ink(3, 1) && ink(5, 1),
+            "62px 3px-dotted starts interior dots at 5px"
+        );
+
+        let mut rd = item(0.0, 0.0, 0.0, 60.0, 30.0, [0.0; 4]);
+        rd[12..17].copy_from_slice(&[4.0, 0.0, 0.0, 0.0, 1.0]);
+        rd[29..32].copy_from_slice(&[4.0, 4.0, 1.0]);
+        let buf = draw(&rd, 60);
+        let ink_r = |x: usize, y: usize| px(&buf, 60, x, y)[0] < 128;
+        assert!(
+            ink_r(2, 2) && !ink_r(0, 0),
+            "4px dotted corner is round (outer corner pixel uninked)"
+        );
+        let top: Vec<bool> = (0..60).map(|x| ink_r(x, 2)).collect();
+        assert!(top.iter().any(|&b| !b), "4px dotted top edge has gaps");
+    }
+
+    #[test]
+    fn aligns_rounded_dashed_border_to_top_left_straight_edge() {
+        let mut it = item(0.0, 0.0, 0.0, 140.0, 90.0, [0.0; 4]);
+        it[5] = 12.0;
+        it[12..17].copy_from_slice(&[4.0, 0.0, 0.0, 0.0, 1.0]);
+        it[29..31].copy_from_slice(&[8.0, 4.0]);
+        let buf = draw(&it, 140);
+        let ink = |x: usize, y: usize| px(&buf, 140, x, y)[0] < 128;
+        assert!(
+            !ink(10, 1) && ink(13, 1) && ink(19, 1) && !ink(21, 1),
+            "rounded dashed starts a full dash at x=r after the corner gap"
+        );
+    }
+
+    #[test]
     fn paints_an_inset_shadow_inside_the_border() {
         let mut data = Vec::new();
         data.extend(item(0.0, 0.0, 0.0, 60.0, 60.0, [1.0, 1.0, 1.0, 1.0]));

@@ -359,9 +359,13 @@ impl Item {
         p
     }
 
+    fn dotted_round(&self) -> bool {
+        self.dotted && self.dash[0] > 3.0 + 1e-6
+    }
+
     pub fn box_stroke(&self) -> Stroke {
         let st = Stroke::new(self.stroke_width).with_join(Join::Miter);
-        match (self.dash[0] > 0.0, self.dotted) {
+        match (self.dash[0] > 0.0, self.dotted_round()) {
             (false, _) => st,
             (true, true) => st.with_caps(Cap::Round),
             (true, false) => st.with_caps(Cap::Butt),
@@ -427,12 +431,153 @@ impl Item {
             rotation: 0.0,
             ..*self
         };
-        if self.dash[0] > 0.0 && !self.dotted && self.kind != Kind::Ellipse && !self.rounded() {
+        if self.dash[0] > 0.0 && self.kind != Kind::Ellipse && !self.rounded() {
+            if self.dotted {
+                if self.dotted_round() {
+                    return Some(self.side_round_dots(i));
+                }
+                return Some(self.side_square_dots(i));
+            }
             return Some(self.side_dashes(i));
         }
         let mut p = inner.path();
         p.apply_affine(Affine::translate((i, i)));
-        Some(self.dashed(p, 1.0))
+        if self.dash[0] > 0.0 {
+            let tl_arc = if self.kind == Kind::Ellipse {
+                0.0
+            } else {
+                std::f64::consts::FRAC_PI_2 * inner.used_radii().top_left
+            };
+            return Some(self.closed_border_dash(p, tl_arc));
+        }
+        Some(p)
+    }
+
+    fn side_square_dots(&self, inset: f64) -> BezPath {
+        let half = self.stroke_width / 2.0;
+        let (x0, y0) = (inset, inset);
+        let (x1, y1) = (self.w - inset, self.h - inset);
+        let sides = [
+            ((x0 - half, y0), (x1 + half, y0)),
+            ((x1, y0 - half), (x1, y1 + half)),
+            ((x0 - half, y1), (x1 + half, y1)),
+            ((x0, y0 - half), (x0, y1 + half)),
+        ];
+        let w = self.dash[0].max(0.01);
+        let p = 2.0 * w;
+        let mut out = BezPath::new();
+        for (a, b) in sides {
+            let dx = b.0 - a.0;
+            let dy = b.1 - a.1;
+            let len = dx.abs() + dy.abs();
+            if len <= p {
+                out.move_to(a);
+                out.line_to(b);
+                continue;
+            }
+            let ux = dx / len;
+            let uy = dy / len;
+            let mut seg = |s0: f64, s1: f64| {
+                let s0 = s0.clamp(0.0, len);
+                let s1 = s1.clamp(0.0, len);
+                if s1 > s0 {
+                    out.move_to((a.0 + ux * s0, a.1 + uy * s0));
+                    out.line_to((a.0 + ux * s1, a.1 + uy * s1));
+                }
+            };
+            let rem = len % p;
+            let exact = rem < 1e-6 || (p - rem) < 1e-6;
+            let dot = self.stroke_width;
+            seg(0.0, dot);
+            seg(len - dot, len);
+            if exact {
+                let n = (len / p).round() as usize;
+                for k in 0..n {
+                    let s0 = w * 0.5 + (k as f64) * p;
+                    seg(s0, s0 + dot);
+                }
+            } else {
+                let n = ((len / p).floor() as isize - 1).max(0) as usize;
+                let start = ((3.0 * w + rem) * 0.5).floor();
+                for k in 0..n {
+                    let s0 = start + (k as f64) * p;
+                    seg(s0, s0 + dot);
+                }
+            }
+        }
+        out
+    }
+
+    fn side_round_dots(&self, inset: f64) -> BezPath {
+        let (x0, y0) = (inset, inset);
+        let (x1, y1) = (self.w - inset, self.h - inset);
+        let sides = [
+            ((x0, y0), (x1, y0)),
+            ((x1, y0), (x1, y1)),
+            ((x0, y1), (x1, y1)),
+            ((x0, y0), (x0, y1)),
+        ];
+        let w = self.dash[0].max(0.01);
+        let mut out = BezPath::new();
+        for (a, b) in sides {
+            let dx = b.0 - a.0;
+            let dy = b.1 - a.1;
+            let len = dx.abs() + dy.abs();
+            let full = len + w;
+            let Some(pattern) = border_dash(full, w, w) else {
+                out.move_to(a);
+                out.line_to(b);
+                continue;
+            };
+            let count = ((full + pattern[1]) / (pattern[0] + pattern[1]))
+                .round()
+                .max(2.0) as usize;
+            let ux = if len > 0.0 { dx / len } else { 0.0 };
+            let uy = if len > 0.0 { dy / len } else { 0.0 };
+            for k in 0..count {
+                let t = k as f64 / (count - 1) as f64;
+                let cx = a.0 + dx * t;
+                let cy = a.1 + dy * t;
+                out.move_to((cx - ux * 0.005, cy - uy * 0.005));
+                out.line_to((cx + ux * 0.005, cy + uy * 0.005));
+            }
+        }
+        out
+    }
+
+    fn closed_border_dash(&self, p: BezPath, tl_arc: f64) -> BezPath {
+        let perim = p.perimeter(0.1);
+        if self.dotted {
+            let w = self.dash[0].max(0.01);
+            let period = (w * 2.0).max(0.02);
+            if perim <= period {
+                return p;
+            }
+            let n = (perim / period).round().max(1.0);
+            let step = perim / n;
+            let offset = (step - (tl_arc % step)) % step;
+            let pattern = if self.dotted_round() {
+                [0.01, (step - 0.01).max(0.01)]
+            } else {
+                let d = w.min(step * 0.5);
+                [d, (step - d).max(0.01)]
+            };
+            return vello::kurbo::dash(p.iter(), offset, &pattern).collect();
+        }
+        let period = self.dash[0] + self.dash[1];
+        if period <= 0.0 || perim <= period {
+            return p;
+        }
+        let n = (perim / period).round().max(1.0);
+        let step = perim / n;
+        let offset = (step - (tl_arc % step)) % step;
+        let pattern = if step > self.dash[0] + 0.01 {
+            [self.dash[0], step - self.dash[0]]
+        } else {
+            let k = step / period;
+            [self.dash[0] * k, (self.dash[1] * k).max(0.01)]
+        };
+        vello::kurbo::dash(p.iter(), offset, &pattern).collect()
     }
 
     fn side_dashes(&self, inset: f64) -> BezPath {
