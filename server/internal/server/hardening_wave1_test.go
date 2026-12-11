@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 func dialLoginWS(t *testing.T, env *loginEnv, b *browser) *websocket.Conn {
@@ -172,9 +172,6 @@ func TestHardeningImagePixelCapAndCoverResize(t *testing.T) {
 }
 
 func TestHardeningChromeBlocksScriptsAndNetworkSSRF(t *testing.T) {
-	if FindChromium() == "" || chromiumProblem() != "" {
-		t.Skip("Chromium not found")
-	}
 	var hits atomic.Int32
 	probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -183,25 +180,27 @@ func TestHardeningChromeBlocksScriptsAndNetworkSSRF(t *testing.T) {
 	}))
 	defer probe.Close()
 
-	c := &Chrome{}
-	defer c.Close()
-
-	// 1. ComputedHTML must not execute page scripts or issue network requests.
-	html := `<style>.x{color:#123456}</style><div class="x" id="out">clean</div>` +
+	// 1. Pure CSS parser for computed HTML must never execute scripts or issue network requests.
+	html := `<style>@import url("` + probe.URL + `/css"); .x{color:#123456}</style>` +
+		`<link rel="stylesheet" href="` + probe.URL + `/link.css">` +
+		`<div class="x" id="out">clean</div>` +
 		`<img src="` + probe.URL + `/img">` +
 		`<script>document.getElementById("out").textContent="PWNED"; fetch("` + probe.URL + `/js");</script>`
-	baked, err := c.ComputedHTML(context.Background(), html)
+	resHTML, err := core.ImportHTML(html, core.ImportOptions{Computed: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(baked, "PWNED") {
-		t.Fatalf("ComputedHTML executed page script: %s", baked)
+	for _, n := range resHTML.Nodes {
+		if strings.Contains(jsonv.Stringify(n, ""), "PWNED") {
+			t.Fatalf("ImportHTML executed page script: %s", jsonv.Stringify(n, ""))
+		}
 	}
 	if hits.Load() != 0 {
-		t.Fatalf("ComputedHTML made %d outbound HTTP request(s)", hits.Load())
+		t.Fatalf("ImportHTML made %d outbound HTTP request(s)", hits.Load())
 	}
 
-	// 2. ScreenshotScaled must not fetch external http:// images.
+	// 2. Sidecar screenshot must never fetch external http:// images.
+	c := sidecarChrome(t)
 	ops, err := jsonv.Parse([]byte(`[{"op":"create","node":{"type":"image","id":"im","width":20,"height":20,"src":"` + probe.URL + `/pic.png","alt":"a"}}]`))
 	if err != nil {
 		t.Fatal(err)

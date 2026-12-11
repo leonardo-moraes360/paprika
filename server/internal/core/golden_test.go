@@ -660,6 +660,18 @@ func TestGoldenImports(t *testing.T) {
 		}
 		eq(t, fmt.Sprintf("html %d %.80s", i, src), got, wantResult(c.Obj("result")))
 	}
+	for i, v := range im.Arr("htmlComputed") {
+		c := v.(*jsonv.Object)
+		src := c.Str("src")
+		r, err := ImportHTML(src, ImportOptions{Computed: true})
+		got := ""
+		if err != nil {
+			got = resultString(false, "", err.Error())
+		} else {
+			got = resultString(true, importJSON(r), "")
+		}
+		eq(t, fmt.Sprintf("htmlComputed %d %.80s", i, src), got, wantResult(c.Obj("result")))
+	}
 }
 
 func svgJSON(r SVGResult) string {

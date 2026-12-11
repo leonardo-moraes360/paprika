@@ -1666,9 +1666,16 @@ for (const [name, doc] of Object.entries(docs)) {
   for (const id of doc.rootIds) htmlCases.push(renderHTML(doc, { rootId: id }).html);
   void name;
 }
+const htmlComputedCases = [
+  `<style>.card{display:flex;gap:8px;background:#abcdef;width:120px;padding:4px;color:#112233}</style><div class="card"><span>Oi</span></div>`,
+  `<style>:root{--accent:#c43d27;--pad:1rem;font-size:16px} .box{display:flex;flex-direction:column;padding:var(--pad);background:var(--bg, #ffffff)} #hero.box{background:#111111} .box > p{color:var(--accent);font-size:1.5rem} .box > p:hover{color:#00ff00} .box > p::after{content:"x"} .box > p + span{font-size:1.25em;color:#334455}</style><div id="hero" class="box" style="width:200px"><p>Title</p><span>Sub</span></div>`,
+  `<style>.a{color:#111111 !important;padding-top:4px;padding-left:8px;border-width:2px;border-style:solid;border-color:#222222} [data-role="btn"]:not(.muted){background:#0055ff;color:#ffffff}</style><div class="a" style="color:#ff0000" data-role="btn">Go</div>`,
+  `<style>@import url("https://evil.example/a.css"); @media screen { .ok { width: 80px; background: #eeeeee; } } @media (max-width: 600px) { .ok { width: 10px; } } .cycle { --x: var(--y); --y: var(--x); color: var(--x, #445566); }</style><link rel="stylesheet" href="https://evil.example/b.css"><script>window.pwn=1</script><div class="ok cycle">Safe</div>`,
+];
 const imports = {
   svg: svgCases.map(([src, opts]) => ({ src, opts, result: err(() => JSON.stringify(importSVG(src, opts))) })),
   html: htmlCases.map((src) => ({ src, result: err(() => JSON.stringify(importHTML(src, { x: src.length % 3, y: 0 }))) })),
+  htmlComputed: htmlComputedCases.map((src) => ({ src, result: err(() => JSON.stringify(importHTML(src, { computed: true }))) })),
 };
 const fakeMeasure = (doc) => {
   const boxes = {};

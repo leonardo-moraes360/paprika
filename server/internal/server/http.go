@@ -367,20 +367,11 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 	port := ln.Addr().(*net.TCPAddr).Port
 	gate := newAccessGate(opts.AccessToken)
 	var lg *login
-	canvasCookie := gate.cookie
 	if opts.Login != nil {
 		lg = newLogin(store, gate, *opts.Login, logf)
-		canvasCookie = lg.internal
 	} else if store == nil {
 		ln.Close()
 		return nil, errors.New("StartHTTP: sem banco só com login")
-	}
-	if ep, ok := opts.Shot.(canvasEndpoint); ok {
-		if webRoot != "" {
-			ep.SetCanvas(canvasBase(opts.Host, port), canvasCookie)
-		} else {
-			ep.SetCanvas("", "")
-		}
 	}
 
 	gin.SetMode(gin.ReleaseMode)
@@ -409,7 +400,7 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 	if lg != nil && opts.Login.Desktop != nil {
 		lg.startDesktop(opts.Login.Desktop.Key)
 	}
-	if msg := chromiumStartup(opts.Shot); msg != "" {
+	if msg := rendererStartup(opts.Shot); msg != "" {
 		logf(msg)
 	}
 	srv := &http.Server{Handler: rs}

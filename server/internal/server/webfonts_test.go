@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/fonts"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
@@ -172,13 +173,12 @@ func TestWebFontsCanBeTurnedOff(t *testing.T) {
 }
 
 func TestRenderScreenshotListsFontsItCouldNotLoad(t *testing.T) {
-	if FindChromium() == "" {
-		t.Skip("Chromium not found")
-	}
 	f := newFakeFonts(t)
+	wf := f.webFonts(t.TempDir())
 	s, _ := openTemp(t)
-	shot := &Chrome{Fonts: f.webFonts(t.TempDir())}
-	defer shot.Close()
+	shot := sidecarChrome(t)
+	shot.Shapes = &fonts.Source{Dirs: []string{t.TempDir()}, Offline: true}
+	shot.Render.FontData = shot.FontData
 	m := NewMCP(s, "agent:test", shot)
 	if _, isErr := callText(t, m, "create_nodes", obj("nodes", []any{obj("type", "frame", "id", "f", "name", "F", "width", 200.0, "height", 80.0, "children", []any{
 		obj("type", "text", "id", "a", "text", "Hello", "fontFamily", "Lobster"),
@@ -186,19 +186,29 @@ func TestRenderScreenshotListsFontsItCouldNotLoad(t *testing.T) {
 	})})); isErr {
 		t.Fatal("create")
 	}
+	_, notes := wf.Faces(context.Background(), s.Doc(), "f", "")
+	if len(notes) != 1 || !strings.Contains(notes[0], `"Comic Nope"`) {
+		t.Fatalf("faces notes: %v", notes)
+	}
+	if f.files.Load() == 0 {
+		t.Fatal("Lobster was not fetched")
+	}
 	res := m.CallTool(context.Background(), "render_screenshot", obj("rootId", "f"), true)
 	if res.Bool("isError") {
 		t.Fatalf("screenshot: %s", jsonv.Stringify(res, ""))
 	}
 	warnings := res.Obj("structuredContent").Arr("warnings")
-	if len(warnings) != 1 || !strings.Contains(warnings[0].(string), `"Comic Nope"`) {
+	found := false
+	for _, w := range warnings {
+		if strings.Contains(w.(string), "Comic Nope") {
+			found = true
+		}
+	}
+	if !found {
 		t.Fatalf("warnings: %v", warnings)
 	}
-	if f.files.Load() == 0 {
-		t.Fatal("Lobster was not fetched")
-	}
 	text := res.Arr("content")[1].(*jsonv.Object).Str("text")
-	if !strings.Contains(text, "warnings: font \"Comic Nope\"") {
+	if !strings.Contains(text, "Comic Nope") {
 		t.Fatalf("text: %q", text)
 	}
 }

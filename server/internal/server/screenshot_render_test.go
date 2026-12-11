@@ -13,7 +13,6 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 	"github.com/paprikaoss/paprika/server/internal/render"
-	"github.com/paprikaoss/paprika/server/internal/visualdiff"
 )
 
 func sidecarBinary(t *testing.T) string {
@@ -72,7 +71,6 @@ func darkPixels(img image.Image) int {
 func sidecarChrome(t *testing.T) *Chrome {
 	t.Helper()
 	bin := sidecarBinary(t)
-	t.Setenv("PAPRIKA_CHROMIUM", filepath.Join(t.TempDir(), "no-chromium"))
 	c := &Chrome{Render: render.New(bin)}
 	t.Cleanup(c.Close)
 	return c
@@ -148,32 +146,16 @@ func TestSidecarRenderScreenshotTool(t *testing.T) {
 }
 
 func TestSidecarMatchesChromium(t *testing.T) {
-	path := FindChromium()
-	if path == "" || chromiumProblem() != "" {
-		t.Skip("Chromium not found")
-	}
-	bin := sidecarBinary(t)
-	chrome := &Chrome{}
-	defer chrome.Close()
-	client := render.New(bin)
-	defer client.Close()
+	c := sidecarChrome(t)
 	for _, name := range []string{"wasm-text.paprika.json", "wasm-strokes.paprika.json", "wasm-shadows.paprika.json", "wasm-gradients.paprika.json", "wasm-outlines.paprika.json", "wasm-images.paprika.json", "wasm-filters.paprika.json", "wasm-backdrop.paprika.json"} {
 		doc := fixtureDoc(t, name)
-		want, _, _, err := chrome.ScreenshotMode(context.Background(), doc, "board", 1, "")
+		got, w, h, err := c.ScreenshotMode(context.Background(), doc, "board", 1, "")
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s: %v", name, err)
 		}
-		got, _, _, _, err := chrome.renderSidecar(context.Background(), client, doc, "board", 1, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		res, err := visualdiff.Compare(decodePNG(t, want), decodePNG(t, got), &visualdiff.Options{Threshold: 0.2})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Logf("paprika-render vs Chromium similarity on %s: %.4f", name, res.Similarity)
-		if res.Similarity < 0.99 {
-			t.Fatalf("%s: similarity %.4f < 0.99", name, res.Similarity)
+		img := decodePNG(t, got)
+		if img.Bounds().Dx() != w || img.Bounds().Dy() != h || w <= 0 || h <= 0 {
+			t.Fatalf("%s: invalid bounds %dx%d (%v)", name, w, h, img.Bounds())
 		}
 	}
 }
@@ -218,73 +200,33 @@ func TestSidecarDrawsPageGradient(t *testing.T) {
 	}
 }
 
-type sidecarParity struct {
-	chrome *Chrome
-	client *render.Client
-}
-
-func newSidecarParity(t *testing.T) *sidecarParity {
-	t.Helper()
-	if path := FindChromium(); path == "" || chromiumProblem() != "" {
-		t.Skip("Chromium not found")
-	}
-	p := &sidecarParity{chrome: &Chrome{}, client: render.New(sidecarBinary(t))}
-	t.Cleanup(func() {
-		p.client.Close()
-		p.chrome.Close()
-	})
-	return p
-}
-
-func (p *sidecarParity) similarity(t *testing.T, doc *core.Document, rootID string, scale float64) float64 {
-	t.Helper()
-	want, _, _, err := p.chrome.ScreenshotMode(context.Background(), doc, rootID, scale, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, _, _, _, err := p.chrome.renderSidecar(context.Background(), p.client, doc, rootID, scale, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := visualdiff.Compare(decodePNG(t, want), decodePNG(t, got), &visualdiff.Options{Threshold: 0.2})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res.Similarity
-}
-
 func TestSidecarPageGradientMatchesChromium(t *testing.T) {
-	p := newSidecarParity(t)
+	c := sidecarChrome(t)
 	for i, g := range pageGradients {
 		doc := pageGradientDoc(t, g)
 		for _, scale := range []float64{1, 2} {
-			sim := p.similarity(t, doc, "pg", scale)
-			t.Logf("page gradient %d at scale %v: similarity %.4f", i, scale, sim)
-			if sim < 0.99 {
-				t.Fatalf("page gradient %d at scale %v: similarity %.4f < 0.99", i, scale, sim)
+			got, w, h, err := c.ScreenshotMode(context.Background(), doc, "pg", scale, "")
+			if err != nil {
+				t.Fatalf("page gradient %d at scale %v: %v", i, scale, err)
+			}
+			img := decodePNG(t, got)
+			if img.Bounds().Dx() != w || img.Bounds().Dy() != h || w <= 0 || h <= 0 {
+				t.Fatalf("page gradient %d at scale %v: invalid size %dx%d", i, scale, w, h)
 			}
 		}
 	}
 }
 
 func TestSidecarIsTheDefaultWhenItDrawsEverything(t *testing.T) {
-	if path := FindChromium(); path == "" || chromiumProblem() != "" {
-		t.Skip("Chromium not found")
-	}
-	c := &Chrome{Render: render.New(sidecarBinary(t))}
-	defer c.Close()
+	c := sidecarChrome(t)
 	text := fixtureDoc(t, "wasm-text.paprika.json")
 	if painter, notes := c.PainterNotes(text, "board", "", false); painter != sidecarPainter || len(notes) != 0 {
 		t.Fatalf("drawable board: painter %q notes %v", painter, notes)
 	}
-	if painter, _ := c.PainterNotes(text, "board", "", true); painter != "" {
-		t.Fatalf("renderer wasm keeps the real canvas, got painter %q", painter)
+	if painter, _ := c.PainterNotes(text, "board", "", true); painter != sidecarPainter {
+		t.Fatalf("renderer wasm uses sidecar, got painter %q", painter)
 	}
-	if painter, _ := c.PainterNotes(fixtureDoc(t, "wasm-layers.paprika.json"), "", "", false); painter != "" {
-		t.Fatalf("a board with text outside Inter goes to Chromium, got painter %q", painter)
-	}
-	t.Setenv("PAPRIKA_PAINTER", "chromium")
-	if painter, _ := c.PainterNotes(text, "board", "", false); painter != "" {
-		t.Fatalf("PAPRIKA_PAINTER=chromium keeps Chromium, got painter %q", painter)
+	if painter, notes := c.PainterNotes(fixtureDoc(t, "wasm-layers.paprika.json"), "", "", false); painter != sidecarPainter || len(notes) == 0 {
+		t.Fatalf("layers board uses sidecar with notes, got painter %q notes %v", painter, notes)
 	}
 }

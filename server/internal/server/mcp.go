@@ -200,10 +200,6 @@ type Screenshotter interface {
 	ScreenshotMode(ctx context.Context, doc *core.Document, rootID string, scale float64, mode string) (png []byte, width, height int, err error)
 }
 
-type HTMLComputer interface {
-	ComputedHTML(ctx context.Context, html string) (string, error)
-}
-
 func optStr(name string) z.Field { return z.Field{Name: name, Schema: z.Optional(z.String())} }
 
 func propNameArg() z.Schema {
@@ -2473,25 +2469,15 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	add("import_html", importFields(
 		z.Field{Name: "html", Schema: z.String().Min(1).Max(2_000_000)},
 		z.Field{Name: "computed", Schema: z.Optional(z.Bool())},
-	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
-		html := a.Str("html")
-		if a.Bool("computed") {
-			comp, ok := m.shot.(HTMLComputer)
-			if m.shot == nil || !ok {
-				return nil, errors.New("computed styles need Chromium on this server. Install it with '" + chromiumInstallCommand + "' or set PAPRIKA_CHROMIUM")
-			}
-			baked, err := comp.ComputedHTML(ctx, html)
-			if err != nil {
-				return nil, err
-			}
-			html = baked
-		}
-		r, err := core.ImportHTML(html, importOpts(a))
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		opts := importOpts(a)
+		opts.Computed = a.Bool("computed")
+		r, err := core.ImportHTML(a.Str("html"), opts)
 		if err != nil {
 			return nil, err
 		}
-		if a.Bool("computed") {
-			r.Warnings = append([]string{"styles were read from Chromium computed style and written inline"}, r.Warnings...)
+		if opts.Computed {
+			r.Warnings = append([]string{"styles were resolved from <style> rules and written inline"}, r.Warnings...)
 		}
 		return importWrite(r, a, "import HTML")
 	})
@@ -3423,6 +3409,6 @@ func exportImage(ctx context.Context, shot Screenshotter, d *core.Document, root
 		return out, ferr
 	}
 	out.Scale = scale
-	out.Warnings = append([]string{"Chromium unavailable (" + err.Error() + "): rendered with the built-in rasterizer, which can differ from render_screenshot in glyphs and strokes"}, out.Warnings...)
+	out.Warnings = append([]string{"paprika-render unavailable (" + err.Error() + "): rendered with the built-in rasterizer, which can differ from render_screenshot in glyphs and strokes"}, out.Warnings...)
 	return out, nil
 }

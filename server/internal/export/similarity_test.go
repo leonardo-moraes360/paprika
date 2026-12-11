@@ -11,6 +11,7 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/paprikaoss/paprika/server/internal/export"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/render"
 	"github.com/paprikaoss/paprika/server/internal/server"
 	"github.com/paprikaoss/paprika/server/internal/visualdiff"
 )
@@ -33,8 +34,13 @@ func loadExample(t *testing.T, name string) *core.Document {
 }
 
 func TestExportSimilarityVsScreenshot(t *testing.T) {
-	if server.FindChromium() == "" {
-		t.Skip("Chromium not found")
+	bin := os.Getenv("PAPRIKA_RENDER")
+	if bin == "" {
+		p := filepath.Join("..", "..", "..", "crates", "render", "target", "release", render.BinaryName)
+		if _, err := os.Stat(p); err != nil {
+			t.Skip("paprika-render not built")
+		}
+		bin, _ = filepath.Abs(p)
 	}
 	cases := []struct {
 		file string
@@ -54,7 +60,7 @@ func TestExportSimilarityVsScreenshot(t *testing.T) {
 		{"styles.paprika.json", "aurora"},
 		{"styles.paprika.json", "bento"},
 	}
-	chrome := &server.Chrome{}
+	chrome := &server.Chrome{Render: render.New(bin)}
 	defer chrome.Close()
 	opts := &visualdiff.Options{Threshold: 0.2}
 	for _, c := range cases {

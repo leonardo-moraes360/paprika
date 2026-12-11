@@ -187,6 +187,42 @@ describe("importHTML", () => {
     expect(importHTML("<p class='x'>a</p>").warnings).toEqual(['CSS classes are not applied; only inline styles (style="")']);
     expect(importHTML("").warnings).toEqual(["the HTML has no elements to import"]);
   });
+
+  it("computed: true resolve <style>, cascata, especificidade, !important, var() e rem/em sem navegador", () => {
+    const r = importHTML(
+      `<style>
+        :root { --accent: #c43d27; --pad: 0.5rem; font-size: 16px; }
+        .card { display: flex; flex-direction: column; gap: 0.5rem; padding: var(--pad); width: 200px; background: #ffffff; }
+        #hero.card { background: #111111; }
+        .card > p { color: var(--accent); font-size: 1.5rem; }
+        .card > p:hover { color: #00ff00; }
+        .card > p::after { content: "x"; }
+        .card > p + span { font-size: 1.25em; color: #334455 !important; }
+        @import url("https://evil.example/a.css");
+        @media (max-width: 600px) { .card { width: 10px; } }
+      </style>
+      <link rel="stylesheet" href="https://evil.example/b.css">
+      <script>throw new Error("must not run")</script>
+      <div id="hero" class="card"><p>Título</p><span style="color:#ff0000">Sub</span></div>`,
+      { computed: true },
+    );
+    expect(r.warnings).toContain("@import rules are not fetched");
+    expect(r.warnings).toContain("@media queries are not evaluated");
+    expect(r.warnings).toContain("external stylesheets (<link>) are not fetched");
+    expect(r.warnings.some((w) => w.includes("CSS classes are not applied"))).toBe(false);
+    expect(r.nodes).toHaveLength(1);
+    const card = r.nodes[0]!;
+    expect(card).toMatchObject({
+      type: "frame",
+      width: 200,
+      fill: "#111111",
+      layout: { mode: "column", gap: 8, padding: 8 },
+    });
+    const kids = card.children as Record<string, unknown>[];
+    expect(kids).toHaveLength(2);
+    expect(kids[0]).toMatchObject({ type: "text", text: "Título", color: "#c43d27", fontSize: 24 });
+    expect(kids[1]).toMatchObject({ type: "text", text: "Sub", color: "#334455", fontSize: 20 });
+  });
 });
 
 describe("exportSVG", () => {

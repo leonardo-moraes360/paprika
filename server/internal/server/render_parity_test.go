@@ -51,11 +51,7 @@ func imageOf(t *testing.T, r *jsonv.Object) []byte {
 }
 
 func TestExportImageMatchesScreenshot(t *testing.T) {
-	if FindChromium() == "" {
-		t.Skip("Chromium not found")
-	}
-	chrome := &Chrome{}
-	defer chrome.Close()
+	chrome := sidecarChrome(t)
 	m := NewMCP(parityStore(t), "agent:test", chrome)
 	shot := m.CallTool(context.Background(), "render_screenshot", obj("rootId", "card"), true)
 	exp := m.CallTool(context.Background(), "export_image", obj("rootId", "card", "format", "png"), true)

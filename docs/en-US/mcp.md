@@ -380,7 +380,7 @@ Only pins addressed to agents are tasks. Pins live in their own SQLite table: th
 | `export_image` | Exports a node, page, or canvas to PNG, JPEG, WebP, AVIF, vector PDF, or SVG. |
 | `export_code` | Exports standalone HTML, React (TSX), vector SVG, Tailwind, CSS Modules, Angular, or Svelte. |
 | `import_svg` | Converts pasted SVG markup into editable Paprika nodes. |
-| `import_html` | Converts HTML with inline or Chromium-computed styles into editable nodes. |
+| `import_html` | Converts HTML with inline or built-in CSS-parsed styles into editable nodes. |
 | `import_image` | Places a raster image (PNG, JPEG, WebP, AVIF, or GIF) as an image node or locked reference layer. |
 
 #### `render_screenshot`
@@ -412,7 +412,7 @@ Exports standalone HTML, React (TSX), vector SVG (computed from core `layout(doc
 
 All three tools support optional `workspaceId` (without switching the canvas), return `ids`, `roots`, and `created` like `create_nodes` plus one text line per root, and respect `place` (`"free"` when `x`/`y` are omitted; `"none"` with `x`/`y` inside a row/column frame sets `layoutPositioning: "absolute"` and warns).
 
-- `import_svg` and `import_html` turn pasted SVG (paths, shapes, groups, transforms, `<text>` as text nodes, `<use>`/`<symbol>` sprites) or inline-styled HTML into editable nodes, reporting unsupported images, gradients, masks, and `<style>` blocks in `warnings`. `import_html` with `computed: true` renders the HTML in server Chromium and inlines computed author styles before importing; if Chromium is unavailable, it fails with install instructions instead of falling back.
+- `import_svg` and `import_html` turn pasted SVG (paths, shapes, groups, transforms, `<text>` as text nodes, `<use>`/`<symbol>` sprites) or inline-styled HTML into editable nodes, reporting unsupported images, gradients, masks, and `<style>` blocks in `warnings`. `import_html` with `computed: true` runs the built-in CSS parser over `<style>` rules (selectors, specificity, `!important`, `var()` custom properties, `rem`/`em` units) and inlines the resolved styles before importing, without Chromium or network access.
 - `import_image` places PNG, JPEG, WebP, AVIF, or GIF files sized from the image dimensions. `src` can be a data URL or a local path under `PAPRIKA_IMPORT_DIRS` (defaults to the server's working directory). Files over 3500000 bytes, `.fig` files, and PDFs are refused (for `.fig` or PDF, export SVG and use `import_svg`, or use a raster format). Original bytes are preserved so animated GIF, WebP, and AVIF files stay animated on the canvas and in HTML exports (`render_screenshot` captures one frame).
 - `import_image` options:
   - `crop` `{x, y, width, height}` (in source pixels after JPEG EXIF rotation) stores only the cropped region: PNG stays PNG, JPEG re-encodes at quality 95, GIF and WebP output PNG (animations keep frame 0), AVIF is refused, and the cropped file must still be under 3500000 bytes. Partially out-of-bounds rectangles are clamped with a warning; fully out-of-bounds rectangles error. `naturalWidth`, `naturalHeight`, `width`, `height`, and placement refer to the cropped result.

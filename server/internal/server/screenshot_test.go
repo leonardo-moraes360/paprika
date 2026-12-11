@@ -15,9 +15,7 @@ import (
 )
 
 func TestChromeScreenshot(t *testing.T) {
-	if FindChromium() == "" {
-		t.Skip("Chromium not found")
-	}
+	c := sidecarChrome(t)
 	ops, err := jsonv.Parse([]byte(`[{"op":"create","node":{"type":"rect","id":"r","x":0,"y":0,"width":40,"height":20,"fill":"#ff0000"}}]`))
 	if err != nil {
 		t.Fatal(err)
@@ -26,8 +24,6 @@ func TestChromeScreenshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &Chrome{}
-	defer c.Close()
 	data, w, h, err := c.Screenshot(context.Background(), res.Doc, "r", 2)
 	if err != nil {
 		t.Fatal(err)
@@ -45,9 +41,7 @@ func TestChromeScreenshot(t *testing.T) {
 }
 
 func TestChromeScreenshotHugRoot(t *testing.T) {
-	if FindChromium() == "" {
-		t.Skip("Chromium not found")
-	}
+	c := sidecarChrome(t)
 	ops, err := jsonv.Parse([]byte(`[{"op":"create","node":{"type":"frame","id":"f","width":200,"height":"hug","fill":"#00ff00",
 		"layout":{"mode":"column","gap":10,"padding":10},"children":[
 		{"type":"rect","id":"a","width":50,"height":40,"fill":"#ff0000"},{"type":"rect","id":"b","width":50,"height":40}]}},
@@ -59,8 +53,6 @@ func TestChromeScreenshotHugRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &Chrome{}
-	defer c.Close()
 	data, w, h, err := c.Screenshot(context.Background(), res.Doc, "f", 1)
 	if err != nil {
 		t.Fatal(err)
@@ -82,11 +74,6 @@ func TestChromeScreenshotHugRoot(t *testing.T) {
 }
 
 func TestScreenshotMissingBrowser(t *testing.T) {
-	t.Setenv("PAPRIKA_CHROMIUM", filepath.Join(t.TempDir(), "no-browser"))
-	msg := chromiumProblem()
-	if !strings.Contains(msg, chromiumInstallCommand) {
-		t.Fatalf("startup message: %q", msg)
-	}
 	ops, err := jsonv.Parse([]byte(`[{"op":"create","node":{"type":"rect","id":"r","width":10,"height":10,"fill":"#ff0000"}}]`))
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +84,7 @@ func TestScreenshotMissingBrowser(t *testing.T) {
 	}
 	c := &Chrome{}
 	defer c.Close()
-	if _, _, _, err := c.Screenshot(context.Background(), res.Doc, "r", 1); err == nil || !strings.Contains(err.Error(), chromiumInstallCommand) {
+	if _, _, _, err := c.Screenshot(context.Background(), res.Doc, "r", 1); err == nil || !strings.Contains(err.Error(), "paprika-render") {
 		t.Fatalf("failure message: %v", err)
 	}
 	s, _ := openTemp(t)
@@ -107,15 +94,13 @@ func TestScreenshotMissingBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer srv.Close()
-	if !strings.Contains(strings.Join(logs, "\n"), chromiumInstallCommand) {
+	if !strings.Contains(strings.Join(logs, "\n"), "paprika-render") {
 		t.Fatalf("startup log: %v", logs)
 	}
 }
 
 func TestChromeScreenshotMode(t *testing.T) {
-	if FindChromium() == "" || chromiumProblem() != "" {
-		t.Skip("Chromium not found")
-	}
+	c := sidecarChrome(t)
 	ops, err := jsonv.Parse([]byte(`[
 		{"op":"set_tokens","tokens":{"bg":"#111111"}},
 		{"op":"set_tokens","mode":"light","tokens":{"bg":"#ffffff"}},
@@ -133,8 +118,6 @@ func TestChromeScreenshotMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &Chrome{}
-	defer c.Close()
 	light, _, _, err := c.Screenshot(context.Background(), res.Doc, "sub", 1)
 	if err != nil {
 		t.Fatal(err)
@@ -304,8 +287,7 @@ func shotOf(t *testing.T, opsJSON, root string, scale float64) (*core.Document, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &Chrome{}
-	defer c.Close()
+	c := sidecarChrome(t)
 	data, w, h, err := c.Screenshot(context.Background(), res.Doc, root, scale)
 	if err != nil {
 		t.Fatal(err)
@@ -314,9 +296,6 @@ func shotOf(t *testing.T, opsJSON, root string, scale float64) (*core.Document, 
 }
 
 func TestChromeScreenshotOutlineInClippingRow(t *testing.T) {
-	if FindChromium() == "" || chromiumProblem() != "" {
-		t.Skip("Chromium not found")
-	}
 	_, data, _, _ := shotOf(t, `[{"op":"create","node":{"type":"frame","id":"outer","width":"hug","height":"hug","fill":"#ffffff","layout":{"mode":"column","padding":10},"children":[
 		{"type":"frame","id":"row","width":"hug","height":"hug","layout":{"mode":"row","gap":12,"padding":0},"children":[
 			{"type":"rect","id":"a","width":24,"height":24,"fill":"#ff0000","outline":{"color":"#0000ff","width":2}},
@@ -341,9 +320,6 @@ func TestChromeScreenshotOutlineInClippingRow(t *testing.T) {
 }
 
 func TestChromeScreenshotHalfPixelAtScale(t *testing.T) {
-	if FindChromium() == "" || chromiumProblem() != "" {
-		t.Skip("Chromium not found")
-	}
 	_, data, w, h := shotOf(t, `[{"op":"create","node":{"type":"frame","id":"root","width":200,"height":60,"fill":"#ffffff","children":[
 		{"type":"group","id":"g","x":113,"y":12.5,"children":[{"type":"rect","id":"a","x":0,"y":0,"width":24,"height":24,"fill":"#ff0000"}]}]}}]`, "root", 2.56)
 	if w != 512 || h != 154 {
@@ -359,15 +335,11 @@ func TestChromeScreenshotHalfPixelAtScale(t *testing.T) {
 }
 
 func TestExportImageReportsScaleCap(t *testing.T) {
-	if FindChromium() == "" || chromiumProblem() != "" {
-		t.Skip("Chromium not found")
-	}
+	chrome := sidecarChrome(t)
 	s, _ := openTemp(t)
 	if _, err := s.Apply([]any{obj("op", "create", "node", obj("type", "rect", "id", "wide", "width", 3000.0, "height", 100.0, "fill", "#ff0000"))}, "test", "wide"); err != nil {
 		t.Fatal(err)
 	}
-	chrome := &Chrome{}
-	defer chrome.Close()
 	m := NewMCP(s, "agent:test", chrome)
 	r := m.CallTool(context.Background(), "export_image", obj("rootId", "wide", "format", "png", "scale", 4.0), true)
 	if r.Bool("isError") {

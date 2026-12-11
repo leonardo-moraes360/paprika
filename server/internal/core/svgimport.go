@@ -1047,8 +1047,9 @@ func offsetNodes(nodes []any, dx, dy float64) {
 }
 
 type ImportOptions struct {
-	X, Y float64
-	Name *string
+	X, Y     float64
+	Name     *string
+	Computed bool
 }
 
 func newWarner() (*[]string, func(string)) {

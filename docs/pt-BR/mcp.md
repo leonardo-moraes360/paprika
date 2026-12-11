@@ -380,7 +380,7 @@ Apenas apontamentos endereçados a agentes são tarefas. Apontamentos vivem em u
 | `export_image` | Exporta um nó, página ou canvas em PNG, JPEG, WebP, AVIF, PDF vetorial ou SVG. |
 | `export_code` | Exporta HTML autocontido, React (TSX), SVG vetorial, Tailwind, CSS Modules, Angular ou Svelte. |
 | `import_svg` | Converte SVG colado em nós editáveis do Paprika. |
-| `import_html` | Converte HTML com estilos inline ou computados pelo Chromium em nós editáveis. |
+| `import_html` | Converte HTML com estilos inline ou resolvidos pelo parser de CSS embutido em nós editáveis. |
 | `import_image` | Insere uma imagem raster (PNG, JPEG, WebP, AVIF ou GIF) como nó de imagem ou camada de referência travada. |
 
 #### `render_screenshot`
@@ -412,7 +412,7 @@ Exporta HTML autocontido, componente React (TSX), SVG vetorial (caixas calculada
 
 As três ferramentas aceitam `workspaceId` opcional (sem trocar o canvas), devolvem `ids`, `roots` e `created` no mesmo formato de `create_nodes` mais uma linha de texto por raiz e respeitam `place` (`"free"` quando `x`/`y` são omitidos; `"none"` com `x`/`y` dentro de um frame row/column define `layoutPositioning: "absolute"` e avisa).
 
-- `import_svg` e `import_html` convertem SVG colado (paths, formas, grupos, transforms, `<text>` como nós de texto, sprites `<use>`/`<symbol>`) ou HTML com estilos inline em nós editáveis, relatando imagens, gradientes, máscaras e `<style>` em `warnings`. `import_html` com `computed: true` renderiza o HTML no Chromium do servidor e grava os estilos computados do autor antes de importar; se faltar Chromium, falha com instruções de instalação em vez de cair para o caminho inline.
+- `import_svg` e `import_html` convertem SVG colado (paths, formas, grupos, transforms, `<text>` como nós de texto, sprites `<use>`/`<symbol>`) ou HTML com estilos inline em nós editáveis, relatando imagens, gradientes, máscaras e `<style>` em `warnings`. `import_html` com `computed: true` executa o parser de CSS embutido sobre as regras `<style>` (seletores, especificidade, `!important`, variáveis `var()`, unidades `rem`/`em`) e grava os estilos resolvidos inline antes de importar, sem Chromium nem acesso à rede.
 - `import_image` insere arquivos PNG, JPEG, WebP, AVIF ou GIF no tamanho natural. `src` pode ser uma data URL ou caminho local sob `PAPRIKA_IMPORT_DIRS` (padrão: diretório de trabalho do servidor). Arquivos acima de 3500000 bytes, arquivos `.fig` e PDFs são recusados (para `.fig` ou PDF, exporte SVG e use `import_svg`, ou use um formato raster). Os bytes originais ficam preservados para que GIF, WebP e AVIF animados continuem animados no canvas e no HTML (`render_screenshot` captura um frame).
 - Opções do `import_image`:
   - `crop` `{x, y, width, height}` (em pixels da imagem fonte após rotação EXIF do JPEG) guarda só o recorte: PNG continua PNG, JPEG é recodificado em qualidade 95, GIF e WebP saem como PNG (animações mantêm o primeiro frame), AVIF é recusado e o arquivo recortado ainda precisa caber em 3500000 bytes. Retângulos parcialmente fora da imagem são ajustados com aviso; totalmente fora geram erro. `naturalWidth`, `naturalHeight`, `width`, `height` e o posicionamento refletem a imagem recortada.

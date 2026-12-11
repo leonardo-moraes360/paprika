@@ -138,8 +138,7 @@ type login struct {
 	now      func() time.Time
 	logf     func(string)
 	onUnlock func(Vault)
-	access   *accessGate
-	internal string
+	access *accessGate
 
 	ks        *keystore.Keystore
 	encrypted bool
@@ -193,7 +192,6 @@ func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(str
 		logf:     logf,
 		onUnlock: opts.OnUnlock,
 		access:   access,
-		internal: randomToken(),
 		sessions: map[[32]byte]*session{},
 		tries:    map[string]*attempts{},
 		argon2:   make(chan struct{}, concurrentArgon2),
@@ -271,11 +269,6 @@ func (l *login) bearerOK(r *http.Request) bool {
 	return l.access.enabled() && l.access.bearerOK(r)
 }
 
-func (l *login) internalOK(r *http.Request) bool {
-	c, err := r.Cookie(AccessCookie)
-	return err == nil && sameSecret(c.Value, l.internal)
-}
-
 func (l *login) sessionKey(r *http.Request) ([32]byte, bool) {
 	c, err := r.Cookie(SessionCookie)
 	if err != nil || c.Value == "" {
@@ -307,7 +300,7 @@ func (l *login) authorizedLocked(r *http.Request) bool {
 	if l.ks == nil {
 		return false
 	}
-	return l.bearerOK(r) || l.internalOK(r) || l.sessionOKLocked(r)
+	return l.bearerOK(r) || l.sessionOKLocked(r)
 }
 
 func (l *login) authorized(r *http.Request) bool {
