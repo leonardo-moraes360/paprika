@@ -76,7 +76,9 @@ func defaultHandlers() handlers {
 		keyFile:    func(o keyFileOptions) error { return runKeyFile(o, os.Stdin, os.Stderr) },
 		libExport:  func(o libExportOptions) error { return runLibExport(o, os.Stdin, os.Stdout, os.Stderr) },
 		libImport:  func(o libImportOptions) error { return runLibImport(o, os.Stdin, os.Stdout, os.Stderr) },
-		libRotate:  func(o libRotateOptions) error { return runLibRotate(o, os.Stdout, os.Stderr) },
+		libRotate: func(o libRotateOptions) error {
+			return runLibRotate(o, os.Stdin, os.Stdout, os.Stderr, &http.Client{Timeout: 30 * time.Second})
+		},
 		federation: func(o federationOptions) error { return runFederation(o, os.Stdin, os.Stdout, os.Stderr) },
 		explore:    func(o exploreOptions) error { return runExplore(o, os.Stdin, os.Stdout, os.Stderr) },
 		setupLink: func(o setupLinkOptions) error {

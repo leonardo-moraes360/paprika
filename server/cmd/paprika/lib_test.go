@@ -93,7 +93,7 @@ func TestLibExportThenImport(t *testing.T) {
 		t.Fatalf("another key asks for --accept-new-key: %v", err)
 	}
 	errOut.Reset()
-	if err := runLibRotate(libRotateOptions{DB: db}, &out, &errOut); err != nil || !strings.Contains(errOut.String(), "passou o posto") {
+	if err := runLibRotate(libRotateOptions{DB: db}, none, &out, &errOut, nil); err != nil || !strings.Contains(errOut.String(), "passou o posto") {
 		t.Fatalf("rotate: %v %s", err, errOut.String())
 	}
 	if err := runLibExport(libExportOptions{DB: db, Library: lib, Out: pkg}, none, &out, &errOut); err != nil {

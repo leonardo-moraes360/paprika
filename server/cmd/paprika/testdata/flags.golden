@@ -147,6 +147,7 @@
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
 --key	-	string	""
+--port	-p	int	"4777"
 [paprika list]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"

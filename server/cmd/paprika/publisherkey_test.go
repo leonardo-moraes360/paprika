@@ -3,11 +3,14 @@ package main
 import (
 	"bytes"
 	"crypto/ed25519"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/paprikaoss/paprika/server/internal/keystore"
 	"github.com/paprikaoss/paprika/server/internal/libpkg"
@@ -82,8 +85,78 @@ func TestLibExportWithLoginSignsWithTheKeystoreKey(t *testing.T) {
 	if err := runLibExport(libExportOptions{DB: db, Library: lib, Out: pkg}, strings.NewReader("wrong password!!\n"), &out, &errOut); err == nil {
 		t.Fatal("a wrong password exported")
 	}
-	if err := runLibRotate(libRotateOptions{DB: db}, &out, &errOut); !errors.Is(err, errRotateWithLogin) {
-		t.Fatalf("rotate with login: %v", err)
+	client := &http.Client{Timeout: 5 * time.Second}
+	if err := runLibRotate(libRotateOptions{DB: db, Port: 1}, strings.NewReader(password+"\n"), &out, &errOut, client); err == nil || !strings.Contains(err.Error(), "não achei") {
+		t.Fatalf("rotate with login without a running server: %v", err)
+	}
+
+	// Start a server with login for this DB and unlock it; then rotate via CLI.
+	store, err := server.OpenStore(db, server.OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	srv, err := server.StartHTTP(store, server.HTTPOptions{
+		Host: "127.0.0.1",
+		Port: 0,
+		Login: &server.LoginOptions{
+			KeysPath: db + ".keys",
+			KDF:      keystore.KDF{Alg: "argon2id", Time: 1, MemoryKiB: 64, Threads: 1},
+		},
+		Log: func(string) {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { srv.Close() })
+
+	// While locked, CLI rotate explains to unlock first.
+	if err := runLibRotate(libRotateOptions{DB: db, Port: srv.Port}, strings.NewReader(password+"\n"), &out, &errOut, client); err == nil || !strings.Contains(err.Error(), "trancado") {
+		t.Fatalf("rotate while locked: %v", err)
+	}
+
+	// Unlock the running server with the owner's password.
+	unlockBody, _ := json.Marshal(map[string]string{"password": password})
+	ures, err := client.Post(srv.URL+"/api/auth/unlock", "application/json", bytes.NewReader(unlockBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ures.Body.Close()
+	if ures.StatusCode != http.StatusOK {
+		t.Fatalf("unlock status = %d", ures.StatusCode)
+	}
+
+	out.Reset()
+	errOut.Reset()
+	if err := runLibRotate(libRotateOptions{DB: db, Port: srv.Port}, strings.NewReader(password+"\n"), &out, &errOut, client); err != nil {
+		t.Fatalf("rotate with login via running server: %v", err)
+	}
+	newFP := strings.TrimSpace(out.String())
+	oldFP := libpkg.KeyFingerprint(legacy.Public().(ed25519.PublicKey))
+	if newFP == "" || newFP == oldFP || !strings.Contains(errOut.String(), oldFP) {
+		t.Fatalf("rotate output: stdout=%q stderr=%q", out.String(), errOut.String())
+	}
+	if _, err := os.Stat(db + libpkg.KeySuffix); !os.IsNotExist(err) {
+		t.Fatalf("rotate with login wrote a key file: %v", err)
+	}
+
+	// Exporting again signs with the rotated keystore key and carries the rotation chain.
+	pkg2 := filepath.Join(home, "marca-v2"+libpkg.Ext)
+	out.Reset()
+	errOut.Reset()
+	if err := runLibExport(libExportOptions{DB: db, Library: lib, Out: pkg2}, strings.NewReader(password+"\n"), &out, &errOut); err != nil {
+		t.Fatalf("export after rotate: %v", err)
+	}
+	raw2, err := os.ReadFile(pkg2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err := libpkg.Open(raw2)
+	if err != nil {
+		t.Fatalf("open rotated package: %v", err)
+	}
+	if libpkg.KeyFingerprint(p2.Publisher) != newFP || len(p2.Manifest.Rotations) != 1 {
+		t.Fatalf("rotated package publisher=%s rotations=%d", libpkg.KeyFingerprint(p2.Publisher), len(p2.Manifest.Rotations))
 	}
 }
 

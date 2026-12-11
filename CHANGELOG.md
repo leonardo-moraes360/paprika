@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **Rotate the publisher key with login** (PAP-A-212): `paprika lib rotate-key` now rotates the keystore-held publisher key through the running server (`POST /api/auth/publisher-key/rotate`) after confirming the owner's password (and 2FA code when enabled), keeping the previous key in the keystore and the public rotation chain in `<db>.publisher-key.rotations`.
 - **Dotted and rounded dashed borders match Chrome in WASM** (PAP-A-201): dotted borders up to 3 CSS px paint as centered squares per side and from 4 CSS px as round dots, and rounded dashed borders use Chrome's dash lengths aligned to the top-left straight edge (`wasm-strokes` DOM × WASM diff drops from 0.35–1.06 % to ≤ 0.20 % across four zoom levels).
 
 ## 1.0.0 - 2026-12-11

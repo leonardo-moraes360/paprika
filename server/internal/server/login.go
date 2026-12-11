@@ -127,19 +127,20 @@ type attempts struct {
 }
 
 type login struct {
-	mu       sync.Mutex
-	codeMu   sync.Mutex
-	store    atomic.Pointer[Store]
-	open     func(key []byte) (*Store, TeamRoutes, error)
-	attach   func(*Store, TeamRoutes)
-	detach   func()
-	encrypt  func(ctx context.Context, key []byte) (*Store, TeamRoutes, string, error)
-	path     string
-	kdf      keystore.KDF
-	now      func() time.Time
-	logf     func(string)
-	onUnlock func(Vault)
-	access   *accessGate
+	mu          sync.Mutex
+	codeMu      sync.Mutex
+	publisherMu sync.Mutex
+	store       atomic.Pointer[Store]
+	open        func(key []byte) (*Store, TeamRoutes, error)
+	attach      func(*Store, TeamRoutes)
+	detach      func()
+	encrypt     func(ctx context.Context, key []byte) (*Store, TeamRoutes, string, error)
+	path        string
+	kdf         keystore.KDF
+	now         func() time.Time
+	logf        func(string)
+	onUnlock    func(Vault)
+	access      *accessGate
 
 	ks        *keystore.Keystore
 	encrypted bool
@@ -633,6 +634,7 @@ func (l *login) routes(r gin.IRoutes) {
 	l.twoFactorRoutes(r)
 	l.desktopRoutes(r)
 	l.setupLinkRoutes(r)
+	l.publisherRotateRoutes(r)
 	r.Any("/api/auth/plain-copy/delete", l.handleDeletePlainCopy)
 	l.agentRoutes(r)
 	l.sessionRoutes(r)
