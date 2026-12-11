@@ -34,7 +34,7 @@ impl Sealer {
         let ct = self
             .0
             .encrypt(
-                XNonce::from_slice(&nonce),
+                (&nonce).into(),
                 Payload {
                     msg: plain,
                     aad: context.as_bytes(),
@@ -58,9 +58,10 @@ impl Sealer {
             bail!("{context}: sealed data is too short");
         }
         let (nonce, ct) = raw.split_at(NONCE);
+        let nonce = XNonce::try_from(nonce).expect("nonce length checked");
         self.0
             .decrypt(
-                XNonce::from_slice(nonce),
+                &nonce,
                 Payload {
                     msg: ct,
                     aad: context.as_bytes(),
