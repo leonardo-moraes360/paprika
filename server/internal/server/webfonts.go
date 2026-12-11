@@ -152,7 +152,38 @@ func (w *WebFonts) client() *http.Client {
 	if w.Client != nil {
 		return w.Client
 	}
-	return http.DefaultClient
+	timeout := w.Timeout
+	if timeout == 0 {
+		timeout = 10 * time.Second
+	}
+	allowed := map[string]bool{"fonts.googleapis.com": true}
+	hosts := webFontsFileHosts
+	if w.FileHosts != nil {
+		hosts = w.FileHosts
+	}
+	for _, h := range hosts {
+		allowed[strings.ToLower(h)] = true
+	}
+	if w.CSSURL != "" {
+		if u, err := url.Parse(w.CSSURL); err == nil && u.Host != "" {
+			allowed[strings.ToLower(u.Host)] = true
+		}
+	}
+	return &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 3 {
+				return errors.New("too many redirects")
+			}
+			if w.FileHosts == nil && req.URL.Scheme != "https" {
+				return errors.New("redirect away from https")
+			}
+			if !allowed[strings.ToLower(req.URL.Host)] {
+				return fmt.Errorf("redirect to disallowed host: %s", req.URL.Host)
+			}
+			return nil
+		},
+	}
 }
 
 func (w *WebFonts) cssURL(u *fontUse) string {
@@ -226,11 +257,19 @@ func (w *WebFonts) store(kind, key string, b []byte) {
 		return
 	}
 	p := w.cachePath(kind, key)
-	if os.MkdirAll(filepath.Dir(p), 0o755) == nil {
-		tmp := p + ".tmp"
-		if os.WriteFile(tmp, b, 0o644) == nil && os.Rename(tmp, p) != nil {
-			os.Remove(tmp)
-		}
+	dir := filepath.Dir(p)
+	if os.MkdirAll(dir, 0o755) != nil {
+		return
+	}
+	f, err := os.CreateTemp(dir, ".wf-*.tmp")
+	if err != nil {
+		return
+	}
+	tmp := f.Name()
+	_, werr := f.Write(b)
+	cerr := f.Close()
+	if werr != nil || cerr != nil || os.Rename(tmp, p) != nil {
+		_ = os.Remove(tmp)
 	}
 }
 
@@ -330,6 +369,9 @@ func (w *WebFonts) faceCSS(ctx context.Context, u *fontUse) (string, error) {
 	var b strings.Builder
 	for _, m := range reFontFace.FindAllStringSubmatch(string(css), -1) {
 		body := m[1]
+		if strings.ContainsAny(body, "<>") {
+			continue
+		}
 		var ranges [][2]rune
 		if r := reRange.FindStringSubmatch(body + ";"); r != nil {
 			ranges = parseUnicodeRange(r[1])

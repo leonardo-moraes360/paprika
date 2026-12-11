@@ -813,36 +813,52 @@ impl TeamFile {
     }
 
     pub fn merge(&mut self, other: &TeamFile) -> Result<bool> {
+        const MAX_TEAM_LOG: usize = 10_000;
         if other.id != self.id {
             bail!("another team ({})", other.id);
         }
         other.check_id()?;
         let mut changed = false;
         for e in &other.members {
+            if self.members.len() >= MAX_TEAM_LOG {
+                break;
+            }
             if !self.members.contains(e) {
                 self.members.push(e.clone());
                 changed = true;
             }
         }
         for x in &other.removals {
+            if self.removals.len() >= MAX_TEAM_LOG {
+                break;
+            }
             if !self.removals.contains(x) && x.verifies(&self.id) {
                 self.removals.push(x.clone());
                 changed = true;
             }
         }
         for x in &other.rotations {
+            if self.rotations.len() >= MAX_TEAM_LOG {
+                break;
+            }
             if !self.rotations.contains(x) && x.verifies(&self.id) {
                 self.rotations.push(x.clone());
                 changed = true;
             }
         }
         for x in &other.roles {
+            if self.roles.len() >= MAX_TEAM_LOG {
+                break;
+            }
             if !self.roles.contains(x) && x.verifies(&self.id) {
                 self.roles.push(x.clone());
                 changed = true;
             }
         }
         for x in &other.handovers {
+            if self.handovers.len() >= MAX_TEAM_LOG {
+                break;
+            }
             if !self.handovers.contains(x) && x.verifies(&self.id) {
                 self.handovers.push(x.clone());
                 changed = true;

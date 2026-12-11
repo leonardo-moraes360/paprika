@@ -88,6 +88,9 @@ func sendStatic(w http.ResponseWriter, r *http.Request, file string, data []byte
 		h.Set("cache-control", "no-store")
 	}
 	h.Set("x-content-type-options", "nosniff")
+	if strings.HasPrefix(ct, "text/html") {
+		h.Set("content-security-policy", "frame-ancestors 'none'")
+	}
 	if len(data) >= gzipMinBytes && compressible(ct) {
 		h.Add("vary", "Accept-Encoding")
 		if z := gzippedIf(acceptsGzip(r), file, data); z != nil {
@@ -118,6 +121,9 @@ func sendEmbedded(w http.ResponseWriter, r *http.Request, data []byte, ct string
 	h.Set("cache-control", embeddedCache)
 	h.Set("etag", tag)
 	h.Set("x-content-type-options", "nosniff")
+	if strings.HasPrefix(ct, "text/html") {
+		h.Set("content-security-policy", "frame-ancestors 'none'")
+	}
 	if match := r.Header.Get("If-None-Match"); match != "" {
 		for part := range strings.SplitSeq(match, ",") {
 			if p := strings.TrimSpace(part); strings.TrimPrefix(p, "W/") == tag || p == "*" {

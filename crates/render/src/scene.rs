@@ -3,6 +3,13 @@ use vello::kurbo::{
 };
 
 pub const STRIDE: usize = 33;
+const MIN_DASH_PERIOD: f64 = 0.5;
+const MAX_DASH_ELEMENTS: usize = 20_000;
+
+#[inline]
+fn finite_f32(v: f32) -> f32 {
+    if v.is_finite() { v } else { 0.0 }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -123,7 +130,8 @@ impl Picture {
         use vello_common::peniko::ImageAlphaType;
         use vello_common::pixmap::{PixelMetadata, Pixmap};
         let (w, h) = (u16::try_from(width).ok()?, u16::try_from(height).ok()?);
-        if w == 0 || h == 0 || rgba.len() != usize::from(w) * usize::from(h) * 4 {
+        let expected = usize::from(w).checked_mul(usize::from(h))?.checked_mul(4)?;
+        if w == 0 || h == 0 || rgba.len() != expected {
             return None;
         }
         let pixmap = Pixmap::from_parts(
@@ -293,15 +301,32 @@ impl Item {
     }
 
     pub fn dashed(&self, p: BezPath, scale: f64) -> BezPath {
-        if self.dash[0] <= 0.0 {
+        if !self.dash[0].is_finite()
+            || !self.dash[1].is_finite()
+            || !scale.is_finite()
+            || scale <= 0.0
+            || self.dash[0] <= 0.0
+        {
             return p;
         }
         let pattern = if self.dotted {
-            [0.01, (self.stroke_width * 2.0 - 0.01).max(0.01)]
+            if !self.stroke_width.is_finite() || self.stroke_width <= 0.0 {
+                return p;
+            }
+            [0.01, (self.stroke_width * 2.0 - 0.01).max(MIN_DASH_PERIOD)]
         } else {
-            [self.dash[0] * scale, self.dash[1].max(0.01) * scale]
+            let d = self.dash[0] * scale;
+            let g = self.dash[1].max(0.01) * scale;
+            if d + g < MIN_DASH_PERIOD {
+                let k = MIN_DASH_PERIOD / (d + g);
+                [d * k, g * k]
+            } else {
+                [d, g]
+            }
         };
-        vello::kurbo::dash(p.iter(), 0.0, &pattern).collect()
+        vello::kurbo::dash(p.iter(), 0.0, &pattern)
+            .take(MAX_DASH_ELEMENTS)
+            .collect()
     }
 
     pub fn fill_path(&self) -> BezPath {
@@ -452,7 +477,9 @@ impl Item {
             line.move_to(a);
             line.line_to(b);
             match border_dash(len, self.dash[0], self.dash[1]) {
-                Some(pattern) => out.extend(vello::kurbo::dash(line.iter(), 0.0, &pattern)),
+                Some(pattern) => {
+                    out.extend(vello::kurbo::dash(line.iter(), 0.0, &pattern).take(MAX_DASH_ELEMENTS / 4))
+                }
                 None => out.extend(line),
             }
         }
@@ -461,7 +488,21 @@ impl Item {
 }
 
 pub fn border_dash(length: f64, dash: f64, gap: f64) -> Option<[f64; 2]> {
+    if !length.is_finite() || !dash.is_finite() || !gap.is_finite() {
+        return None;
+    }
+    let dash = dash.max(0.0);
+    let gap = gap.max(0.0);
     if dash <= 0.0 || length <= dash * 2.0 {
+        return None;
+    }
+    let (dash, gap) = if dash + gap < MIN_DASH_PERIOD {
+        let k = MIN_DASH_PERIOD / (dash + gap);
+        (dash * k, gap * k)
+    } else {
+        (dash, gap)
+    };
+    if length <= dash * 2.0 {
         return None;
     }
     let two = dash * 2.0 + gap;
@@ -485,71 +526,77 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
     data.as_chunks::<STRIDE>()
         .0
         .iter()
-        .map(|c| Item {
-            kind: match c[0] as u32 {
-                1 => Kind::Ellipse,
-                2 => Kind::PushClip,
-                3 => Kind::PopClip,
-                4 => Kind::Path,
-                5 => Kind::Text,
-                6 => Kind::Shadow,
-                7 => Kind::InnerShadow,
-                8 => Kind::Image,
-                9 => Kind::Filter,
-                10 => Kind::Backdrop,
-                _ => Kind::Rect,
-            },
-            path_index: match c[0] as u32 {
-                4 | 5 => c[5] as usize,
-                8 if c[32] >= 1.0 => c[32] as usize - 1,
-                8 => usize::MAX,
-                _ => 0,
-            },
-            x: c[1] as f64,
-            y: c[2] as f64,
-            w: c[3] as f64,
-            h: c[4] as f64,
-            radius: if matches!(c[0] as u32, 4 | 5) {
-                0.0
-            } else {
-                c[5] as f64
-            },
-            rotation: c[6] as f64,
-            opacity: c[7],
-            fill: if c[0] as u32 == 8 {
-                [0.0; 4]
-            } else {
-                [c[8], c[9], c[10], c[11] * c[7]]
-            },
-            stroke_width: c[12] as f64,
-            stroke: [c[13], c[14], c[15], c[16] * c[7]],
-            shadow: (c[24] > 0.0 && !matches!(c[0] as u32, 9 | 10)).then(|| Shadow {
-                dx: c[17] as f64,
-                dy: c[18] as f64,
-                blur: c[19] as f64,
-                spread: c[20] as f64,
-                color: [c[21], c[22], c[23], c[24] * c[7]],
-            }),
-            radii: {
-                let r = if matches!(c[0] as u32, 4 | 5) {
+        .map(|raw| {
+            let mut c = [0.0f32; STRIDE];
+            for (dst, &src) in c.iter_mut().zip(raw.iter()) {
+                *dst = finite_f32(src);
+            }
+            Item {
+                kind: match c[0] as u32 {
+                    1 => Kind::Ellipse,
+                    2 => Kind::PushClip,
+                    3 => Kind::PopClip,
+                    4 => Kind::Path,
+                    5 => Kind::Text,
+                    6 => Kind::Shadow,
+                    7 => Kind::InnerShadow,
+                    8 => Kind::Image,
+                    9 => Kind::Filter,
+                    10 => Kind::Backdrop,
+                    _ => Kind::Rect,
+                },
+                path_index: match c[0] as u32 {
+                    4 | 5 => c[5] as usize,
+                    8 if c[32] >= 1.0 => c[32] as usize - 1,
+                    8 => usize::MAX,
+                    _ => 0,
+                },
+                x: c[1] as f64,
+                y: c[2] as f64,
+                w: c[3] as f64,
+                h: c[4] as f64,
+                radius: if matches!(c[0] as u32, 4 | 5) {
                     0.0
                 } else {
                     c[5] as f64
-                };
-                let corner = |v: f32| if v < 0.0 { r } else { v as f64 };
-                [r, corner(c[25]), corner(c[26]), corner(c[27])]
-            },
-            stroke_place: (c[28] as f64).clamp(0.0, 2.0),
-            dash: [c[29] as f64, c[30] as f64],
-            dotted: c[31] > 0.0,
-            gradient: (c[32] >= 1.0 && c[0] as u32 != 8).then(|| c[32] as usize - 1),
-            fit: if c[0] as u32 == 8 { c[8] as u8 } else { 0 },
-            pixelated: c[0] as u32 == 8 && c[9] > 0.0,
-            blur: if matches!(c[0] as u32, 9 | 10) {
-                c[19] as f64
-            } else {
-                0.0
-            },
+                },
+                rotation: c[6] as f64,
+                opacity: c[7],
+                fill: if c[0] as u32 == 8 {
+                    [0.0; 4]
+                } else {
+                    [c[8], c[9], c[10], c[11] * c[7]]
+                },
+                stroke_width: c[12] as f64,
+                stroke: [c[13], c[14], c[15], c[16] * c[7]],
+                shadow: (c[24] > 0.0 && !matches!(c[0] as u32, 9 | 10)).then(|| Shadow {
+                    dx: c[17] as f64,
+                    dy: c[18] as f64,
+                    blur: c[19] as f64,
+                    spread: c[20] as f64,
+                    color: [c[21], c[22], c[23], c[24] * c[7]],
+                }),
+                radii: {
+                    let r = if matches!(c[0] as u32, 4 | 5) {
+                        0.0
+                    } else {
+                        c[5] as f64
+                    };
+                    let corner = |v: f32| if v < 0.0 { r } else { v as f64 };
+                    [r, corner(c[25]), corner(c[26]), corner(c[27])]
+                },
+                stroke_place: (c[28] as f64).clamp(0.0, 2.0),
+                dash: [c[29] as f64, c[30] as f64],
+                dotted: c[31] > 0.0,
+                gradient: (c[32] >= 1.0 && c[0] as u32 != 8).then(|| c[32] as usize - 1),
+                fit: if c[0] as u32 == 8 { c[8] as u8 } else { 0 },
+                pixelated: c[0] as u32 == 8 && c[9] > 0.0,
+                blur: if matches!(c[0] as u32, 9 | 10) {
+                    c[19] as f64
+                } else {
+                    0.0
+                },
+            }
         })
         .collect()
 }
@@ -746,6 +793,7 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
         kurbo::Stroke,
         peniko::{Color, Fill},
     };
+    let mut layer_depth: usize = 0;
     for it in &s.items {
         let t = view * it.transform();
         match it.kind {
@@ -824,15 +872,23 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                         }),
                     );
             }
-            Kind::PopClip => scene.pop_layer(),
+            Kind::PopClip => {
+                if layer_depth > 0 {
+                    layer_depth -= 1;
+                    scene.pop_layer();
+                }
+            }
             Kind::Backdrop => {}
-            Kind::Filter => scene.push_layer(
-                Fill::NonZero,
-                vello::peniko::Mix::Normal,
-                1.0,
-                Affine::IDENTITY,
-                &Rect::new(-1e9, -1e9, 1e9, 1e9),
-            ),
+            Kind::Filter => {
+                scene.push_layer(
+                    Fill::NonZero,
+                    vello::peniko::Mix::Normal,
+                    1.0,
+                    Affine::IDENTITY,
+                    &Rect::new(-1e9, -1e9, 1e9, 1e9),
+                );
+                layer_depth += 1;
+            }
             Kind::Image => {
                 let Some(pic) = s.picture(it) else {
                     continue;
@@ -877,9 +933,13 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
             Kind::PushClip => {
                 paint_gpu(scene, s, it, t, Color::new);
                 scene.push_clip_layer(Fill::NonZero, t, &it.clip_path());
+                layer_depth += 1;
             }
             _ => paint_gpu(scene, s, it, t, Color::new),
         }
+    }
+    for _ in 0..layer_depth {
+        scene.pop_layer();
     }
 }
 

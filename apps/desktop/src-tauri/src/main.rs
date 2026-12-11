@@ -7,7 +7,8 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::{Manager, RunEvent, Url};
+use tauri::{Manager, RunEvent, Url, WebviewWindowBuilder};
+use zeroize::Zeroize;
 
 const PREFERRED_PORT: u16 = 4777;
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(7);
@@ -51,7 +52,10 @@ fn software_rendering() -> bool {
 
 fn start_url(base: Url) -> Url {
     let mut url = match std::env::var("PAPRIKA_DESKTOP_PATH") {
-        Ok(path) => base.join(&path).unwrap_or(base),
+        Ok(path) => match base.join(&path) {
+            Ok(joined) if joined.origin() == base.origin() => joined,
+            _ => base,
+        },
         Err(_) => base,
     };
     let has_flag = url.query_pairs().any(|(k, _)| k == "transition");
@@ -66,10 +70,48 @@ fn start_url(base: Url) -> Url {
     url
 }
 
+fn validate_server_url(raw: &str) -> Result<Url, String> {
+    let url = Url::parse(raw).map_err(|e| e.to_string())?;
+    if url.scheme() != "http" || url.host_str() != Some("127.0.0.1") || url.port().is_none() {
+        return Err(format!("unexpected paprika server address: {raw}"));
+    }
+    Ok(url)
+}
+
+fn is_allowed_navigation(url: &Url, allowed_origin: &Option<String>) -> bool {
+    if url.as_str() == "about:blank" {
+        return true;
+    }
+    if matches!(url.scheme(), "tauri" | "asset") {
+        return true;
+    }
+    if url.scheme() == "http" && url.host_str() == Some("tauri.localhost") {
+        return true;
+    }
+    if let Some(origin) = allowed_origin {
+        if url.origin().ascii_serialization() == *origin {
+            return true;
+        }
+    }
+    false
+}
+
+fn ensure_private_dir(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+    }
+    Ok(())
+}
+
 fn new_token() -> Result<String, String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
-    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    bytes.zeroize();
+    Ok(hex)
 }
 
 fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
@@ -83,14 +125,49 @@ fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
     options.open(path)?.write_all(contents.as_bytes())
 }
 
+fn write_private_overwrite(path: &Path, contents: &str) -> std::io::Result<()> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let stem = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("file");
+    let mut suffix = [0u8; 8];
+    let _ = getrandom::fill(&mut suffix);
+    let hex: String = suffix.iter().map(|b| format!("{b:02x}")).collect();
+    let tmp = parent.join(format!(".{stem}.{hex}.tmp"));
+    let res = write_private(&tmp, contents);
+    if let Err(e) = res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
+}
+
 fn access_token(data_dir: &Path) -> Result<String, String> {
     let path = data_dir.join(TOKEN_FILE);
-    if let Ok(saved) = std::fs::read_to_string(&path) {
-        let saved = saved.trim();
-        if !saved.is_empty() {
-            return Ok(saved.to_string());
+    if let Ok(meta) = std::fs::symlink_metadata(&path) {
+        if meta.file_type().is_symlink() {
+            return Err("access-token must not be a symbolic link".into());
         }
-        std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if meta.permissions().mode() & 0o077 != 0 {
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+                    .map_err(|e| format!("could not restrict access-token permissions: {e}"))?;
+            }
+        }
+        if let Ok(saved) = std::fs::read_to_string(&path) {
+            let saved = saved.trim();
+            if !saved.is_empty() {
+                return Ok(saved.to_string());
+            }
+            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+        }
     }
     let token = new_token()?;
     write_private(&path, &format!("{token}\n"))
@@ -126,7 +203,7 @@ fn probe_keychain() -> (&'static str, String) {
 }
 
 fn keychain_request(line: &str) -> serde_json::Value {
-    let request: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
+    let mut request: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
     let result = match request["op"].as_str() {
         Some("remember") => match request["key"].as_str() {
             Some(key) if !key.is_empty() => {
@@ -140,6 +217,9 @@ fn keychain_request(line: &str) -> serde_json::Value {
         }),
         _ => Err(keyring::Error::Invalid("op".into(), "unknown".into())),
     };
+    if let Some(serde_json::Value::String(ref mut k)) = request.get_mut("key") {
+        k.zeroize();
+    }
     match result {
         Ok(()) => serde_json::json!({ "id": request["id"] }),
         Err(e) => serde_json::json!({ "id": request["id"], "error": e.to_string() }),
@@ -147,11 +227,12 @@ fn keychain_request(line: &str) -> serde_json::Value {
 }
 
 fn answer_keychain(stdout: std::process::ChildStdout, stdin: Stdin) {
-    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-        let Some(request) = line.strip_prefix(DESKTOP_PREFIX) else {
+    for mut line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        let reply = line.strip_prefix(DESKTOP_PREFIX).map(keychain_request);
+        line.zeroize();
+        let Some(reply) = reply else {
             continue;
         };
-        let reply = keychain_request(request);
         if let Some(pipe) = stdin.lock().unwrap().as_mut() {
             let _ = writeln!(pipe, "{reply}");
         }
@@ -168,7 +249,9 @@ fn spawn_server(
     token: &str,
     window: &str,
 ) -> Result<(Child, Stdin, Url), String> {
-    std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
+    ensure_private_dir(data_dir)?;
+    let import_dir = data_dir.join("import");
+    ensure_private_dir(&import_dir)?;
     let port = if port_free(PREFERRED_PORT) {
         PREFERRED_PORT
     } else {
@@ -187,22 +270,28 @@ fn spawn_server(
         .arg(port.to_string())
         .arg("--host")
         .arg("127.0.0.1")
+        .current_dir(data_dir)
         .env("PAPRIKA_INSTALL", "desktop")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if std::env::var_os("PAPRIKA_IMPORT_DIRS").is_none() {
+        cmd.env("PAPRIKA_IMPORT_DIRS", &import_dir);
+    }
     if web_dir.join("_shell.html").exists() || web_dir.join("index.html").exists() {
         cmd.arg("--web").arg(web_dir);
     }
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("could not start paprika: {e}"))?;
-    let (kind, key) = probe_keychain();
-    let hello = serde_json::json!({ "window": window, "keychain": kind, "key": key });
+    let (kind, mut key) = probe_keychain();
+    let mut hello = serde_json::json!({ "window": window, "keychain": kind, "key": key }).to_string();
+    key.zeroize();
     let sent = child.stdin.as_mut().ok_or("no stdin").and_then(|stdin| {
         writeln!(stdin, "{token}\n{hello}")
             .map_err(|_| "could not hand the access token to paprika")
     });
+    hello.zeroize();
     let stdin: Stdin = Arc::new(Mutex::new(child.stdin.take()));
     if let Err(e) = sent {
         stop_server(child, &stdin);
@@ -232,14 +321,19 @@ fn spawn_server(
         }
     });
     match rx.recv_timeout(Duration::from_secs(20)) {
-        Ok(url) => {
-            let url = Url::parse(&url).map_err(|e| e.to_string())?;
-            let _ = std::fs::write(
-                data_dir.join("mcp-url.txt"),
-                format!("{}/mcp\n", url.as_str().trim_end_matches('/')),
-            );
-            Ok((child, stdin, url))
-        }
+        Ok(url) => match validate_server_url(&url) {
+            Ok(url) => {
+                let _ = write_private_overwrite(
+                    &data_dir.join("mcp-url.txt"),
+                    &format!("{}/mcp\n", url.as_str().trim_end_matches('/')),
+                );
+                Ok((child, stdin, url))
+            }
+            Err(e) => {
+                stop_server(child, &stdin);
+                Err(e)
+            }
+        },
         Err(_) => {
             stop_server(child, &stdin);
             Err("paprika did not report its address within 20 s".into())
@@ -290,21 +384,46 @@ fn main() {
     let app = tauri::Builder::default()
         .manage(Server(Mutex::new(None)))
         .setup(|app| {
+            let allowed_origin: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+            let nav_origin = allowed_origin.clone();
+            let win_cfg = app
+                .config()
+                .app
+                .windows
+                .first()
+                .cloned()
+                .ok_or("missing main window config")?;
+            WebviewWindowBuilder::from_config(app, &win_cfg)?
+                .on_navigation(move |url| {
+                    let allowed = nav_origin.lock().unwrap().clone();
+                    is_allowed_navigation(url, &allowed)
+                })
+                .build()?;
+
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
             let web_dir = app.path().resource_dir()?.join("web");
             std::thread::spawn(move || {
-                let started = std::fs::create_dir_all(&data_dir)
-                    .map_err(|e| e.to_string())
+                let started = ensure_private_dir(&data_dir)
                     .and_then(|_| access_token(&data_dir))
                     .and_then(|token| new_token().map(|window| (token, window)))
-                    .and_then(|(token, window)| {
-                        spawn_server(&data_dir, &web_dir, &token, &window).map(|r| (r, window))
+                    .and_then(|(mut token, mut window)| {
+                        let res = spawn_server(&data_dir, &web_dir, &token, &window);
+                        token.zeroize();
+                        match res {
+                            Ok(r) => Ok((r, window)),
+                            Err(e) => {
+                                window.zeroize();
+                                Err(e)
+                            }
+                        }
                     });
                 match started {
-                    Ok(((child, stdin, url), window)) => {
+                    Ok(((child, stdin, url), mut window_secret)) => {
+                        *allowed_origin.lock().unwrap() = Some(url.origin().ascii_serialization());
                         *handle.state::<Server>().0.lock().unwrap() = Some((child, stdin));
-                        let url = with_window(start_url(url), &window);
+                        let url = with_window(start_url(url), &window_secret);
+                        window_secret.zeroize();
                         if let Some(window) = handle.get_webview_window("main") {
                             let _ = window.navigate(url);
                         }
@@ -324,4 +443,39 @@ fn main() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_server_url_is_loopback_http_with_port() {
+        assert!(validate_server_url("http://127.0.0.1:4777").is_ok());
+        assert!(validate_server_url("http://127.0.0.1:12345/").is_ok());
+        assert!(validate_server_url("https://evil.example:4777").is_err());
+        assert!(validate_server_url("http://localhost:4777").is_err());
+        assert!(validate_server_url("http://127.0.0.1").is_err());
+    }
+
+    #[test]
+    fn navigation_restricts_to_splash_and_local_server() {
+        let allowed = Some("http://127.0.0.1:4777".to_string());
+        assert!(is_allowed_navigation(
+            &Url::parse("http://127.0.0.1:4777/w/abc").unwrap(),
+            &allowed
+        ));
+        assert!(is_allowed_navigation(
+            &Url::parse("tauri://localhost/index.html").unwrap(),
+            &allowed
+        ));
+        assert!(!is_allowed_navigation(
+            &Url::parse("https://evil.example/phish").unwrap(),
+            &allowed
+        ));
+        assert!(!is_allowed_navigation(
+            &Url::parse("http://127.0.0.1:9999/other").unwrap(),
+            &allowed
+        ));
+    }
 }

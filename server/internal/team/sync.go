@@ -18,10 +18,11 @@ import (
 type syncer struct {
 	t *Service
 
-	mu    sync.Mutex
-	cond  *sync.Cond
-	queue []func()
-	stop  bool
+	mu      sync.Mutex
+	cond    *sync.Cond
+	queue   []func()
+	stop    bool
+	stopped chan struct{}
 
 	shared   map[string]bool
 	pinSnaps map[string]*pinSnap
@@ -31,30 +32,39 @@ type syncer struct {
 }
 
 func newSyncer(t *Service) *syncer {
-	s := &syncer{t: t, shared: map[string]bool{}}
+	s := &syncer{t: t, shared: map[string]bool{}, stopped: make(chan struct{})}
 	s.cond = sync.NewCond(&s.mu)
 	go s.run()
 	return s
 }
 
-func (s *syncer) enqueue(fn func()) {
+func (s *syncer) enqueue(fn func()) bool {
 	s.mu.Lock()
+	if s.stop {
+		s.mu.Unlock()
+		return false
+	}
 	s.queue = append(s.queue, fn)
 	s.mu.Unlock()
 	s.cond.Signal()
+	return true
 }
 
 func (s *syncer) run() {
+	defer close(s.stopped)
 	for {
 		s.mu.Lock()
 		for len(s.queue) == 0 && !s.stop {
 			s.cond.Wait()
 		}
 		if s.stop {
+			clear(s.queue)
+			s.queue = nil
 			s.mu.Unlock()
 			return
 		}
 		fn := s.queue[0]
+		s.queue[0] = nil
 		s.queue = s.queue[1:]
 		s.mu.Unlock()
 		fn()
@@ -66,12 +76,18 @@ func (s *syncer) close() {
 	s.stop = true
 	s.mu.Unlock()
 	s.cond.Broadcast()
+	<-s.stopped
 }
 
 func (s *syncer) flush() {
 	done := make(chan struct{})
-	s.enqueue(func() { close(done) })
-	<-done
+	if !s.enqueue(func() { close(done) }) {
+		return
+	}
+	select {
+	case <-done:
+	case <-s.stopped:
+	}
 }
 
 func (s *syncer) call(cmd map[string]any) (json.RawMessage, error) {

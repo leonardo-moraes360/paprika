@@ -178,8 +178,11 @@ func Start(ctx context.Context, opts Options, onEvent func(Event)) (*Sidecar, er
 	}
 	s := &Sidecar{cmd: cmd, stdin: stdin, pending: map[int]chan reply{}, onEvent: onEvent, done: make(chan struct{})}
 	ready := make(chan Event, 1)
-	go s.read(stdout, ready)
-	go func() { _ = cmd.Wait(); close(s.done) }()
+	go func() {
+		defer close(s.done)
+		s.read(stdout, ready)
+		_ = cmd.Wait()
+	}()
 	select {
 	case ev := <-ready:
 		s.ID, _ = ev["id"].(string)
@@ -234,9 +237,14 @@ func (s *Sidecar) read(r io.Reader, ready chan Event) {
 		}
 		s.onEvent(ev)
 	}
+	errMsg := "sidecar exited"
+	if err := sc.Err(); err != nil {
+		errMsg = "sidecar read: " + err.Error()
+		_ = s.stdin.Close()
+	}
 	s.mu.Lock()
 	for id, ch := range s.pending {
-		ch <- reply{Error: "sidecar exited"}
+		ch <- reply{Error: errMsg}
 		delete(s.pending, id)
 	}
 	s.mu.Unlock()
@@ -256,6 +264,9 @@ func (s *Sidecar) Call(ctx context.Context, cmd map[string]any) (json.RawMessage
 	maps.Copy(msg, cmd)
 	line, err := json.Marshal(msg)
 	if err != nil {
+		s.mu.Lock()
+		delete(s.pending, id)
+		s.mu.Unlock()
 		return nil, err
 	}
 	s.wmu.Lock()
@@ -273,6 +284,11 @@ func (s *Sidecar) Call(ctx context.Context, cmd map[string]any) (json.RawMessage
 			return nil, errors.New(rep.Error)
 		}
 		return rep.Result, nil
+	case <-s.done:
+		s.mu.Lock()
+		delete(s.pending, id)
+		s.mu.Unlock()
+		return nil, errors.New("sidecar exited")
 	case <-ctx.Done():
 		s.mu.Lock()
 		delete(s.pending, id)

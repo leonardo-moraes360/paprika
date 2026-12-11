@@ -60,12 +60,13 @@ type Client struct {
 }
 
 type process struct {
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	dir    string
-	conn   *grpc.ClientConn
-	client renderv1.RenderServiceClient
-	done   chan struct{}
+	cmd      *exec.Cmd
+	stdin    io.WriteCloser
+	dir      string
+	conn     *grpc.ClientConn
+	client   renderv1.RenderServiceClient
+	done     chan struct{}
+	stopOnce sync.Once
 }
 
 func New(bin string) *Client { return &Client{Bin: bin} }
@@ -227,15 +228,17 @@ func (p *process) waitReady(ctx context.Context, bin string) error {
 }
 
 func (p *process) stop() {
-	if p.conn != nil {
-		_ = p.conn.Close()
-	}
-	_ = p.stdin.Close()
-	select {
-	case <-p.done:
-	case <-time.After(2 * time.Second):
-		_ = p.cmd.Process.Kill()
-		<-p.done
-	}
-	_ = os.RemoveAll(p.dir)
+	p.stopOnce.Do(func() {
+		if p.conn != nil {
+			_ = p.conn.Close()
+		}
+		_ = p.stdin.Close()
+		select {
+		case <-p.done:
+		case <-time.After(2 * time.Second):
+			_ = p.cmd.Process.Kill()
+			<-p.done
+		}
+		_ = os.RemoveAll(p.dir)
+	})
 }

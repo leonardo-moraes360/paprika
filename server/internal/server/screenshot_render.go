@@ -6,6 +6,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/paprikaoss/paprika/server/internal/render"
@@ -169,7 +170,9 @@ func (c *Chrome) PainterNotes(doc *core.Document, rootID, mode string, wasm bool
 	if (wasm && c.sidecar() == nil) || c.sidecarFor(doc, rootID, mode) == nil {
 		return "", nil
 	}
-	s, err := buildSidecarScene(docForMode(doc, rootID, mode), rootID, c.shapeFonts(context.Background()))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	s, err := buildSidecarScene(docForMode(doc, rootID, mode), rootID, c.shapeFonts(ctx))
 	if err != nil {
 		return sidecarPainter, nil
 	}

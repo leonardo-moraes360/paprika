@@ -7,7 +7,10 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -34,12 +37,17 @@ pub const MAX_ENTRY: usize = 4000;
 pub const MAX_TTL: u64 = 30 * 86400;
 /// New entries (a new library, or a new version) accepted from one publisher key in 24 hours.
 pub const CAP_PER_DAY: usize = 10;
+/// Same-version refreshes accepted for one (publisher, library) in 24 hours.
+pub const CAP_REFRESH_PER_DAY: usize = 20;
+/// Maximum tracked publishers/libraries in rate-limit tables before oldest entries are pruned.
+pub const MAX_RECENT_TRACKED: usize = 20_000;
 /// Entries kept to announce again on behalf of others.
 pub const MAX_HELD: usize = 10_000;
 /// The largest package served or fetched (libpkg.MaxPackage).
 pub const MAX_PACKAGE: u64 = 64 << 20;
 const CLOCK_SKEW: u64 = 600;
 const SAMPLE_EVERY: Duration = Duration::from_secs(3600);
+const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
 const SAMPLE_SIZE: usize = 5;
 
 pub fn topic() -> TopicId {
@@ -146,6 +154,7 @@ struct Held {
 pub struct Index {
     held: HashMap<(String, String), Held>,
     recent: HashMap<String, VecDeque<u64>>,
+    refreshes: HashMap<(String, String), VecDeque<u64>>,
     /// Publisher keys, and "publisher/library" pairs, the person blocked (their own or from a list they follow): never
     /// held, so never relayed.
     blocked_publishers: HashSet<String>,
@@ -176,15 +185,26 @@ impl Index {
             Some(h) => core.version > h.version,
             None => true,
         };
-        if new_version && !own {
-            let q = self.recent.entry(core.publisher.clone()).or_default();
-            while q.front().is_some_and(|t| *t + 86400 <= at) {
-                q.pop_front();
+        if !own {
+            if new_version {
+                let q = self.recent.entry(core.publisher.clone()).or_default();
+                while q.front().is_some_and(|t| *t + 86400 <= at) {
+                    q.pop_front();
+                }
+                if q.len() >= CAP_PER_DAY {
+                    return Offer::Capped;
+                }
+                q.push_back(at);
+            } else {
+                let q = self.refreshes.entry(key.clone()).or_default();
+                while q.front().is_some_and(|t| *t + 86400 <= at) {
+                    q.pop_front();
+                }
+                if q.len() >= CAP_REFRESH_PER_DAY {
+                    return Offer::Capped;
+                }
+                q.push_back(at);
             }
-            if q.len() >= CAP_PER_DAY {
-                return Offer::Capped;
-            }
-            q.push_back(at);
         }
         let was_own = self.held.get(&key).is_some_and(|h| h.own);
         self.held.insert(
@@ -204,6 +224,8 @@ impl Index {
     /// Drops expired entries and, past MAX_HELD, the ones that expire first (never the node's own).
     fn trim(&mut self, at: u64) {
         self.held.retain(|_, h| h.expires > at);
+        Self::prune_rate_map(&mut self.recent, at);
+        Self::prune_rate_map(&mut self.refreshes, at);
         if self.held.len() <= MAX_HELD {
             return;
         }
@@ -216,6 +238,29 @@ impl Index {
         others.sort();
         for (_, k) in others.into_iter().take(self.held.len() - MAX_HELD) {
             self.held.remove(&k);
+        }
+    }
+
+    fn prune_rate_map<K: Eq + std::hash::Hash + Clone>(
+        map: &mut HashMap<K, VecDeque<u64>>,
+        at: u64,
+    ) {
+        map.retain(|_, q| {
+            while q.front().is_some_and(|t| *t + 86400 <= at) {
+                q.pop_front();
+            }
+            !q.is_empty()
+        });
+        if map.len() > MAX_RECENT_TRACKED {
+            let mut oldest: Vec<(u64, K)> = map
+                .iter()
+                .map(|(k, q)| (q.back().copied().unwrap_or(0), k.clone()))
+                .collect();
+            oldest.sort_by_key(|(t, _)| *t);
+            let drop_count = map.len() - MAX_RECENT_TRACKED;
+            for (_, k) in oldest.into_iter().take(drop_count) {
+                map.remove(&k);
+            }
         }
     }
 
@@ -293,12 +338,13 @@ impl Index {
         idx
     }
 
-    fn save(&self, path: &Path) -> Result<()> {
+    fn encode_bytes(&self) -> Result<Vec<u8>> {
         let held: Vec<&Held> = self.held.values().collect();
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, serde_json::to_vec(&held)?)?;
-        std::fs::rename(&tmp, path)?;
-        Ok(())
+        Ok(serde_json::to_vec(&held)?)
+    }
+
+    fn save(&self, path: &Path) -> Result<()> {
+        crate::seal::write_atomic_private(path, &self.encode_bytes()?)
     }
 }
 
@@ -328,6 +374,8 @@ struct Inner {
     store: MemStore,
     index: Mutex<Index>,
     index_path: PathBuf,
+    save_dirty: AtomicBool,
+    save_notify: tokio::sync::Notify,
     out: UnboundedSender<Value>,
     _router: Router,
 }
@@ -378,10 +426,22 @@ impl ExploreNode {
             store,
             index: Mutex::new(Index::load(&index_path, now())),
             index_path,
+            save_dirty: AtomicBool::new(false),
+            save_notify: tokio::sync::Notify::new(),
             out,
             _router: router,
         }));
         node.join(&cfg.bootstrap).await?;
+        let saver = node.clone();
+        tokio::spawn(async move {
+            loop {
+                saver.0.save_notify.notified().await;
+                tokio::time::sleep(SAVE_DEBOUNCE).await;
+                if saver.0.save_dirty.swap(false, Ordering::AcqRel) {
+                    saver.save_now().await;
+                }
+            }
+        });
         let sampler = node.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(SAMPLE_EVERY);
@@ -473,12 +533,43 @@ impl ExploreNode {
     }
 
     fn save(&self) {
-        let idx = self.0.index.lock().unwrap();
-        if let Err(e) = idx.save(&self.0.index_path) {
-            let _ = self
-                .0
-                .out
-                .send(json!({"t": "warn", "message": format!("explore: saving entries: {e:#}")}));
+        self.0.save_dirty.store(true, Ordering::Release);
+        self.0.save_notify.notify_one();
+    }
+
+    async fn save_now(&self) {
+        let encoded = {
+            let idx = self.0.index.lock().unwrap();
+            idx.encode_bytes()
+        };
+        let bytes = match encoded {
+            Ok(b) => b,
+            Err(e) => {
+                let _ = self
+                    .0
+                    .out
+                    .send(json!({"t": "warn", "message": format!("explore: encoding entries: {e:#}")}));
+                return;
+            }
+        };
+        let path = self.0.index_path.clone();
+        let res =
+            tokio::task::spawn_blocking(move || crate::seal::write_atomic_private(&path, &bytes))
+                .await;
+        match res {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                let _ = self
+                    .0
+                    .out
+                    .send(json!({"t": "warn", "message": format!("explore: saving entries: {e:#}")}));
+            }
+            Err(e) => {
+                let _ = self
+                    .0
+                    .out
+                    .send(json!({"t": "warn", "message": format!("explore: save task failed: {e}")}));
+            }
         }
     }
 
@@ -557,6 +648,12 @@ impl ExploreNode {
                     .get("path")
                     .and_then(Value::as_str)
                     .ok_or_else(|| anyhow!("add_blob needs a path"))?;
+                let meta = tokio::fs::metadata(path)
+                    .await
+                    .with_context(|| format!("reading {path}"))?;
+                if meta.len() > MAX_PACKAGE {
+                    bail!("package larger than {} MiB", MAX_PACKAGE >> 20);
+                }
                 let data = tokio::fs::read(path)
                     .await
                     .with_context(|| format!("reading {path}"))?;
@@ -586,16 +683,18 @@ impl ExploreNode {
                     .unwrap_or(MAX_PACKAGE)
                     .min(MAX_PACKAGE);
                 self.0.lookup.add_endpoint_info(ticket.addr().clone());
+                // Use an ephemeral MemStore per fetch so remote blobs never leak in self.0.store.
+                let tmp_store = MemStore::new();
                 tokio::time::timeout(
                     Duration::from_secs(300),
-                    self.0
-                        .store
+                    tmp_store
                         .downloader(&self.0.endpoint)
                         .download(ticket.hash(), Some(ticket.addr().id)),
                 )
                 .await
                 .map_err(|_| anyhow!("fetching the package timed out"))??;
-                let data = self.0.store.blobs().get_bytes(ticket.hash()).await?;
+                let data = tmp_store.blobs().get_bytes(ticket.hash()).await?;
+                drop(tmp_store);
                 if data.len() as u64 > max {
                     bail!("package of {} bytes (at most {max})", data.len());
                 }
@@ -609,7 +708,8 @@ impl ExploreNode {
     }
 
     pub async fn shutdown(&self) {
-        self.save();
+        self.0.save_dirty.store(false, Ordering::Release);
+        self.save_now().await;
         self.0.endpoint.close().await;
     }
 }
@@ -779,5 +879,26 @@ mod tests {
         let back = parse_peer(&serde_json::to_string(&addr).unwrap()).unwrap();
         assert_eq!(back, addr);
         assert!(parse_peer("nope").is_err());
+    }
+
+    #[test]
+    fn same_version_refresh_flood_is_capped() {
+        let k = SecretKey::from_bytes(&[9; 32]);
+        let t = now();
+        let mut idx = Index::default();
+        let raw0 = signed(&k, "lib", 1, t, "");
+        let (core0, _) = verify(raw0.as_bytes(), t).unwrap();
+        assert_eq!(idx.offer(&core0, &raw0, false, t), Offer::Fresh);
+        for i in 1..=(CAP_REFRESH_PER_DAY as u64) {
+            let raw = signed(&k, "lib", 1, t + i, "");
+            let (core, _) = verify(raw.as_bytes(), t + i).unwrap();
+            assert_eq!(idx.offer(&core, &raw, false, t + i), Offer::Fresh);
+        }
+        let overflow = signed(&k, "lib", 1, t + CAP_REFRESH_PER_DAY as u64 + 1, "");
+        let (core_ov, _) = verify(overflow.as_bytes(), t + CAP_REFRESH_PER_DAY as u64 + 1).unwrap();
+        assert_eq!(
+            idx.offer(&core_ov, &overflow, false, t + CAP_REFRESH_PER_DAY as u64 + 1),
+            Offer::Capped
+        );
     }
 }

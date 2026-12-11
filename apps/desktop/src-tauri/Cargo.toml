@@ -12,6 +12,7 @@ getrandom = "0.3"
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
+zeroize = "1"
 
 [profile.release]
 codegen-units = 1

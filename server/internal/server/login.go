@@ -128,6 +128,7 @@ type attempts struct {
 
 type login struct {
 	mu       sync.Mutex
+	codeMu   sync.Mutex
 	store    atomic.Pointer[Store]
 	open     func(key []byte) (*Store, TeamRoutes, error)
 	attach   func(*Store, TeamRoutes)
@@ -266,7 +267,10 @@ func (l *login) State() string {
 }
 
 func (l *login) bearerOK(r *http.Request) bool {
-	return l.access.enabled() && l.access.bearerOK(r)
+	if !l.access.enabled() || !l.access.bearerOK(r) {
+		return false
+	}
+	return !l.agentKnown(l.access.token)
 }
 
 func (l *login) sessionKey(r *http.Request) ([32]byte, bool) {
@@ -476,15 +480,20 @@ func (l *login) failed(host string) {
 	a, ok := l.tries[host]
 	if !ok {
 		if len(l.tries) >= limiterCap {
-			host = "*"
-			if a, ok = l.tries[host]; !ok {
-				a = &attempts{}
-				l.tries[host] = a
+			var oldestKey string
+			var oldestTime time.Time
+			for k, v := range l.tries {
+				if oldestKey == "" || v.last.Before(oldestTime) {
+					oldestKey = k
+					oldestTime = v.last
+				}
 			}
-		} else {
-			a = &attempts{}
-			l.tries[host] = a
+			if oldestKey != "" {
+				delete(l.tries, oldestKey)
+			}
 		}
+		a = &attempts{}
+		l.tries[host] = a
 	}
 	a.fails++
 	a.last = now
@@ -863,6 +872,8 @@ func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
 		send(c.Writer, http.StatusBadRequest, errBody("a recovery code needs a new password: "+err.Error()), "")
 		return
 	}
+	l.codeMu.Lock()
+	defer l.codeMu.Unlock()
 	sealed, err := l.sealed()
 	if err != nil {
 		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
@@ -887,12 +898,14 @@ func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
 		ks.SetKey(DBKey, randomKey())
 	}
 	if kerr := l.slowKDF(c.Request.Context(), func() { err = ks.SetPassword(in.NewPassword) }); kerr != nil {
+		ks.Wipe()
 		return
 	}
 	if err == nil {
 		err = ks.Save(l.path)
 	}
 	if err != nil {
+		ks.Wipe()
 		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
 		return
 	}

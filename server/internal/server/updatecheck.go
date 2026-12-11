@@ -192,7 +192,18 @@ var errNoRelease = errors.New("no release published")
 func (u *UpdateChecker) get(ctx context.Context, path string, out any) error {
 	client := u.Client
 	if client == nil {
-		client = &http.Client{Timeout: 15 * time.Second}
+		client = &http.Client{
+			Timeout: 15 * time.Second,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 3 {
+					return errors.New("too many redirects")
+				}
+				if req.URL.Scheme != "https" {
+					return errors.New("redirect away from https")
+				}
+				return nil
+			},
+		}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.API+path, nil)
 	if err != nil {
