@@ -37,6 +37,11 @@ updates:
     commit-message:
       prefix: "build(deps)"
     groups:
+      # vello_cpu and vello_common share types across their public API, so 0.x bumps must land together.
+      vello-cpu-common:
+        patterns:
+          - vello_cpu
+          - vello_common
       cargo-minor-patch:
         update-types: [minor, patch]
     ignore:
