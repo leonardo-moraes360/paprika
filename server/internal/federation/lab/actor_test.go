@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/federation/httpsig"
+	"github.com/paprikaoss/paprika/server/internal/federation/httpsig"
 )
 
 const (

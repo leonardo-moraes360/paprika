@@ -47,7 +47,7 @@ DISPLAY=:99 WEBKIT_DISABLE_DMABUF_RENDERER=1 paprika-desktop   # under Xvfb
 
 ### F1. WebKitGTK crashes on the open transition (blocker on Linux)
 
-Clicking a workspace card in the overview killed the whole app (exit 139, `SIGSEGV` in `libwebkit2gtk-4.1.so.0`, called from a JavaScriptCore timer on the UI thread). Opening `/w/<id>` directly worked. With `document.startViewTransition` removed by an injected script, the same click worked. So the crash is in WebKitGTK's View Transitions path ([PR #288](https://github.com/leonardo-moraes360/paprika/pull/288)).
+Clicking a workspace card in the overview killed the whole app (exit 139, `SIGSEGV` in `libwebkit2gtk-4.1.so.0`, called from a JavaScriptCore timer on the UI thread). Opening `/w/<id>` directly worked. With `document.startViewTransition` removed by an injected script, the same click worked. So the crash is in WebKitGTK's View Transitions path ([PR #288](https://github.com/paprikaoss/paprika/pull/288)).
 
 Caveat: it was observed under Xvfb with software GL (`llvmpipe`, no DRI3), and `WEBKIT_DISABLE_COMPOSITING_MODE=1` did not help. It must be reproduced on a Linux desktop with a GPU before it is reported upstream. In any case, a crash in the webview takes the whole app down, which a browser tab never does.
 

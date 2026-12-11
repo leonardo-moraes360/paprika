@@ -1,6 +1,6 @@
 import type { UpdateInstall, VersionInfo } from "./types";
 
-export const IMAGE = "ghcr.io/leonardo-moraes360/paprika";
+export const IMAGE = "ghcr.io/paprikaoss/paprika";
 
 export const manualTabs = ["compose", "image", "source"] as const satisfies readonly UpdateInstall[];
 

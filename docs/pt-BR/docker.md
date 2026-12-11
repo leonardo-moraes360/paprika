@@ -193,13 +193,13 @@ Cada versão é publicada pelo [`release-image.yml`](../../.github/workflows/rel
 
 | Registry | Imagem |
 | --- | --- |
-| GHCR | `ghcr.io/leonardo-moraes360/paprika` |
-| Docker Hub | a variável do repositório `DOCKERHUB_IMAGE` (`<namespace>/paprika`) |
+| GHCR | `ghcr.io/paprikaoss/paprika` |
+| Docker Hub | `paprikaoss/paprika` (definido pela variável do repositório `DOCKERHUB_IMAGE`) |
 
 Tags: a versão (`0.1.0`) sempre; `<major>.<minor>` (`0.1`), `<major>` (a partir da 1.0) e `latest` só quando a versão é estável e a mais nova, então um patch numa linha antiga ou um pre-release nunca as move. Rode uma imagem publicada em vez de montar uma:
 
 ```bash
-docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:1.0.0
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:1.0.0
 ```
 
 O que o workflow faz, em ordem: monta a imagem a partir da tag com `VERSION`, `REVISION` e `CREATED` (a hora do commit da tag); confere que `paprika --version` imprime a versão; roda o smoke test do CI ([CI](#ci)); faz o mesmo com o build arm64, rodado sob QEMU; envia as duas plataformas como um índice de imagem com **SBOM** (SPDX) e **proveniência** (`mode=max`) do BuildKit anexados; confere que toda tag aponta para o digest enviado; **assina** o digest em cada registry com o cosign (`--recursive`: o índice e a imagem de cada plataforma), sem chave (Sigstore: o certificado cita este workflow e a tag, nenhuma chave fica guardada); **atesta** o SBOM de cada plataforma com a mesma assinatura; verifica os dois; e guarda `sbom-amd64.spdx.json`, `sbom-arm64.spdx.json` (e `sbom.spdx.json`, o de amd64 com o nome antigo), `digests.txt` e `SHA256SUMS` como artefato do workflow. O digest (`sha256:…`) é o checksum da imagem: baixe e rode pelo digest para ter exatamente o que foi assinado.
@@ -207,8 +207,8 @@ O que o workflow faz, em ordem: monta a imagem a partir da tag com `VERSION`, `R
 Verifique uma imagem publicada antes de rodar:
 
 ```bash
-IMAGE=ghcr.io/leonardo-moraes360/paprika@sha256:<digest>   # ou :<versão>
-ID='^https://github.com/leonardo-moraes360/paprika/.github/workflows/release-image.yml@refs/(tags/v.+|heads/main)$'
+IMAGE=ghcr.io/paprikaoss/paprika@sha256:<digest>   # ou :<versão>
+ID='^https://github.com/paprikaoss/paprika/.github/workflows/release-image.yml@refs/(tags/v.+|heads/main)$'
 cosign verify "$IMAGE" \
   --certificate-identity-regexp "$ID" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com

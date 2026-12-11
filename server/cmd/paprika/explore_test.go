@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/server"
 )
 
 func TestExploreCommands(t *testing.T) {

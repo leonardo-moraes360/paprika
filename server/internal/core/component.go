@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 var CopyOverrides = []string{"fill", "color", "text", "src", "alt", "visible", "opacity", "runs"}

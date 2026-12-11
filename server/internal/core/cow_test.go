@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	"github.com/leonardo-moraes360/paprika/server/internal/opgen"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/opgen"
 )
 
 func cowSeedDoc(t *testing.T, seed string) *Document {

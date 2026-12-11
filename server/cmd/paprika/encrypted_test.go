@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/backup"
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
-	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
+	"github.com/paprikaoss/paprika/server/internal/backup"
+	"github.com/paprikaoss/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/sqlitedriver"
 )
 
 const ownerPassword = "a long owner password"

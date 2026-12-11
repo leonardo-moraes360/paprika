@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
 var pinTools = map[string]bool{"list_pins": true, "act_on_pin": true, "claim_pin": true, "reply_pin": true, "resolve_pin": true, "update_pin": true, "wait_for_pins": true}

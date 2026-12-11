@@ -34,7 +34,7 @@ Tarefa: adicionar curvas bezier para agentes e humanos desenharem formas orgâni
 |---|-----------|-----------------|----------|------|
 | 15 | Caixa do nó igual ao desenho | Sem `width`/`height`, a caixa vai da origem do nó até a borda da curva; um `d` que começa em (40,30) deixa espaço vazio no canto e o lint de overflow mede essa caixa | Feito (2026-11-22, PAP-A-001): `normalize: true` no create; `path_info.origin` informa a folga | — |
 | 16 | Camadas de vários paths como uma forma (corpo, sombra, brilho, cálice) | Cada parte repete o mesmo `x`/`y`; mover a pimenta é mover 5 nós | Nó `group` (ver #8) ou lista `paths: []` num nó só | P2 |
-| 17 | Editar um ponto de controle | Mudar uma curva exige reescrever a string `d` inteira | Feito (2026-11-24, PAP-B-076, https://github.com/leonardo-moraes360/paprika/pull/170): `edit_path` move uma âncora ou as alças; `path_info.anchors` lista os mesmos pontos | — |
+| 17 | Editar um ponto de controle | Mudar uma curva exige reescrever a string `d` inteira | Feito (2026-11-24, PAP-B-076, https://github.com/paprikaoss/paprika/pull/170): `edit_path` move uma âncora ou as alças; `path_info.anchors` lista os mesmos pontos | — |
 | 18 | Saber o tamanho desenhado antes de posicionar uma parte | `path_info` com `canvasBounds` respondeu numa chamada só; também pegou um erro de digitação (`d inválido: número esperado na posição 12`) | Manter: erros de parse com posição em todo campo string | — |
 
 ## 2026-11-21: servidor em Go com SQLite (`server/`)
@@ -116,7 +116,7 @@ Tarefa: funções no core que transformam `d` em âncoras com alças e de volta 
 
 | # | Necessidade | O que aconteceu | Proposta | Pri. |
 |---|-------------|-----------------|----------|------|
-| 43 | Ajustar um ponto de um vetor que o agente desenhou | O humano agora arrasta no canvas; o agente ainda reescreve `d`, e depois de uma edição humana o `d` que ele lê vem com outros números (quadráticas e arcos viram cúbicas, a caixa é renormalizada) | Feito (2026-11-24, PAP-B-076, https://github.com/leonardo-moraes360/paprika/pull/170): `edit_path` usa os helpers do canvas, e `path_info.anchors` lista os mesmos pontos | — |
+| 43 | Ajustar um ponto de um vetor que o agente desenhou | O humano agora arrasta no canvas; o agente ainda reescreve `d`, e depois de uma edição humana o `d` que ele lê vem com outros números (quadráticas e arcos viram cúbicas, a caixa é renormalizada) | Feito (2026-11-24, PAP-B-076, https://github.com/paprikaoss/paprika/pull/170): `edit_path` usa os helpers do canvas, e `path_info.anchors` lista os mesmos pontos | — |
 | 44 | Editar um vetor dentro de um frame com layout automático | A posição do nó vem do layout, então quando a edição move o canto superior esquerdo do desenho a caixa cresce no lugar e a forma se desloca nessa medida | Manter, ou adotar filhos que "ignoram o layout" (backlog A) e posicionar vetores editados em absoluto | P3 |
 
 ## 2026-11-21: modos de tema e tokens como variáveis CSS (leva 1 do backlog, item 5)
@@ -159,7 +159,7 @@ Tarefa: nós `shape` e `connector`, ferramentas no canvas e `draw_diagram` para 
 | 55 | Apagar uma forma e a seta dela numa chamada | `delete_nodes` com a forma primeiro e depois o conector falhava: o delete da forma já tinha levado o conector. Corrigido: um conector removido assim antes, na mesma transação, é ignorado (apagar duas vezes continua sendo erro) | — | — |
 | 56 | Saber os ids das setas que o `draw_diagram` criou | O padrão é `<from>-to-<to>` (com `-2`, `-3` nas repetições) e eles voltam em `edges`, na ordem da entrada | — | — |
 | 57 | Dizer o que uma seta significa ("sim", "não") | Conectores ainda não têm rótulo; o agente põe um texto pequeno ao lado da seta, que não a acompanha | Feito (2026-11-22): `label` nos conectores e nas ligações do `draw_diagram`, desenhado no meio da rota na cor do traço, com um halo da cor do fundo | — |
-| 58 | Mover uma forma de um diagrama sem cruzar outras | A rota em cotovelo ignora obstáculos, então uma forma movida pode fazer uma seta cruzar outra forma | Feito (2026-11-24, PAP-B-077): rotas em cotovelo e arredondadas deixam 8px de folga em volta de outras formas no mesmo pai; `draw_diagram` com `relayout: true` atualiza ids de formas que já existem e recalcula esses conectores num passo de desfazer. PR: https://github.com/leonardo-moraes360/paprika/pull/174. | — |
+| 58 | Mover uma forma de um diagrama sem cruzar outras | A rota em cotovelo ignora obstáculos, então uma forma movida pode fazer uma seta cruzar outra forma | Feito (2026-11-24, PAP-B-077): rotas em cotovelo e arredondadas deixam 8px de folga em volta de outras formas no mesmo pai; `draw_diagram` com `relayout: true` atualiza ids de formas que já existem e recalcula esses conectores num passo de desfazer. PR: https://github.com/paprikaoss/paprika/pull/174. | — |
 
 ## 2026-11-21: renomear e excluir workspaces
 

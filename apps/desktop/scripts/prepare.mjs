@@ -29,7 +29,7 @@ mkdirSync(dirname(out), { recursive: true });
 const version = process.env.PAPRIKA_VERSION || "0.0.0-desktop";
 run(
   tools.go,
-  ["build", "-tags", "nodynamic", "-buildvcs=false", "-trimpath", `-ldflags=-s -w -X github.com/leonardo-moraes360/paprika/server/internal/server.Version=${version}`, "-o", out, "./cmd/paprika"],
+  ["build", "-tags", "nodynamic", "-buildvcs=false", "-trimpath", `-ldflags=-s -w -X github.com/paprikaoss/paprika/server/internal/server.Version=${version}`, "-o", out, "./cmd/paprika"],
   { cwd: join(repo, "server"), stdio: "inherit", env: { ...process.env, CGO_ENABLED: "0", GOOS: goos, GOARCH: goarch } },
 );
 

@@ -10,7 +10,7 @@ const base: VersionInfo = { version: "0.1.0", install: "compose", enabled: false
 const available: VersionInfo = {
   ...base,
   enabled: true,
-  latest: { version: "0.2.0", url: "https://github.com/leonardo-moraes360/paprika/releases/tag/v0.2.0" },
+  latest: { version: "0.2.0", url: "https://github.com/paprikaoss/paprika/releases/tag/v0.2.0" },
   checkedAt: Date.parse("2026-12-03T12:00:00Z"),
   updateAvailable: true,
 };
@@ -74,7 +74,7 @@ describe("UpdateDialog", () => {
     expect(screen.getByRole("tab", { name: "With an agent" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText(/Update the Paprika on this machine from version 0.1.0 to 0.2.0/)).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Image" }));
-    expect(screen.getByText(/docker pull ghcr.io\/leonardo-moraes360\/paprika:0.2.0/)).toBeInTheDocument();
+    expect(screen.getByText(/docker pull ghcr.io\/paprikaoss\/paprika:0.2.0/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /What changed in 0.2.0/ })).toHaveAttribute("href", available.latest?.url);
   });
 

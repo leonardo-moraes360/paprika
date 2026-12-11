@@ -3,7 +3,7 @@ package core
 import (
 	"unicode/utf16"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 type TextPiece struct {

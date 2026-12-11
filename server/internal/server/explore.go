@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
 // ExploreConsentVersion is the version of the consent text for Explore (ADR 0020 section 7), separate from the one for

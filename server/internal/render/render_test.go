@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/render/renderv1"
+	"github.com/paprikaoss/paprika/server/internal/render/renderv1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )

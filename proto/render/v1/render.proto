@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package render.v1;
 
-option go_package = "github.com/leonardo-moraes360/paprika/server/internal/render/renderv1";
+option go_package = "github.com/paprikaoss/paprika/server/internal/render/renderv1";
 
 service RenderService {
   rpc Render(RenderRequest) returns (RenderResponse);

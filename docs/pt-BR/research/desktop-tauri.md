@@ -47,7 +47,7 @@ DISPLAY=:99 WEBKIT_DISABLE_DMABUF_RENDERER=1 paprika-desktop   # no Xvfb
 
 ### F1. O WebKitGTK cai na transição de abertura (bloqueio no Linux)
 
-Clicar no card de um workspace na visão geral derrubou o app inteiro (saída 139, `SIGSEGV` em `libwebkit2gtk-4.1.so.0`, chamado de um timer do JavaScriptCore na thread de UI). Abrir `/w/<id>` direto funcionou. Com `document.startViewTransition` removido por um script injetado, o mesmo clique funcionou. Então o crash está no caminho de View Transitions do WebKitGTK ([PR #288](https://github.com/leonardo-moraes360/paprika/pull/288)).
+Clicar no card de um workspace na visão geral derrubou o app inteiro (saída 139, `SIGSEGV` em `libwebkit2gtk-4.1.so.0`, chamado de um timer do JavaScriptCore na thread de UI). Abrir `/w/<id>` direto funcionou. Com `document.startViewTransition` removido por um script injetado, o mesmo clique funcionou. Então o crash está no caminho de View Transitions do WebKitGTK ([PR #288](https://github.com/paprikaoss/paprika/pull/288)).
 
 Ressalva: foi visto no Xvfb com GL por software (`llvmpipe`, sem DRI3), e `WEBKIT_DISABLE_COMPOSITING_MODE=1` não resolveu. Precisa ser reproduzido num desktop Linux com GPU antes de reportar ao WebKit. De todo modo, um crash na webview derruba o app inteiro, o que uma aba de navegador nunca faz.
 

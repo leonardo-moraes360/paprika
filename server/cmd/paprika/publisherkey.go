@@ -7,8 +7,8 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/server"
 )
 
 func (r *serverRun) publisherKey() (ed25519.PrivateKey, []libpkg.Rotation, error) {

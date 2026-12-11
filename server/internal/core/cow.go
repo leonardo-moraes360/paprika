@@ -4,7 +4,7 @@ import (
 	"slices"
 	"sync/atomic"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 var docMapKeys = []string{"tokens", "modes", "tokenMeta", "assets"}

@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/contract"
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/contract"
+	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 func TestPlaceContractMentionsPlace(t *testing.T) {

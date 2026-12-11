@@ -6,7 +6,7 @@ import { SuggestionDialog } from "./suggestion-dialog";
 import type { SuggestionEnvironment } from "./types";
 
 const env: SuggestionEnvironment = { version: "0.3.0", install: "compose", browser: "Chrome 131", system: "Linux", language: "pt-BR" };
-const repository = "leonardo-moraes360/paprika";
+const repository = "paprikaoss/paprika";
 
 const query = (href: string | null) => new URL(href ?? "").searchParams;
 
@@ -19,7 +19,7 @@ describe("suggestion model", () => {
 
   it("builds the issue form URL with the template, the title and the environment", () => {
     const url = new URL(suggestionUrl(repository, "idea", "  Duplicate the page  ", env));
-    expect(url.origin + url.pathname).toBe("https://github.com/leonardo-moraes360/paprika/issues/new");
+    expect(url.origin + url.pathname).toBe("https://github.com/paprikaoss/paprika/issues/new");
     expect(url.searchParams.get("template")).toBe("idea.yml");
     expect(url.searchParams.get("title")).toBe("[Idea]: Duplicate the page");
     expect(url.searchParams.get("environment")).toBe(environmentText(env));

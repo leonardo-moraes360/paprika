@@ -16,12 +16,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/explore"
-	"github.com/leonardo-moraes360/paprika/server/internal/federation/ap"
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
-	"github.com/leonardo-moraes360/paprika/server/internal/team"
+	"github.com/paprikaoss/paprika/server/internal/explore"
+	"github.com/paprikaoss/paprika/server/internal/federation/ap"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/team"
 )
 
 // exploreRisks is the consent text for Explore, version server.ExploreConsentVersion (ADR 0020 section 7).

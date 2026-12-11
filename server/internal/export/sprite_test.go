@@ -13,8 +13,8 @@ import (
 
 	"github.com/gen2brain/webp"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 func spriteExportDoc(t *testing.T) *core.Document {

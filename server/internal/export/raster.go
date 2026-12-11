@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
 	xdraw "golang.org/x/image/draw"

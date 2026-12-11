@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/totp"
+	"github.com/paprikaoss/paprika/server/internal/totp"
 )
 
 func totpSecret(t *testing.T, r reply) []byte {

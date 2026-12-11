@@ -1,8 +1,8 @@
 package core
 
 import (
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
 var scopedProps = map[string]bool{

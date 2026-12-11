@@ -19,8 +19,8 @@ Security fixes land on `main` and ship in the next release of the newest 1.x lin
 
 Report it privately through GitHub's **Private Vulnerability Reporting**:
 
-1. Go to the repository's [Security tab](https://github.com/leonardo-moraes360/paprika/security).
-2. Click **Report a vulnerability** (or open [a new advisory draft](https://github.com/leonardo-moraes360/paprika/security/advisories/new) directly).
+1. Go to the repository's [Security tab](https://github.com/paprikaoss/paprika/security).
+2. Click **Report a vulnerability** (or open [a new advisory draft](https://github.com/paprikaoss/paprika/security/advisories/new) directly).
 3. Fill in the form. The report is visible only to you and the maintainer.
 
 A useful report includes:

@@ -7,8 +7,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/federation/ap"
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/federation/ap"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
 func TestFederationConsent(t *testing.T) {

@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
-	"github.com/leonardo-moraes360/paprika/server/internal/team"
+	"github.com/paprikaoss/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/team"
 )
 
 const (

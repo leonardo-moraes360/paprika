@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
 // libraryError is the agent-facing text of a library error that still unwraps to its cause, so HTTP can map it to a status.

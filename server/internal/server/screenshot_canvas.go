@@ -16,7 +16,7 @@ import (
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/core"
 )
 
 type WASMScreenshotter interface {

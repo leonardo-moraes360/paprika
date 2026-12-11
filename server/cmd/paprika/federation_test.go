@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
 func TestFederationConsentPublishAndListener(t *testing.T) {

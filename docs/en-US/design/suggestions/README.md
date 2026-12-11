@@ -3,7 +3,7 @@
 Proposal for the "Send a suggestion" entry in the app (board: `../draw-suggestions.mjs`).
 After the board is approved these files move to `.github/ISSUE_TEMPLATE/` and the labels `idea` and `bug` are created.
 
-The app opens `https://github.com/leonardo-moraes360/paprika/issues/new` with:
+The app opens `https://github.com/paprikaoss/paprika/issues/new` with:
 
 | Query parameter | Value | When |
 | --- | --- | --- |

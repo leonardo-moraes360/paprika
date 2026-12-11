@@ -26,7 +26,7 @@ O ADR 0020 dá a cada instância uma lista de bloqueio mantida pelo projeto, lig
 
 ## Denunciando
 
-Denuncie uma biblioteca ou um publicador de forma privada pelo formulário [Report a vulnerability](https://github.com/leonardo-moraes360/paprika/security/advisories/new) do repositório, com um título que comece com `[Content]`. Inclua a chave do publicador, o id ou nome da biblioteca, onde você viu (entrada do Explorar ou handle do ator) e o que está errado. Quem tem direitos sobre um trabalho deve dizer qual é o seu e como conferir.
+Denuncie uma biblioteca ou um publicador de forma privada pelo formulário [Report a vulnerability](https://github.com/paprikaoss/paprika/security/advisories/new) do repositório, com um título que comece com `[Content]`. Inclua a chave do publicador, o id ou nome da biblioteca, onde você viu (entrada do Explorar ou handle do ator) e o que está errado. Quem tem direitos sobre um trabalho deve dizer qual é o seu e como conferir.
 
 O mantenedor analisa as denúncias como o Código de Conduta descreve. Um publicador que entrou na lista pode responder pelo mesmo formulário; uma entrada colocada por engano sai na versão seguinte da lista.
 

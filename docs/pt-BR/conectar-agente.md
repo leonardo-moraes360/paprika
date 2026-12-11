@@ -28,7 +28,7 @@ Cole este prompt num agente que consiga rodar comandos no terminal, como o Claud
 
 ```text
 Por favor, configure o Paprika para mim, uma ferramenta de design local para
-agentes de IA (https://github.com/leonardo-moraes360/paprika).
+agentes de IA (https://github.com/paprikaoss/paprika).
 
 1. Confira se o Docker e o Docker Compose estão instalados e rodando. Se não
    estiverem, pare e me diga como instalar; não instale nada sem me perguntar

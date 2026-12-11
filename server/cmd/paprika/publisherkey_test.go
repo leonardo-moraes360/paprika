@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/keystore"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/server"
 )
 
 func signerOf(t *testing.T, pkg string) ed25519.PublicKey {

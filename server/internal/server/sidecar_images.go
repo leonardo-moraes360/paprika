@@ -11,8 +11,8 @@ import (
 
 	"github.com/gen2brain/avif"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
-	"github.com/leonardo-moraes360/paprika/server/internal/render/renderv1"
+	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/render/renderv1"
 )
 
 const sidecarImageBudget = 192 * 1024 * 1024

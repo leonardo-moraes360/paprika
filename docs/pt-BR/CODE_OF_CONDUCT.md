@@ -74,7 +74,7 @@ ser reportados aos líderes da comunidade responsáveis pela aplicação. O Papr
 Para reportar de forma privada:
 
 * abra um relato privado pelo formulário
-  [Report a vulnerability](https://github.com/leonardo-moraes360/paprika/security/advisories/new)
+  [Report a vulnerability](https://github.com/paprikaoss/paprika/security/advisories/new)
   do repositório e comece o título com `[Conduct]` (ele fica visível só para
   você e para o mantenedor); ou
 * use as ferramentas de [denúncia de abuso](https://docs.github.com/pt/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam)

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/server"
 )
 
 func TestTokenScopeReplacesTheAgentCap(t *testing.T) {

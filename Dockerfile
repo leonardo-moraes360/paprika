@@ -229,7 +229,7 @@ ARG VERSION=dev
 # packages between local builds.
 RUN --mount=type=cache,target=/root/.cache/go-build,from=go-deps,source=/root/.cache/go-build \
     v="${VERSION}"; if [ "$v" = dev ]; then v="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' /src/package.json)+src"; fi; \
-    go build -ldflags="-s -w -X github.com/leonardo-moraes360/paprika/server/internal/server.Version=${v}" -o /out/paprika ./cmd/paprika \
+    go build -ldflags="-s -w -X github.com/paprikaoss/paprika/server/internal/server.Version=${v}" -o /out/paprika ./cmd/paprika \
  && mkdir -p /out/data
 
 # `docker` HEALTHCHECK has no curl or shell to call in these images: a 1.2 MB static client of
@@ -313,7 +313,7 @@ ARG REVISION=unknown
 ARG CREATED=unknown
 LABEL org.opencontainers.image.title="Paprika" \
       org.opencontainers.image.description="Paprika design canvas and MCP server with its render sidecar (paprika-render) and the team sync sidecar." \
-      org.opencontainers.image.source="https://github.com/leonardo-moraes360/paprika" \
+      org.opencontainers.image.source="https://github.com/paprikaoss/paprika" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \

@@ -94,7 +94,7 @@ Paprika gives agents and people tools to check the designs they make. `lint_desi
 
 ## Reporting a problem
 
-Open an [issue](https://github.com/leonardo-moraes360/paprika/issues/new) with the `accessibility` label (or write "accessibility" in the title if you can't set labels) and include:
+Open an [issue](https://github.com/paprikaoss/paprika/issues/new) with the `accessibility` label (or write "accessibility" in the title if you can't set labels) and include:
 
 - where it happens (overview, editor, which panel or dialog, the site);
 - what you expected and what happened, with steps to reproduce;

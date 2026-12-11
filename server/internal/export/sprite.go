@@ -17,7 +17,7 @@ import (
 
 	"github.com/gen2brain/webp"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/core"
 )
 
 const (

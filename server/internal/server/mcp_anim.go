@@ -8,10 +8,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
-	"github.com/leonardo-moraes360/paprika/server/internal/export"
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
+	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/export"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
 func onionFieldSchema() z.Schema {

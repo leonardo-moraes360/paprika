@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/aseprite"
-	"github.com/leonardo-moraes360/paprika/server/internal/aseprite/asetest"
+	"github.com/paprikaoss/paprika/server/internal/aseprite"
+	"github.com/paprikaoss/paprika/server/internal/aseprite/asetest"
 )
 
 func sample() *aseprite.File {

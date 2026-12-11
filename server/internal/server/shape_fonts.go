@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/go-text/typesetting/font"
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
-	"github.com/leonardo-moraes360/paprika/server/internal/export"
-	"github.com/leonardo-moraes360/paprika/server/internal/fonts"
+	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/export"
+	"github.com/paprikaoss/paprika/server/internal/fonts"
 )
 
 const shapeFontTimeout = 20 * time.Second

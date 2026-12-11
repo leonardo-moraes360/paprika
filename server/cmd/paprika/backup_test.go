@@ -10,8 +10,8 @@ import (
 
 	"filippo.io/age"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/backup"
-	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
+	"github.com/paprikaoss/paprika/server/internal/backup"
+	"github.com/paprikaoss/paprika/server/internal/keystore"
 )
 
 func run(t *testing.T, args ...string) string {

@@ -19,8 +19,8 @@ As correções de segurança entram na `main` e saem no próximo lançamento da 
 
 Reporte de forma privada pelo **Private Vulnerability Reporting** do GitHub:
 
-1. Abra a [aba Security](https://github.com/leonardo-moraes360/paprika/security) do repositório.
-2. Clique em **Report a vulnerability** (ou abra [um novo rascunho de advisory](https://github.com/leonardo-moraes360/paprika/security/advisories/new) direto).
+1. Abra a [aba Security](https://github.com/paprikaoss/paprika/security) do repositório.
+2. Clique em **Report a vulnerability** (ou abra [um novo rascunho de advisory](https://github.com/paprikaoss/paprika/security/advisories/new) direto).
 3. Preencha o formulário. O relato fica visível só para você e para o mantenedor.
 
 Um bom relato traz:

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 // LoadedLibrary is a library a workspace loaded, at the version it loaded (ADR 0007), with the

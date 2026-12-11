@@ -11,7 +11,7 @@ import (
 
 	"filippo.io/age"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
+	"github.com/paprikaoss/paprika/server/internal/sqlitedriver"
 )
 
 func encryptedFixture(t *testing.T, key []byte) fixture {

@@ -6,7 +6,7 @@
 
 - **Status:** Accepted as an **opt-in hybrid renderer** (update below). The DOM stays the default.
 - **Date:** 2026-11-21
-- **Code:** [`crates/render`](../../../crates/render), [`packages/core/src/displayList.ts`](../../../packages/core/src/displayList.ts), `web-legacy/src/wasmLayer.ts`. Benchmark harness: [`experiments/canvas-wasm/`](https://github.com/leonardo-moraes360/paprika/tree/040b843/experiments/canvas-wasm/README.md)
+- **Code:** [`crates/render`](../../../crates/render), [`packages/core/src/displayList.ts`](../../../packages/core/src/displayList.ts), `web-legacy/src/wasmLayer.ts`. Benchmark harness: [`experiments/canvas-wasm/`](https://github.com/paprikaoss/paprika/tree/040b843/experiments/canvas-wasm/README.md)
 - **Note (2026-11-25):** the `experiments/canvas-wasm` prototype was removed from the tree; its links below point to commit `040b843`, the last one that has it.
 
 ## Context
@@ -61,7 +61,7 @@ WebGPU when there is a GPU and falling back to the CPU when there is not?
 | `bench/tsconfig.json` (`tsc --strict`) | clean |
 
 The bezier example renders the same in all four paths
-([comparison](https://github.com/leonardo-moraes360/paprika/blob/040b843/experiments/canvas-wasm/bench/results/compare-bezier.png)).
+([comparison](https://github.com/paprikaoss/paprika/blob/040b843/experiments/canvas-wasm/bench/results/compare-bezier.png)).
 
 **Not verified:** presenting a WebGPU canvas. In this container (headless Chromium, no GPU) even a
 plain-JS WebGPU canvas loses its device when presented (`bench/webgpu-canvas-probe.cjs`), so the GPU
@@ -73,7 +73,7 @@ Chromium 1243 headless, 4 vCPU Xeon 2.1 GHz, **no GPU**, 1280×800 at DPR 1. Syn
 100 shapes (rects, ellipses, bezier blobs, strokes, rotation, translucency). "Zoom" animates zoom and
 pan for 120 frames (a full re-raster every frame). "Edit" changes one node's fill per frame. Times in
 ms, mean of main-thread work per frame; fps is the `requestAnimationFrame` cadence.
-Raw data: [`bench-nogpu.jsonl`](https://github.com/leonardo-moraes360/paprika/blob/040b843/experiments/canvas-wasm/bench/results/bench-nogpu.jsonl).
+Raw data: [`bench-nogpu.jsonl`](https://github.com/paprikaoss/paprika/blob/040b843/experiments/canvas-wasm/bench/results/bench-nogpu.jsonl).
 
 | Nodes | Mode | First frame | Zoom work | Zoom fps | Edit work |
 |---:|---|---:|---:|---:|---:|

@@ -38,7 +38,7 @@ export const updateNoticeEn = {
     prompt: {
       intro: "Update the Paprika on this machine from version {{current}} to {{latest}}.",
       compose: "It runs with Docker Compose, built from a clone of the repository (find the folder that has compose.yaml).",
-      image: "It runs from the published Docker image (ghcr.io/leonardo-moraes360/paprika), in a container with the paprika-data volume.",
+      image: "It runs from the published Docker image (ghcr.io/paprikaoss/paprika), in a container with the paprika-data volume.",
       source: "It runs from source: a clone of the repository built with pnpm.",
       guide: "Follow the update guide: {{url}}",
       keep: "Do not delete the paprika-data volume or the SQLite database: that is where the workspaces live.",
@@ -87,7 +87,7 @@ export const updateNoticePtBR = {
     prompt: {
       intro: "Atualize o Paprika desta máquina da versão {{current}} para a {{latest}}.",
       compose: "Ele roda com Docker Compose, construído a partir de um clone do repositório (procure a pasta que tem o compose.yaml).",
-      image: "Ele roda pela imagem Docker publicada (ghcr.io/leonardo-moraes360/paprika), num container com o volume paprika-data.",
+      image: "Ele roda pela imagem Docker publicada (ghcr.io/paprikaoss/paprika), num container com o volume paprika-data.",
       source: "Ele roda pelo código-fonte: um clone do repositório construído com pnpm.",
       guide: "Siga o guia de atualização: {{url}}",
       keep: "Não apague o volume paprika-data nem o banco SQLite: é onde ficam os workspaces.",

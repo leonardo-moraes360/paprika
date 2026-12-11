@@ -25,8 +25,8 @@ import (
 
 	"filippo.io/age"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
-	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/sqlitedriver"
 )
 
 const (

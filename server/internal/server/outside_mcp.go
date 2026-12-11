@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
-	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
+	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
 // Federation and Explore for agents (PAP-A-175, ADR 0020 sections 6 and 7). Agents never turn either feature on: with

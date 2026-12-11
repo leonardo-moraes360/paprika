@@ -1,4 +1,4 @@
-module github.com/leonardo-moraes360/paprika/server
+module github.com/paprikaoss/paprika/server
 
 go 1.26.0
 

@@ -3,7 +3,7 @@ package team
 import (
 	"encoding/json"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/server"
 )
 
 type pinSnap struct {

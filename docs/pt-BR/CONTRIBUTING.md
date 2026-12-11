@@ -53,7 +53,7 @@ Inglês é o idioma principal (`README.md` e os demais `*.md` da raiz, `docs/en-
 
 ## Compartilhando bibliotecas
 
-Bibliotecas compartilhadas pela federação ou pelo Explorar seguem a [política de conteúdo](politica-de-conteudo.md): só o que você tem direito de compartilhar, uma licença SPDX, nenhum arquivo de fonte e nenhuma marca de terceiros que você não possa usar. Denuncie uma biblioteca ou um publicador de forma privada, com título começando com `[Content]`, no formulário [Report a vulnerability](https://github.com/leonardo-moraes360/paprika/security/advisories/new) do repositório.
+Bibliotecas compartilhadas pela federação ou pelo Explorar seguem a [política de conteúdo](politica-de-conteudo.md): só o que você tem direito de compartilhar, uma licença SPDX, nenhum arquivo de fonte e nenhuma marca de terceiros que você não possa usar. Denuncie uma biblioteca ou um publicador de forma privada, com título começando com `[Content]`, no formulário [Report a vulnerability](https://github.com/paprikaoss/paprika/security/advisories/new) do repositório.
 
 ## Commits e pull requests
 

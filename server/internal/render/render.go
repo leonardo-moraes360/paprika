@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/render/renderv1"
+	"github.com/paprikaoss/paprika/server/internal/render/renderv1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/codes"

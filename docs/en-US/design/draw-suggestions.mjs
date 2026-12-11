@@ -139,7 +139,7 @@ function ghField(c, name, label, value, { h = 32, hint } = {}) {
 function github(c) {
   return col("GitHub (novo: ilustração, não é UI do Paprika)", { w: 440, gap: 0, fill: c.gh, radius: 10, stroke: { color: c.ghLine, width: 1 }, clip: true }, [
     row("GitHub · barra", { w: "fill", gap: 8, pad: [8, 12, 8, 12], fill: c.ghField }, [
-      T("GitHub · url", "github.com/leonardo-moraes360/paprika/issues/new?template=idea.yml&…", { width: "fill", fontSize: 12, fontFamily: "JetBrains Mono", color: c.ghMuted }),
+      T("GitHub · url", "github.com/paprikaoss/paprika/issues/new?template=idea.yml&…", { width: "fill", fontSize: 12, fontFamily: "JetBrains Mono", color: c.ghMuted }),
     ]),
     col("GitHub · corpo", { w: "fill", gap: 14, pad: 16 }, [
       T("GitHub · cabeçalho", "Idea", { width: "fill", fontSize: 16, fontWeight: 700, color: c.ghInk }),

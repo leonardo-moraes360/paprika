@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 type InterpolateRigOptions struct {

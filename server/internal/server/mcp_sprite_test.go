@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 func callTool(t *testing.T, m *MCP, name string, args *jsonv.Object) (*jsonv.Object, string) {

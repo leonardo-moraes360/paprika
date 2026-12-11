@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 // SyncedVersion is a published version as it travels between team peers (PAP-A-149): the row of library_versions

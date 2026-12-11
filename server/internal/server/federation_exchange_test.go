@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/federation/ap"
-	"github.com/leonardo-moraes360/paprika/server/internal/federation/httpsig"
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/federation/ap"
+	"github.com/paprikaoss/paprika/server/internal/federation/httpsig"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
 // fedNode is one Paprika on the federation: a store, its listener on a TLS test server and its Federation.

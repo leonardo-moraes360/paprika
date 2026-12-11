@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/core"
 )
 
 const stubCanvas = `<!doctype html><body style="margin:0"><div data-testid="viewport"></div>

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 const copyOrderDoc = `[{"op":"create","node":{"type":"frame","id":"btn","component":true,"width":120,"height":40,

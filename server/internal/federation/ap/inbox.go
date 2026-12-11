@@ -12,7 +12,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/federation/httpsig"
+	"github.com/paprikaoss/paprika/server/internal/federation/httpsig"
 )
 
 // Activity is an activity that arrived on an inbox, after its signature was checked.

@@ -13,7 +13,7 @@ const MEDIA = process.env.PAPRIKA_MEDIA_DIR ?? null;
 const OG_DIR = process.env.PAPRIKA_OG_DIR ?? fileURLToPath(new URL("../public/og/", import.meta.url));
 const MEDIA_ASSETS = ["hero-en", "hero-pt-BR", ...["build", "pin", "check", "undo"].flatMap((k) => [`demo-${k}`, `demo-${k}-still`])];
 const LOOP_SECONDS = { build: 8, pin: 8, check: 8, undo: 9 };
-const REPO = "https://github.com/leonardo-moraes360/paprika";
+const REPO = "https://github.com/paprikaoss/paprika";
 let rpcId = 0;
 
 async function call(name, args) {
@@ -47,14 +47,14 @@ const TOKENS = JSON.parse(readFileSync(fileURLToPath(new URL("./landing-tokens.j
 
 const SETUP_PROMPT = [
   "Please set up Paprika for me, a local design tool for AI agents",
-  "(https://github.com/leonardo-moraes360/paprika).",
+  "(https://github.com/paprikaoss/paprika).",
   "",
   "1. Check that Docker and Docker Compose are installed and running…",
   "2. Clone the repository and run `docker compose up -d --build`…",
 ];
 const SETUP_PROMPT_PT = [
   "Configure o Paprika para mim, uma ferramenta de design local para",
-  "agentes de IA (https://github.com/leonardo-moraes360/paprika).",
+  "agentes de IA (https://github.com/paprikaoss/paprika).",
   "",
   "1. Confira se o Docker e o Docker Compose estão instalados…",
   "2. Clone o repositório e rode `docker compose up -d --build`…",

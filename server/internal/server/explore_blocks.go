@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
 // Explore search and blocks (PAP-A-172, ADR 0020 section 4).

@@ -2,7 +2,7 @@ version: v2
 plugins:
   - local: protoc-gen-go
     out: ../server/internal/render
-    opt: module=github.com/leonardo-moraes360/paprika/server/internal/render
+    opt: module=github.com/paprikaoss/paprika/server/internal/render
   - local: protoc-gen-go-grpc
     out: ../server/internal/render
-    opt: module=github.com/leonardo-moraes360/paprika/server/internal/render
+    opt: module=github.com/paprikaoss/paprika/server/internal/render

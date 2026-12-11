@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
-	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
+	"github.com/paprikaoss/paprika/server/internal/keystore"
+	"github.com/paprikaoss/paprika/server/internal/sqlitedriver"
 )
 
 type opener struct {

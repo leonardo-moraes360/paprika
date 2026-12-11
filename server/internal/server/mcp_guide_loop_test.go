@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/contract"
+	"github.com/paprikaoss/paprika/server/contract"
 )
 
 func TestGuideShipsTheDrawingLoop(t *testing.T) {
