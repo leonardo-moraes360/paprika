@@ -2,25 +2,30 @@
 
 # Lançamentos
 
-O Paprika é lançado à mão. Nada cria tag, publica ou envia imagem sozinho: uma versão só sai depois que o mantenedor diz explicitamente que sim, para aquela versão.
+O Paprika é lançado manualmente. Nenhum workflow cria tag, publica ou envia imagem sozinho; uma versão só sai depois que o mantenedor aprova explicitamente aquela versão.
 
 ## Versões
 
-- As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). A tag é `v<versão>` (`v1.0.0`), e a versão dentro do build é o mesmo número sem o `v`.
-- O binário recebe a versão no build: `server.Version` em `server/internal/server/mcp.go` vale `"dev"`, a menos que o build passe `-ldflags "-X github.com/paprikaoss/paprika/server/internal/server.Version=<versão>"`. O `paprika --version` mostra esse valor, e a resposta do `initialize` do MCP o informa em `serverInfo.version`.
-- A imagem Docker recebe a versão pelo argumento de build `VERSION`, que define tanto a versão do binário quanto o rótulo `org.opencontainers.image.version` ([docker](docker.md)). Um build da imagem que não o passa (`docker compose up --build`) usa o `version` do [`package.json`](../../package.json) da raiz com `+src` no fim (`0.2.0+src`), para o [aviso de versão nova](instalar.md#ser-avisado-quando-houver-versão-nova) conseguir comparar com as releases (os metadados de build não contam na comparação). O `pnpm build` e todo outro build dizem `dev`, que nunca verifica.
-- O [`CHANGELOG.md`](CHANGELOG.md) mantém uma seção **Unreleased** (não lançado), onde entra toda mudança visível para quem usa. Cortar uma versão transforma essa seção na seção da versão.
+As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). As tags Git usam o formato `v<versão>` (`v1.0.0`), enquanto o build embute o mesmo número sem o `v`.
+
+O [`CHANGELOG.md`](CHANGELOG.md) mantém uma seção **Unreleased** (não lançado) para toda mudança visível para quem usa. Cortar uma versão transforma essa seção na entrada da versão no changelog.
+
+### Como os builds recebem a versão
+
+- O binário Go define `server.Version` em `server/internal/server/mcp.go` como `"dev"`, a menos que o build passe `-ldflags "-X github.com/paprikaoss/paprika/server/internal/server.Version=<versão>"`. O comando `paprika --version` imprime esse valor, e a resposta do `initialize` do MCP o informa em `serverInfo.version`.
+- A imagem Docker recebe a versão pelo argumento de build `VERSION`, que preenche tanto a versão do binário quanto o rótulo `org.opencontainers.image.version` ([docker](docker.md)). Se um build da imagem omitir `VERSION` (como em `docker compose up --build`), ele lê `version` do [`package.json`](../../package.json) da raiz e adiciona `+src` no fim (`0.2.0+src`). Assim o [aviso de versão nova](instalar.md#ser-avisado-quando-houver-versão-nova) consegue comparar o build com as releases publicadas (os metadados de build não contam na comparação).
+- O `pnpm build` e todo outro build informam `dev`, que nunca verifica se há versão nova.
 
 ## Antes do corte
 
-Rode a lista inteira no commit que vai receber a tag. Um passo que falha para o lançamento até ser corrigido.
+Rode a lista inteira no commit que vai receber a tag. Se algum passo falhar, corrija antes de seguir.
 
-1. **O portão está fechado.** Todo item que a ordem de prioridade do backlog põe antes da versão está feito (na 1.0.0: o [portão da 1.0](backlog.md#ordem-de-prioridade-portão-da-10-2026-12-09); na v0.1.0 foi o [portão da v0.1.0](backlog.md#ordem-de-prioridade-reconciliada-em-2026-11-28)).
-2. **Um PR de versão.** Abra um PR que move a seção **Unreleased** do `CHANGELOG.md` (e da [cópia em inglês](../../CHANGELOG.md)) para `## <versão> - <data>` e põe a versão no `version` de todo `package.json` (o `release-image.yml` recusa uma tag cujo `package.json` da raiz diga outra coisa). Ponha o rótulo `ci:full` nele antes do último push, para a CI rodar todos os jobs em vez dos que a mudança seleciona ([CI](ci.md)). Ele só entra verde.
-3. **A verificação local completa.** `pnpm check` nesse commit, num checkout limpo (`pnpm install --frozen-lockfile`).
-4. **Paridade numa GPU real.** Antes, faça o build do renderizador WASM e do app (`pnpm --filter ./apps/web build:wasm`, depois `pnpm build`; sem eles a rodada falha), e então rode `pnpm test:gpu` numa máquina com adaptador WebGPU de hardware e navegador com janela (a CI não tem nenhum dos dois). Nenhuma cena pode terminar `gpu-divergent`. Como rodar e ler o relatório: [rodada de paridade de GPU](research/gpu-parity-2026-11-28/README.md).
-5. **Desempenho.** `pnpm test:perf`: nenhum orçamento com `enforce: true` pode falhar ([desempenho](desempenho.md)).
-6. **A imagem.** Gere a imagem com a versão e confira o que ela informa:
+1. Confirme que o portão da versão está fechado. Todo item que a ordem de prioridade do backlog coloca antes da versão precisa estar concluído (na 1.0.0, veja o [portão da 1.0](backlog.md#ordem-de-prioridade-portão-da-10-2026-12-09); na v0.1.0 foi o [portão da v0.1.0](backlog.md#ordem-de-prioridade-reconciliada-em-2026-11-28)).
+2. Abra um único PR de versão que mova a seção **Unreleased** do `CHANGELOG.md` (e da [cópia em inglês](../../CHANGELOG.md)) para `## <versão> - <data>` e atualize `version` em todo `package.json` (o `release-image.yml` recusa uma tag cujo `package.json` da raiz diga outra coisa). Adicione o rótulo `ci:full` antes do último push para a CI rodar todos os jobs em vez dos que a mudança seleciona ([CI](ci.md)). Só faça merge com a CI verde.
+3. Rode `pnpm check` nesse commit, em um checkout limpo (`pnpm install --frozen-lockfile`).
+4. Verifique a paridade de GPU em hardware real. Faça o build do renderizador WASM e do app antes (`pnpm --filter ./apps/web build:wasm` e depois `pnpm build`; sem eles a rodada falha) e então rode `pnpm test:gpu` em uma máquina com adaptador WebGPU de hardware e navegador com janela (a CI não tem nenhum dos dois). Nenhuma cena pode terminar como `gpu-divergent`. Veja como rodar e ler o relatório na [rodada de paridade de GPU](research/gpu-parity-2026-11-28/README.md).
+5. Rode `pnpm test:perf`. Nenhum orçamento com `enforce: true` pode falhar ([desempenho](desempenho.md)).
+6. Monte a imagem Docker com a versão do lançamento e confira tanto a versão informada quanto o smoke test:
 
    ```bash
    VERSION=1.0.0   # a versão que você está cortando
@@ -33,9 +38,11 @@ Rode a lista inteira no commit que vai receber a tag. Um passo que falha para o 
    .github/scripts/docker-smoke.sh paprika:$VERSION                   # o mesmo smoke test da CI
    ```
 
-7. **O ok do mantenedor.** Peça com a lista acima e os resultados. Sem um sim explícito para esta versão, pare aqui.
+7. Peça a aprovação do mantenedor, enviando os resultados da lista. Sem um sim explícito para esta versão, pare aqui.
 
 ## O corte
+
+Crie a tag no commit de merge do PR de versão e envie para o repositório:
 
 ```bash
 VERSION=1.0.0                     # a versão que você está cortando
@@ -45,11 +52,34 @@ git tag -a v$VERSION -m "Paprika $VERSION"
 git push origin v$VERSION
 ```
 
-Depois crie a release no GitHub a partir dessa tag, com a seção da versão do `CHANGELOG.md` como notas. Enviar a tag dispara o [`release-image.yml`](../../.github/workflows/release-image.yml), que monta a imagem a partir da tag, roda o smoke test e publica no GHCR e no Docker Hub, assinada e com SBOM ([imagens publicadas](docker.md#imagens-publicadas)). Confira que o run ficou verde e que as tags listadas no resumo dele existem antes de anunciar a versão. Uma tag cortada antes de o workflow existir (v0.1.0) é publicada à mão: **Actions → Release image → Run workflow** com a tag e o **dry run** desligado.
+Crie a release no GitHub a partir dessa tag, usando a seção da versão do `CHANGELOG.md` como notas.
 
-O app desktop (prévia, [ADR 0017](adr/0017-app-desktop-tauri.md) aceito) tem workflow próprio, o [`release-desktop.yml`](../../.github/workflows/release-desktop.yml), que só roda num release: no PR de versão (o que muda o `version` do `package.json` da raiz) e na tag. Ele monta o `.deb` e o AppImage de Linux, um `.dmg` de macOS para Apple Silicon e outro para Intel, e um instalador de Windows (NSIS `-setup.exe`, x64), todos com a versão do release. Cada um passa pelo smoke test no próprio sistema (o de Linux no Xvfb; uma instalação nova espera a primeira configuração, o servidor do pacote informa a versão e matar o app não deixa servidor para trás) e fica, com `SHA256SUMS`, como artefato do workflow por plataforma. Os de macOS e Windows **ainda não são assinados** (PAP-A-141): o macOS pergunta na primeira abertura (botão direito › Abrir, ou Ajustes do Sistema › Privacidade e Segurança › Abrir Mesmo Assim; o app leva uma assinatura ad hoc para rodar no Apple Silicon) e o SmartScreen do Windows avisa (Mais informações › Executar assim mesmo). Diga isso nas notas do release. Ele não publica nada: baixe o artefato do run da tag e anexe os arquivos à release do GitHub. Entre releases, empacote localmente com `pnpm desktop:package` (precisa de Go, Rust e dos headers do WebKitGTK, veja `apps/desktop/README.pt-BR.md`).
+### Imagens Docker
+
+Enviar a tag dispara o [`release-image.yml`](../../.github/workflows/release-image.yml), que monta a imagem a partir da tag, roda o smoke test e publica no GHCR e no Docker Hub, assinada e com SBOM ([imagens publicadas](docker.md#imagens-publicadas)). Confira que a execução terminou verde e que todas as tags listadas no resumo existem antes de anunciar o lançamento.
+
+Para publicar uma tag cortada antes de o workflow existir (v0.1.0), rode manualmente no GitHub em **Actions → Release image → Run workflow**, informe a tag e deixe **dry run** desligado.
+
+### Pacotes desktop (prévia)
+
+O app desktop ([ADR 0017](adr/0017-app-desktop-tauri.md), aceito) é gerado pelo [`release-desktop.yml`](../../.github/workflows/release-desktop.yml). Esse workflow roda apenas no PR de versão (o que altera o `version` do `package.json` da raiz) e na tag enviada.
+
+Ele gera pacotes com a versão do lançamento para três plataformas:
+
+- Linux: `.deb` e AppImage
+- macOS: `.dmg` para Apple Silicon e `.dmg` para Intel
+- Windows: instalador NSIS (`-setup.exe`, x64)
+
+Cada pacote passa por um smoke test no próprio sistema (no Linux, sob Xvfb): uma instalação nova aguarda a primeira configuração, o servidor empacotado informa a versão do lançamento e matar o app não deixa servidor para trás. Cada job de plataforma guarda o pacote e o arquivo `SHA256SUMS` como artefato do workflow.
+
+O workflow não publica nada sozinho. Baixe os artefatos da execução da tag e anexe os arquivos à release do GitHub. Entre lançamentos, você pode empacotar localmente com `pnpm desktop:package` (precisa de Go, Rust e dos headers do WebKitGTK; veja `apps/desktop/README.pt-BR.md`).
+
+Os pacotes de macOS e Windows ainda não são assinados (PAP-A-141). Avise isso nas notas da release para quem instalar saber o que esperar na primeira abertura:
+
+- O macOS pede confirmação na primeira abertura. É possível abrir com **botão direito › Abrir** ou em **Ajustes do Sistema › Privacidade e Segurança › Abrir Mesmo Assim** (o app leva uma assinatura ad hoc para rodar no Apple Silicon).
+- O SmartScreen do Windows mostra um aviso. É possível seguir em **Mais informações › Executar assim mesmo**.
 
 ## Depois do corte
 
-- No PR seguinte, volte a pôr uma seção **Unreleased** vazia no topo dos dois changelogs.
-- Se uma versão sair com problema, corrija numa nova versão de patch. Uma tag nunca é movida nem reaproveitada.
+- No PR seguinte, adicione novamente uma seção **Unreleased** vazia no topo dos dois changelogs.
+- Se uma versão sair com problema, corrija em uma nova versão de patch. Nunca mova nem reaproveite uma tag.

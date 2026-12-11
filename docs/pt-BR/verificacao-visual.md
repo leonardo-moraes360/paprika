@@ -2,113 +2,122 @@
 
 # Verificação visual
 
-Como o Paprika prova, com números, que uma tela do aplicativo bate com o board aprovado. A ideia
-é adversária de propósito: quem fez a tela não é quem a certifica.
+O Paprika comprova com números que uma tela do aplicativo bate com o board aprovado, usando checagens de pixels e de contraste. O processo é adversarial de propósito: quem implementa a tela não é quem a certifica.
 
-O objetivo é a linha **Verificação adversarial assistida no canvas** do
-[backlog](backlog.md). Esta página é o que existe hoje, o que ainda não existe e as regras
-exatas da parte que existe — porque nesse loop as regras são o que está em disputa, então elas
-precisam estar escritas e ser revisáveis.
+Este trabalho corresponde à linha **Verificação adversarial assistida no canvas** do [backlog](backlog.md). Como um loop adversarial depende de regras compartilhadas de pontuação, todas as regras do comparador estão documentadas aqui para revisão.
 
 ## O loop
 
-1. A **referência** é o board aprovado: um frame num documento Paprika, um por tela e por modo
-   (claro e escuro).
-2. Um **gerador** mexe no aplicativo até uma captura da tela real chegar a pelo menos
-   **95 % de similaridade** contra essa referência, para cada tela e nos dois modos.
-3. Um **discriminador** independente refaz o trabalho do zero — build, referência, captura,
-   comparação — e reprova a rodada por:
-   - **score**: abaixo da barra em qualquer tela ou modo;
-   - **trapaça**: referência editada, máscara sem motivo ou comparador alterado para a tela
-     passar;
-   - **regressão**: uma tela que passou na rodada anterior e não passa agora;
-   - **contraste**: cores que batem pixel a pixel mas são ilegíveis.
-4. No máximo **3 rodadas**; depois disso uma pessoa decide.
+1. A referência é o board aprovado: um frame em um documento Paprika, um por tela nos modos claro e escuro.
+2. Um gerador ajusta o aplicativo até que uma captura da tela real alcance pelo menos 95% de similaridade contra a referência, em todas as telas e nos dois modos.
+3. Um discriminador independente refaz todo o processo do zero (build, renderização da referência, captura da tela e comparação) e reprova a rodada se acontecer qualquer um destes casos:
+   - Alguma tela ou modo ficar abaixo da barra de 95%.
+   - Alguém editar uma referência, adicionar máscara sem motivo ou alterar o comparador para forçar a aprovação.
+   - Uma tela que passou na rodada anterior falhar na rodada atual.
+   - As cores baterem pixel a pixel, mas o texto ou elementos de interface ficarem ilegíveis por falta de contraste.
+4. O loop roda por no máximo 3 rodadas. Se a tela ainda falhar depois de 3 rodadas, uma pessoa decide.
 
 ## O que existe agora
 
-`server/internal/visualdiff` — o comparador e a checagem de contraste, em Go:
+O pacote Go `server/internal/visualdiff` implementa o comparador de imagens e as checagens de contraste WCAG. Cada métrica retorna um número e todo pixel perdoado entra na conta, porque um `PASS` isolado não serve como evidência.
 
-| Chamada | O que entrega |
+| Chamada | Finalidade |
 | --- | --- |
-| `Compare(a, b image.Image, opts)` | score e contagens de duas imagens |
-| `CompareFiles(pathA, pathB, opts)` | o mesmo lendo dois PNGs (o caminho do discriminador) |
-| `Result.WriteDiffPNG(w)` | a imagem anotada, para uma pessoa ver o que foi perdoado |
-| `ContrastRatio`, `MeetsContrast`, `MinContrast` | contraste WCAG 2.1, os mesmos números que o loop vai cobrar |
-| `ParseHex` | `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, do jeito que o board escreve seus tokens |
-
-Tudo sai em números e toda exceção é contada, porque um `PASS` sozinho não é evidência.
+| `Compare(a, b image.Image, opts)` | Calcula o score de similaridade e as contagens de pixels de duas imagens |
+| `CompareFiles(pathA, pathB, opts)` | Faz a mesma comparação lendo dois PNGs do disco (o caminho do discriminador) |
+| `Result.WriteDiffPNG(w)` | Gera a imagem anotada de diff para que uma pessoa veja o que foi perdoado |
+| `ContrastRatio`, `MeetsContrast`, `MinContrast` | Calcula o contraste WCAG 2.1 com as mesmas barras que o loop cobra |
+| `ParseHex` | Interpreta tokens de cor `#rgb`, `#rgba`, `#rrggbb` e `#rrggbbaa` no formato usado pelo board |
 
 ## O que ainda não existe
 
-O resto da linha é a próxima fatia: renderizar as referências a partir dos boards, capturar as
-telas de verdade, o guardião anti-trapaça que roda este pacote de novo em vez de confiar num
-score guardado, e o driver de rodadas com seu orçamento de três rodadas. Nada neste pacote decide
-se passou ou não: ele devolve o score, e a barra é de quem chama.
+O restante da linha do backlog entra na próxima fatia:
 
-## A comparação, exatamente
+- Renderizar as imagens de referência diretamente a partir dos boards.
+- Capturar screenshots das telas reais do aplicativo.
+- Um guardião anti-trapaça que rode `server/internal/visualdiff` novamente em vez de confiar em um score guardado.
+- Um driver de rodadas que controle o orçamento de três rodadas.
 
-**Canvas.** O canvas comparado é o maior dos dois (`max(largura) × max(altura)`). A área que um
-dos dois não tem é preenchida com **magenta** (`#ff00ff`), uma cor que nenhuma tela real
-produz, e essa faixa conta como diferença: uma captura que perdeu o rodapé não é a mesma tela.
-`Result.SizeMismatch` diz quanto do canvas existia de só um lado.
+O pacote `server/internal/visualdiff` devolve apenas o score e as contagens; quem chama decide se a tela passou ou reprovou.
 
-**Distância de cor.** Um pixel é diferença quando sua distância perceptual passa a barra. A
-distância é medida em **YIQ** (a rotação NTSC do RGB, ponderada 0,5053 / 0,2926 / 0,1597),
-porque o olho separa brilho de cor muito melhor do que separa canais RGB: uma distância por
-canal marca dithering e anti-aliasing como erro e deixa passar mudança de matiz que as pessoas
-veem. A distância é ao quadrado e normalizada para que cores idênticas sejam 0 e preto contra
-branco seja ≈ 0,505.
+## Regras de comparação
 
-**Barra 0,1.** É o padrão, e o número que o harness do mantenedor usava. Não passar opções é
-esse padrão; barra 0 conta toda diferença visível, que é o que se quer quando um teste exige que
-dois renders sejam byte a byte iguais. Scores só são comparáveis na mesma barra, então mudar isso
-muda as regras do jogo — e o discriminador roda de novo este código exatamente para isso.
+### Tamanho do canvas
 
-**Anti-aliasing.** Uma diferença numa borda não é mudança de design: a mesma diagonal cai em
-pixels diferentes conforme o coverage sub-pixel. Um pixel é tratado como mistura quando seu
-brilho fica estritamente entre um vizinho mais escuro e um mais claro; a diferença é perdoada
-quando **os dois** lados são misturas (a borda tremeu) ou quando a outra imagem tem aquela mesma
-cor a menos de um pixel (a borda se moveu). Uma mistura que existe de só um lado, com aquela cor
-longe dali, é contada — isso é uma forma que apareceu ou sumiu, não arredondamento.
-`Result.AntiAliased` diz quantos pixels foram perdoados; passe `IncludeAntiAliasing` para contá-
-los mesmo assim.
+A comparação usa um canvas com o maior tamanho entre as duas imagens (`max(largura) × max(altura)`). A área ausente em uma das imagens é preenchida com magenta (`#ff00ff`), uma cor que nenhuma tela real produz. Essa faixa conta como diferença, de modo que uma captura que perdeu o rodapé não passa. `Result.SizeMismatch` informa quantos pixels existiam de um lado só.
 
-**Máscaras.** Um retângulo pode ser excluído da comparação, e **cada um precisa de um motivo**:
-uma área pulada sem explicação é exatamente como uma tela é feita para passar. Máscara sem
-motivo, com tamanho zero ou com coordenada negativa é recusada, com a posição da máscara na
-mensagem. Área sobreposta é perdoada uma vez só, e `Result.MaskedPerMask` guarda a contagem de
-cada máscara, para que uma máscara que não cobre nada fique visível na rodada seguinte. Máscaras
-não podem cobrir tudo: comparar zero pixels é erro, não 1,0.
+### Distância de cor
 
-**Similaridade.** `1 − DiffPixels / Scored`, com `Scored = Compared − Masked`. O score vem sempre
-ao lado de `Masked` e `AntiAliased`; 97 % com metade do canvas mascarado é um fato diferente de
-97 % sem máscara nenhuma, e os números dizem qual dos dois foi.
+Um pixel conta como diferença quando sua distância perceptual passa da barra. A distância é medida em YIQ (a rotação NTSC do RGB, com pesos 0,5053 / 0,2926 / 0,1597), porque o olho humano separa brilho de cor muito melhor do que separa canais RGB. Medir distância por canal RGB marca dithering e anti-aliasing como erro e deixa passar mudanças de matiz que as pessoas percebem.
 
-**A imagem de diff.** Vermelho é diferença contada, amarelo é anti-aliasing, azul é máscara,
-magenta é a faixa que só um dos dois tinha; o resto é a referência escurecida a 40 % para as
-marcas lerem por cima.
+A distância é elevada ao quadrado e normalizada: cores idênticas resultam em 0, e preto contra branco resulta em ≈ 0,505.
+
+### Barra padrão
+
+A barra padrão é 0,1, o mesmo valor usado pelo harness do mantenedor. Chamar o comparador sem opções aplica esse padrão. Passar barra 0 conta toda diferença visível, útil quando um teste exige dois renders iguais byte a byte.
+
+Scores só podem ser comparados na mesma barra. Alterar esse valor muda as regras do jogo, e por isso o discriminador executa este código por conta própria.
+
+### Anti-aliasing
+
+Uma diferença em borda causada por coverage sub-pixel não indica mudança de design, já que a mesma diagonal cai em pixels diferentes conforme o posicionamento sub-pixel. Um pixel é tratado como mistura quando seu brilho fica estritamente entre um vizinho mais escuro e um vizinho mais claro.
+
+A diferença é perdoada em dois casos:
+
+- Os dois lados são misturas (a borda tremeu).
+- A outra imagem tem aquela mesma cor a menos de um pixel (a borda se moveu).
+
+Uma mistura presente de um lado só, sem aquela cor por perto, conta como diferença porque uma forma apareceu ou sumiu. `Result.AntiAliased` indica quantos pixels foram perdoados. Passe `IncludeAntiAliasing` para contá-los mesmo assim.
+
+### Máscaras
+
+Você pode excluir regiões retangulares da comparação, e cada máscara precisa trazer um motivo para evitar que áreas puladas sem explicação forcem a aprovação de uma tela.
+
+- Máscaras sem motivo, com tamanho zero ou com coordenada negativa são recusadas com um erro que informa a posição da máscara.
+- Áreas sobrepostas são perdoadas uma única vez.
+- `Result.MaskedPerMask` registra a contagem de pixels de cada máscara, deixando visível na rodada seguinte qualquer máscara que não cobriu nada.
+- Máscaras não podem cobrir o canvas inteiro. Comparar zero pixels restantes retorna erro, em vez de 1,0.
+
+### Cálculo de similaridade
+
+A similaridade é calculada por `1 − DiffPixels / Scored`, com `Scored = Compared − Masked`.
+
+O score aparece sempre junto de `Masked` e `AntiAliased`. Um score de 97% com metade do canvas mascarada significa algo muito diferente de 97% sem nenhuma máscara, e exibir essas contagens ao lado do score deixa claro qual dos dois casos aconteceu.
+
+### Imagem de diff e campos do resultado
+
+`Result.WriteDiffPNG` escurece a imagem de referência a 40% para que as marcações fiquem legíveis por cima e colore cada categoria de pixel:
+
+- Vermelho: diferença contada
+- Amarelo: pixel de anti-aliasing perdoado
+- Azul: pixel mascarado
+- Magenta: faixa presente em apenas uma das imagens
+
+A comparação retorna um `Result` com estes campos:
 
 | Campo | Significado |
 | --- | --- |
-| `width`, `height`, `compared` | o canvas e quantos pixels ele tem |
-| `masked`, `maskedPerMask`, `scored` | o que foi perdoado, por máscara, e o que decidiu o score |
-| `diffPixels`, `antiAliased`, `sizeMismatch` | diferenças contadas, misturas perdoadas, área de um lado só |
+| `width`, `height`, `compared` | Dimensões do canvas e total de pixels |
+| `masked`, `maskedPerMask`, `scored` | Pixels perdoados no total, por máscara, e os pixels que definiram o score |
+| `diffPixels`, `antiAliased`, `sizeMismatch` | Diferenças contadas, misturas perdoadas e área presente de um lado só |
 | `similarity` | `1 − diffPixels/scored`, em 0..1 |
-| `maxDelta` | o pior pixel sozinho, na mesma escala 0..1 da barra |
+| `maxDelta` | Pior pixel isolado, na mesma escala 0..1 da barra |
 
 ## Contraste
 
-Os pixels podem bater a 99 % e ainda assim sair um rótulo que ninguém lê. As funções são WCAG 2.1:
-luminância relativa a partir do sRGB linearizado, razão `(L1 + 0,05) / (L2 + 0,05)`, mínimo 4,5
-para texto corrido e 3 para texto grande (18 px bold ou 24 px), um degrau acima no AAA (7 e 4,5).
-Partes de interface que carregam sentido (um ícone, uma borda que separa duas áreas) ficam na
-barra de texto grande, e é por isso que o loop a reutiliza. Uma cor translúcida é composta sobre
-o fundo antes de ser julgada, porque essa é a cor que a tela pinta.
+Uma tela pode bater 99% nos pixels e ainda assim entregar um rótulo ilegível. As funções auxiliares seguem a WCAG 2.1: luminância relativa a partir do sRGB linearizado, com razão `(L1 + 0,05) / (L2 + 0,05)`.
+
+| Tipo de elemento | Mínimo AA | Mínimo AAA |
+| --- | --- | --- |
+| Texto corrido | 4,5 | 7 |
+| Texto grande (18 px bold ou 24 px) | 3 | 4,5 |
+| Partes de interface com significado (ícones, bordas que separam duas áreas) | 3 | — |
+
+Partes de interface que carregam sentido usam a mesma barra do texto grande, e por isso o loop reutiliza essa checagem para elas. Uma cor translúcida é composta sobre o fundo antes do cálculo de contraste, porque essa é a cor pintada na tela.
 
 ## Custo
 
-Dois PNGs 1440×900, uma comparação, num AMD Ryzen 9 9950X3D (benchmark Go, `-benchtime 10x`):
+Uma comparação entre dois PNGs 1440×900 em um AMD Ryzen 9 9950X3D (benchmark Go, `-benchtime 10x`):
 
 ```
 BenchmarkCompareIdentical1440x900        12,5 ms/op   16,9 MB/op    6 allocs/op
@@ -117,13 +126,10 @@ BenchmarkCompareEditedWithMasks1440x900  13,7 ms/op   16,9 MB/op    7 allocs/op
 BenchmarkCompareFiles1440x900            21,6 ms/op   27,3 MB/op   56 allocs/op
 ```
 
-Ler os PNGs custa uns 9 ms disso. Um loop inteiro — várias telas, dois modos, três rodadas,
-rodado duas vezes (gerador e discriminador) — são uns dois segundos de comparação, então o custo
-do loop está em compilar e capturar, não em julgar.
+Ler os arquivos PNG consome cerca de 9 ms desse tempo. Em um loop completo (várias telas, dois modos e três rodadas executadas duas vezes, pelo gerador e pelo discriminador), a comparação leva apenas alguns segundos. A maior parte do custo fica em compilar o aplicativo e capturar as telas.
 
 ## Mudar este pacote
 
-A técnica (distância YIQ mais um filtro de borda misturada) é a que o pixelmatch popularizou, que
-tem licença ISC; esta é uma implementação nossa e nenhum código foi copiado. Se uma regra aqui
-mudar — a barra, o teste de borda, o que uma máscara pode cobrir, o denominador da similaridade —
-diga isso no pull request: isso move todo score que já foi ou que será reportado.
+A técnica de comparação (distância YIQ combinada com filtro de borda misturada) foi popularizada pelo pixelmatch, sob licença ISC. Este pacote é uma implementação própria e nenhum código foi copiado do pixelmatch.
+
+Se um pull request alterar alguma regra de comparação (a barra, o teste de borda, o que uma máscara pode cobrir ou o denominador da similaridade), registre isso no pull request porque a mudança altera todos os scores passados e futuros.

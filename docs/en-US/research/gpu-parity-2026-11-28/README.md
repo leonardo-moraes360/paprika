@@ -2,13 +2,25 @@
 
 # DOM × WASM/GPU parity on a real GPU (2026-11-28)
 
-The v0.1.0 gate check for PAP-A-012 and PAP-A-096. CI only compares DOM and WASM on vello_cpu, because headless Chromium has no hardware WebGPU adapter. This run used the maintainer's machine, a real GPU and a headed Chrome. It compared every parity scene in the three renderers, found one GPU-only divergence, and fixed it.
+The v0.1.0 release gate for PAP-A-012 and PAP-A-096 ran in headed Chrome on the maintainer's machine with a real GPU. CI compares DOM and WASM only on vello_cpu because headless Chromium has no hardware WebGPU adapter. This run compared every parity scene across all three renderers, found one GPU-only divergence, and fixed it.
 
 ## Verdict
 
-- **One real GPU divergence, fixed.** Before the fix, 67 of the 88 variants had pixels where the GPU capture was brighter than every pixel around it in the vello_cpu capture: 0.1 % to 6.4 % of the viewport, worst on `fixture:demo`. The cause is in `crates/render`: vello's GPU output has straight alpha, but the canvas surface is premultiplied, and the copy did not convert. Every antialiased edge over the empty canvas came out lighter than the shape itself, as a seam along the edges of boards and shapes. After the fix, 0 of 88 variants differ from vello_cpu (worst 0.001 %).
-- **No shape is missing on the GPU** (PAP-A-012). The PAP-A-012 fixture (`wasm-gpu-blank`, the whale board), the 4 real workspaces (up to 18,451 nodes) and every scene were painted completely on WebGPU, with no device loss or wgpu error. The blank board from 2026-11-24 did not reproduce on this machine. It was already not reproduced on this RTX 5090 before, so it stays open for the other machine and is not closed by this run.
-- **What is left is DOM × vello, not the GPU.** After the fix, DOM × GPU equals DOM × CPU within 0.03 percentage point in every variant. The remaining differences (up to 2.15 % of pixels over the tolerance at 180–195 % zoom, on 1–2 px strokes and fractional edges) are the same in vello_cpu, which CI checks with `wasm.e2e` near 100 % only. They are logged as a new backlog item (PAP-A-105), not fixed here.
+### GPU alpha divergence (fixed)
+
+Before the fix, 67 of the 88 variants had pixels where the GPU capture was brighter than every neighbouring pixel in the vello_cpu capture, covering 0.1 % to 6.4 % of the viewport (worst on `fixture:demo`).
+
+The bug lived in `crates/render`: vello's GPU output holds straight alpha, while the canvas surface is premultiplied, and the copy pass did not convert between them. Every antialiased edge over the empty canvas came out lighter than the shape itself, forming a visible seam along boards and shapes. After the fix, 0 of 88 variants differ from vello_cpu (worst 0.001 %).
+
+### Complete painting on WebGPU (PAP-A-012)
+
+No shape went missing on the GPU. The PAP-A-012 fixture (`wasm-gpu-blank`, the whale board), the 4 real workspaces (up to 18,451 nodes), and every other scene painted completely on WebGPU, without device loss or wgpu errors.
+
+The blank board from 2026-11-24 did not reproduce on this machine. Because it had already failed to reproduce on this RTX 5090 earlier, this run kept PAP-A-012 open for the other machine. (See the 2026-11-29 update under Left open.)
+
+### Remaining DOM vs. vello differences (PAP-A-105)
+
+After the fix, DOM × GPU matches DOM × CPU within 0.03 percentage point in every variant. The remaining differences (up to 2.15 % of pixels over tolerance at 180 to 195 % zoom, on 1 to 2 px strokes and fractional edges) appear in vello_cpu too. CI runs `wasm.e2e` near 100 % zoom only, so these differences are tracked in a new backlog item (PAP-A-105) and were left untouched here.
 
 ## Environment
 
@@ -19,25 +31,55 @@ The v0.1.0 gate check for PAP-A-012 and PAP-A-096. CI only compares DOM and WASM
 | Browser | Google Chrome 158.0.8127.88, headed, launched by Playwright 1.65.1 with `--enable-unsafe-webgpu --ignore-gpu-blocklist` |
 | `chrome://gpu` | WebGPU: Hardware accelerated; WebGL, Canvas, Compositing, Rasterization: Hardware accelerated; GL_RENDERER ANGLE (NVIDIA GeForce RTX 5090, OpenGL ES 3.2 NVIDIA 595.99.02); Dawn on the Vulkan backend of the RTX 5090 |
 | WebGPU adapter seen by the page | `vendor: nvidia`, `architecture: blackwell`, `isFallbackAdapter: false` (not SwiftShader). The layer reported `data-backend="webgpu"` in all 88 GPU captures |
-| Headless | `--headless` with any flag combination tried (Vulkan, ANGLE Vulkan, ozone headless) gets **no adapter**; with ANGLE gl-egl it gets SwiftShader (`isFallbackAdapter: true`), which the renderer rejects. This is why the suite is headed |
-| Paprika | worktree of `origin/main` `dc1c5b2` + this branch, Go server built from the worktree, one fresh server per scene (the Docker instance on 4777 was not touched) |
-| Viewport | 1280 × 800, device scale factor 1, canvas viewport 710 × 753 px (the panels open) |
+| Headless | `--headless` with every flag combination tried (Vulkan, ANGLE Vulkan, ozone headless) gets no adapter; with ANGLE gl-egl it gets SwiftShader (`isFallbackAdapter: true`), which the renderer rejects. That is why the suite runs headed |
+| Paprika | Worktree of `origin/main` `dc1c5b2` + this branch, Go server built from the worktree, one fresh server per scene (the Docker instance on port 4777 was untouched) |
+| Viewport | 1280 × 800, device scale factor 1, canvas viewport 710 × 753 px (panels open) |
 
 ## Method
 
-`pnpm test:gpu` (`packages/e2e/test/gpu/gpu-parity.test.ts`, new). For each scene it starts a server seeded with the document, then for each variant (light and dark theme; the fit zoom and three zoom-in steps, 1.25³ ≈ 1.95×) it opens a new browser context and captures the canvas viewport three times: `?renderer=dom`, `?renderer=cpu` and `?renderer=gpu`. Before each capture it waits for the camera to hold still for 300 ms. It checks that the three captures share one camera and one theme, and hides the bars, the selection and hover overlays and the tooltips, which no renderer paints.
+The new suite runs via `pnpm test:gpu` (`packages/e2e/test/gpu/gpu-parity.test.ts`). For each scene, it starts a fresh server seeded with the document and tests four variants: light and dark themes at fit zoom and after three zoom-in steps (1.25³ ≈ 1.95×).
 
-Three comparisons per variant, with the `wasm.e2e` measure (a pixel differs when a channel is off by more than 40):
+For each variant, the suite opens a new browser context and captures the canvas viewport three times (`?renderer=dom`, `?renderer=cpu`, and `?renderer=gpu`), waiting for the camera to hold still for 300 ms before each capture. It checks that all three captures share one camera and one theme, and hides the toolbars, selection and hover overlays, and tooltips, since none of the renderers paint those elements.
 
-- **DOM × GPU**: what a person sees when switching renderers. Also measured after a 3×3 blur of both images (the `slack` of `wasm.e2e`), so a sub-pixel edge offset drops out.
-- **DOM × CPU**: the baseline that CI checks. What the GPU adds on top of it is the GPU's own.
-- **CPU × GPU, out of range**: share of GPU pixels outside the colour range of their 3×3 neighbourhood in the CPU capture by more than 12. Antialiasing differences between the two rasterizers stay inside that range. A compositing error (wrong alpha, a seam, a missing shape) does not.
+### Comparisons
 
-The gate (the test fails otherwise): backend `webgpu`, no page or wgpu error, CPU × GPU out of range < 0.05 %, and DOM × GPU ≤ DOM × CPU + 0.1 percentage point. Reported verdicts: `ok` (DOM × GPU < 0.5 %), `aa-only` (over 0.5 % only before the blur), `dom-vs-vello` (over 0.5 % after the blur too, and vello_cpu shows the same), `gpu-divergent` (gate failed).
+Each variant runs three comparisons using the `wasm.e2e` threshold (a pixel differs when any channel is off by more than 40):
 
-Scenes: ten synthetic boards (`packages/e2e/test/gpu/scenes.ts`), the eight fixtures of `packages/e2e/fixtures` (including `wasm-layers`, `bezier` and the bordered fractional layout of PAP-A-065, as PAP-A-096 asks), and the four workspaces of the maintainer's local Paprika. These were exported from a copy of the Docker volume, read only, through `PAPRIKA_GPU_EXTRA`, and are not committed. 22 scenes × 4 variants = 88 variants, 264 captures per run. A full run takes 8 min 14 s.
+| Comparison | What it measures |
+|---|---|
+| DOM × GPU | What a user sees when switching renderers. Also measured after a 3×3 blur of both images (the `slack` check from `wasm.e2e`) so sub-pixel edge offsets drop out. |
+| DOM × CPU | The baseline CI checks. Anything DOM × GPU adds beyond this comes from the GPU path. |
+| CPU × GPU (out of range) | Share of GPU pixels whose colour is more than 12 outside the range of their 3×3 neighbourhood in the CPU capture. Antialiasing differences between the two rasterizers stay inside that range; compositing errors (wrong alpha, a seam, a missing shape) fall outside it. |
 
-The "before" run used the build without the fix and an earlier revision of the harness. That revision did not yet hide the selection overlay and tooltips or check the theme, so a few of its DOM × GPU numbers include those. Its CPU × GPU column compares two renderer captures of the same page and is not affected.
+### Pass gate and verdicts
+
+A variant passes the gate only when all four conditions hold:
+
+- Backend is `webgpu`
+- No page error or wgpu error occurs
+- CPU × GPU out of range is under 0.05 %
+- DOM × GPU is at most DOM × CPU + 0.1 percentage point
+
+Each variant receives one of four verdicts:
+
+| Verdict | Meaning |
+|---|---|
+| `ok` | DOM × GPU is under 0.5 % |
+| `aa-only` | DOM × GPU is over 0.5 % before the blur only |
+| `dom-vs-vello` | DOM × GPU is over 0.5 % after the blur as well, and vello_cpu shows the same difference |
+| `gpu-divergent` | The pass gate failed |
+
+### Scenes tested
+
+A full run covers 22 scenes × 4 variants = 88 variants (264 captures) and takes 8 min 14 s:
+
+- 10 synthetic boards in `packages/e2e/test/gpu/scenes.ts`
+- 8 fixtures in `packages/e2e/fixtures`, including `wasm-layers`, `bezier`, and the bordered fractional layout from PAP-A-065 requested by PAP-A-096
+- 4 real workspaces from the maintainer's local Paprika, exported from a read-only copy of the Docker volume, loaded through `PAPRIKA_GPU_EXTRA`, and excluded from git
+
+### Note on the "before" run
+
+The "before" run used the build without the fix and an earlier revision of the harness. Because that revision did not hide the selection overlay or tooltips and did not verify the theme, a few of its DOM × GPU numbers include those overlays. Its CPU × GPU column compares two renderer captures of the same page and is unaffected.
 
 ## Results per scene
 
@@ -66,11 +108,13 @@ The "before" run used the build without the fix and an earlier revision of the h
 | `extra:xmie89ok27` | real workspace (exported, not committed) | 7546 (5461) | 17 %, 34 % | 0.141 % → 0.000 % | 0.713 % | 0.713 % | 0.114 % | aa-only · aa-only · aa-only · aa-only |
 | `extra:m1nbvc1i13` | real workspace (exported, not committed) | 4914 (3118) | 32 %, 63 % | 0.462 % → 0.000 % | 1.502 % | 1.487 % | 0.895 % | aa-only · dom-vs-vello · aa-only · dom-vs-vello |
 
-The extra workspaces are `a4dsy2qnvp` (App · nova interface), `l9gunew9dk` (Site · LP e docs), `m1nbvc1i13` (Interface · marca) and `xmie89ok27` (Bibliotecas · proposta). The `m1nbvc1i13` row comes from a rerun after the tooltip was hidden: the first run caught the "Hide properties panel" tooltip in one capture. Full numbers per variant are in [`after/report.json`](after/report.json) and [`before/report.json`](before/report.json).
+The extra workspaces are `a4dsy2qnvp` (App · nova interface), `l9gunew9dk` (Site · LP e docs), `m1nbvc1i13` (Interface · marca), and `xmie89ok27` (Bibliotecas · proposta). The `m1nbvc1i13` row comes from a rerun after hiding tooltips, because the first run caught the "Hide properties panel" tooltip in one capture. Full per-variant data lives in [`after/report.json`](after/report.json) and [`before/report.json`](before/report.json).
 
 ## The divergence and the fix
 
-At 195 % in the dark theme, in the same column across the top edge of a red rect (`#e63946` = 230, 57, 70) over the canvas background (15, 18, 32):
+### Root cause
+
+At 195 % zoom in the dark theme, sampling the same column across the top edge of a red rect (`#e63946` = 230, 57, 70) over the canvas background (15, 18, 32) shows the alpha error directly:
 
 | Row | DOM | GPU before | GPU after |
 |---|---|---|---|
@@ -78,100 +122,117 @@ At 195 % in the dark theme, in the same column across the top edge of a red rect
 | 24 | (140, 45, 61) | **(243, 73, 96)** | (140, 45, 61) |
 | 25 | (230, 57, 70) | (230, 57, 70) | (230, 57, 70) |
 
-Before the fix, row 24 is brighter than the fill and brighter than the background. No correct blend of the two can produce that. vello's fine shader (`vello_shaders` 0.12, `fine.wgsl`) divides the colour by alpha before `textureStore`, so the target holds straight alpha. `web.rs` configures the canvas with `CompositeAlphaMode::PreMultiplied` and paints on a transparent base colour (`setBackground(0, 0, 0, 0)`), and the `TextureBlitter` copied the texels as they were. The compositor then computed `rgb + (1 − a) · behind` with a straight `rgb`. The edge pixels came out too light: white rows along light boards, brighter edges on dark scenes. vello_cpu hands straight alpha to `putImageData`, which expects it, so CI never saw it.
+Before the fix, row 24 is brighter than both the fill and the background, which no valid blend of the two can produce.
 
-The fix (`crates/render/src/present.rs`): when the surface is premultiplied, the blit uses a blend state that multiplies the colour by alpha (`src × SrcAlpha + dst × 0`, alpha replaced). The copy pass now premultiplies at no extra cost. `readPixels` still reads the straight-alpha target, which is what `ImageData` expects. Unit tests in `present.rs` check the blend math. The GPU suite is the regression test on hardware (CI has no GPU).
+Vello's fine shader (`vello_shaders` 0.12, `fine.wgsl`) divides colour by alpha before `textureStore`, so the render target stores straight alpha. `web.rs` configures the canvas with `CompositeAlphaMode::PreMultiplied` and paints onto a transparent base (`setBackground(0, 0, 0, 0)`), while `TextureBlitter` copied texels as-is. The compositor then computed `rgb + (1 − a) · behind` with straight `rgb`, brightening every antialiased edge into white rows along light boards and glowing edges on dark scenes. CI missed this because `vello_cpu` passes straight alpha to `putImageData`, which expects straight alpha.
+
+### Fix
+
+In `crates/render/src/present.rs`, when the surface is premultiplied, the blit now uses a blend state that multiplies colour by alpha (`src × SrcAlpha + dst × 0`, with alpha replaced). Premultiplication happens inside the existing copy pass at no extra cost.
+
+`readPixels` still reads from the straight-alpha render target, matching what `ImageData` expects. Unit tests in `present.rs` verify the blend math, and `pnpm test:gpu` is the hardware regression test since CI has no GPU.
 
 ## Performance
 
-Wheel pan on `a4dsy2qnvp` (18,451 nodes) in GPU mode, headed Chrome, 3 runs of 120 wheel events × 2 sessions per build, frame intervals from `requestAnimationFrame` (the display runs at about 180 Hz):
+Wheel pan on `a4dsy2qnvp` (18,451 nodes) in GPU mode, headed Chrome, 3 runs of 120 wheel events × 2 sessions per build, measuring frame intervals via `requestAnimationFrame` on a ~180 Hz display:
 
 | Build | p50 | p95 | max |
 |---|---|---|---|
-| Before (straight copy) | 5.6 ms | 7.1–8.0 ms | 8.4 ms |
-| After (premultiplying copy) | 5.5–5.6 ms | 7.1–7.7 ms | 11.1 ms (one outlier; other runs 8.1–8.4 ms) |
+| Before (straight copy) | 5.6 ms | 7.1 to 8.0 ms | 8.4 ms |
+| After (premultiplying copy) | 5.5 to 5.6 ms | 7.1 to 7.7 ms | 11.1 ms (one outlier; other runs 8.1 to 8.4 ms) |
 
-No measurable change: the blend is one multiply in a pass that already ran.
+Frame times did not change, because the blend adds one multiply inside a pass that already ran.
 
 ## Gallery
 
-Diff colours: red = a channel off by more than 40, amber = more than 8, blue = out of the neighbourhood range, grey = the reference image.
+From left to right, each strip shows: light fit zoom (DOM, GPU, DOM×GPU diff) followed by dark zoomed (CPU×GPU diff before the fix, CPU×GPU diff after the fix).
 
-**`scene:shapes`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+Diff colours: red marks a channel off by more than 40, amber marks more than 8, blue marks pixels outside the 3×3 neighbourhood range, and grey is the reference image.
+
+`scene:shapes`
 
 <img src="after/scene_shapes__light_100__dom.png" width="180" alt="scene:shapes dom"> <img src="after/scene_shapes__light_100__gpu.png" width="180" alt="scene:shapes gpu"> <img src="after/scene_shapes__light_100__diff-dom-gpu.png" width="180" alt="scene:shapes domGpu"> <img src="before/scene_shapes__dark_195__diff-cpu-gpu.png" width="180" alt="scene:shapes CPU×GPU before"> <img src="after/scene_shapes__dark_195__diff-cpu-gpu.png" width="180" alt="scene:shapes CPU×GPU after">
 
-**`scene:strokes`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`scene:strokes`
 
 <img src="after/scene_strokes__light_100__dom.png" width="180" alt="scene:strokes dom"> <img src="after/scene_strokes__light_100__gpu.png" width="180" alt="scene:strokes gpu"> <img src="after/scene_strokes__light_100__diff-dom-gpu.png" width="180" alt="scene:strokes domGpu"> <img src="before/scene_strokes__dark_195__diff-cpu-gpu.png" width="180" alt="scene:strokes CPU×GPU before"> <img src="after/scene_strokes__dark_195__diff-cpu-gpu.png" width="180" alt="scene:strokes CPU×GPU after">
 
-**`scene:corners`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`scene:corners`
 
 <img src="after/scene_corners__light_100__dom.png" width="180" alt="scene:corners dom"> <img src="after/scene_corners__light_100__gpu.png" width="180" alt="scene:corners gpu"> <img src="after/scene_corners__light_100__diff-dom-gpu.png" width="180" alt="scene:corners domGpu"> <img src="before/scene_corners__dark_195__diff-cpu-gpu.png" width="180" alt="scene:corners CPU×GPU before"> <img src="after/scene_corners__dark_195__diff-cpu-gpu.png" width="180" alt="scene:corners CPU×GPU after">
 
-**`scene:shadows`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`scene:shadows`
 
 <img src="after/scene_shadows__light_100__dom.png" width="180" alt="scene:shadows dom"> <img src="after/scene_shadows__light_100__gpu.png" width="180" alt="scene:shadows gpu"> <img src="after/scene_shadows__light_100__diff-dom-gpu.png" width="180" alt="scene:shadows domGpu"> <img src="before/scene_shadows__dark_195__diff-cpu-gpu.png" width="180" alt="scene:shadows CPU×GPU before"> <img src="after/scene_shadows__dark_195__diff-cpu-gpu.png" width="180" alt="scene:shadows CPU×GPU after">
 
-**`scene:gradients`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`scene:gradients`
 
 <img src="after/scene_gradients__light_100__dom.png" width="180" alt="scene:gradients dom"> <img src="after/scene_gradients__light_100__gpu.png" width="180" alt="scene:gradients gpu"> <img src="after/scene_gradients__light_100__diff-dom-gpu.png" width="180" alt="scene:gradients domGpu"> <img src="before/scene_gradients__dark_195__diff-cpu-gpu.png" width="180" alt="scene:gradients CPU×GPU before"> <img src="after/scene_gradients__dark_195__diff-cpu-gpu.png" width="180" alt="scene:gradients CPU×GPU after">
 
-**`scene:opacity`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`scene:opacity`
 
 <img src="after/scene_opacity__light_100__dom.png" width="180" alt="scene:opacity dom"> <img src="after/scene_opacity__light_100__gpu.png" width="180" alt="scene:opacity gpu"> <img src="after/scene_opacity__light_100__diff-dom-gpu.png" width="180" alt="scene:opacity domGpu"> <img src="before/scene_opacity__dark_195__diff-cpu-gpu.png" width="180" alt="scene:opacity CPU×GPU before"> <img src="after/scene_opacity__dark_195__diff-cpu-gpu.png" width="180" alt="scene:opacity CPU×GPU after">
 
-**`scene:rotation`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`scene:rotation`
 
 <img src="after/scene_rotation__light_100__dom.png" width="180" alt="scene:rotation dom"> <img src="after/scene_rotation__light_100__gpu.png" width="180" alt="scene:rotation gpu"> <img src="after/scene_rotation__light_100__diff-dom-gpu.png" width="180" alt="scene:rotation domGpu"> <img src="before/scene_rotation__dark_195__diff-cpu-gpu.png" width="180" alt="scene:rotation CPU×GPU before"> <img src="after/scene_rotation__dark_195__diff-cpu-gpu.png" width="180" alt="scene:rotation CPU×GPU after">
 
-**`scene:text`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`scene:text`
 
 <img src="after/scene_text__light_100__dom.png" width="180" alt="scene:text dom"> <img src="after/scene_text__light_100__gpu.png" width="180" alt="scene:text gpu"> <img src="after/scene_text__light_100__diff-dom-gpu.png" width="180" alt="scene:text domGpu"> <img src="before/scene_text__dark_195__diff-cpu-gpu.png" width="180" alt="scene:text CPU×GPU before"> <img src="after/scene_text__dark_195__diff-cpu-gpu.png" width="180" alt="scene:text CPU×GPU after">
 
-**`scene:images`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`scene:images`
 
 <img src="after/scene_images__light_100__dom.png" width="180" alt="scene:images dom"> <img src="after/scene_images__light_100__gpu.png" width="180" alt="scene:images gpu"> <img src="after/scene_images__light_100__diff-dom-gpu.png" width="180" alt="scene:images domGpu"> <img src="before/scene_images__dark_195__diff-cpu-gpu.png" width="180" alt="scene:images CPU×GPU before"> <img src="after/scene_images__dark_195__diff-cpu-gpu.png" width="180" alt="scene:images CPU×GPU after">
 
-**`scene:connectors`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`scene:connectors`
 
 <img src="after/scene_connectors__light_100__dom.png" width="180" alt="scene:connectors dom"> <img src="after/scene_connectors__light_100__gpu.png" width="180" alt="scene:connectors gpu"> <img src="after/scene_connectors__light_100__diff-dom-gpu.png" width="180" alt="scene:connectors domGpu"> <img src="before/scene_connectors__dark_195__diff-cpu-gpu.png" width="180" alt="scene:connectors CPU×GPU before"> <img src="after/scene_connectors__dark_195__diff-cpu-gpu.png" width="180" alt="scene:connectors CPU×GPU after">
 
-**`fixture:bezier`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`fixture:bezier`
 
 <img src="after/fixture_bezier__light_100__dom.png" width="180" alt="fixture:bezier dom"> <img src="after/fixture_bezier__light_100__gpu.png" width="180" alt="fixture:bezier gpu"> <img src="after/fixture_bezier__light_100__diff-dom-gpu.png" width="180" alt="fixture:bezier domGpu"> <img src="before/fixture_bezier__dark_195__diff-cpu-gpu.png" width="180" alt="fixture:bezier CPU×GPU before"> <img src="after/fixture_bezier__dark_195__diff-cpu-gpu.png" width="180" alt="fixture:bezier CPU×GPU after">
 
-**`fixture:wasm-layers`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`fixture:wasm-layers`
 
 <img src="after/fixture_wasm-layers__light_100__dom.png" width="180" alt="fixture:wasm-layers dom"> <img src="after/fixture_wasm-layers__light_100__gpu.png" width="180" alt="fixture:wasm-layers gpu"> <img src="after/fixture_wasm-layers__light_100__diff-dom-gpu.png" width="180" alt="fixture:wasm-layers domGpu"> <img src="before/fixture_wasm-layers__dark_195__diff-cpu-gpu.png" width="180" alt="fixture:wasm-layers CPU×GPU before"> <img src="after/fixture_wasm-layers__dark_195__diff-cpu-gpu.png" width="180" alt="fixture:wasm-layers CPU×GPU after">
 
-**`fixture:wasm-gpu-blank`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`fixture:wasm-gpu-blank`
 
 <img src="after/fixture_wasm-gpu-blank__light_49__dom.png" width="180" alt="fixture:wasm-gpu-blank dom"> <img src="after/fixture_wasm-gpu-blank__light_49__gpu.png" width="180" alt="fixture:wasm-gpu-blank gpu"> <img src="after/fixture_wasm-gpu-blank__light_49__diff-dom-gpu.png" width="180" alt="fixture:wasm-gpu-blank domGpu"> <img src="before/fixture_wasm-gpu-blank__dark_96__diff-cpu-gpu.png" width="180" alt="fixture:wasm-gpu-blank CPU×GPU before"> <img src="after/fixture_wasm-gpu-blank__dark_96__diff-cpu-gpu.png" width="180" alt="fixture:wasm-gpu-blank CPU×GPU after">
 
-**`fixture:wasm-nested-borders`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`fixture:wasm-nested-borders`
 
 <img src="after/fixture_wasm-nested-borders__light_92__dom.png" width="180" alt="fixture:wasm-nested-borders dom"> <img src="after/fixture_wasm-nested-borders__light_92__gpu.png" width="180" alt="fixture:wasm-nested-borders gpu"> <img src="after/fixture_wasm-nested-borders__light_92__diff-dom-gpu.png" width="180" alt="fixture:wasm-nested-borders domGpu"> <img src="before/fixture_wasm-nested-borders__dark_180__diff-cpu-gpu.png" width="180" alt="fixture:wasm-nested-borders CPU×GPU before"> <img src="after/fixture_wasm-nested-borders__dark_180__diff-cpu-gpu.png" width="180" alt="fixture:wasm-nested-borders CPU×GPU after">
 
-**`fixture:wasm-path-stroke`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`fixture:wasm-path-stroke`
 
 <img src="after/fixture_wasm-path-stroke__light_100__dom.png" width="180" alt="fixture:wasm-path-stroke dom"> <img src="after/fixture_wasm-path-stroke__light_100__gpu.png" width="180" alt="fixture:wasm-path-stroke gpu"> <img src="after/fixture_wasm-path-stroke__light_100__diff-dom-gpu.png" width="180" alt="fixture:wasm-path-stroke domGpu"> <img src="before/fixture_wasm-path-stroke__dark_195__diff-cpu-gpu.png" width="180" alt="fixture:wasm-path-stroke CPU×GPU before"> <img src="after/fixture_wasm-path-stroke__dark_195__diff-cpu-gpu.png" width="180" alt="fixture:wasm-path-stroke CPU×GPU after">
 
-**`fixture:wasm-fractional-path`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`fixture:wasm-fractional-path`
 
 <img src="after/fixture_wasm-fractional-path__light_100__dom.png" width="180" alt="fixture:wasm-fractional-path dom"> <img src="after/fixture_wasm-fractional-path__light_100__gpu.png" width="180" alt="fixture:wasm-fractional-path gpu"> <img src="after/fixture_wasm-fractional-path__light_100__diff-dom-gpu.png" width="180" alt="fixture:wasm-fractional-path domGpu"> <img src="before/fixture_wasm-fractional-path__dark_195__diff-cpu-gpu.png" width="180" alt="fixture:wasm-fractional-path CPU×GPU before"> <img src="after/fixture_wasm-fractional-path__dark_195__diff-cpu-gpu.png" width="180" alt="fixture:wasm-fractional-path CPU×GPU after">
 
-**`fixture:demo`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`fixture:demo`
 
 <img src="after/fixture_demo__light_76__dom.png" width="180" alt="fixture:demo dom"> <img src="after/fixture_demo__light_76__gpu.png" width="180" alt="fixture:demo gpu"> <img src="after/fixture_demo__light_76__diff-dom-gpu.png" width="180" alt="fixture:demo domGpu"> <img src="before/fixture_demo__dark_148__diff-cpu-gpu.png" width="180" alt="fixture:demo CPU×GPU before"> <img src="after/fixture_demo__dark_148__diff-cpu-gpu.png" width="180" alt="fixture:demo CPU×GPU after">
 
-**`fixture:brand`** — light, fit zoom: DOM · GPU · DOM×GPU diff. Dark, zoomed: CPU×GPU diff before · after the fix.
+`fixture:brand`
 
 <img src="after/fixture_brand__light_28__dom.png" width="180" alt="fixture:brand dom"> <img src="after/fixture_brand__light_28__gpu.png" width="180" alt="fixture:brand gpu"> <img src="after/fixture_brand__light_28__diff-dom-gpu.png" width="180" alt="fixture:brand domGpu"> <img src="before/fixture_brand__dark_55__diff-cpu-gpu.png" width="180" alt="fixture:brand CPU×GPU before"> <img src="after/fixture_brand__dark_55__diff-cpu-gpu.png" width="180" alt="fixture:brand CPU×GPU after">
 
-
 ## Left open
 
-- **PAP-A-012**: not reproduced here (again). Painting is complete on WebGPU in every scene. The fix above does not explain a fully blank board, so the row stayed open for a retry on the machine where it happened. Update 2026-11-29: the maintainer confirmed it was this same RTX 5090, so PAP-A-012 is closed as not reproducible; the whale fixture stays in `pnpm test:gpu`.
-- **PAP-A-105 (new)**: DOM × vello at fractional zoom. Up to 2.15 % of pixels (0.9 % after the blur) differ on 1–2 px inside strokes, rotated shapes and fractional edges at 180–195 %, identical in vello_cpu and on the GPU. Chrome snaps borders to device pixels under the scale transform, and vello covers them analytically. `wasm.e2e` only checks near 100 %.
-- **PAP-A-106 (new)**: a GPU parity run in CI. That needs a runner with a GPU and a display. Until then `pnpm test:gpu` is a manual step in the release checklist (PAP-A-097).
+### PAP-A-012
+
+The blank board did not reproduce here again, and WebGPU painted every scene completely. Because the alpha fix does not explain a fully blank board, the ticket stayed open after this run for a retry on the machine where it occurred.
+
+Update (2026-11-29): the maintainer confirmed the original failure happened on this same RTX 5090, so PAP-A-012 is closed as not reproducible. The whale fixture stays in `pnpm test:gpu`.
+
+### PAP-A-105 (new)
+
+DOM and vello diverge at fractional zoom levels. At 180 to 195 % zoom, up to 2.15 % of pixels (0.9 % after the blur) differ on 1 to 2 px inside strokes, rotated shapes, and fractional edges, with identical results on vello_cpu and the GPU. Chrome snaps borders to device pixels under the scale transform, whereas vello computes coverage analytically. `wasm.e2e` currently checks near 100 % zoom only.
+
+### PAP-A-106 (new)
+
+Running GPU parity in CI requires a runner with a hardware GPU and a display. Until one is available, `pnpm test:gpu` remains a manual step in the release checklist (PAP-A-097).

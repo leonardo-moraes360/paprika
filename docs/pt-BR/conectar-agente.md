@@ -2,7 +2,7 @@
 
 # Conectar o seu agente
 
-O Paprika dá ao seu agente um conjunto de ferramentas próprio pelo [MCP](https://modelcontextprotocol.io), o protocolo que a maioria dos agentes de IA usa para conversar com outros programas. Depois de conectado, o agente desenha no mesmo canvas que você tem aberto no navegador.
+O Paprika dá ao seu agente um conjunto de ferramentas pelo [MCP](https://modelcontextprotocol.io), o protocolo que a maioria dos agentes de IA usa para conversar com outros programas. Depois de conectado, o agente desenha no mesmo canvas aberto no navegador.
 
 Suba o Paprika antes: [Instalar com Docker](instalar.md).
 
@@ -16,15 +16,15 @@ Abra uma sessão nova se as ferramentas não aparecerem na hora.
 
 ## Outros agentes
 
-Adicione um servidor MCP do tipo "HTTP" (às vezes chamado de "streamable HTTP") com o endereço `http://localhost:4777/mcp`. Para agentes que só falam stdio, veja [Ferramentas MCP e formato](mcp.md#conectar-um-agente).
+Adicione um servidor MCP do tipo "HTTP" (às vezes chamado de "streamable HTTP") no endereço `http://localhost:4777/mcp`. Para agentes que só suportam stdio, veja [Ferramentas MCP e formato](mcp.md#conectar-um-agente).
 
 ## Peça um primeiro design
 
-Tente algo como *"Use o Paprika para desenhar uma tela de cadastro para um app de cafeteria."* Você vai ver o cursor do agente, com o nome dele, se mexendo no canvas enquanto ele trabalha. Você pode ajustar qualquer coisa com as próprias mãos, e o desfazer vale para os dois.
+Tente algo como *"Use o Paprika para desenhar uma tela de cadastro para um app de cafeteria."* Enquanto ele trabalha, o cursor do agente aparece se mexendo no canvas com o nome dele. Você pode ajustar qualquer coisa manualmente, e o desfazer vale para os dois.
 
 ## Ou deixe o agente configurar tudo
 
-Cole este prompt num agente que consiga rodar comandos no terminal, como o Claude Code. Ele instala o Paprika, se conecta e desenha um frame de boas-vindas.
+Cole este prompt em um agente que consiga rodar comandos no terminal, como o Claude Code. Ele instala o Paprika, se conecta e desenha um frame de boas-vindas.
 
 ```text
 Por favor, configure o Paprika para mim, uma ferramenta de design local para
@@ -53,5 +53,5 @@ host: o servidor só aceita essa porta.
 
 ## Próximos passos
 
-- Todas as ferramentas que o agente ganha e o formato do documento: [Ferramentas MCP e formato](mcp.md).
-- Aponte algo no canvas para o agente corrigir: [Usando o canvas](canvas.md).
+- [Ferramentas MCP e formato](mcp.md): todas as ferramentas que o agente ganha e o formato do documento.
+- [Usando o canvas](canvas.md): como apontar algo no canvas para o agente corrigir.

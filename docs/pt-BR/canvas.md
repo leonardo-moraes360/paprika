@@ -1,89 +1,500 @@
 # Usando o canvas
 
-Tudo o que dá para fazer à mão no navegador: workspaces, ferramentas, atalhos, diagramas e como os agentes aparecem. Voltar ao [README](README.md).
+Tudo o que você pode fazer à mão no navegador: workspaces, ferramentas, atalhos, diagramas e como os agentes aparecem no canvas. Voltar ao [README](README.md).
 
 English: [../canvas.md](../en-US/canvas.md).
 
 ## Workspaces e ferramentas
 
-Workspaces: `http://127.0.0.1:4777` abre na página de workspaces: um clique seleciona um card, um clique duplo (ou Enter) abre o canvas daquele workspace em `/w/<id>`, um clique duplo no nome (ou F2) renomeia, o botão de imagem (ou soltar uma imagem no card) define a capa, e a lixeira (ou Delete) exclui depois de uma confirmação; sem capa o card mostra a primeira letra do nome; o logo do Paprika volta. Um workspace é um documento do banco. O servidor tem um workspace ativo, compartilhado pelo canvas e pelos agentes MCP: escolher um card na página de workspaces ou chamar `open_workspace` troca o ativo para todos, mas carregar `/w/<id>` (um link, um reload, uma aba nova) só visualiza aquele workspace: a aba aponta o WebSocket para ele (`{"type":"view","workspaceId"}`), as edições e o desfazer dessa aba vão para esse workspace e o workspace ativo não muda. Uma aba não acompanha um agente que troca o workspace ativo; a página de workspaces acompanha. HTTP: `GET /api/workspaces`, `POST /api/workspaces` (`{ "name" }`), `POST /api/workspaces/<id>/open`, `PATCH /api/workspaces/<id>` (`{ "name" }`), `DELETE /api/workspaces/<id>` (409 para o único workspace), `GET`/`PUT`/`DELETE /api/workspaces/<id>/cover` (o PUT recebe o PNG, JPEG, WebP ou GIF cru, até 2 MiB; nunca SVG). As bibliotecas ([ADR 0007](adr/0007-bibliotecas-de-componentes.md)) têm entrada própria na barra lateral da página de workspaces: cada card mostra a versão publicada, os componentes compartilhados e quantos workspaces a carregam; **Nova biblioteca** cria uma e a abre no canvas. O menu do card abre, renomeia (F2), põe ou tira a capa, arquiva e exclui; uma biblioteca que algum workspace carrega não pode ser excluída (**Excluir (usada em N)** fica desabilitado e o servidor responde 409), só arquivada. As bibliotecas arquivadas aparecem em **Arquivados**, contadas junto com os workspaces arquivados, e **Restaurar** as traz de volta. Num workspace, o menu de uma página no painel **Páginas** oferece **Mover para biblioteca nova…**: o diálogo recebe o nome da biblioteca (o da página por padrão), deixa marcar mais páginas, cada uma com quantos componentes tem (uma seleção sem componentes não pode ir), e as move; um toast diz que a biblioteca está carregada ali e **Abrir biblioteca** a abre. HTTP: `GET /api/libraries` (`?workspaceId=` preenche `loaded`/`loadedVersion` para aquele workspace, `?includeArchived=1`), `POST /api/libraries` (`{ "name", "description"?, "fromWorkspace"?, "pages"? }`; com `fromWorkspace` e `pages` move essas páginas para a biblioteca nova, como o `create_library`, e responde 422 quando uma página não pode ir); renomear, capa, arquivar, abrir e apagar usam as rotas `/api/workspaces/<id>`. Uma biblioteca abre no canvas como um workspace, com **Bibliotecas** no início do caminho, o selo **Biblioteca**, quantas mudanças tem desde a última versão e **Publicar versão**: o diálogo lista os componentes adicionados, alterados e removidos, os tokens e as regras que mudaram, recebe notas (até 500 caracteres) e cria a versão, que não muda depois (`GET /api/libraries/<id>/publish` mostra a prévia, `POST /api/libraries/<id>/publish` com `{ "notes"? }` publica; 409 quando nada mudou ou nenhum componente é compartilhado). Num workspace que usa uma biblioteca, a página de sistema que guarda as cópias vinculadas (**Libraries**) não aparece na lista de páginas. A seção **Bibliotecas**, no fim do painel esquerdo, lista os componentes das bibliotecas carregadas ali (com a versão que o workspace usa) e os do próprio workspace, com busca; um clique insere uma instância na página em vista e a seleciona, e arrastar uma linha para o canvas a põe onde foi solta (dentro do frame sob o ponteiro, como ao soltar um arquivo). O **+** dela (ou **Carregar biblioteca…** quando nenhuma está carregada) abre um diálogo com as bibliotecas publicadas; quando os tokens delas batem com os do workspace, pergunta uma vez se prefixa com o nome da biblioteca ou mantém os valores do workspace, e essa escolha vale para toda cópia e atualização seguinte. HTTP: `GET /api/libraries/<id>/load?workspaceId=` (o que carregar traria: os conflitos), `POST /api/libraries/<id>/load` (`{ "workspaceId", "onConflict"? }`), `GET /api/components?workspaceId=&q=` (componentes locais e de biblioteca), `POST /api/workspaces/<id>/instances` (`{ "componentId", "libraryId"?, "parentId"?, "x"?, "y"? }`, o mesmo que `create_instance`). Uma instância de componente de biblioteca mostra **De: <biblioteca> vN** no painel de propriedades com **Abrir na biblioteca**, que leva ao componente na biblioteca (`/w/<biblioteca>?node=<componente>&from=<workspace>&fromPage=…&fromNode=…`); a biblioteca mostra então a barra **Voltar para <workspace>** abaixo do cabeçalho, que volta à página e à seleção deixadas (o Voltar do navegador faz o mesmo). A cópia vinculada em si é só leitura: o painel dela diz isso e não tem campos, e uma escrita que a toca é recusada com um aviso (**Não dá para editar “Botão” aqui · Vem de Marca**) cuja ação abre a biblioteca. Numa biblioteca, o painel de propriedades sem seleção se chama **Biblioteca**. O clique direito numa instância (ou num nó da cópia vinculada), no canvas ou no painel Camadas, também oferece **Abrir na biblioteca**. Numa biblioteca, o rótulo de cada frame-componente diz **Compartilhado** ou **Oculto (rascunho)** (`libraryHidden`). Quando uma biblioteca carregada no workspace tem versão publicada mais nova, o grupo dela na seção **Bibliotecas** mostra **vN disponível**: o diálogo diz o que mudou entre os componentes usados ali, quantas instâncias eles têm, os componentes novos, os tokens que mudam, as notas da versão e os overrides que se perderiam; **Atualizar** aplica num passo de desfazer e **Pular esta versão** mantém a atual até a próxima. A página **Design system** lista as bibliotecas carregadas ali, cada uma com link para abri-la. HTTP: `GET /api/workspaces/<id>/library-updates` (cada biblioteca carregada com `current`, `latest`, `available`, `summary`, `affected`, `notes` e `lostOverrides`), `POST /api/workspaces/<id>/library-updates/<libraryId>` (`{ "version"?, "skip"? }`, o mesmo que `update_library`; 409 quando não está carregada, nunca foi publicada ou já está nessa versão).
+### Workspaces
 
-Abrir um workspace pela página de workspaces (desenho "App · nova interface", página "2 · Editor", "Transição da home para o canvas") usa a View Transitions API e pede o documento ao servidor antes de sair da página. Se o documento chega em até 300 ms, o card vira o canvas (250 ms) e o padrão da marca nem aparece. Senão, o padrão da marca (guia, página 10: o símbolo metade em cor, metade monocromo, com o lockup numa placa sólida) entra em fade-in de 300 ms, alterna cor e monocromo a cada 300 ms enquanto o documento carrega, por no mínimo um ciclo completo, e sai em fade-out de 250 ms enquanto o canvas cresce a partir do card. Com `prefers-reduced-motion` é só um fade de 150 ms, sem padrão; um navegador sem View Transitions abre o canvas direto, no estado "Abrindo workspace…". Depois de 5 s sem o documento, a rota do canvas assume com esse estado.
+Abrir `http://127.0.0.1:4777` carrega a página de workspaces. Cada workspace é um documento no banco de dados, e o logo do Paprika no cabeçalho do canvas volta para essa tela.
 
-Atalhos: `V` selecionar, `I` apontar para a IA, `F` frame, `R` retângulo, `O` elipse, `T` texto, `P` caneta (clique = vértice reto, clicar e arrastar = alças bezier, clicar no primeiro vértice fecha, `Enter`/`Esc`/duplo clique terminam um traço aberto, `Backspace` remove o último vértice), `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` (só os seus passos), `Ctrl+H` histórico, `Ctrl+D` duplicar, `Delete`, setas (Shift = 10px), `Esc` sobe para o pai, `Enter` seleciona os filhos diretos, `Tab` / `Shift+Tab` ciclam os irmãos.
-Desfazer por autor: `Ctrl+Z` (e o botão Desfazer da barra) desfaz o último passo aplicado do humano desta aba, nunca o de um agente; `Ctrl+Y` / `Ctrl+Shift+Z` refazem o último passo que esta aba desfez. Um aviso (um por vez, cerca de 6 s, pausa com o mouse ou o foco em cima, `role="status"`) diz o que aconteceu: "Desfeito: <passo>" com **Refazer**; "Desfeito o seu passo: <passo>. N passos de agentes mais recentes foram mantidos." quando agentes escreveram depois de você; "Nada seu para desfazer. Os últimos passos são de <agente>." com **Ver histórico** quando todos os passos são de outro autor; e "Não dá para desfazer só este passo: passos mais recentes mexeram nos mesmos elementos." quando o desfazer seletivo não é seguro (nada é alterado). `Ctrl+H` (ou o menu da barra, ou **Ver histórico**) abre o painel Histórico: todos os passos (no máximo 500) agrupados por autor, do mais recente ao mais antigo, com os desfeitos marcados "desfeito", filtro **Todos** / **Só meus**, um clique que seleciona os nós do passo no canvas e os centraliza e um menu por passo (**Desfazer este passo**, **Refazer este passo**, **Selecionar nós do passo**, **Copiar rótulo**). Desfazer um passo de agente pede confirmação (diálogo de alerta destrutivo); os seus passos desfazem direto.
-Como funciona: cada passo do histórico guarda quem o fez (`actor`) e uma pegada do que tocou (ids de nós, listas de filhos alteradas, acoplamento de layout e de componentes), calculada a partir do inverso do passo e gravada com o histórico (`history.meta`). Desfazer um passo que não é o mais novo é um desfazer seletivo: aplica o inverso guardado desse passo sobre o documento atual, como uma escrita normal (versão, delta no WebSocket, persistência), e só quando nenhum passo mais novo ainda aplicado tem pegada que se sobreponha à dele (e o inverso ainda se aplica); caso contrário nada é gravado e o resultado é `conflict`. O passo desfeito vai para a lista de refazer com o autor que o desfez; o refazer passa pela mesma checagem (nenhum passo sobreposto aplicado depois e, antes, os refazeres pendentes acima dele). Uma escrita nova limpa só o refazer de quem escreveu. `Ctrl+Z` é `{"type":"undo","mode":"own"}` no WebSocket e o painel usa `{"type":"undo"|"redo","mode":"step","step":<id>}`; os dois respondem com um `ack` com `step` (`result` é `undone`, `redone`, `nothing`, `conflict` ou `missing`, mais `label`, `actor`, `newer`, `withActor`). `GET /api/workspaces/<id>/history` devolve o feed do painel. O `undo` / `redo` do MCP e o `undo` / `redo` simples do WebSocket mantêm o comportamento linear (o passo mais novo de qualquer autor), agora com a mesma checagem de conflito no refazer. Mudanças que chegam de um par do time não são passos do histórico, então o desfazer seletivo não as enxerga.
-Ordem das camadas (Z): `Page Up` avança um passo, `Page Down` recua um passo, `Ctrl+Page Up` (ou `Cmd+Page Up`) traz para frente, `Ctrl+Page Down` (ou `Cmd+Page Down`) envia para o fundo — as mesmas diretivas `index` do MCP (`forward` / `backward` / `front` / `back`), num único passo de desfazer. A seção **Ordem** do inspector tem as quatro ações, com esses atalhos no `title` dos botões. Os atalhos não disparam com o foco num input, textarea, select ou contenteditable.
-Seleção: `Shift`+clique (no canvas ou nas camadas) adiciona ou tira um nó, e `Cmd`+clique também. `Ctrl`+clique seleciona o nó sob o cursor, atravessando grupos e instâncias. Arrastar no vazio desenha a caixa de seleção, `Ctrl+A` seleciona os irmãos (ou a página inteira), `Ctrl+G` agrupa, `Ctrl+Shift+G` desagrupa, `Ctrl+Alt+G` (`Cmd+Alt+G` no macOS) envolve a seleção num frame. O inspector da seleção múltipla alinha (esquerda / centro / direita / topo / meio / base) e distribui (horizontal / vertical, 3 ou mais), cada um num desfazer. Cada linha de camada oculta ou trava o nó; **Mostrar todos** e **Destravar todos** no painel de camadas valem para a página atual, também num desfazer cada. Clicar dentro de um grupo seleciona o grupo; duplo clique seleciona o nó sob o cursor. `Enter` seleciona os filhos diretos dos frames e grupos selecionados; se a seleção não tem filhos, `Enter` continua armando o pan. `Tab` e `Shift+Tab` vão para o irmão seguinte e o anterior. Clique direito lista as camadas sob o cursor, da frente para o fundo, e escolher uma linha seleciona esse nó. Esses atalhos ficam quietos enquanto se digita ou enquanto um controle tem foco de teclado. Arrastar, setas, `Delete` e `Ctrl+D` valem para a seleção inteira.
-Centralizar conteúdo: um frame com filhos (texto, ícone ou imagem) mostra no inspetor a seção **Conteúdo**, com um resumo de uma linha dos filhos, dois grupos de alternadores de ícones (Horizontal: esquerda, centro, direita; Vertical: topo, meio, base) e o botão **Centralizar**. O controle edita o layout auto do frame, o mesmo que a seção **Layout auto** mostra: **Centralizar** liga um layout em linha (um layout em coluna continua coluna) com `justify` e `align` em `center`, padding 0 e o gap mantido, então os filhos entram no fluxo e deixam de usar o próprio x e y; cada grupo muda um eixo e mantém o outro (em linha, Horizontal é o `justify` e Vertical é o `align`; em coluna é o contrário); nenhum alternador fica ativo enquanto os filhos estão em posição manual ou o layout usa `stretch` ou `between`. `Alt+C` no canvas, o item **Centralizar conteúdo** do menu de clique direito e o botão fazem o mesmo em todos os frames selecionados, num só passo de desfazer (`Alt+C` e o item do menu desfazem a centralização removendo o layout auto quando todos os frames selecionados já estão centralizados). Um rect ou elipse não guarda filhos no modelo; quando há texto, ícones ou imagens desenhados sobre um (irmãos acima dele, totalmente dentro dos seus limites, visíveis e destravados, até 64 irmãos examinados; círculo no caso da elipse; sem rotação, fora de um pai com layout auto, fora de uma instância) a mesma seção funciona nele: a forma vira um frame no lugar (mesmo id, geometria, fill, traço, raio, efeitos e ordem Z; a elipse vira um frame com `radius` igual à metade do tamanho), adota esse conteúdo sem movê-lo e recebe o layout centralizado, tudo num só passo de desfazer que restaura o rect ou a elipse originais. Uma forma sem nada sobre ela só mostra a dica para adicionar um texto ou ícone; um frame sem filhos não mostra a seção.
-Drag and drop: arrastar um nó sobre um frame ou grupo troca o pai ao soltar (`move` via `applyOps`, um undo). Dentro de um frame com auto layout o ponto de soltura escolhe o índice entre os filhos e um marcador de inserção acompanha o ponteiro; filhos de auto layout também arrastam. No painel Camadas, arrastar uma linha reordena irmãos ou soltar sobre um container troca o pai. Soltar PNG/JPEG/WebP/AVIF/GIF, SVG, HTML ou Aseprite (`.ase`/`.aseprite`) do sistema no canvas importa no ponto de soltura (imagens como nós `image` com data URI; SVG/HTML pelos mesmos importadores do colar; um arquivo do Aseprite como `sprite` editável, com camadas, frames, paleta e tags, decodificado pelo servidor em `POST /api/sprite/import`, que recebe o arquivo cru, até 3,5 MB, e responde `{node, warnings}`). O diálogo Importar aceita os mesmos arquivos.
-Seções dos painéis: no painel da esquerda (Páginas, Camadas) e no da direita (as seções do workspace e as do nó selecionado), uma seção recolhida desce para baixo das abertas, mantendo a ordem entre as recolhidas, e as abertas ficam com o espaço; abrir de novo devolve a seção ao lugar dela. O foco do teclado continua no cabeçalho que se moveu. A troca de lugar desliza em 200 ms e, com movimento reduzido, a seção só aparece no lugar novo (PAP-A-119). A linha entre duas seções abertas é um divisor: arraste para definir a altura da seção de cima, do cabeçalho com duas linhas (92 px) até o fim do painel na tela; as seções de baixo cedem altura até o mínimo delas antes de serem empurradas, e uma seção mais alta que a altura definida rola por dentro. Com o divisor em foco, as setas para cima e para baixo movem 8 px (40 px com Shift), Home e End vão ao mínimo e ao máximo, e Enter ou um duplo clique voltam à altura do conteúdo. Seção recolhida não tem divisor embaixo. As alturas ficam salvas por seção no navegador, como o aberto e fechado (PAP-A-120).
-Redimensionar: a seleção mostra quatro alças nos cantos; arrastar uma mantém o canto oposto no lugar. Segure `Shift` durante o arraste para manter a proporção atual (o eixo com o maior delta lidera; o outro acompanha). Segure `Shift+Alt` para travar um quadrado 1:1. Uma dica sob a medida nomeia o travamento ativo (`Proporção · Shift` ou `1:1 · Shift+Alt`). Cada redimensionamento é um passo de desfazer. Com o nó rotacionado, o contorno, as alças dos cantos e a alça de girar ficam na caixa rotacionada (os mesmos cantos do `get_bounds`), e o arraste de um canto usa os eixos do próprio nó, então o canto oposto não se move. A alça de girar fica logo fora da aresta de cima; `Shift` trava o ângulo em 15°. O marquee só seleciona um nó rotacionado quando o retângulo toca essa caixa rotacionada.
+Na grade de workspaces:
 
-As alças dizem o que mudam antes do arrasto (PAP-A-121). Cada tipo tem forma e cursor próprios: cantos quadrados (uma seta de redimensionar que gira com o nó), um botão redondo de girar com seta curva (cursor de girar), barras cheias de padding e barras vazadas de gap com um traço (seta de redimensionar no sentido do lado ou do gap), pontas de seta redondas e alças de gradiente em losango (cursor de mover). Parar o mouse 150 ms sobre uma alça, ou chegar nela com Tab, acende o que ela vai mudar (as duas bordas de um canto, o arco do giro, a faixa do padding ou do gap, o nó em que a ponta da seta está ligada, a linha do gradiente) e mostra um rótulo com a propriedade e o valor atual, como `Padding superior · 16`, `Gap · 20`, `Largura e altura · 320 × 140`, `Rotação · 0°` ou `Fim da seta · ligado a Card`; durante o arrasto, o mesmo rótulo acompanha o valor ao vivo. Alças e rótulos são sobreposições do DOM, então ficam iguais com o renderizador DOM e com o WASM·GPU e mantêm o tamanho na tela em qualquer zoom. Toque não tem hover: o rótulo aparece enquanto você pressiona. Os pontos de caminho mantêm a forma e ainda não ganham rótulo.
-Links: **Copiar link** no menu do botão direito do canvas (a seleção, ou a camada mais acima sob o cursor) e no menu das camadas, **Copiar link da página** no menu de uma página (clique direito, Shift+F10 ou a tecla de menu de contexto), e `Alt+L` (a seleção, senão a página em vista) copiam um link como `http://127.0.0.1:4777/w/<workspace>?page=<página>&node=<id>,<id>` e avisam num toast com o link; quando o navegador recusa a área de transferência, o toast mostra o link para copiar à mão. Abrir o link abre o workspace só naquela aba (o workspace ativo do servidor não muda), troca para a página, seleciona os nós e centraliza a vista neles; ids que não existem mais são ignorados. Quando nenhum nó existe mais, abre a página do link (ou a primeira, se ela também sumiu) e avisa; um workspace que não está neste servidor volta para a visão geral com o motivo. Os parâmetros `page` e `node` saem do endereço depois que o link abre.
+- Clique num card para selecioná-lo, ou dê duplo clique (ou tecle `Enter`) para abrir o canvas em `/w/<id>`.
+- Dê duplo clique no nome do workspace (ou tecle `F2`) para renomear.
+- Clique no botão de imagem, ou solte uma imagem no card, para definir a capa. Cards sem capa mostram a primeira letra do nome.
+- Clique na lixeira (ou tecle `Delete`) para excluir o workspace após a confirmação.
 
-Medir: com um ou mais nós selecionados, segure `Alt` e aponte para outro nó para ver as distâncias em vermelho, em px do documento (até duas casas). Apontar para o pai ou qualquer ancestral mostra os quatro insets da seleção até as bordas dele; apontar para a própria seleção, ou para o vazio do pai, mede até o pai direto. Um irmão que divide uma faixa com a seleção mostra uma linha no vão; um em diagonal mostra um vão por eixo com guias tracejadas até as bordas mais próximas; um sobreposto mostra as distâncias entre as bordas correspondentes. O `Alt` resolve o nó sob o cursor como um clique (o grupo, não o que está dentro dele); `Alt+Ctrl` mede até o nó mais fundo. Vários nós selecionados medem pela caixa que envolve todos, um nó rotacionado pela caixa alinhada. As linhas e os valores mantêm o tamanho em qualquer zoom e ficam iguais nos renderizadores DOM e WASM. Nada é medido durante um arraste, um redimensionamento ou uma edição de texto, onde o `Alt` mantém o papel que já tem.
-Espaço: um frame com auto layout (linha ou coluna) selecionado mostra uma barra em cada aresta de padding e uma em cada espaço entre os filhos que seguem o fluxo, inclusive o espaço entre linhas quebradas. Arrastar uma barra de padding muda esse lado; quando os quatro lados diferem, `padding` fica gravado como cima, direita, baixo, esquerda. Segure `Alt` para definir os quatro lados com o valor do lado arrastado. Arrastar uma barra de espaço ao longo do fluxo muda `layout.gap` (o mesmo valor no eixo principal e entre as linhas quebradas). O layout flex aparece enquanto o ponteiro está pressionado e soltar é um passo de desfazer. Um clique sem movimento não grava. Frames travados, instâncias e cópias de componente não mostram as barras. As barras acompanham a rotação desse frame.
-Grade: um frame com o modo **grade** em **Layout auto** lista as trilhas no inspector, uma linha por trilha em **Colunas** e **Linhas**: menu de tipo (px, fr, hug), o valor (some no hug) e o botão de remover; **+ coluna** e **+ linha** acrescentam uma (até 24), e a última coluna não se remove. Trocar o tipo mantém o tamanho: fr vira px no tamanho medido, px vira `1fr`. Sem `rows` as linhas são **automático (hug)**; **+ linha** grava as linhas e **Automático** as apaga. O gap vira dois campos, **Gap coluna** e **Gap linha**, com um elo que os mantém iguais (só `gap` é gravado); desligar o elo copia `gap` para `columnGap` e `rowGap`, e ligar de novo usa o gap da coluna nos dois. Um filho da grade mostra **Célula na grade** em **Posição e tamanho**: início e span de coluna e de linha (início vazio mostra "auto" e deixa o filho no posicionamento automático), com um aviso quando o span passa das trilhas declaradas. No canvas, o frame em grade selecionado mostra as células com bordas tracejadas e o valor declarado de cada trilha (`1fr`, `160`, `hug`) acima das colunas e à esquerda das linhas, mais uma barra por faixa de gap, no maior trecho que nenhum filho com span cobre: arrastar muda `columnGap` ou `rowGap` (`gap` com o elo ligado; `Alt` muda os dois), a faixa acende e um selo mostra o valor. Um filho selecionado mostra a área que ocupa e um selo como `col 1 / span 2 · lin auto / span 2`. Os dois leem as trilhas do motor de layout, então ficam iguais nos renderizadores DOM e WASM.
+O servidor mantém um único workspace ativo, compartilhado pela página de workspaces e pelos agentes MCP. Escolher um card na página de workspaces ou chamar `open_workspace` troca o ativo para todos.
 
-Componentes: "Tornar componente" no inspector de um frame, depois "Nova instância". Clicar dentro de uma instância seleciona a instância; selecione uma cópia nas camadas (ou com duplo clique) para trocar texto, cores, opacidade ou visibilidade. Mudanças no componente chegam a todas as instâncias; "Desanexar" transforma a instância em nós comuns.
-Modos de tema: o painel do documento no inspector lista os tokens de cada modo e adiciona um com `dark: bg = #14161f`; "Modo de tema" num frame ou página aplica o modo a tudo que está dentro.
-Diagramas: `S` caixa, `D` losango (decisão), `G` triângulo, `C` cilindro, `B` paralelogramo, `U` nuvem, `N` nota adesiva, `A` seta. Um clique cria a forma no tamanho padrão (ou arraste para escolher o tamanho) e já abre o texto para editar; duplo clique numa forma edita o texto de novo (`Enter` quebra linha, `Esc`, `Ctrl+Enter` ou clicar fora confirmam). Com a seta, arraste de uma forma até outra: as duas pontas ficam presas e a seta acompanha as formas quando elas se movem (uma ponta solta no canvas vazio fica naquele ponto). Uma seta selecionada mostra uma alça em cada ponta: arraste até uma forma para prender, ou até o canvas vazio para soltar (um desfazer). Apagar uma forma apaga as setas dela; o inspector dá um rótulo à seta ("sim", "não", desenhado no meio dela na cor do traço), troca a seta entre cotovelo e reta, escolhe o lado de cada ponta, as pontas de seta e o tracejado.
-Campos de cor: o swatch abre um seletor próprio (plano de saturação/valor, matiz e alpha, hex e RGB). O conta-gotas usa a EyeDropper API quando o navegador tem; senão, o próximo clique no canvas lê a cor do nó sob o ponteiro. Os tokens de cor do documento aparecem como swatches e gravam `$token`; cores recentes ficam no navegador. Alpha abaixo de 1 grava `rgba(...)`. Enter ou Espaço abre o seletor a partir do swatch, as setas movem o controle ativo, Escape fecha e devolve o foco ao swatch.
-Família tipográfica (nós de texto): o campo **Fonte** do inspector é um combobox (`FontPicker`) com pilhas comuns, famílias já usadas no documento e fontes do sistema sob demanda. Abrir a lista não consulta o SO; **Usar fontes do sistema…** chama a Local Font Access API (`queryLocalFonts`) só quando o navegador oferece e a pessoa pede. Cada linha pré-visualiza no próprio tipo; digitar um nome que não está na lista e escolher **Usar “…”** (ou Enter) ainda grava um `fontFamily` livre.
-Duplo clique num nó de texto edita no canvas. A barra aplica negrito, itálico, tamanho, cor e link na seleção (o campo **Endereço do link** aplica à seleção e remove o link sob o cursor); um link sem cor própria usa a cor do texto, é sublinhado (espessura `max(1px, 0.06em)`, deslocamento `0.15em`, skip-ink automático) e fica igual no editor, no canvas, no screenshot e nos exports; quando um bloco com `href` também contém outro link (em qualquer profundidade), o export escreve o bloco como `<div>` com o link dele num `<a>` vazio cobrindo o bloco (primeiro filho, com o nome do nó, senão o texto, senão o `href`) e põe os links internos acima dele, porque `<a>` dentro de `<a>` é HTML inválido; Enter quebra a linha, e Esc ou Ctrl/Cmd+Enter grava `text` e `runs`. Trocar a string inteira no inspector apaga `runs`. O canvas pinta os mesmos trechos que a exportação HTML.
-Diagramas: `S` caixa, `D` losango (decisão), `G` triângulo, `C` cilindro, `B` paralelogramo, `U` nuvem, `N` nota adesiva, `A` seta. Um clique cria a forma no tamanho padrão (ou arraste para escolher o tamanho) e já abre o texto para editar; duplo clique numa forma edita o texto de novo (`Enter` quebra linha, `Esc`, `Ctrl+Enter` ou clicar fora confirmam). Com a seta, arraste de uma forma até outra: as duas pontas ficam presas e a seta acompanha as formas quando elas se movem (uma ponta solta no canvas vazio fica naquele ponto). Uma seta selecionada mostra uma alça em cada ponta: arraste até uma forma para prender, ou até o canvas vazio para soltar (um desfazer). Apagar uma forma apaga as setas dela; o inspector dá um rótulo à seta ("sim", "não", desenhado no meio dela na cor do traço), troca a seta entre cotovelo e reta, escolhe o lado de cada ponta, as pontas de seta e o tracejado.
-Edição de pontos: duplo clique num vetor edita os pontos. Arraste um ponto (as alças vão junto) ou uma alça (a oposta espelha; segure `Alt` para mover só ela). Duplo clique num ponto alterna entre canto e suave, duplo clique no contorno adiciona um ponto, `Delete` remove o ponto selecionado, `Esc` ou `Enter` terminam. Cada gesto é um passo de desfazer. Curvas quadráticas e arcos viram curvas cúbicas depois da edição.
-Colar e exportar: `Ctrl+V` com SVG, HTML (por exemplo, copiado de uma página web) ou uma imagem raster (PNG, JPEG, WebP, AVIF, GIF) na área de transferência cria nós editáveis dentro do frame selecionado, ou na página, no centro da tela. Uma imagem vira um nó `image` cujo `src` é um URI `data:image/` (o mesmo caminho do `import_image`); `.fig` e PDF são recusados. O botão `⇩` da barra baixa a seleção (ou a página atual) como SVG.
-Ancorar a toolbar: arraste a alça da barra flutuante até a borda esquerda, superior, direita ou inferior do canvas (nas laterais as ferramentas ficam na vertical), ou escolha o lado no menu `⋯` da barra. A escolha fica neste navegador (`paprika.toolbar.dock`). Quando um painel lateral está recolhido no botão flutuante, esse botão se afasta da toolbar para os dois não se sobreporem.
-Páginas: o painel "Pages" / "Páginas" à esquerda troca de página, `+` cria uma (o primeiro `+` transforma o canvas atual na "Page 1" / "Página 1" no idioma da UI), duplo clique renomeia, `×` apaga (dá para desfazer). O seletor de idioma na barra superior (e o idioma do navegador na primeira visita) escolhe inglês ou português brasileiro; a escolha fica no `localStorage` (`paprika.locale`).
-Renomear: duplo clique numa camada do painel "Camadas" ou no título de um frame no canvas renomeia no lugar. `Enter` ou clicar fora confirma, `Esc` cancela; cada renomeação é um passo de desfazer. Cópias de instância herdam o nome do componente.
-Navegação: rolar = pan, `Ctrl`+rolar = zoom, segurar `Espaço` e arrastar = pan (o cursor vira uma mão). Segurar `Enter` e arrastar faz o mesmo, exceto quando a seleção tem filhos: aí `Enter` seleciona esses filhos em vez de armar o pan.
-Edições do agente piscam no canvas e aparecem em "Atividade": cada linha mostra o ator (ponto de cor e nome), a ação, o tempo relativo, o agrupamento de lote para edições seguidas do mesmo ator, e o marcador "agora" da posição de desfazer/refazer; rótulos longos truncam com o texto completo em `aria-label`. Um clique numa linha vai até os nós daquele passo como o clique num agente: a página deles, os nós selecionados e centralizados na viewport (uma página que a aba ainda não carregou é carregada antes); passar o mouse na linha diz para onde ela leva ("Ir até 2 nós de claude").
-Presença dos agentes: cada agente conectado pelo MCP ganha cursor, nome e cor próprios no canvas, como num multiplayer. Cada chamada de ferramenta (inclusive leituras) leva o cursor até os nós em que ele agiu, contorna esses nós e mostra o que o agente está fazendo; a lista no canto superior direito mostra quem está no documento, e um clique num agente ali abre a página dele, seleciona os nós em que ele agiu por último e os centraliza na viewport (numa página que a aba ainda não carregou, a câmera espera a página chegar). O botão de mira em cada linha **segue** o agente: a viewport ganha um contorno na cor do agente, um chip abaixo da toolbar diz "Seguindo <agente>" com a ferramenta atual (ou que ele está ocioso), e a câmera vai até cada nó que o agente lê ou escreve em seguida, trocando de página quando preciso, no máximo a cada 300 ms, sem mexer na sua seleção e sem aumentar o zoom. Esc, **Parar**, o botão pressionado, um pan ou zoom seu, Enquadrar ou outra página encerram, com um toast curto; um agente que sai do workspace encerra também. Duas sessões do mesmo cliente ganham nomes distintos ("claude-code", "claude-code 2"). A presença não é salva: um agente ocioso esmaece após 15 s e some após 2 minutos. Os nós que um agente cria aparecem de uma vez, já na forma final, no DOM e na camada WASM; só o contorno do agente percorre os nós na ordem da árvore para mostrar o que ele montou, e o passeio inteiro leva no máximo cerca de 2 s por escrita (uma fila longa é percorrida mais depressa, pulando alguns nós). Dois agentes escrevendo ao mesmo tempo ganham um passeio cada. Com `prefers-reduced-motion` não há passeio, só o estado final.
-Comentários: `I` (ou o botão de pino na barra de ferramentas) é **Comentar**. Clique num elemento para apontá-lo, ou arraste para marcar uma área, e escreva o comentário na caixa que abre ao lado do pino (`Ctrl+Enter` envia, `Esc` cancela). **Para** diz para quem é: **Qualquer agente** (o padrão: o comentário vira tarefa para agentes, como os apontamentos sempre foram), um agente pelo nome (só ele pode pegar), **Todos do time** ou uma pessoa do time; sem modo time, a opção de pessoas é **Só uma nota**, que nenhum agente lê como tarefa. Os comentários abertos aparecem no canvas com um número: vermelho para agentes, a cor da pessoa para uma pessoa; quando um agente pega um com `claim_pin`, o pino ganha a cor e o nome dele, e `resolve_pin` tira o pino do canvas. `Shift+I` (ou o chip na barra de cima) abre o painel **Comentários**, filtrado pelo destinatário (**Para mim**: endereçados a você ou a todos; **Agentes**; **Todos**) e pelo estado (abertos, resolvidos, todos): o fio de respostas (pessoa e agente), para quem é (troque no campo **Para** do card), "Ver no canvas", reabrir, marcar resolvido e apagar. O chip da barra de cima diz "N para você" enquanto houver comentários abertos para você, e o número de comentários abertos nos outros casos. O compositor do pino e do painel acrescenta uma resposta. Um link deste workspace num pino ou numa resposta (veja Links acima) aparece como uma etiqueta com o nome do nó (`Nome +2` para vários nós, o nome da página para um link de página); clicar nela leva aos nós como abrir o link faz. Links de outros workspaces e outros endereços continuam texto. Apontamentos não fazem parte do design: não entram no export nem no histórico de desfazer. HTTP: `GET /api/pins` (`?workspaceId=`, `?status=`), `POST /api/pins` (`{region, text, nodeId?, pageId?, workspaceId?, to?}`), `PATCH /api/pins/<id>` (`{status: "open" | "resolved"}`, `{text}` ou `{to}`; `to` é `""` qualquer agente, `"agent:<nome>"`, `"people"` ou `"person:<id>"`), `POST /api/pins/<id>/replies` (`{text}`), `DELETE /api/pins/<id>`; o WebSocket manda `{type:"pins", rev}` quando eles mudam.
+Abrir `/w/<id>` direto (por link, reload ou nova aba) só visualiza aquele workspace nessa aba. A aba aponta o WebSocket para ele (`{"type":"view","workspaceId"}`), envia as edições e o desfazer para lá e mantém o workspace ativo do servidor inalterado. Se um agente trocar o workspace ativo, as abas abertas no canvas ficam onde estão, enquanto a página de workspaces acompanha a mudança.
+
+#### Transição de abertura
+
+Abrir um workspace pela página de workspaces (desenho `"App · nova interface"`, página `"2 · Editor"`, `"Transição da home para o canvas"`) usa a View Transitions API e pede o documento ao servidor antes de sair da página.
+
+- Se o documento chegar em até 300 ms, o card se transforma direto no canvas em 250 ms e o padrão da marca nem aparece.
+- Se demorar mais, o padrão da marca (guia, página 10: o símbolo metade em cor e metade monocromo, com o lockup numa placa sólida) entra em fade-in de 300 ms, alterna cor e monocromo a cada 300 ms por no mínimo um ciclo completo e sai em fade-out de 250 ms enquanto o canvas cresce a partir do card.
+- Com `prefers-reduced-motion`, a transição usa apenas um fade de 150 ms, sem padrão.
+- Navegadores sem View Transitions abrem o canvas direto no estado `"Abrindo workspace…"`. Se o documento não chegar depois de 5 s, a rota do canvas assume com esse mesmo estado.
+
+#### Rotas HTTP de workspaces
+
+| Rota | Comportamento |
+| --- | --- |
+| `GET /api/workspaces` | Lista os workspaces. |
+| `POST /api/workspaces` | Cria um workspace (`{ "name" }`). |
+| `POST /api/workspaces/<id>/open` | Define o workspace ativo. |
+| `PATCH /api/workspaces/<id>` | Renomeia um workspace (`{ "name" }`). |
+| `DELETE /api/workspaces/<id>` | Exclui um workspace (responde `409` se for o único). |
+| `GET`/`PUT`/`DELETE /api/workspaces/<id>/cover` | Lê, define ou remove a capa. O `PUT` recebe PNG, JPEG, WebP ou GIF cru de até 2 MiB; SVG é recusado. |
+
+### Bibliotecas de componentes
+
+As bibliotecas de componentes ([ADR 0007](adr/0007-bibliotecas-de-componentes.md)) têm entrada própria na barra lateral da página de workspaces. Cada card mostra a versão publicada, quantos componentes compartilhados tem e quantos workspaces a carregam. Clique em **Nova biblioteca** para criar uma e abri-la no canvas.
+
+Pelo menu do card você pode abrir, renomear (`F2`), definir ou remover a capa, arquivar ou excluir a biblioteca. Uma biblioteca carregada por algum workspace não pode ser excluída (**Excluir (usada em N)** fica desabilitado e o servidor responde `409`), mas pode ser arquivada. Bibliotecas arquivadas aparecem em **Arquivados**, contadas junto com os workspaces arquivados, e **Restaurar** as traz de volta.
+
+Para transformar páginas existentes numa biblioteca, abra o menu de uma página no painel **Páginas** e escolha **Mover para biblioteca nova…**. O diálogo sugere o nome da página, permite marcar outras páginas (mostrando quantos componentes cada uma tem, já que uma seleção sem componentes não pode ser movida) e transfere tudo. Um toast confirma que a biblioteca está carregada no workspace atual e traz a ação **Abrir biblioteca**.
+
+#### Editar e publicar uma biblioteca
+
+A biblioteca abre no canvas como um workspace, com **Bibliotecas** no início do caminho, o selo **Biblioteca**, a contagem de mudanças desde a última versão e o botão **Publicar versão**. Sem nada selecionado, o painel de propriedades se chama **Biblioteca**, e cada frame-componente mostra o rótulo **Compartilhado** ou **Oculto (rascunho)** (`libraryHidden`).
+
+Ao clicar em **Publicar versão**, o diálogo lista os componentes adicionados, alterados e removidos, além dos tokens e regras que mudaram. Você pode escrever notas da versão (até 500 caracteres) e publicar uma versão imutável.
+
+#### Carregar bibliotecas e usar instâncias
+
+No fim do painel esquerdo, a seção **Bibliotecas** lista os componentes das bibliotecas carregadas (na versão em uso no workspace) e os componentes locais, com busca. Um clique insere uma instância na página em vista e a seleciona; arrastar uma linha para o canvas solta a instância sob o ponteiro (entrando no frame abaixo, como ao soltar um arquivo). A página de sistema que guarda as cópias vinculadas (**Libraries**) fica oculta da lista de páginas.
+
+Clique em **+** (ou em **Carregar biblioteca…** quando nenhuma estiver carregada) para escolher entre as bibliotecas publicadas. Quando os tokens da biblioteca batem com os do workspace, o Paprika pergunta uma vez se deve prefixá-los com o nome da biblioteca ou manter os valores do workspace, e reaplica essa escolha nas cópias e atualizações seguintes.
+
+Uma instância de componente de biblioteca mostra **De: <biblioteca> vN** no painel de propriedades, junto com **Abrir na biblioteca**. Clicar com o botão direito numa instância (ou num nó da cópia vinculada), no canvas ou no painel Camadas, também mostra **Abrir na biblioteca**. A ação abre `/w/<biblioteca>?node=<componente>&from=<workspace>&fromPage=…&fromNode=…`, onde a barra **Voltar para <workspace>** abaixo do cabeçalho devolve você à página e à seleção anteriores (o botão Voltar do navegador faz o mesmo).
+
+Cópias vinculadas são somente leitura. O painel de propriedades delas não tem campos editáveis, e qualquer tentativa de escrita é recusada com um aviso (**Não dá para editar "Botão" aqui · Vem de Marca**) com atalho para abrir a biblioteca.
+
+#### Atualizar bibliotecas carregadas
+
+Quando uma biblioteca carregada recebe uma versão publicada mais nova, o grupo dela na seção **Bibliotecas** exibe **vN disponível**. O diálogo mostra o que mudou nos componentes usados ali, quantas instâncias eles têm, os componentes novos, os tokens alterados, as notas da versão e os overrides que seriam perdidos.
+
+Clique em **Atualizar** para aplicar tudo num único passo de desfazer, ou em **Pular esta versão** para manter a versão atual até a próxima publicação. A página **Design system** também lista todas as bibliotecas carregadas com link para abri-las.
+
+#### Rotas HTTP de bibliotecas
+
+Renomear, gerenciar capa, arquivar, abrir e excluir bibliotecas usam as rotas `/api/workspaces/<id>`. Rotas específicas de bibliotecas:
+
+| Rota | Comportamento |
+| --- | --- |
+| `GET /api/libraries` | Lista bibliotecas. `?workspaceId=` preenche `loaded` e `loadedVersion` para esse workspace; `?includeArchived=1` inclui arquivadas. |
+| `POST /api/libraries` | Cria biblioteca (`{ "name", "description"?, "fromWorkspace"?, "pages"? }`). Com `fromWorkspace` e `pages`, move essas páginas como `create_library` e responde `422` se alguma não puder ir. |
+| `GET /api/libraries/<id>/publish` | Mostra a prévia das mudanças desde a última versão. |
+| `POST /api/libraries/<id>/publish` | Publica uma versão (`{ "notes"? }`). Responde `409` se nada mudou ou se nenhum componente é compartilhado. |
+| `GET /api/libraries/<id>/load?workspaceId=` | Mostra a prévia do carregamento, incluindo conflitos de tokens. |
+| `POST /api/libraries/<id>/load` | Carrega a biblioteca (`{ "workspaceId", "onConflict"? }`). |
+| `GET /api/components?workspaceId=&q=` | Busca componentes locais e de bibliotecas carregadas. |
+| `POST /api/workspaces/<id>/instances` | Insere uma instância (`{ "componentId", "libraryId"?, "parentId"?, "x"?, "y"? }`), igual a `create_instance`. |
+| `GET /api/workspaces/<id>/library-updates` | Lista cada biblioteca carregada com `current`, `latest`, `available`, `summary`, `affected`, `notes` e `lostOverrides`. |
+| `POST /api/workspaces/<id>/library-updates/<libraryId>` | Atualiza ou pula uma versão (`{ "version"?, "skip"? }`), igual a `update_library`. Responde `409` se não estiver carregada, nunca tiver sido publicada ou já estiver nessa versão. |
+
+### Navegação, páginas e interface do workspace
+
+Role para fazer pan e segure `Ctrl` enquanto rola para dar zoom. Você também pode segurar `Espaço` e arrastar para mover o canvas (o cursor vira uma mão). Segurar `Enter` e arrastar faz o mesmo, exceto quando a seleção tem filhos, caso em que `Enter` seleciona os filhos em vez de armar o pan.
+
+#### Páginas, renomeação e idioma
+
+Use o painel "Pages" / "Páginas" à esquerda para alternar entre páginas. Clique em `+` para criar uma página (o primeiro `+` transforma o canvas atual em "Page 1" / "Página 1" no idioma ativo da UI), dê duplo clique para renomear e clique em `×` para apagar (dá para desfazer).
+
+Dê duplo clique numa camada do painel "Camadas" ou no título de um frame no canvas para renomear no lugar. Tecle `Enter` ou clique fora para confirmar, ou `Esc` para cancelar; cada renomeação é um passo de desfazer. Cópias de instância herdam o nome do componente.
+
+O seletor de idioma na barra superior escolhe entre inglês e português brasileiro (usando o idioma do navegador na primeira visita) e guarda a preferência no `localStorage` em `paprika.locale`.
+
+#### Ancoragem da toolbar
+
+Arraste a alça da barra flutuante até a borda esquerda, superior, direita ou inferior do canvas, ou escolha o lado no menu `⋯` da barra. Nas laterais, as ferramentas ficam na vertical, e a posição fica salva neste navegador em `paprika.toolbar.dock`. Quando um painel lateral está recolhido no botão flutuante, esse botão se afasta da toolbar para não haver sobreposição.
+
+#### Seções dos painéis e divisores
+
+Nos painéis esquerdo (Páginas, Camadas) e direito (seções do workspace e do nó selecionado), recolher uma seção move o cabeçalho dela para baixo das seções abertas, mantendo a ordem entre as recolhidas (PAP-A-119). As seções abertas ocupam o espaço livre, e abrir a seção de novo devolve-a ao lugar original. O foco do teclado acompanha o cabeçalho que se moveu; a troca desliza em 200 ms, ou acontece na hora quando o movimento reduzido está ativo.
+
+A linha entre duas seções abertas é um divisor redimensionável (PAP-A-120). Arraste para definir a altura da seção de cima, do mínimo de cabeçalho com duas linhas (92 px) até o fim do painel na tela. As seções de baixo cedem altura até o mínimo delas antes de serem empurradas, e qualquer seção maior que a altura definida rola por dentro. Seções recolhidas não têm divisor embaixo.
+
+Com o divisor em foco no teclado:
+
+- Setas para cima e para baixo movem 8 px (`Shift` move 40 px).
+- `Home` e `End` levam à altura mínima e à máxima.
+- `Enter` ou duplo clique restauram a altura do conteúdo.
+
+As alturas ficam salvas por seção no navegador, junto com o estado aberto ou recolhido.
+
+### Atalhos de teclado
+
+| Atalho | Ação |
+| --- | --- |
+| `V` | Selecionar |
+| `I` | Comentar / apontar para a IA (pinos) |
+| `F` | Frame |
+| `R` | Retângulo |
+| `O` | Elipse |
+| `T` | Texto |
+| `P` | Caneta: clique cria vértice reto, clicar e arrastar cria alças bezier, clicar no primeiro vértice fecha, `Enter`/`Esc`/duplo clique terminam um traço aberto, `Backspace` remove o último vértice |
+| `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` | Desfazer / refazer só os seus passos |
+| `Ctrl+H` | Abrir painel Histórico |
+| `Ctrl+D` | Duplicar seleção |
+| `Delete` | Excluir seleção |
+| Setas (`Shift` = 10 px) | Mover seleção |
+| `Esc` | Subir para o pai |
+| `Enter` | Selecionar filhos diretos (ou armar pan se não houver filhos) |
+| `Tab` / `Shift+Tab` | Ciclar entre irmãos |
+
+### Seleção, agrupamento e ordem das camadas
+
+#### Selecionar e agrupar
+
+- `Shift`+clique ou `Cmd`+clique (no canvas ou em Camadas) adiciona ou remove um nó da seleção.
+- `Ctrl`+clique seleciona o nó sob o cursor, atravessando grupos e instâncias.
+- Arrastar no vazio desenha uma caixa de seleção.
+- Clicar dentro de um grupo seleciona o grupo; duplo clique seleciona o nó sob o cursor.
+- Clique direito lista as camadas sob o cursor da frente para o fundo; escolher uma linha seleciona o nó.
+- `Ctrl+A` seleciona os irmãos (ou a página inteira).
+- `Ctrl+G` agrupa a seleção, `Ctrl+Shift+G` desagrupa e `Ctrl+Alt+G` (`Cmd+Alt+G` no macOS) envolve a seleção num frame.
+
+Arrastar, setas, `Delete` e `Ctrl+D` agem sobre a seleção inteira. Com vários nós selecionados, o inspetor alinha (esquerda, centro, direita, topo, meio, base) e distribui (horizontal ou vertical, com 3 ou mais nós), cada operação em um passo de desfazer.
+
+Cada linha de Camadas pode ocultar ou travar o nó. **Mostrar todos** e **Destravar todos** valem para a página atual, também em um passo de desfazer cada. Esses atalhos ficam inativos enquanto você digita ou quando um controle tem foco de teclado.
+
+#### Ordem das camadas (Z)
+
+Altere o empilhamento com `Page Up` (avança um passo), `Page Down` (recua um passo), `Ctrl+Page Up` ou `Cmd+Page Up` (traz para frente) e `Ctrl+Page Down` ou `Cmd+Page Down` (envia para o fundo). Eles equivalem às diretivas `index` do MCP (`forward`, `backward`, `front`, `back`), num único passo de desfazer cada.
+
+A seção **Ordem** do inspetor reúne as quatro ações com os atalhos no `title` dos botões. Nenhum desses atalhos dispara com o foco num `input`, `textarea`, `select` ou elemento `contenteditable`.
+
+### Mover, redimensionar e alças no canvas
+
+#### Arrastar e trocar de pai
+
+Arrastar um nó sobre um frame ou grupo troca o pai ao soltar (`move` via `applyOps`, um passo de desfazer). Dentro de um frame com auto layout, o ponto de soltura escolhe o índice entre os filhos com um marcador de inserção que acompanha o ponteiro, e os filhos do auto layout também podem ser arrastados. No painel Camadas, arrastar linhas reordena irmãos ou solta num container para trocar o pai.
+
+#### Redimensionar e rotacionar
+
+A seleção mostra quatro alças nos cantos; arrastar uma mantém o canto oposto fixo. Segure `Shift` para manter a proporção atual (o eixo com o maior delta lidera), ou `Shift+Alt` para travar um quadrado 1:1. Uma dica sob a medida mostra o travamento ativo (`Proporção · Shift` ou `1:1 · Shift+Alt`). Cada redimensionamento é um passo de desfazer.
+
+Em nós rotacionados, o contorno, as alças dos cantos e a alça de girar acompanham a caixa rotacionada (os mesmos cantos de `get_bounds`). Arrastar um canto segue os eixos do próprio nó para manter o canto oposto parado. A alça de girar fica logo fora da aresta superior, e segurar `Shift` trava o ângulo em incrementos de 15°. O marquee só seleciona um nó rotacionado quando o retângulo toca essa caixa rotacionada.
+
+#### Prévia e rótulos das alças
+
+As alças indicam o que alteram antes mesmo do arraste (PAP-A-121). Cada tipo tem forma e cursor próprios:
+
+- Cantos quadrados usam uma seta de redimensionar que gira com o nó.
+- O botão redondo de girar traz uma seta curva e o cursor de girar.
+- Barras cheias de padding e barras vazadas de gap (com um traço) usam uma seta de redimensionar no sentido do lado ou do gap.
+- Pontas de seta redondas e alças de gradiente em losango usam o cursor de mover.
+
+Parar o mouse por 150 ms sobre uma alça, ou chegar nela com `Tab`, acende o que será alterado (as duas bordas de um canto, o arco do giro, a faixa do padding ou do gap, o nó em que a ponta da seta está ligada ou a linha do gradiente) e exibe a propriedade e o valor atual, como `Padding superior · 16`, `Gap · 20`, `Largura e altura · 320 × 140`, `Rotação · 0°` ou `Fim da seta · ligado a Card`. Durante o arraste, o rótulo acompanha o valor ao vivo.
+
+Como alças e rótulos são sobreposições do DOM, ficam iguais nos renderizadores DOM e WASM·GPU e mantêm o tamanho na tela em qualquer zoom. Em telas de toque, o rótulo aparece enquanto você pressiona. Os pontos de caminho mantêm a forma atual e ainda não exibem rótulo.
+
+#### Medir distâncias
+
+Com um ou mais nós selecionados, segure `Alt` e aponte para outro nó para ver as distâncias em vermelho, em pixels do documento (até duas casas decimais):
+
+- Apontar para o pai ou qualquer ancestral mostra os quatro insets até as bordas dele. Apontar para a própria seleção ou para o vazio do pai mede até o pai direto.
+- Um irmão na mesma faixa horizontal ou vertical mostra uma linha no vão.
+- Um irmão em diagonal mostra um vão por eixo, com guias tracejadas até as bordas mais próximas.
+- Um irmão sobreposto mostra as distâncias entre as bordas correspondentes.
+
+`Alt` resolve o nó sob o cursor como um clique comum (o grupo inteiro); `Alt+Ctrl` mede até o nó mais fundo. Vários nós selecionados medem pela caixa que envolve todos, e nós rotacionados usam a caixa alinhada. Linhas e valores mantêm o tamanho em qualquer zoom e ficam iguais no DOM e no WASM. A medição desativa durante arraste, redimensionamento ou edição de texto, onde `Alt` mantém sua função de edição.
+
+### Layout: espaçamento, centralização e grades
+
+#### Alças de espaçamento do auto layout
+
+Um frame com auto layout (linha ou coluna) selecionado exibe uma barra em cada aresta de padding e em cada espaço entre filhos no fluxo, incluindo o espaço entre linhas quebradas.
+
+- Arraste uma barra de padding para mudar aquele lado. Quando os quatro lados diferem, `padding` é gravado como cima, direita, baixo, esquerda. Segure `Alt` para aplicar o mesmo valor aos quatro lados.
+- Arraste uma barra de espaço ao longo do fluxo para alterar `layout.gap` (o mesmo valor no eixo principal e entre linhas quebradas).
+
+O layout flex atualiza ao vivo enquanto o ponteiro está pressionado e grava um passo de desfazer ao soltar. Um clique sem movimento não escreve nada. Frames travados, instâncias e cópias de componente não mostram as barras; em frames rotacionados, elas acompanham a rotação.
+
+#### Centralizar conteúdo
+
+Quando um frame tem filhos (texto, ícone ou imagem), o inspetor mostra a seção **Conteúdo**, com um resumo de uma linha dos filhos, dois grupos de alternadores de ícones (Horizontal: esquerda, centro, direita; Vertical: topo, meio, base) e o botão **Centralizar**.
+
+Esses controles editam o auto layout do frame (o mesmo da seção **Layout auto**):
+
+- **Centralizar** liga um layout em linha (mantendo layouts em coluna como coluna), define `justify` e `align` como `center`, zera o padding e mantém o gap atual. Os filhos entram no fluxo e deixam de usar posições x e y manuais.
+- Cada grupo muda um eixo e preserva o outro. Em linha, Horizontal controla `justify` e Vertical controla `align`; em coluna, os dois invertem. Nenhum alternador fica ativo enquanto os filhos estão em posição manual ou o layout usa `stretch` ou `between`.
+- `Alt+C` no canvas, **Centralizar conteúdo** no menu de clique direito e o botão aplicam a ação em todos os frames selecionados, num só passo de desfazer. Quando todos os frames selecionados já estão centralizados, `Alt+C` e o item de menu removem o auto layout para desfazer a centralização.
+
+Retângulos e elipses não guardam filhos no modelo do documento, mas o Paprika trata formas com conteúdo por cima automaticamente. Quando há texto, ícones ou imagens desenhados sobre um retângulo ou uma elipse circular (irmãos acima dele, totalmente dentro dos limites, visíveis, destravados, até 64 irmãos examinados, sem rotação, fora de pai com layout auto e fora de instância), a seção **Conteúdo** aparece na forma. Ao aplicá-la, a forma vira um frame no lugar (mesmo id, geometria, fill, traço, raio, efeitos e ordem Z; a elipse recebe `radius` igual à metade do tamanho), adota o conteúdo sem movê-lo e aplica o layout centralizado em um passo de desfazer que restaura o retângulo ou a elipse originais.
+
+Uma forma sem nada sobre ela mostra apenas a dica para adicionar texto ou ícone. Um frame sem filhos oculta a seção **Conteúdo**.
+
+#### Grades
+
+Um frame com **Layout auto** no modo **grade** lista as trilhas no inspetor em **Colunas** e **Linhas**. Cada linha traz um menu de tipo (`px`, `fr`, `hug`), o valor (oculto no `hug`) e o botão de remover. **+ coluna** e **+ linha** adicionam trilhas (até 24), e a última coluna não pode ser removida.
+
+Trocar o tipo preserva o tamanho atual: `fr` vira `px` no tamanho medido e `px` vira `1fr`. Sem `rows` declaradas, as linhas ficam em **automático (hug)**; **+ linha** grava linhas explícitas e **Automático** apaga essa lista.
+
+O espaçamento vira dois campos, **Gap coluna** e **Gap linha**, ligados por um elo. Com o elo ligado, só `gap` é gravado; desligar copia `gap` para `columnGap` e `rowGap`, e ligar de novo usa o gap de coluna nos dois.
+
+Filhos de uma grade mostram **Célula na grade** em **Posição e tamanho**, com início e span de coluna e de linha. Deixar o início vazio mostra `"auto"` para posicionamento automático, e o inspetor avisa quando o span ultrapassa as trilhas declaradas.
+
+No canvas, o frame em grade selecionado mostra as células com bordas tracejadas, os valores declarados das trilhas (`1fr`, `160`, `hug`) acima das colunas e à esquerda das linhas e uma barra arrastável por faixa de gap, posicionada no maior trecho livre de filhos com span. Arrastar muda `columnGap` ou `rowGap` (ou `gap` com o elo ligado; `Alt` altera os dois), acende a faixa e exibe um selo com o valor. Um filho selecionado destaca a área ocupada e mostra um selo como `col 1 / span 2 · lin auto / span 2`. Ambos leem as trilhas direto do motor de layout, mantendo a paridade entre DOM e WASM.
+
+### Texto, cores, componentes e temas
+
+#### Edição de texto no canvas
+
+Dê duplo clique num nó de texto para editar direto no canvas. A barra inline aplica negrito, itálico, tamanho, cor e link à seleção (o campo **Endereço do link** aplica à seleção e remove o link sob o cursor). `Enter` quebra a linha, e `Esc` ou `Ctrl/Cmd+Enter` gravam `text` e `runs`. Substituir a string inteira no inspetor apaga `runs`.
+
+Um link sem cor própria herda a cor do texto e recebe sublinhado (espessura `max(1px, 0.06em)`, deslocamento `0.15em`, skip-ink automático), com aparência idêntica no editor, no canvas, no screenshot e nos exports. O canvas pinta os mesmos trechos da exportação HTML. Como `<a>` dentro de `<a>` é HTML inválido, quando um bloco com `href` contém outro link em qualquer profundidade, a exportação escreve o bloco como `<div>` com um `<a>` vazio cobrindo o bloco (como primeiro filho, nomeado pelo nome do nó, senão pelo texto, senão pelo `href`) e eleva os links internos acima dele.
+
+#### Família tipográfica
+
+O campo **Fonte** do inspetor é um combobox (`FontPicker`) com pilhas comuns, famílias já usadas no documento e fontes do sistema sob demanda. Abrir a lista nunca consulta o sistema operacional; clique em **Usar fontes do sistema…** para chamar a Local Font Access API (`queryLocalFonts`) quando o navegador suportar. Cada opção pré-visualiza na própria fonte, e digitar um nome fora da lista e escolher **Usar "..."** (ou teclar `Enter`) grava um `fontFamily` livre.
+
+#### Campos de cor e gradientes
+
+Clicar num swatch abre um seletor próprio com plano de saturação/valor, controles de matiz e alpha e campos hex e RGB. O conta-gotas usa a EyeDropper API quando disponível no navegador; caso contrário, o próximo clique no canvas lê a cor do nó sob o ponteiro.
+
+Tokens de cor do documento aparecem como swatches e gravam `$token`, cores recentes ficam salvas no navegador e qualquer alpha abaixo de 1 grava `rgba(...)`. Tecle `Enter` ou `Espaço` no swatch para abrir o seletor, use as setas para mover o controle ativo e `Escape` para fechar e devolver o foco ao swatch.
+
+Um nó selecionado e sem rotação com `gradient` estruturado exibe alças no canvas para ângulo, centro, raio e cada stop. Como o `nodeStyle` pinta esse mesmo objeto, canvas, screenshot e export ficam idênticos.
+
+#### Componentes locais e modos de tema
+
+Para criar um componente local, selecione um frame e clique em **Tornar componente** no inspetor; depois use **Nova instância**. Clicar dentro de uma instância seleciona a instância inteira; dê duplo clique num filho (ou selecione-o em Camadas) para sobrescrever texto, cores, opacidade ou visibilidade. Mudanças no componente chegam a todas as instâncias, e **Desanexar** transforma a instância em nós comuns.
+
+No painel do documento do inspetor, você vê os tokens por modo de tema e adiciona um modo com `dark: bg = #14161f`. Definir **Modo de tema** num frame ou página aplica o modo a tudo o que está dentro.
+
+### Diagramas e caminhos vetoriais
+
+#### Diagramas
+
+Crie formas e conectores com atalhos de uma tecla:
+
+- `S` caixa, `D` losango (decisão), `G` triângulo, `C` cilindro, `B` paralelogramo, `U` nuvem, `N` nota adesiva
+- `A` seta
+
+Um clique cria a forma no tamanho padrão (ou arraste para definir o tamanho) e já abre o texto para edição. Dê duplo clique numa forma para editar o texto de novo (`Enter` quebra linha; `Esc`, `Ctrl+Enter` ou clicar fora confirmam).
+
+Com a ferramenta de seta (`A`), arraste de uma forma até outra para prender as duas pontas, que passam a acompanhar as formas quando elas se movem; soltar uma ponta no canvas vazio fixa a ponta naquele ponto. Uma seta selecionada exibe uma alça em cada ponta para prender numa forma ou soltar no canvas vazio (um passo de desfazer). Apagar uma forma apaga as setas ligadas a ela. Pelo inspetor você adiciona um rótulo no meio da seta (`"sim"`, `"não"`, na cor do traço), alterna entre cotovelo e reta, escolhe o lado de cada ponta e ajusta pontas de seta e tracejado.
+
+#### Edição de pontos
+
+Dê duplo clique num vetor para editar seus pontos:
+
+- Arraste um ponto para movê-lo junto com as alças, ou arraste uma alça para ajustar a curva (a alça oposta espelha o movimento; segure `Alt` para mover só uma).
+- Dê duplo clique num ponto para alternar entre canto e suave.
+- Dê duplo clique no contorno para adicionar um ponto.
+- Tecle `Delete` para remover o ponto selecionado.
+- Tecle `Esc` ou `Enter` para encerrar.
+
+Cada gesto é um passo de desfazer. Curvas quadráticas e arcos viram curvas cúbicas depois de editados.
+
+### Importar, colar, exportar e links
+
+#### Arrastar arquivos e importar
+
+Solte arquivos PNG, JPEG, WebP, AVIF, GIF, SVG, HTML ou Aseprite (`.ase`/`.aseprite`) do sistema no canvas para importar no ponto de soltura. O diálogo Importar aceita os mesmos formatos:
+
+- Imagens raster viram nós `image` com data URI.
+- SVG e HTML passam pelos mesmos importadores do colar.
+- Arquivos do Aseprite viram nós `sprite` editáveis (com camadas, frames, paleta e tags), decodificados pelo servidor em `POST /api/sprite/import`, que aceita o arquivo cru de até 3,5 MB e devolve `{node, warnings}`.
+
+#### Colar e exportar SVG
+
+`Ctrl+V` com SVG, HTML (como conteúdo copiado de uma página web) ou uma imagem raster (PNG, JPEG, WebP, AVIF, GIF) na área de transferência cria nós editáveis dentro do frame selecionado, ou no centro da página visível. Imagens coladas viram nós `image` com `src` em URI `data:image/` (o mesmo caminho do `import_image`). Arquivos `.fig` e PDF são recusados.
+
+O botão `⇩` da barra baixa a seleção (ou a página atual, sem nada selecionado) como SVG.
+
+#### Links diretos
+
+Copie um link direto para nós ou páginas de três formas:
+
+- Clique com o botão direito no canvas (para a seleção ou a camada mais acima sob o cursor) ou no menu de Camadas e escolha **Copiar link**.
+- Abra o menu de uma página (clique direito, `Shift+F10` ou tecla de menu de contexto) e escolha **Copiar link da página**.
+- Tecle `Alt+L` para copiar o link da seleção, ou da página em vista se nada estiver selecionado.
+
+O formato do link é `http://127.0.0.1:4777/w/<workspace>?page=<página>&node=<id>,<id>`. Um toast confirma a cópia com o endereço; quando o navegador bloqueia a área de transferência, o toast mostra o link para copiar à mão.
+
+Abrir o link carrega o workspace só naquela aba (sem mudar o workspace ativo do servidor), troca para a página indicada, seleciona os nós e centraliza a vista neles. IDs que não existem mais são ignorados. Se nenhum nó existir mais, o app abre a página do link (ou a primeira página, se ela também sumiu) e avisa. Se o workspace não existir neste servidor, volta à página de workspaces explicando o motivo. Os parâmetros `page` e `node` saem da barra de endereço assim que o link abre.
+
+### Desfazer por autor e histórico
+
+`Ctrl+Z` (e o botão Desfazer da barra) desfaz o último passo aplicado do humano desta aba, nunca o de um agente. `Ctrl+Y` e `Ctrl+Shift+Z` refazem o último passo desfeito nesta aba.
+
+Um aviso (`role="status"`, um por vez, cerca de 6 s, pausado com mouse ou foco em cima) informa o resultado:
+
+- `"Desfeito: <passo>"` com o botão **Refazer**.
+- `"Desfeito o seu passo: <passo>. N passos de agentes mais recentes foram mantidos."` quando agentes escreveram depois de você.
+- `"Nada seu para desfazer. Os últimos passos são de <agente>."` com **Ver histórico** quando os passos recentes pertencem a outro autor.
+- `"Não dá para desfazer só este passo: passos mais recentes mexeram nos mesmos elementos."` quando o desfazer seletivo não é seguro (nada é alterado).
+
+`Ctrl+H` (ou o menu da barra, ou **Ver histórico**) abre o painel Histórico. Ele lista até 500 passos do mais recente ao mais antigo, agrupados por autor, marcando os desfeitos como `"desfeito"` e filtrando por **Todos** ou **Só meus**. Clicar num passo seleciona os nós dele no canvas e os centraliza. O menu de cada passo tem **Desfazer este passo**, **Refazer este passo**, **Selecionar nós do passo** e **Copiar rótulo**. Seus passos desfazem direto; desfazer um passo de agente pede confirmação num diálogo de alerta destrutivo.
+
+#### Como o desfazer seletivo funciona
+
+Cada passo do histórico guarda quem o fez (`actor`) e a pegada do que tocou (IDs de nós, listas de filhos alteradas e acoplamento de layout e de componentes), calculada a partir do inverso do passo e salva em `history.meta`.
+
+Desfazer um passo que não é o mais recente executa um desfazer seletivo. O servidor aplica o inverso guardado sobre o documento atual como uma escrita normal (incremento de versão, delta no WebSocket e persistência) apenas se nenhum passo mais novo ainda aplicado tiver pegada sobreposta e se o inverso ainda se aplicar. Caso contrário, nada é gravado e o resultado é `conflict`.
+
+O passo desfeito vai para a lista de refazer marcado com o autor que o desfez. O refazer passa pela mesma verificação de conflito contra passos mais novos e exige que os refazeres pendentes acima dele sejam aplicados antes. Uma nova escrita limpa apenas o refazer de quem escreveu.
+
+- No WebSocket, `Ctrl+Z` envia `{"type":"undo","mode":"own"}` e o painel usa `{"type":"undo"|"redo","mode":"step","step":<id>}`. Ambos respondem com um `ack` trazendo `step` (`result` é `undone`, `redone`, `nothing`, `conflict` ou `missing`, além de `label`, `actor`, `newer` e `withActor`).
+- `GET /api/workspaces/<id>/history` devolve o feed do painel Histórico.
+- O `undo`/`redo` do MCP e o `undo`/`redo` simples do WebSocket mantêm o comportamento linear (o passo mais novo de qualquer autor), agora com a mesma checagem de conflito no refazer.
+- Mudanças vindas de um par do time não são passos do histórico, então o desfazer seletivo não as enxerga.
+
+### Atividade, presença dos agentes e comentários
+
+#### Atividade
+
+Edições feitas por agentes piscam no canvas e aparecem em "Atividade". Cada linha mostra o ator (ponto colorido e nome), a ação, o tempo relativo, o agrupamento em lote de edições seguidas do mesmo ator e o marcador `"agora"` indicando a posição de desfazer/refazer. Rótulos longos truncam com o texto completo em `aria-label`.
+
+Passar o mouse numa linha mostra para onde ela leva (como `"Ir até 2 nós de claude"`). Clicar numa linha abre a página correspondente (carregando-a antes se a aba ainda não a tiver carregado), seleciona os nós daquele passo e os centraliza na viewport.
+
+#### Presença dos agentes e modo seguir
+
+Cada agente conectado pelo MCP aparece no canvas com cursor, nome e cor próprios, como numa sessão multiplayer. Duas sessões do mesmo cliente ganham nomes distintos (`"claude-code"`, `"claude-code 2"`). A presença não é salva: um agente ocioso esmaece após 15 s e desaparece após 2 minutos.
+
+Cada chamada de ferramenta (incluindo leituras) leva o cursor do agente até os nós envolvidos, contorna-os e mostra o que ele está fazendo. A lista no canto superior direito mostra quem está no documento; clicar num agente abre a página dele, seleciona os últimos nós tocados e centraliza a viewport (esperando a página chegar se ainda não estiver carregada).
+
+Clique no botão de mira de uma linha para **seguir** o agente. A viewport ganha um contorno na cor dele, um chip abaixo da toolbar exibe `"Seguindo <agente>"` com a ferramenta atual (ou estado ocioso) e a câmera acompanha cada nó lido ou escrito em seguida, trocando de página quando preciso, no máximo a cada 300 ms, sem mexer na sua seleção nem alterar o zoom. O modo seguir termina com um toast curto ao teclar `Esc`, clicar em **Parar** ou no botão pressionado, fazer pan ou zoom manual, acionar Enquadrar, trocar de página ou quando o agente sai do workspace.
+
+Os nós criados por um agente aparecem de uma vez na forma final, tanto no DOM quanto na camada WASM. Apenas o contorno do agente percorre os nós na ordem da árvore para mostrar o que ele montou, levando no máximo cerca de 2 s por escrita (filas longas aceleram e pulam alguns nós). Dois agentes escrevendo ao mesmo tempo recebem cada um seu próprio percurso. Com `prefers-reduced-motion`, o percurso é pulado e apenas o estado final aparece.
+
+#### Comentários e pinos
+
+Tecle `I` (ou clique no botão de pino na barra de ferramentas) para usar **Comentar**. Clique num elemento para apontá-lo ou arraste para marcar uma área, depois escreva na caixa ao lado do pino (`Ctrl+Enter` envia, `Esc` cancela).
+
+Escolha o destinatário em **Para**:
+
+- **Qualquer agente** (padrão): o comentário vira tarefa para agentes.
+- Um agente pelo nome: apenas esse agente pode pegá-lo.
+- **Todos do time** ou uma pessoa específica do time (sem modo time, a opção para pessoas é **Só uma nota**, que nenhum agente lê como tarefa).
+
+Comentários abertos aparecem no canvas como pinos numerados: vermelhos para agentes ou na cor da pessoa para membros do time. Quando um agente pega um comentário com `claim_pin`, o pino assume a cor e o nome dele; `resolve_pin` remove o pino do canvas.
+
+Tecle `Shift+I` (ou clique no chip na barra superior) para abrir o painel **Comentários**. O chip da barra superior diz `"N para você"` enquanto houver comentários abertos direcionados a você, e mostra o total de comentários abertos nos demais casos. No painel, filtre por destinatário (**Para mim**: endereçados a você ou a todos; **Agentes**; **Todos**) e estado (abertos, resolvidos, todos). Cada card mostra o fio de respostas (pessoas e agentes), o campo **Para** editável e ações para ver no canvas, reabrir, marcar como resolvido ou apagar. Tanto o compositor do pino quanto o do painel acrescentam respostas.
+
+Links deste workspace colados num pino ou resposta viram etiquetas clicáveis com o nome do nó (`Nome +2` para vários nós, ou o nome da página para links de página) e levam direto ao destino. Links de outros workspaces e endereços externos continuam texto simples. Apontamentos não fazem parte do design: não entram no export nem no histórico de desfazer.
+
+#### Rotas HTTP e eventos de comentários
+
+| Rota | Comportamento |
+| --- | --- |
+| `GET /api/pins` | Lista pinos (aceita `?workspaceId=` e `?status=`). |
+| `POST /api/pins` | Cria um pino (`{region, text, nodeId?, pageId?, workspaceId?, to?}`). |
+| `PATCH /api/pins/<id>` | Atualiza `{status: "open" | "resolved"}`, `{text}` ou `{to}`, onde `to` é `""` (qualquer agente), `"agent:<nome>"`, `"people"` ou `"person:<id>"`. |
+| `POST /api/pins/<id>/replies` | Acrescenta uma resposta (`{text}`). |
+| `DELETE /api/pins/<id>` | Exclui um pino. |
+
+O WebSocket envia `{type:"pins", rev}` sempre que os pinos mudam.
 
 ## Página de design system
 
-Quando o workspace tem tokens, componentes ou design system ([ADR 0019](adr/0019-design-system-no-workspace.md)), a lista de páginas mostra uma entrada **Design system** fixa acima das páginas, com ícone próprio. Ela não renomeia, não apaga e não arrasta. Ela abre uma página que o app desenha a partir do documento, sem nós, e mostra o que o `get_design_system` devolve aos agentes: cartões de tokens por coleção (uma amostra para cada modo, barras para medidas, uma amostra para fontes), uma prévia de cada componente agrupada como o design system diz, com **Abrir no canvas** (vai para a página dele, seleciona e centraliza), e as regras. As regras locais se editam no lugar: **Editar** abre o texto, o tipo de checagem (nenhuma, `token-only`, `scale`, `font`, `prefer-component`) e os campos dele; **Salvar regra** grava uma op `set_design_system`, então um Ctrl+Z desfaz. Regras que vêm de uma biblioteca são só leitura e mostram o selo da biblioteca. Cada regra com checagem mostra quantos avisos tem agora. O aviso também aparece na **Revisão** do painel de propriedades (sem nada selecionado): a regra, o texto dela, o valor encontrado e o token certo; **Usar $token** grava o token num update quando um update alcança o valor (um preenchimento, uma cor, um traço, um campo de fonte, um raio, um gap ou padding), e **Ver regra** abre esta página. Escolher uma página, seguir um agente ou abrir um link fecha a página.
+Quando o workspace tem tokens, componentes ou design system ([ADR 0019](adr/0019-design-system-no-workspace.md)), uma entrada **Design system** com ícone próprio fica fixa acima da lista de páginas. Ela não pode ser renomeada, apagada nem arrastada.
+
+Ao abri-la, o app desenha uma visão gerada a partir do documento, sem criar nós no canvas, exibindo o mesmo conteúdo que `get_design_system` devolve aos agentes:
+
+- Cartões de tokens por coleção, com uma amostra para cada modo, barras para escalas de medidas e amostras de fontes.
+- Prévias de cada componente agrupadas conforme o design system, cada uma com **Abrir no canvas** para ir à página dele, selecioná-lo e centralizá-lo.
+- Regras com a contagem atual de avisos em cada regra que possui checagem.
+
+Regras locais podem ser editadas no lugar. Clique em **Editar** para mudar o texto, o tipo de checagem (nenhuma, `token-only`, `scale`, `font`, `prefer-component`) e os campos da regra, e depois em **Salvar regra** para gravar uma única op `set_design_system` (desfeita com um `Ctrl+Z`). Regras vindas de bibliotecas são somente leitura e exibem o selo da biblioteca.
+
+Cada aviso também aparece em **Revisão** no painel de propriedades (com nada selecionado), trazendo a regra, o texto dela, o valor encontrado e o token esperado. Clique em **Usar $token** para corrigir num único update onde isso se aplica (preenchimento, cor, traço, campo de fonte, raio, gap ou padding), ou em **Ver regra** para abrir a página de design system. Escolher uma página, seguir um agente ou abrir um link fecha a página.
 
 ## Editar os pixels de um sprite
 
-Clique duas vezes num sprite (ou selecione e tecle Enter) para editar os pixels. A barra de ferramentas passa a ter as ferramentas de pixel: lápis (B), borracha (E), balde de tinta (G), conta-gotas (I; Alt no lápis), linha (L; Shift prende em 45°) e retângulo (U; Shift faz um quadrado). O botão esquerdo pinta a cor primária e o direito, a secundária; X troca as duas. A barra sobre o canvas mostra o sprite, o tamanho do pincel, a grade de pixels e o papel vegetal; o painel da direita vira a paleta (clique escolhe a cor primária, clique direito a secundária). O traço aparece enquanto você desenha e vai para o documento como UMA op `paint` quando você solta, então Ctrl+Z desfaz o traço inteiro. Você pinta a camada de cima que está visível e destravada, ou a camada escolhida no painel de camadas. Pintar numa camada travada não faz nada e mostra um aviso. Pintar num frame cujo cel repete outro frame (cel com link) pergunta antes: **Separar e pintar** dá ao frame a própria cópia dos pixels e pinta o pixel clicado, numa op `paint` com `unlink: true` (um passo de desfazer); **Cancelar** deixa os dois frames como estão. Abaixo das amostras, o campo de cor edita a entrada primária (`#rrggbb` ou `#rrggbbaa`; uma entrada que era `$token` vira cor fixa) e repinta todos os pixels que usam esse índice, em todos os frames; **+** adiciona uma entrada com a cor da primária e a escolhe. Cada um é um `update` da `palette` do sprite, cerca de 16 ms e 1,3 KB no WebSocket num sprite 256×256 com 8 camadas × 24 frames, porque as camadas não mudam. Esc ou **Concluir** saem; selecionar outro nó ou trocar de página também. A linha do tempo abaixo do canvas mostra as camadas (a de cima primeiro) × frames: um ponto é um cel, um anel com traço é um cel que repete outro frame, e o frame atual fica destacado. Clique numa célula (ou ande com as setas) para escolher camada e frame; o olho e o cadeado ocultam e travam a camada (um `update` cada, como no painel de camadas). As tags aparecem como faixas sobre os frames, com a direção (→ ← ↔). A barra de reprodução troca de frame (`,` e `.`), toca e pausa (Enter, também numa célula), liga o papel vegetal, edita a duração do frame atual (`D`, ms, um `update` dos `frames` do sprite) e liga ou desliga a repetição. A reprodução segue a duração de cada frame e, quando o frame atual está dentro de uma tag, toca essa tag na direção dela (para frente, para trás, ida e volta); sem tag, toca todos os frames. É só estado do editor: nada é gravado enquanto toca.
+Dê duplo clique num sprite (ou selecione-o e tecle `Enter`) para entrar na edição de pixels. Tecle `Esc`, clique em **Concluir**, selecione outro nó ou troque de página para sair.
+
+### Ferramentas de pixel e pintura
+
+Na edição de sprite, a barra de ferramentas exibe as ferramentas de pixel:
+
+| Ferramenta | Atalho | Observações |
+| --- | --- | --- |
+| Lápis | `B` | Segure `Alt` para conta-gotas temporário |
+| Borracha | `E` | Apaga pixels |
+| Balde de tinta | `G` | Preenchimento por área |
+| Conta-gotas | `I` | Captura cor |
+| Linha | `L` | Segure `Shift` para travar em 45° |
+| Retângulo | `U` | Segure `Shift` para quadrado |
+
+O botão esquerdo pinta com a cor primária, o direito pinta com a secundária e `X` inverte as duas. A barra sobre o canvas mostra o sprite, o tamanho do pincel, a grade de pixels e o papel vegetal. O painel da direita vira a paleta, onde clique escolhe a cor primária e clique direito escolhe a secundária.
+
+O traço aparece ao vivo enquanto você desenha e vai para o documento como uma única op `paint` ao soltar, então `Ctrl+Z` desfaz o traço inteiro. A pintura atua na camada visível e destravada mais alta, ou na camada selecionada no painel de camadas. Tentar pintar numa camada travada não altera nada e mostra um aviso.
+
+### Cels vinculados e edição de paleta
+
+Ao tentar pintar num frame cujo cel repete outro frame (cel com link), o Paprika pergunta antes. **Separar e pintar** cria uma cópia própria dos pixels para esse frame e pinta o pixel clicado numa op `paint` com `unlink: true` (um passo de desfazer); **Cancelar** mantém os dois frames vinculados.
+
+Abaixo das amostras, o campo de cor edita a entrada primária (`#rrggbb` ou `#rrggbbaa`; uma entrada que era `$token` vira cor fixa) e repinta todos os pixels que usam esse índice em todos os frames. Clique em **+** para criar uma nova entrada com a cor primária e selecioná-la. Cada edição envia um `update` da `palette` do sprite, levando cerca de 16 ms e 1,3 KB no WebSocket num sprite 256×256 com 8 camadas × 24 frames, porque os dados das camadas não mudam.
+
+### Linha do tempo e reprodução
+
+A linha do tempo abaixo do canvas exibe camadas (a de cima primeiro) × frames. Um ponto indica um cel normal, um anel com traço indica um cel que repete outro frame e o frame atual fica destacado. Clique numa célula ou navegue com as setas para escolher camada e frame; os ícones de olho e cadeado ocultam e travam camadas (um `update` cada, como no painel de camadas). Tags aparecem como faixas sobre seus frames com a direção (`→`, `←`, `↔`).
+
+A barra de reprodução permite avançar e voltar frames (`,` e `.`), tocar e pausar (`Enter`, inclusive numa célula), alternar o papel vegetal, editar a duração do frame atual (`D`, em ms, num `update` dos `frames` do sprite) e ligar ou desligar a repetição. A reprodução segue a duração de cada frame. Quando o frame atual está dentro de uma tag, toca apenas essa tag na direção configurada (para frente, para trás ou ida e volta); fora de uma tag, toca todos os frames. A reprodução é estado local do editor e nada é gravado enquanto toca.
 
 ## Renderizador: DOM, WASM CPU ou WASM GPU
 
-O menu à direita do controle de zoom troca como as formas são desenhadas ([ADR 0002](adr/0002-renderizador-canvas-rust-wasm.md)):
+O menu à direita do controle de zoom escolhe como o canvas desenha as formas ([ADR 0002](adr/0002-renderizador-canvas-rust-wasm.md)):
 
-- **DOM** (padrão): cada nó é um elemento HTML estilizado pelo `nodeStyle`, o mesmo motor do screenshot e do export.
-- **WASM · CPU** (`cpu`): frames, retângulos, elipses, paths e texto simples em Inter são desenhados pelo `crates/render` (Rust, [vello](https://github.com/linebender/vello), `vello_cpu`) num `<canvas>` abaixo do DOM. Funciona em qualquer navegador. Imagens, o resto do texto, seleção e hit testing continuam no DOM. O core faz o layout do texto (os mesmos avanços, kerning e quebras de linha da Inter que o `get_bounds` usa, [ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)) e o renderizador desenha os contornos dos glifos dos arquivos da Inter que o servidor serve em `/fonts/`; se eles não carregam, o texto fica no DOM. O elemento do DOM mantém a caixa com a cor transparente, então seleção e edição funcionam como antes, e o texto em edição é desenhado pelo DOM.
-- **WASM · GPU** (`gpu`): o mesmo renderizador em **WebGPU**. O item fica desabilitado ("no WebGPU") quando o navegador não tem `navigator.gpu`. Se o navegador tem mas não consegue iniciar o renderizador (sem adapter, device perdido), o canvas mostra um aviso e volta para WASM · CPU, que também passa a ser o modo salvo.
+- **DOM** (padrão): cada nó é um elemento HTML estilizado pelo `nodeStyle`, usando o mesmo motor do screenshot e do export.
+- **WASM · CPU** (`cpu`): desenha frames, retângulos, elipses, paths e texto simples em Inter com o `crates/render` (Rust, [vello](https://github.com/linebender/vello), `vello_cpu`) num `<canvas>` abaixo do DOM. Funciona em qualquer navegador, mantendo imagens, demais textos, seleção e hit testing no DOM. O core faz o layout do texto (com os mesmos avanços, kerning e quebras de linha da Inter usados pelo `get_bounds`, [ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)) e o renderizador desenha os contornos dos glifos a partir dos arquivos servidos em `/fonts/` (mantendo o texto no DOM se o carregamento falhar). O elemento DOM conserva a caixa com cor transparente para seleção e edição, e o texto em edição é pintado pelo DOM.
+- **WASM · GPU** (`gpu`): roda o mesmo renderizador em WebGPU. O item fica desabilitado (`"no WebGPU"`) quando o navegador não tem `navigator.gpu`. Se o navegador tiver suporte mas falhar ao iniciar (sem adapter ou device perdido), o canvas mostra um aviso e volta para WASM · CPU, salvando esse modo.
 
-Um nó selecionado com `gradient` estruturado mostra alças de ângulo, centro, raio e de cada stop, enquanto o nó não está rotacionado. É o mesmo objeto que o `nodeStyle` pinta, então canvas, screenshot e export ficam iguais.
+### Persistência e sobrescrita por URL
 
-A escolha fica salva no navegador (`localStorage`, chave `paprika.renderer`; um `wasm` antigo salvo ali ainda é lido, como descrito abaixo); `?renderer=dom`, `?renderer=cpu` ou `?renderer=gpu` na URL têm prioridade. `?renderer=wasm` é o valor que o app usava quando havia um só modo WASM: significa `gpu` onde o navegador tem WebGPU e `cpu` onde não tem, e com `?capture=` (o screenshot do servidor) é sempre `cpu`, então uma captura nunca depende da GPU da máquina. O `render_screenshot` renderiza com o DOM por padrão; `renderer: "wasm"` abre a página com `?renderer=wasm&capture=<id>`. Nós que a camada WASM não consegue desenhar com exatidão continuam pintados pelo DOM: filter ou backdrop filter que não seja desfoque, backdrop filter em elipse ou path, qualquer filter ou backdrop filter na WebGPU, sombra, outline ou gradiente em path, cor que o core não resolve (`hsl()`, nomes de cor que ele não conhece), texto fora da Inter ou com trechos ou link, e imagens que não sejam PNG, JPEG, WebP ou AVIF embutidas como data URL (URL remota, GIF, SVG); a lista completa é `WASM_FALLBACK_RULES` em `packages/core/src/displayList.ts`. Uma imagem que a camada desenha fica no DOM até o navegador decodificar a figura; depois só a caixa dela continua lá (para seleção e clique). Diferença conhecida: texto e imagens do DOM ficam acima das formas desenhadas pelo WASM, mesmo quando a forma vem depois na ordem das camadas; o que o WASM desenha segue a ordem das camadas. Screenshots e exports não mudam (HTML).
+A escolha fica salva no navegador (`localStorage`, chave `paprika.renderer`). Parâmetros na URL têm prioridade: `?renderer=dom`, `?renderer=cpu` ou `?renderer=gpu`.
 
-Um nó continua no DOM quando qualquer uma destas regras vale (`WASM_FALLBACK_RULES` em `packages/core/src/displayList.ts`, um caso de cada em `packages/core/test/wasmPaintable.test.ts`):
+O valor legado `wasm` (tanto no `localStorage` quanto em `?renderer=wasm`) seleciona `gpu` quando o navegador tem WebGPU e `cpu` caso contrário. Com `?capture=` (screenshot do servidor), `wasm` usa sempre `cpu` para a captura não depender da GPU da máquina. O `render_screenshot` usa DOM por padrão; `renderer: "wasm"` abre a página com `?renderer=wasm&capture=<id>`.
+
+### Fallback para o DOM
+
+Nós que a camada WASM não consegue desenhar com exatidão continuam pintados pelo DOM. Isso inclui filter ou backdrop filter que não seja desfoque, backdrop filter em elipse ou path, qualquer filter ou backdrop filter na WebGPU, sombra, outline ou gradiente em path, cor que o core não resolve (`hsl()` ou nomes de cor desconhecidos), texto fora da Inter ou com trechos ou link, e imagens que não sejam PNG, JPEG, WebP ou AVIF embutidas como data URL (URLs remotas, GIF e SVG ficam no DOM).
+
+Uma imagem desenhada pela camada WASM permanece no DOM até o navegador decodificar a figura; depois, apenas a caixa continua lá para seleção e clique. Há uma diferença conhecida de empilhamento: texto e imagens do DOM ficam acima das formas desenhadas pelo WASM mesmo quando uma forma vem depois na ordem das camadas, enquanto os elementos pintados pelo WASM respeitam a ordem entre si. Screenshots e exports em HTML não mudam.
+
+A lista completa de regras está em `WASM_FALLBACK_RULES` em `packages/core/src/displayList.ts`, com um teste por regra em `packages/core/test/wasmPaintable.test.ts`:
 
 | Regra | Por quê |
 | --- | --- |
-| Não é frame, retângulo, elipse, path, imagem, sprite nem texto | Grupos, conectores e nós `shape` são DOM |
-| Texto em família que não é a Inter (ou o padrão, `sans-serif`, `system-ui`), com runs de rich text, com link ou com cor que não é sólida clássica | O renderizador tem os três pesos da Inter embutidos, um estilo por nó e nenhum sublinhado |
-| Raios de canto desiguais, ou dentro de um frame com eles | O renderizador aceita um raio só |
-| Dentro de um ancestral rotacionado | O display list gira uma caixa só em torno do próprio centro |
-| Gradiente, ou cor de preenchimento / borda / sombra que não é sólida clássica | Gradientes, `oklch()`, `color-mix()`, Display P3 |
+| Não é frame, retângulo, elipse, path, imagem, sprite nem texto | Grupos, conectores e nós `shape` ficam no DOM |
+| Texto em família fora da Inter (ou padrão, `sans-serif`, `system-ui`), com runs de rich text, com link ou com cor que não é sólida clássica | O renderizador embute três pesos da Inter, um estilo por nó e nenhum sublinhado |
+| Raios de canto desiguais, ou dentro de um frame com eles | O renderizador aceita um único raio |
+| Dentro de um ancestral rotacionado | O display list gira cada caixa apenas em torno do próprio centro |
+| Gradiente, ou cor de preenchimento, borda ou sombra que não é sólida clássica | Gradientes, `oklch()`, `color-mix()`, Display P3 |
 | Outline, filter ou backdrop filter | Só em CSS |
-| Mais de uma sombra, sombra interna, ou qualquer sombra em path | Uma sombra externa em frame, retângulo ou elipse é desenhada pelo WASM |
+| Mais de uma sombra, sombra interna ou qualquer sombra em path | O WASM desenha uma sombra externa em frames, retângulos e elipses |
 | Borda tracejada ou pontilhada | Só em CSS |
-| Posição da borda diferente de dentro (centro para paths) | O WASM traça por dentro, e paths pela linha central |
+| Posição da borda diferente de dentro (ou centro para paths) | O WASM traça formas por dentro e paths pela linha central |
 
-As posições vêm do layout do DOM, não do documento: `measureBoxes` lê a caixa fracionária exata de cada nó (`getBoundingClientRect` relativo ao mundo, dividido pelo zoom, em unidades de 1/64 px como o motor de layout), então as bordas dos ancestrais e os tamanhos fracionários do auto-layout entram na conta; nós rotacionados usam o centro e o tamanho próprio, e seus descendentes encadeiam pelos offsets. O `wasm.e2e` afirma que cada caixa fica a 0,1 px do layout do DOM num fixture com bordas internas aninhadas, preenchimento e espaçamento fracionários, rotação e um frame com clip, e o compara pixel a pixel com o DOM.
+### Medição de layout e espessura em paths
 
-A espessura da borda em paths é em unidades do viewBox em todos os renderizadores (DOM, WASM, screenshot e export): quando a caixa do path difere do `viewBox`, a borda escala junto com a geometria, então `stroke.width: 10` numa caixa 20×20 sobre um `viewBox` `0 0 100 100` vale 2 px. O renderizador WASM multiplica a espessura pelo mesmo `min(w/vw, h/vh)` aplicado aos pontos, e a checagem de sobreposição na ordem de pintura usa a espessura escalada. O `wasm.e2e` cobre caixa ≠ viewBox (bordas finas, grossas e pequenas) pixel a pixel contra o DOM; roda no CI em qualquer mudança em `crates/render`, `packages/core`, `apps/web` ou `packages/e2e`.
+O renderizador WASM lê as posições dos nós direto do layout do DOM, em vez de usar coordenadas brutas do documento. `measureBoxes` lê a caixa fracionária exata de cada nó (`getBoundingClientRect` relativo ao mundo, dividido pelo zoom, em unidades de 1/64 px como o motor de layout), incluindo bordas de ancestrais e tamanhos fracionários do auto layout. Nós rotacionados usam o centro e o próprio tamanho, com descendentes encadeando pelos offsets. O `wasm.e2e` valida que cada caixa fica a até 0,1 px do layout do DOM num fixture com bordas internas aninhadas, padding e gaps fracionários, rotação e frame com clip, e compara o resultado pixel a pixel com o DOM.
 
-**Paridade de GPU em hardware real.** O CI não tem GPU, então o `wasm.e2e` só cobre o vello_cpu, e o job "WebGPU in the browser" roda o `pnpm test:gpu` com `PAPRIKA_GPU_HEADLESS=1`: Chromium do Playwright headless com `--use-webgpu-adapter=swiftshader --enable-features=Vulkan --use-angle=vulkan`, onde o `?renderer=gpu` aceita o adaptador de software (o modo automático continua recusando). Sem essas flags o Chromium headless resolve o `device.lost` ("destroyed") assim que um canvas WebGPU é configurado, embora continue desenhando, e a camada volta para o vello_cpu; numa máquina sem driver de GPU (um runner do GitHub) o loader do Vulkan também precisa do `VK_ICD_FILENAMES` apontando para o `vk_swiftshader_icd.json` que vem junto do Chromium, e a suíte o define. Antes das cenas, uma página WebGPU simples confere que o navegador mantém um device, para um problema de ambiente não aparecer como divergência do renderizador. O SwiftShader prova o caminho WebGPU, não o driver de um fabricante. `pnpm test:gpu` (`packages/e2e/test/gpu`) é a verificação manual para uma máquina com GPU e tela: abre um Chrome com janela (`/usr/bin/google-chrome` ou `PAPRIKA_CHROMIUM`), captura cada cena em DOM, WASM · CPU e WASM · GPU, nos temas claro e escuro, no zoom de encaixe e três passos acima, e falha quando a camada não está em WebGPU ou quando a GPU difere do vello_cpu (pixels fora da faixa de cor da vizinhança 3×3 na captura da CPU, ou mais divergência do DOM do que o vello_cpu tem). Cenas: dez quadros sintéticos (`scenes.ts`: formas, traços, cantos, sombras, gradientes, opacidade, rotação, texto, imagens, conectores), todas as fixtures de `packages/e2e/fixtures` e qualquer `.paprika.json` em `PAPRIKA_GPU_EXTRA` (workspaces exportados, fora do git). Grava os PNGs, os diffs e o `report.json` em `PAPRIKA_GPU_REPORT`. Rode antes de uma release; a rodada de 2026-11-28 está em [docs/pt-BR/research/gpu-parity-2026-11-28](research/gpu-parity-2026-11-28/README.md). A saída do vello na GPU tem alfa direto, e o canvas está configurado como premultiplicado: a cópia para a superfície premultiplica (`crates/render/src/present.rs`), senão as bordas suavizadas sobre o canvas vazio saem mais claras que a própria forma.
+A espessura de borda em paths usa unidades do `viewBox` em todos os renderizadores (DOM, WASM, screenshot e export). Quando a caixa do path difere do `viewBox`, a borda escala junto com a geometria: `stroke.width: 10` numa caixa 20×20 sobre um `viewBox` `0 0 100 100` resulta em 2 px. O WASM multiplica a espessura pelo mesmo fator `min(w/vw, h/vh)` aplicado aos pontos, e a checagem de sobreposição na ordem de pintura usa a espessura escalada. O `wasm.e2e` cobre caixa ≠ `viewBox` (bordas finas, grossas e pequenas) pixel a pixel contra o DOM e roda no CI em qualquer mudança em `crates/render`, `packages/core`, `apps/web` ou `packages/e2e`.
 
-O renderizador WASM é compilado pelo `pnpm build` quando o Rust está instalado (`rustup target add wasm32-unknown-unknown` e `cargo install wasm-bindgen-cli --version 0.2.130`); sem ele o build mostra um aviso e o botão fica desabilitado. `PAPRIKA_REQUIRE_WASM=1` transforma o aviso em erro.
+### Paridade de GPU em hardware real
 
-`shadow` é um objeto ou uma lista de até 8 `{x, y, blur, spread, color, inner?}`. `inner` pinta `inset` na caixa. Path e shape mantêm sombras externas como `drop-shadow()` e pintam a sombra interna como caixa inset, porque o `drop-shadow` do CSS não tem inset; nesses o export SVG avisa e omite a camada interna e o spread. Em frames, retângulos, elipses e imagens os exports SVG e de imagem desenham todas as sombras, inclusive internas e com spread. `outline` é `{color, width, style?, offset?}`. Quando o traço já usa o outline do CSS (centro ou fora), o campo outline vira um anel sólido no `box-shadow` para os dois aparecerem. `filter` e `backdropFilter` são `{blur?, saturate?, grayscale?, brightness?, sepia?, invert?, hueRotate?}`; um objeto vazio é recusado. A seção Efeitos do inspector edita os quatro.
+Como o CI não tem GPU física, o `wasm.e2e` cobre o `vello_cpu`, e o job `"WebGPU in the browser"` roda `pnpm test:gpu` com `PAPRIKA_GPU_HEADLESS=1`. Esse modo abre o Chromium do Playwright em headless com `--use-webgpu-adapter=swiftshader --enable-features=Vulkan --use-angle=vulkan`, onde `?renderer=gpu` aceita o adaptador de software (o modo automático continua recusando).
+
+Sem essas flags, o Chromium headless dispara `device.lost` (`"destroyed"`) assim que um canvas WebGPU é configurado, embora siga desenhando, o que faz a camada voltar para o `vello_cpu`. Em máquinas sem driver de GPU (como runners do GitHub), o loader do Vulkan também precisa de `VK_ICD_FILENAMES` apontando para o `vk_swiftshader_icd.json` que vem ao lado do Chromium, variável configurada pela própria suíte. Antes das cenas, uma página WebGPU simples verifica se o navegador mantém um device válido, evitando que falhas de ambiente apareçam como divergência do renderizador. O SwiftShader valida o caminho WebGPU, embora não teste drivers de fabricantes.
+
+Para verificar em hardware real antes de uma release, rode `pnpm test:gpu` (`packages/e2e/test/gpu`) numa máquina com GPU e tela:
+
+- Abre um Chrome com janela (`/usr/bin/google-chrome` ou `PAPRIKA_CHROMIUM`).
+- Captura cada cena em DOM, WASM · CPU e WASM · GPU, nos temas claro e escuro, no zoom de encaixe e três passos acima.
+- Falha se a camada não estiver em WebGPU, se pixels da GPU saírem da faixa de cor da vizinhança 3×3 na captura da CPU ou se a GPU divergir mais do DOM do que o `vello_cpu`.
+- Cobre 10 quadros sintéticos (`scenes.ts`: formas, traços, cantos, sombras, gradientes, opacidade, rotação, texto, imagens, conectores), todas as fixtures de `packages/e2e/fixtures` e qualquer `.paprika.json` em `PAPRIKA_GPU_EXTRA` (workspaces exportados, fora do git).
+- Grava PNGs, diffs e `report.json` em `PAPRIKA_GPU_REPORT`.
+
+A rodada de 2026-11-28 está em [docs/pt-BR/research/gpu-parity-2026-11-28](research/gpu-parity-2026-11-28/README.md). A saída do vello na GPU tem alfa direto, enquanto o canvas espera alfa premultiplicado; a cópia para a superfície faz a premultiplicação em `crates/render/src/present.rs` para que bordas suavizadas sobre o canvas vazio não saiam mais claras que a forma.
+
+### Compilando o renderizador WASM
+
+O `pnpm build` compila o renderizador WASM quando o Rust está instalado (`rustup target add wasm32-unknown-unknown` e `cargo install wasm-bindgen-cli --version 0.2.130`). Sem ele, o build exibe um aviso e o botão fica desabilitado. Definir `PAPRIKA_REQUIRE_WASM=1` transforma o aviso em erro.
+
+### Sombras, outlines e filtros
+
+A seção **Efeitos** do inspetor edita quatro campos visuais:
+
+- `shadow`: um objeto ou uma lista de até 8 itens `{x, y, blur, spread, color, inner?}`. `inner` pinta `inset` na caixa. Paths e shapes mantêm sombras externas como `drop-shadow()` e pintam sombras internas como caixa inset porque o `drop-shadow` do CSS não tem modo inset; nesses nós, o export SVG avisa e omite a camada interna e o spread. Em frames, retângulos, elipses e imagens, os exports SVG e de imagem desenham todas as sombras, incluindo internas e spread.
+- `outline`: `{color, width, style?, offset?}`. Quando o traço (centro ou fora) já usa o `outline` do CSS, esse campo vira um anel sólido no `box-shadow` para ambos ficarem visíveis.
+- `filter` e `backdropFilter`: `{blur?, saturate?, grayscale?, brightness?, sepia?, invert?, hueRotate?}`. Objetos vazios são recusados.

@@ -2,9 +2,7 @@
 
 # Team sync (peer to peer)
 
-Each person runs their own Paprika with their own agents; the instances of a team find each other over
-[Iroh](https://www.iroh.computer/) and converge on the same workspaces through a [Loro](https://loro.dev) CRDT.
-There is no central server. Why it is built this way: [ADR 0004](adr/0004-p2p-team-sync.md).
+Each person runs their own Paprika instance with their own agents. Team instances find each other over [Iroh](https://www.iroh.computer/) and converge on shared workspaces through a [Loro](https://loro.dev) CRDT, without a central server. For the design rationale, see [ADR 0004](adr/0004-p2p-team-sync.md).
 
 ```
  person A's machine                                   person B's machine
@@ -20,6 +18,8 @@ There is no central server. Why it is built this way: [ADR 0004](adr/0004-p2p-te
 
 ## Running it
 
+Build the `paprika-sync` sidecar, place it beside the `paprika` binary (or point `PAPRIKA_SYNC` to it), and start the server with `--team`:
+
 ```bash
 cargo build --release --manifest-path crates/sync/Cargo.toml
 cp crates/sync/target/release/paprika-sync server/bin/      # next to paprika, or set PAPRIKA_SYNC
@@ -28,61 +28,215 @@ server/bin/paprika serve --team --team-name Ana
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--team` | off | Start the sidecar and join the team mode. Without it (or without the binary) the server is local only. |
-| `--team-dir` | `<db>.team/` | Key (`key`, mode 0600; with `serve --login` the key lives in the keystore instead, see below), team file, invites and the operation log. |
-| `--team-name` | `$USER` | How the other members see you. |
-| `--team-no-relay` | off | No public relays or DNS address lookup: loopback/LAN only (tests). |
-| `--team-bind` | any | UDP address of the Iroh endpoint, for example `127.0.0.1:0`. |
+| `--team` | off | Starts the sidecar and enables team mode. Without this flag (or without the binary), the server runs locally only. |
+| `--team-dir` | `<db>.team/` | Directory for the member key (`key`, mode `0600`; stored in the keystore when running `serve --login`), team file, invites, and operation logs. |
+| `--team-name` | `$USER` | Display name shown to other members. |
+| `--team-no-relay` | off | Disables public relays and DNS address lookup; restricts connections to loopback and LAN (used in tests). |
+| `--team-bind` | any | UDP address for the Iroh endpoint, for example `127.0.0.1:0`. |
 
-The Docker image ships `paprika-sync` next to `paprika`; with Compose, add `compose.team.yaml` ([docker.md](docker.md#team-mode)).
+The Docker image already ships `paprika-sync` next to `paprika`. With Docker Compose, include `compose.team.yaml` (see [docker.md](docker.md#team-mode)).
 
-## Layers
+## On the canvas
+
+When the server runs with `--team`, the top bar displays a status chip showing the worst connection state across peers (`only this device`, `connecting`, `N online · synced`, `via relay`, `offline`, or `key rejected`). The right panel adds a **Team** tab beside the Inspector (`apps/web/src/editor/regions/team.tsx`).
+
+### Creating, joining, and sharing
+
+- Before joining a team, the **Team** tab lets you create a new team or join an existing one with a link.
+- Clicking **Join** lets you paste an invite link and inspect a preview (team name, fingerprint, and your local key) before accepting. Expired or already-used links display explicit errors.
+- Once in a team, the tab shows the overall connection and sync status, a button to share the open workspace, and each member's network path (direct with RTT, via relay, or offline).
+- Agents running on each member's instance appear under that member's row, and remote agents render live cursors on the canvas labeled `name @ person`.
+
+### Invites, roles, and keys
+
+- Open **Invite** (admins only) to generate a single-use link and QR code, pick the role the new member joins with, set an expiry (`15 min`, `1 h`, `24 h`, or `7 days`) with a live countdown, read the team fingerprint aloud to verify out of band, or revoke active links.
+- Admins use the **…** menu on a member's row to change their role (reducing permissions asks for confirmation), hand the founding role over to another admin (founder only), or click **Remove from the team**.
+- Your own row includes the **Your agents can** selector to cap your local agents' permissions. If you are not the founder, your row also includes **Leave the team**, which signs your own removal.
+- **Team keys** lists every member's key, who added them, the agents each member runs, removed members, and rejected operations. It provides **Generate new key** on your own row and **Remove** on other rows (founder only), each behind a confirmation dialog.
+- A removed instance displays a notice and stops offering invites.
+
+## Roles and permissions
+
+Every member holds one of four roles ([ADR 0018](adr/0018-team-roles.md)): `admin`, `editor`, `commenter`, or `viewer`. Every peer checks the sender's role when accepting an envelope, so permissions are enforced at the protocol level across the team.
+
+| Role | Writes canvas document | Writes `<doc>/pins` | Invites, removes, changes roles |
+| --- | --- | --- | --- |
+| `admin` | yes | yes | yes |
+| `editor` | yes | yes | no |
+| `commenter` | no | yes | no |
+| `viewer` | no | no | no |
+
+### Enforcement and document splits
+
+The local Go server rejects disallowed writes before they reach the sidecar. A viewer's instance blocks every write to a shared workspace, and a commenter's instance blocks every write except comments. HTTP endpoints (`/api/ops`, workspace rename, and pin routes) respond with `403`, while MCP and WebSocket return an error naming the current role and directing the user to ask an admin. Unshared local workspaces stay writable. Even with this early local check, verification on receiving peers remains the authoritative rule.
+
+Publishing a version of a shared library (`publish_library`, `POST /api/libraries/<id>/publish`) runs the same write check as a canvas edit: viewers and commenters receive HTTP `403`, and agents are checked against their cap. A dry run (`dryRun`) performs a read only (`PAP-A-149`).
+
+Pins are stored in a separate Loro document so commenters can write comments without write access to the canvas:
+
+- The sidecar splits each incoming change set, routing `pin` and `reply` operations to `<doc>/pins` (log file `<doc>.pins.log`) and all other changes to the canvas document.
+- A deleted pin or reply is written as `{"$deleted": true}` so the deletion wins over older values.
+- The `state` and `remote` payloads overlay `<doc>/pins` onto the canvas document so the Go server still works with one combined state.
+- Pins written before this split remain in the canvas document and stay visible until edited; any new edit lands in `<doc>/pins`, with no separate migration commit.
+- `docs`, `status`, and `share` never list or accept a `/pins` document id.
+
+The canvas document accepts envelopes from `editor` and `admin` members, while `<doc>/pins` also accepts `commenter` members. A peer drops any disallowed envelope and counts it under `rejected` with the reason `may not write <doc>`.
+
+### Role records in the team file
+
+```json
+"members":    [{"key": "<key>", "name": "Bruno", "addedBy": "<admin key>", "at": 1795300000, "role": "commenter", "sig": "<hex>"}],
+"roles":      [{"key": "<key>", "role": "viewer", "by": "<admin key>", "at": 1795300700, "upto": {"<doc>": {"<author>": 12}}, "sig": "<hex>"}],
+"handovers":  [{"from": "<founder key>", "to": "<admin key>", "at": 1795300800, "sig": "<hex>"}],
+"rolesSince": {"by": "<founder key>", "at": 1795300100, "sig": "<hex>"}
+```
+
+- Only an admin can create invites, and each invite carries a role (`editor` by default, never `admin`). A member entry containing `role` is signed over `paprika-member/2` (all `/1` fields plus the role) and counts only if the signer was an admin at `at`.
+- The founder signs `rolesSince` the first time a build with role support opens the team. Roleless member entries created before `rolesSince` remain valid so existing teams keep their members; any entry after it must be signed by an admin.
+- Admins sign role changes over `paprika-role/1`. A member's effective role is their latest valid change, falling back to their invite role, or `editor` for older entries. The founder is always `admin`.
+- Demoting a member includes an `upto` cut taken from the signer's log, matching how removals work: envelopes up to the cut are checked under the old role, and later envelopes under the new role. Promoting a member needs no cut.
+- The founder can transfer the founder chain to another admin by signing a handover over `paprika-handover/1`. The former founder remains an `admin` and can then leave the team.
+- Peers replay authority (founder chain, admins, removals, rotations, and handovers) in `at` order so each action counts only if its signer held the required permission at that point. Every new signature picks an `at` strictly later than all existing timestamps in the team file, preventing an action after a promotion from being ordered before it under clock skew.
+
+## Team file, invites, and keys
+
+### Team file
+
+```json
+{"id": "<16-byte hex>", "name": "Estúdio Norte", "founder": "<key>", "nonce": "<hex>",
+ "members": [{"key": "<key>", "name": "Ana", "addedBy": "<key>", "at": 1795300000, "sig": "<hex>"}]}
+```
+
+The team `id` is the first 16 bytes of the SHA-256 hash of `paprika-team/1`, the founder key, and `nonce`, which prevents another founder from claiming the same id.
+
+A member entry is valid when `addedBy` is the founder or another valid member and `sig` verifies over `paprika-member/1`, team id, `key`, `name`, `addedBy`, and `at`. Merging two team files takes the union of their valid entries.
+
+### Invites
+
+An invite link uses this format:
+
+```
+paprika://join/<team id>?n=<team name>&a=<inviter address, base64url JSON>&s=<secret>&e=<expiry, unix seconds>
+```
+
+The inviter stores only the SHA-256 hash of the secret, its expiry timestamp, and whether it has been used.
+
+To join, the invitee dials the inviter on ALPN `paprika/join/1` and sends `{team, secret, name, app, format}`. The inviter verifies the secret, expiry, single-use status, and format compatibility, then signs the new member entry and replies with the team file, the other members' addresses, and its own `app` and `format`. The joiner verifies the inviter's versions before saving the team file.
+
+### Removing a member
+
+The team file stores `removals` and `rotations` (omitted from the JSON while empty so older files still load cleanly):
+
+```json
+"removals":  [{"key": "<key>", "by": "<founder key>", "at": 1795300500, "upto": {"<doc>": {"<author>": 12}}, "sig": "<hex>"}],
+"rotations": [{"old": "<key>", "new": "<key>", "at": 1795300600, "upto": {…}, "sigOld": "<hex>", "sigNew": "<hex>"}]
+```
+
+The founder chain starts at the original founder key and follows each key it rotated or handed over to. Any admin can remove members, while the current founder cannot be removed and cannot leave until handing over the founding role.
+
+An admin (or a member leaving voluntarily) signs a removal over `paprika-remove/1`, team id, `key`, `by`, `at`, and the canonical JSON of `upto`, ending that key's membership. Member entries remain valid only if their signer had not left before the entry's `at`. Like member entries, removals and rotations merge by taking the union of entries with valid signatures.
+
+The `upto` field records the cut point: for each workspace and author key (both the member's key and their agents' keys), it stores the highest sequence number still accepted from the departing key. Because it comes from the signer's own log, newcomers can still replay earlier history while rejecting any later envelopes (`rejected`). Envelopes created by the removed member that the founder had not yet received are lost for any peers that did not already have them.
+
+When a removed instance receives the updated team file, it closes its peer connections and reports `team.member: false` in its status. Its local changes stay on that device, and other peers close their connections to the removed key.
+
+### Rotating a key
+
+A key rotation is signed by both the old key and the new key over `paprika-rotate/1` (with the same team, key, `at`, and `upto` fields). The new key inherits the old key's name and rights, and the old key is retired. Only the first rotation for a given old key is valid, and a rotation signed after the key was removed is ignored.
+
+Rotation follows this sequence:
+
+1. The sidecar checks that at least one other team member is online (unless it is a team of one); otherwise it refuses to rotate because the new key would reach no one.
+2. It writes the new key to `key.next`, saves the updated team file, revokes all active invites (whose links still embed the old address), pushes the team file to connected peers, and returns.
+3. The Go server restarts the sidecar. On startup, the sidecar adopts `key.next` only if the team file contains the matching rotation. Known peer addresses stay in `addrs.json` for initial dials after restart.
+
+### Key storage with `serve --login`
+
+When running with `serve --login` (`PAP-A-182`), the sidecar starts only after the owner unlocks the instance. Instead of reading a key file from disk, it receives the member key over stdin (`--key-stdin`, first line `{"key": "<hex>", "next": "<hex>"}`) from the keystore entry named `iroh`.
+
+- A fresh instance never writes a `key` file on disk. An existing instance copies its `key` (and `key.next`) into the keystore on first unlock, leaving the old file in place until the migration in `PAP-A-187`.
+- During key rotation, the sidecar returns the new secret only to the Go server as `nextSecret` (stripped from the HTTP response), and Go stores it under `iroh.next`. On the next start, Go passes both keys; the sidecar adopts `next` only if the team file contains that rotation and reports `adopted` in its `ready` event so Go can promote or discard `iroh.next`.
+- Locking the instance later does not stop a sidecar that is already running.
+
+### Encrypted team folder
+
+When the database is encrypted (`PAP-A-186`, part 2), the stdin key line also includes `"data": "<hex>"`, a random key stored in the keystore as `team.data`.
+
+The sidecar seals every line of `docs/*.log`, `team.json`, and `invites.json` using XChaCha20-Poly1305 (`paprika-sealed/1:` followed by the base64-encoded nonce and ciphertext, with the file name as associated data). Plaintext lines and files written before encryption remain readable and are sealed on their next write. A sealed folder refuses to start without the `team.data` key or with a different key.
+
+`addrs.json`, the agent cap, and legacy `key` files stay unsealed (they hold peer addresses, a role name, and files slated for removal in `PAP-A-187`).
+
+## Architecture
 
 | Layer | Where | What it does |
 | --- | --- | --- |
-| Transport | `crates/sync/src/node.rs`, `proto.rs` | One Iroh endpoint per instance (its key is the member key). One QUIC connection per peer, one bidirectional stream of length-prefixed JSON frames on ALPN `paprika/sync/1`. Connections from keys outside the team are closed before anything is read. |
-| CRDT | `crates/sync/src/crdt.rs` | One Loro document per shared workspace: a `LoroTree` for the nodes (fields in each tree node's metadata, one last-writer-wins key per field) and maps for the name, tokens, modes, pins and pin replies. Pins are not canvas nodes. |
-| Security | `crates/sync/src/team.rs`, `envelope.rs`, `keys.rs` | Team file (allowlist), signed envelopes, agent delegation, invites. |
-| Go bridge | `server/internal/team` | Starts and supervises the sidecar, turns local commits into change sets and remote states into `applyOps` transactions, serves `/api/team/*` and pushes `{type: "team"}` on `/ws`. |
+| Transport | `crates/sync/src/node.rs`, `proto.rs` | Runs one Iroh endpoint per instance (whose key is the member key). Opens one QUIC connection per peer with one bidirectional stream of length-prefixed JSON frames on ALPN `paprika/sync/1`. Closes connections from keys outside the team before reading any data. |
+| CRDT | `crates/sync/src/crdt.rs` | Maintains one Loro document per shared workspace: a `LoroTree` for canvas nodes (fields stored in each tree node's metadata with one last-writer-wins key per field) and maps for the name, tokens, modes, pins, and pin replies. Pins are kept outside the canvas node tree. |
+| Security | `crates/sync/src/team.rs`, `envelope.rs`, `keys.rs` | Manages the team allowlist file, signed envelopes, agent delegation certificates, and invites. |
+| Go bridge | `server/internal/team` | Starts and supervises the sidecar, translates local commits into change sets and remote states into `applyOps` transactions, serves `/api/team/*`, and broadcasts `{type: "team"}` over `/ws`. |
+
+## HTTP and WebSocket
+
+| Route | Description |
+| --- | --- |
+| `GET /api/team` | Returns the current sidecar status. |
+| `GET /api/team/addr` | Returns this instance's Iroh address. |
+| `POST /api/team/peers` `{addr}` | Allows and dials a peer by address. |
+| `POST /api/team` `{name}` | Creates a new team. |
+| `POST /api/team/invites` `{ttlSecs, role?}` | Creates an invite link (admins only). `role` accepts `editor` (default), `commenter`, or `viewer`. |
+| `DELETE /api/team/invites` | Revokes all active invites. |
+| `POST /api/team/invites/inspect` `{link}` | Previews an invite link (team, inviter, fingerprint, expiry). |
+| `POST /api/team/join` `{link}` | Joins a team using an invite link. |
+| `POST /api/team/share` `{doc}` | Shares a workspace with the team. |
+| `DELETE /api/team/members/{key}` | Removes a member (admins only; the founder cannot be removed). |
+| `PUT /api/team/members/{key}/role` `{role}` | Changes a member's role (admins only). |
+| `POST /api/team/handover` `{key}` | Hands the founder role to an admin (founder only). |
+| `PUT /api/team/agents/cap` `{role}` | Caps this instance's agents at `editor`, `commenter`, or `viewer`; an empty `role` lifts the cap. Reported by `GET /api/team` as `team.agentCap`. |
+| `POST /api/team/leave` | Leaves the team. The founder must hand over first. |
+| `POST /api/team/rotate` | Rotates this instance's key and restarts the sidecar. |
+
+Whenever team status changes, `/ws` pushes `{type: "team", status}`. Remote agents arrive as standard `{type: "presence"}` messages whose `agent` starts with `peer:` and whose `actor` ends with ` @ <person>`, so the canvas renders their cursors the same way as local agents.
 
 ## Sidecar protocol (stdio)
 
-The Go server writes one JSON object per line to the sidecar's stdin and reads one per line from its
-stdout. Commands carry an `id`; the sidecar answers each with `{"t": "reply", "id", "ok", "result" | "error"}`.
-Everything else on stdout is an event. The sidecar exits when its stdin closes.
+The Go server writes one JSON object per line to the sidecar's stdin and reads one JSON object per line from stdout. Commands include an `id`, and the sidecar replies with `{"t": "reply", "id", "ok", "result" | "error"}`. Every other stdout message is an asynchronous event. Closing stdin causes the sidecar to exit.
+
+### Commands
 
 | Command `t` | Fields | Result |
 | --- | --- | --- |
 | `status` | | `{id, name, fingerprint, app, format, team, peers: [{id, name, state: direct\|relay\|connecting\|offline, rttMs, app, format, presence}], docs, rejected}` |
-| `addr` | | This endpoint's address (id plus direct addresses and relay URL). |
-| `peer.add` | `addr` | Allows and dials a peer by address (before teams; kept for tests and LAN setups). |
-| `presence` | `data` | Sends a local agent's presence to every connected peer. |
+| `addr` | | This endpoint's address (id, direct addresses, and relay URL). |
+| `peer.add` | `addr` | Allows and dials a peer by address (predates teams; retained for tests and LAN setups). |
+| `presence` | `data` | Sends a local agent's presence to all connected peers. |
 | `team.create` | `name` | Creates a team with this instance as founder. |
-| `invite.create` | `ttlSecs` | `{link, expiresAt}`: a single-use invite. |
-| `invite.revoke` | | Revokes every active invite. |
-| `invite.inspect` | `link` | `{team, name, inviter, inviterFingerprint, fingerprint, expiresAt, expired}`: what a link says, before joining. |
-| `join` | `link` | Joins the team behind the invite; the shared workspaces then arrive as `remote` events. |
-| `share` | `doc`, `state`, `author` | Starts sharing a workspace: its current state becomes the first envelope. |
-| `local` | `doc`, `author`, `changes` | One committed local transaction as a change set (below). |
-| `member.remove` | `key` | Founder only: signs a removal of that member (see below) and spreads it. `{removed}` |
-| `member.leave` | | This member signs their own removal and spreads it. `{left}`. The founder cannot leave. |
-| `key.rotate` | | Replaces this instance's key (below). `{old, new, fingerprint, restart: true}`: the Go server restarts the sidecar. |
+| `invite.create` | `ttlSecs` | `{link, expiresAt}` for a single-use invite. |
+| `invite.revoke` | | Revokes all active invites. |
+| `invite.inspect` | `link` | `{team, name, inviter, inviterFingerprint, fingerprint, expiresAt, expired}` previewing a link before joining. |
+| `join` | `link` | Joins the team behind the invite; shared workspaces then arrive as `remote` events. |
+| `share` | `doc`, `state`, `author` | Starts sharing a workspace, turning its current state into the first envelope. |
+| `local` | `doc`, `author`, `changes` | Sends one committed local transaction as a change set. |
+| `member.remove` | `key` | Admins only (the founder cannot be removed): signs a removal of that member and broadcasts it. Returns `{removed}`. |
+| `member.leave` | | Signs this member's own removal and broadcasts it. Returns `{left}`. The founder cannot leave. |
+| `key.rotate` | | Replaces this instance's key. Returns `{old, new, fingerprint, restart: true}`, prompting the Go server to restart the sidecar. |
+
+### Events
 
 | Event `t` | Fields |
 | --- | --- |
 | `ready` | `id` (public key), `addr` |
-| `status` | `status` (same shape as the command), sent when it changes |
+| `status` | `status` (same shape as the `status` command), emitted on change |
 | `peer` | `peer`, `state: connected\|disconnected` |
 | `presence` | `peer`, `name`, `data` |
-| `remote` | `doc`, `state` (materialized workspace, below), `authors` |
-| `rejected` | `peer`, `reason` (not a member, bad signature, invite used/expired/revoked, incompatible document format…) |
-| `log` | `level`, `msg` (e.g. warn when peer app versions differ but format matches) |
-| `joined` | `peer`, `name`: someone joined with an invite from this instance |
-| `removed` | `peer`: this instance removed that member |
+| `remote` | `doc`, `state` (materialized workspace), `authors` |
+| `rejected` | `peer`, `reason` (not a member, bad signature, invite used/expired/revoked, incompatible document format, etc.) |
+| `log` | `level`, `msg` (for example, a warning when peer app versions differ while the format matches) |
+| `joined` | `peer`, `name` when someone joins using an invite from this instance |
+| `removed` | `peer` when this instance removes a member |
 
 ### Change set (`local`)
 
-Go diffs the document before and after a commit and sends, in order (moves come before deletes, so a node moved out of a deleted frame survives on every peer):
+After each committed transaction, the Go server diffs the document before and after the commit and emits operations in order. Moves precede deletes so a node moved out of a deleted frame survives on every peer:
 
 ```json
 [
@@ -96,50 +250,64 @@ Go diffs the document before and after a commit and sends, in order (moves come 
 ]
 ```
 
-`null` removes a field or token. `order` is sent for every container whose (non-derived) children changed;
-the sidecar moves tree nodes until the order matches. Derived data never travels: instance copies, a
-connector's `x`/`y`/`width`/`height`/`d` and a group's `width`/`height`.
+Setting a field or token to `null` removes it. The server sends `order` for every container whose non-derived children changed, and the sidecar moves tree nodes until the order matches. Derived data never crosses the wire: instance copies, a connector's `x`/`y`/`width`/`height`/`d`, and a group's `width`/`height` are excluded.
 
-Pins travel in the same change set, not as nodes: `{"k":"pin","id","value"}` (the pin header; `null` removes it) and `{"k":"reply","id","value"}` (one message). Each reply is its own key, so two peers can add one at the same time. The pin header is last-writer-wins. The Go server writes them into the pins table; it does not call `applyOps`.
+#### Pins and replies
 
-What a document is travels as `{"k":"meta","key","value"}` in the canvas document, so only editors and admins write it. The keys are `kind` (`workspace` or `library`, sent with `share`; the sidecar refuses a local change that sets another kind once one is set) and `description` (a library's). A document shared before the kind travelled gets it on the sharer's next reconcile. Go adopts it with `Store.AdoptSyncMeta`: a document the team shares as a library becomes one on every peer and is listed under Libraries, and a library never turns back into a workspace (ADR 0007, PAP-A-149). Older sidecars import the `meta` map and ignore it.
+Pins travel in the same change set through two dedicated entry kinds: `{"k":"pin","id","value"}` for the pin header (`null` removes it) and `{"k":"reply","id","value"}` for a single message.
 
-Published versions of a shared library travel as `{"k":"version","key","value"}` in a document of their own, `<doc>/versions` (log file `<doc>.versions.log`), which takes envelopes from editors and admins only. The key is `<fingerprint>@<createdAt>`; the value is the `library_versions` row with its snapshot (`version`, `notes`, `summary`, `snapshot`, `fingerprint`, `actor`, `createdAt`), and a version cannot be removed. `state` and `remote` add a `versions` map. Go sends a version after each publish (`Store.OnLibraryPublish`) and on `share`, and adopts the team's with `Store.AdoptLibraryVersions`: a missing version is added under its number with its components and search entries. Two versions published offline with the same number are ordered by `createdAt`, then key: the earlier keeps the number, the other moves to the next free one on the peer that published it (its workspaces' loads follow) and is sent again, so every peer ends with the same numbers.
+Each reply uses its own key so two peers can add replies concurrently, while the pin header is last-writer-wins. The Go server writes incoming pins and replies directly to the pins table without calling `applyOps`.
+
+#### Document metadata
+
+Document metadata travels as `{"k":"meta","key","value"}` inside the canvas document, so only editors and admins can write it. Supported keys are `kind` (`workspace` or `library`, sent on `share`; once set, the sidecar rejects any local change that alters `kind`) and `description` (used for libraries).
+
+Documents shared before `kind` was synced receive it on the sharer's next reconcile. Go applies metadata through `Store.AdoptSyncMeta`: a document shared as a library becomes a library on every peer, appears under Libraries, and never converts back to a workspace (ADR 0007, `PAP-A-149`). Older sidecars import the `meta` map and ignore it.
+
+#### Shared library versions
+
+Published versions of a shared library travel as `{"k":"version","key","value"}` in a dedicated document `<doc>/versions` (log file `<doc>.versions.log`), which accepts envelopes only from editors and admins.
+
+The entry key is `<fingerprint>@<createdAt>` and the value is the `library_versions` row with its snapshot (`version`, `notes`, `summary`, `snapshot`, `fingerprint`, `actor`, `createdAt`). Versions cannot be removed, and `state` and `remote` include a `versions` map.
+
+The Go server emits a version after each publish (`Store.OnLibraryPublish`) and on `share`, and adopts remote versions via `Store.AdoptLibraryVersions`, inserting missing versions under their version numbers along with their components and search entries. If two peers publish versions offline with the same version number, they are ordered by `createdAt` and then by key: the earlier version keeps the number, while the later one moves to the next free number on its publishing peer (updating that peer's workspace loads) and is re-sent so every peer converges on the same numbering.
 
 ### Materialized state (`remote`)
 
-`{name, meta, rootIds, nodes: {id: {…fields, parentId, children?}}, tokens, modes}`: what the Loro document holds,
-in tree order. Go turns the difference with its document into ops and applies them in one transaction outside
-the local undo stack: nodes whose parent changed move first, then gone nodes are deleted, a walk in tree order
-creates the missing ones and puts the rest in place, then field updates, `set_tokens` and `rename_document`
-(`server/internal/team/diff.go`). The transaction is recorded with actor `peer:<who>` and kind `remote`.
-A workspace the instance does not have yet is created.
+A `remote` event delivers `{name, meta, rootIds, nodes: {id: {…fields, parentId, children?}}, tokens, modes}` representing the Loro document in tree order.
+
+The Go server diffs this state against its local document and applies the resulting operations in a single transaction outside the local undo stack (`server/internal/team/diff.go`):
+
+1. Move nodes whose parent changed.
+2. Delete removed nodes.
+3. Walk in tree order to create missing nodes and position the rest.
+4. Apply field updates, `set_tokens`, and `rename_document`.
+
+Go records the transaction with actor `peer:<who>` and kind `remote`. If the workspace does not exist locally yet, Go creates it.
 
 ## Peer protocol
 
-ALPN `paprika/sync/1`, one bidirectional stream, frames of `u32` big-endian length + JSON (64 MiB max).
+Peers communicate over ALPN `paprika/sync/1` using one bidirectional QUIC stream carrying frames of a `u32` big-endian length prefix followed by JSON (up to 64 MiB per frame). If both peers dial each other simultaneously, they keep the connection initiated by the smaller endpoint id.
 
-| Message `t` | Fields | When |
+| Message `t` | Fields | When sent |
 | --- | --- | --- |
-| `hello` | `name`, `addr`, `peers` (addresses of other members), `team`, `have` (`{doc: {author: seq}}`), `app` (paprika-sync semver), `format` (document format, e.g. `paprika/1`), `teamFormat` (`paprika-team/2`) | First frame on each side. |
-| `envs` | `envs: [envelope]` | Envelopes the other side lacks (after `hello`), then each new one live. Receivers forward new envelopes to their other peers. |
-| `team` | `team` | The team file changed (a member joined). |
-| `presence` | `data` | Ephemeral; never stored. |
-
-When both sides dial at once, the connection dialed by the smaller endpoint id is kept.
+| `hello` | `name`, `addr`, `peers` (addresses of other members), `team`, `have` (`{doc: {author: seq}}`), `app` (`paprika-sync` semver), `format` (document format, e.g. `paprika/1`), `teamFormat` (`paprika-team/2`) | First frame from each side. |
+| `envs` | `envs: [envelope]` | Envelopes the peer lacks (right after `hello`), then each new envelope live. Receivers forward new envelopes to their other peers. |
+| `team` | `team` | Whenever the team file changes (for example, after a member joins). |
+| `presence` | `data` | Ephemeral; never persisted. |
 
 ### Version compatibility
 
-ALPNs stay versioned as today (`paprika/sync/1`, `paprika/join/1`). On every sync `hello` and every join request/reply, peers also exchange **app** (`crates/sync` package version) and **format** (the document format string, same as `packages/core` `FORMAT` / `paprika/1`):
+ALPN identifiers stay versioned (`paprika/sync/1` and `paprika/join/1`). In every sync `hello` and join request or reply, peers also exchange `app` (the `crates/sync` package version), `format` (the document format string matching `packages/core` `FORMAT`, e.g. `paprika/1`), and `teamFormat` (`paprika-team/2`):
 
 | Case | Behaviour |
 | --- | --- |
-| Same `format`, same `app` | Sync / join as usual. |
-| Same `format`, different `app` | Sync / join continues; both sides emit a warn log naming who, both app versions, and that the format matches. |
-| Different `teamFormat`, or none (a build without team roles) | Refused the same way, with `incompatible team format`: every member must understand the roles before they are enforced. |
-| Different `format`, or peer omitted `format` | Sync / join is refused. Both sides get an actionable error (who, local vs peer format and app, how to update: same build / Docker image, then reconnect). The sync connection is closed with application error code `3`. |
+| Same `format`, same `app` | Sync and join proceed normally. |
+| Same `format`, different `app` | Sync and join proceed; both sides emit a warning log naming the peer, both app versions, and that the format matches. |
+| Different `teamFormat`, or none (a build without team roles) | Refused with `incompatible team format`, because every member must understand roles before they are enforced. |
+| Different `format`, or peer omitted `format` | Sync and join are refused. Both sides receive an actionable error (peer identity, local vs peer format and app version, and instructions to update to the same build or Docker image and reconnect). The sync connection closes with application error code `3`. |
 
-`GET /api/team` (and the `{type: "team", status}` WebSocket payload) expose local `app` / `format` on the status object and each peer's last known `app` / `format` on every entry in `peers`.
+`GET /api/team` and the `{type: "team", status}` WebSocket payload expose local `app` and `format` on the status object and each peer's last known `app` and `format` inside `peers`.
 
 ### Envelope
 
@@ -148,173 +316,22 @@ ALPNs stay versioned as today (`paprika/sync/1`, `paprika/join/1`). On every syn
  "blob": "<base64 Loro update>", "sig": "<hex ed25519>"}
 ```
 
-- `sig` covers `paprika-env/1`, `doc`, `author`, `seq` and the SHA-256 of `blob`.
-- The Loro peer id of every change in `blob` is derived from `author` (first 8 bytes); the receiver checks it
-  with `decode_import_blob_meta` before importing, so nobody can sign changes made under another peer id.
-- `cert` is present when the author is an agent: `{member, agent, name, cap?, sig}`, signed by the member that
-  runs it. An agent's key is derived from its member's key and its MCP client name. `cap` (`editor`, `commenter`
-  or `viewer`) is the member's limit for its agents, set with `agents.cap` / `PUT /api/team/agents/cap`; a
-  certificate with `cap` is signed over `paprika-cert/2` (the `/1` fields plus the cap). Every peer refuses an
-  agent's envelope that its cap does not allow, on top of the member's own role, and the member's own server
-  refuses the write first with the same `403` as a role. With `serve --login`, an agent that connects with its own
-  token (PAP-A-183) is named after the token and signs with the token's scope as `cap`, which replaces the
-  instance cap for that agent; the local command carries it as `scope`. It never goes above the member's role.
-- An envelope is accepted when its author is a member, or an agent with a valid certificate from a member.
-  Otherwise it is dropped and counted in `status.rejected`.
+- `sig` covers `paprika-env/1`, `doc`, `author`, `seq`, and the SHA-256 hash of `blob`.
+- Every change inside `blob` uses a Loro peer id derived from the first 8 bytes of `author`. The receiver verifies this with `decode_import_blob_meta` before importing so nobody can sign changes authored under another peer id.
+- A peer accepts an envelope only if `author` is a current member or an agent holding a valid certificate from a member. Otherwise the peer drops it and increments `status.rejected`.
 
-## Team file and invites
+#### Agent certificates and caps
 
-```json
-{"id": "<16-byte hex>", "name": "Estúdio Norte", "founder": "<key>", "nonce": "<hex>",
- "members": [{"key": "<key>", "name": "Ana", "addedBy": "<key>", "at": 1795300000, "sig": "<hex>"}]}
-```
+When an agent authors an envelope, `cert` holds `{member, agent, name, cap?, sig}`, signed by the member running that agent. The agent's key is derived from its member's key and its MCP client name.
 
-- `id` is the SHA-256 of `paprika-team/1`, the founder key and the nonce (first 16 bytes), so it cannot be
-  claimed by another founder.
-- A member entry is valid when `addedBy` is the founder or a valid member and `sig` (over `paprika-member/1`,
-  team id, key, name, addedBy, at) verifies. Merging two team files is the union of their valid entries.
-- An invite link is `paprika://join/<team id>?n=<team name>&a=<inviter address, base64url JSON>&s=<secret>&e=<expiry, unix seconds>`.
-  The inviter keeps only the SHA-256 of the secret, its expiry and whether it was used. The joiner dials the
-  inviter on ALPN `paprika/join/1` and sends `{team, secret, name, app, format}`; the inviter checks the secret, expiry,
-  single use and format compatibility, signs the joiner's member entry and answers with the team file, the members'
-  addresses and its own `app` / `format`. The joiner checks the inviter's versions before saving the team file.
+`cap` (`editor`, `commenter`, or `viewer`) limits what that member's agents may do and is configured via `agents.cap` or `PUT /api/team/agents/cap`. Certificates with a `cap` are signed over `paprika-cert/2` (all `/1` fields plus `cap`). Every peer rejects an agent envelope that exceeds either its `cap` or its member's role, and the member's own server rejects the write first with the same `403` used for roles.
 
-### Roles
-
-Every member has a role ([ADR 0018](adr/0018-team-roles.md)): **admin**, **editor**, **commenter** or **viewer**.
-Every peer checks it when it accepts an envelope, so a role is a permission, not a UI hint:
-
-| Role | Writes the canvas document | Writes `<doc>/pins` | Invites, removes, changes roles |
-| --- | --- | --- | --- |
-| admin | yes | yes | yes |
-| editor | yes | yes | no |
-| commenter | no | yes | no |
-| viewer | no | no | no |
-
-```json
-"members":    [{"key": "<key>", "name": "Bruno", "addedBy": "<admin key>", "at": 1795300000, "role": "commenter", "sig": "<hex>"}],
-"roles":      [{"key": "<key>", "role": "viewer", "by": "<admin key>", "at": 1795300700, "upto": {"<doc>": {"<author>": 12}}, "sig": "<hex>"}],
-"handovers":  [{"from": "<founder key>", "to": "<admin key>", "at": 1795300800, "sig": "<hex>"}],
-"rolesSince": {"by": "<founder key>", "at": 1795300100, "sig": "<hex>"}
-```
-
-- **Invites carry a role** (editor by default, never admin) and only an admin creates them. A member entry with a
-  `role` is signed over `paprika-member/2` (the `/1` fields plus the role) and counts only if its signer was an
-  admin at its `at`.
-- **`rolesSince`** is signed by the founder the first time a build with roles opens the team. Entries without a
-  role made before it keep counting, so existing teams keep their members; any entry after it needs an admin.
-- **Role changes** (`paprika-role/1`) are signed by an admin. A member's role is its latest valid change; with
-  none it is the role of its invite, or editor for older entries. The founder is always admin. Taking rights
-  away carries an `upto` cut taken from the signer's log, as a removal does: envelopes up to the cut are judged by
-  the old role, later ones by the new. Giving rights needs no cut.
-- **Handover** (`paprika-handover/1`, signed by the founder) moves the founder chain to another admin. The old
-  founder stays admin and can then leave.
-- Authority (founder chain, admins, removals, rotations, handovers) is replayed in `at` order, so a change counts
-  only if its signer had the right at that moment. A new signature always takes an `at` later than everything in
-  the team file, so an action that follows a promotion is never dated before it, even across clock skew.
-- The canvas document of a workspace takes envelopes from editors and admins; `<doc>/pins` also from commenters.
-  A refused envelope is counted in `rejected` with the reason `may not write <doc>`.
-- Publishing a version of a shared library (`publish_library`, `POST /api/libraries/<id>/publish`) takes the same
-  write check as an edit: a viewer or commenter is refused (HTTP 403), an agent by its cap; a dry run only reads
-  (PAP-A-149).
-- **Pins live in their own document.** The sidecar splits every change set: `pin` and `reply` changes go to the
-  Loro document `<doc>/pins` (log file `<doc>.pins.log`), the rest to the canvas document. A removed pin or reply
-  is stored as `{"$deleted": true}` so it can win over an older value. `state` and `remote` overlay `<doc>/pins` on
-  the canvas document, so Go still sees one state. Pins written before this change stay in the canvas document and
-  keep showing until someone changes them; the change then lands in `<doc>/pins`. There is no separate migration
-  commit. `docs`, `status` and `share` never list or take a `/pins` id.
-- **The server refuses first.** A viewer's instance refuses every write to a shared workspace, and a commenter's
-  instance every write except comments, before anything reaches the sidecar: HTTP answers `403` (`/api/ops`,
-  renaming the workspace, the pin routes), the MCP and the WebSocket return the error, which names the role and
-  says to ask an admin. Workspaces that are not shared stay writable. The peers' check stays the real one.
-
-### Removing a member, rotating a key
-
-The team file also carries `removals` and `rotations` (left out of the JSON while empty, so older files load
-as they are):
-
-```json
-"removals":  [{"key": "<key>", "by": "<founder key>", "at": 1795300500, "upto": {"<doc>": {"<author>": 12}}, "sig": "<hex>"}],
-"rotations": [{"old": "<key>", "new": "<key>", "at": 1795300600, "upto": {…}, "sigOld": "<hex>", "sigNew": "<hex>"}]
-```
-
-- **Founder chain:** the founder key, then each key it rotated or handed over to. Any admin removes members;
-  the current founder cannot be removed and cannot leave until it hands over.
-- **Removal** (signed by an admin, or by the member leaving, over `paprika-remove/1`, team, key, by, at and the canonical JSON of
-  `upto`): the key stops being a member. **Rotation** (signed by the old *and* the new key over
-  `paprika-rotate/1`, …): the new key takes the old one's name and rights, the old one is retired. The first
-  rotation per old key wins; a rotation after the key was removed does not count.
-- **`upto`** is the cut: per workspace and author key (the member's own key and its agents' keys), the highest
-  sequence number still accepted from a key that left. It is taken from the signer's own log, so a newcomer can
-  still replay the history; anything later is refused (`rejected`). Envelopes of the removed member that the
-  founder had not received yet are lost for the peers that did not have them either.
-- Member entries count only when their signer had not left before their `at`. Removals and rotations merge like
-  members (union of the ones whose signatures verify).
-- A removed instance learns it from the team file, closes its connections and shows it (status
-  `team.member: false`); its changes stay on that device. Peers close their connection to a key that left.
-- **Rotation steps:** the sidecar refuses it when nobody of the team is online (the new key would reach no one),
-  except in a team of one. It writes the new key to `key.next`, saves the team file, revokes the active invites
-  (their links carry the old address), sends the team file to the peers and returns; the Go server restarts the
-  sidecar, which swaps `key.next` in at start only when the team file has that rotation. The addresses it knew
-  are kept in `addrs.json` for the first dials.
-- **With `serve --login`** (PAP-A-182): the sidecar starts only after the owner unlocks the instance, and gets the
-  member key over stdin (`--key-stdin`, a first line `{"key": "<hex>", "next": "<hex>"}`) from the keystore, named
-  `iroh`. A new instance never writes `key`; an old one has its `key` (and `key.next`) copied into the keystore on the
-  first unlock, and the file stays until the migration of PAP-A-187. A rotation returns the new secret to the Go
-  server only (`nextSecret`, stripped from the HTTP reply), which keeps it as `iroh.next`; the next start passes both,
-  the sidecar adopts the next one only when the team file has that rotation and says so in `ready` (`adopted`), and
-  the server promotes or drops it. Locking the instance does not stop a sidecar that is already running.
-- **Encrypted team folder** (PAP-A-186, part 2): when the database is encrypted, the key line also carries
-  `"data": "<hex>"`, a random key kept in the keystore as `team.data`. The sidecar then seals each line of
-  `docs/*.log`, `team.json` and `invites.json` with XChaCha20-Poly1305 (`paprika-sealed/1:` + base64 of nonce and
-  ciphertext, the file name as associated data). Plain lines and files written before are still read and are sealed
-  on their next write; a sealed folder does not start without that key or with another one. `addrs.json`, the agent
-  cap and the old `key` files are not sealed (addresses, a role name and what PAP-A-187 removes).
-
-## HTTP and WebSocket
-
-| Route | |
-| --- | --- |
-| `GET /api/team` | The sidecar status. |
-| `GET /api/team/addr` | This instance's Iroh address. |
-| `POST /api/team/peers` `{addr}` | Allow and dial a peer by address. |
-| `POST /api/team` `{name}` | Create a team. |
-| `POST /api/team/invites` `{ttlSecs, role?}` | Create an invite link (admins only). `role`: `editor` (default), `commenter` or `viewer`. |
-| `DELETE /api/team/invites` | Revoke the active invites. |
-| `POST /api/team/invites/inspect` `{link}` | Preview a link (team, inviter, fingerprint, expiry). |
-| `POST /api/team/join` `{link}` | Join a team. |
-| `POST /api/team/share` `{doc}` | Share a workspace with the team. |
-| `DELETE /api/team/members/{key}` | Remove a member (admins only; not the founder). |
-| `PUT /api/team/members/{key}/role` `{role}` | Change a member's role (admins only). |
-| `POST /api/team/handover` `{key}` | Hand the founder role to an admin (founder only). |
-| `PUT /api/team/agents/cap` `{role}` | Cap this instance's agents at `editor`, `commenter` or `viewer`; an empty `role` lifts the cap. `GET /api/team` reports it as `team.agentCap`. |
-| `POST /api/team/leave` | This member leaves the team. The founder hands over first. |
-| `POST /api/team/rotate` | Rotate this instance's key and restart the sidecar. |
-
-`/ws` sends `{type: "team", status}` whenever the status changes. Remote agents arrive as ordinary
-`{type: "presence"}` messages whose `agent` starts with `peer:` and whose `actor` ends with ` @ <person>`, so
-the canvas draws their cursors like local ones.
-
-## On the canvas
-
-With `--team`, the top bar shows one chip with the worst state across peers (only this device, connecting, N online · synced, via relay, offline, key rejected) and the right panel gets a **Time** tab next to the Inspector (`apps/web/src/editor/regions/team.tsx`):
-
-- no team yet: create one, or join with a link;
-- a team: connection and sync state, a button to share the open workspace, people with their path (direct with RTT, relay, offline) and, under each person, the agents running on their instance (remote agents also get their cursor on the canvas, as `name @ person`);
-- **Convidar**: a link and its QR, expiry (15 min, 1 h, 24 h, 7 days), countdown, the team fingerprint to read aloud, revoke;
-- **Entrar**: paste a link, preview (team, fingerprint, your key) before joining, clear errors for expired or used links;
-- **Chaves do time**: members' keys, who added them, the agents each one runs, removed members, rejected operations; **Gerar nova chave** on your own row and **Remover** on the others (founder only), each with a confirmation;
-- In the Team tab, admins open the **…** menu of a person to change the role (taking rights away asks first), hand the founding over (founder only, to an admin) or **Remove from the team**. **Invite** picks the role the person joins as, and your own row sets **Your agents can**. A removed instance shows a notice and no longer offers invites.
-- **Sair do time** sits on your own row when you are not the founder. It signs your removal. The founder does not get that button.
+With `serve --login`, an agent connecting with its own token (`PAP-A-183`) is named after that token and signs with the token's scope as `cap`, overriding the instance cap for that agent. The `local` sidecar command passes this value as `scope`. An agent's effective cap can never exceed its member's role.
 
 ## Limits (v1)
 
-- One team per instance. A member who is not the founder leaves on their own (`POST /api/team/leave`, a self-signed removal). The founder hands over to another admin first.
-- Removal and rotation order by the `at` of the signer's clock; a removed member could backdate an entry it
-  signs, and an admin could backdate a role change. A peer that imported envelopes past a cut before it learned
-  of the change keeps them. Roles do not hide anything: every member, viewers included, receives every shared
-  workspace.
-- Undo reverts local transactions only; it can fail in part when a peer deleted what it touches.
-- A merge that the core rejects (rare: concurrent structural edits that break page rules) is applied op by op
-  and the rest is reported; the next edit that makes it valid heals it.
-- The full workspace state crosses stdio on each remote change (fine for documents of a few thousand nodes).
+- Each instance joins at most one team. A non-founder can leave on their own (`POST /api/team/leave`, a self-signed removal); the founder must hand over to another admin first.
+- Removals and rotations are ordered by the `at` timestamp from the signer's clock, so a removed member could backdate an entry they sign and an admin could backdate a role change. A peer that imported envelopes past a cut before learning of the change keeps them. Roles control writes only and do not hide content: every member, including viewers, receives every shared workspace.
+- Local undo reverts local transactions only and can partially fail if a peer deleted a node touched by the transaction.
+- If a CRDT merge produces a state that core rejects (rare, caused by concurrent structural edits breaking page rules), Go applies it operation by operation and reports the rejected ones; the next edit that restores validity heals the document.
+- The entire workspace state crosses stdio on every remote change, which works well for documents of a few thousand nodes.

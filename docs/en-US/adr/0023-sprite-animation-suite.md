@@ -2,32 +2,37 @@
 
 # ADR 0023: Pixel art animation suite (onion skin, filmstrip verification, and engine presets)
 
-- **Status:** Accepted (2026-12-04)
-- **Date:** 2026-12-04
-- **Code:** `packages/core` (`spriteAnim.ts`, `index.ts`), the Go port in `server/internal/core` (`spriteanim.go`, `sprite_golden_test.go`), `server/internal/export` (`sprite.go`, `sprite_filmstrip.go`, `sprite_godot.go`), `server/internal/server` (`mcp.go`, `mcp_sprite.go`, `mcp_anim.go`, `http.go`), `server/contract/mcp.json`
-- **Related:** [ADR 0013: Sprite nodes](0013-sprite-nodes.md), [ADR 0022: Pixel art rigging and skeleton](0022-sprite-rigging.md)
+- Status: Accepted (2026-12-04)
+- Date: 2026-12-04
+- Code: `packages/core` (`spriteAnim.ts`, `index.ts`), Go port in `server/internal/core` (`spriteanim.go`, `sprite_golden_test.go`), `server/internal/export` (`sprite.go`, `sprite_filmstrip.go`, `sprite_godot.go`), `server/internal/server` (`mcp.go`, `mcp_sprite.go`, `mcp_anim.go`, `http.go`), `server/contract/mcp.json`
+- Related: [ADR 0013: Sprite nodes](0013-sprite-nodes.md), [ADR 0022: Pixel art rigging and skeleton](0022-sprite-rigging.md)
 
 ## Context
 
-Sprites in Paprika already model frames with per-frame durations, named animation tags (`forward`, `reverse`, `pingpong`, `pingpong_reverse`, `repeat`), linked cels (ADR 0013), and live cutout FK rigging with per-frame bone poses (ADR 0022). However, visual verification and engine delivery for animation cycles still have three gaps:
+Sprites in Paprika already model frames with per-frame durations, named animation tags (`forward`, `reverse`, `pingpong`, `pingpong_reverse`, `repeat`), linked cels (ADR 0013), and live cutout FK rigging with per-frame bone poses (ADR 0022). Three gaps remained for visual verification and game engine delivery:
 
-1. **No configurable onion skin in core or screenshots.** `render_screenshot` can render a single frame (`frame: N`), and the web canvas overlay only shows `frame - 1` at fixed 25% opacity with no tint, no look-ahead frames, no loop wrapping, and no server-side parity.
-2. **No single-glance cycle inspection.** Inspecting a multi-frame animation over MCP requires calling `render_screenshot` once per frame or exporting a raw sprite sheet without checkerboard contrast, frame/duration labels, playback-order expansion, or rig bone overlays.
-3. **Limited game engine export presets.** `export_sprite` emits Paprika JSON and Aseprite JSON (with an empty `layers` list and without tag `repeat`), but does not emit animation playback summaries (FPS, total duration, loop flag) or native Godot 4 `SpriteFrames` (`.tres`) resources.
+1. Onion skin was not configurable in core or screenshots. `render_screenshot` rendered a single frame (`frame: N`), and the web canvas overlay showed only `frame - 1` at a fixed 25% opacity, without tinting, look-ahead frames, loop wrapping, or server-side parity.
+2. Multi-frame animations could not be inspected in one view. Checking a cycle over MCP meant calling `render_screenshot` once per frame or exporting a raw sprite sheet without checkerboard contrast, frame and duration labels, playback-order expansion, or rig bone overlays.
+3. Game engine export presets were limited. `export_sprite` emitted Paprika JSON and Aseprite JSON (with an empty `layers` list and without tag `repeat`), and it did not include animation playback summaries (FPS, total duration, loop flag) or native Godot 4 `SpriteFrames` (`.tres`) resources.
 
-Following the same delivery order as ADR 0022, this ADR establishes the core animation helpers (TypeScript + Go with golden parity), MCP tools, and export presets first, leaving pixel edit mode UI updates (configurable onion skin controls, timeline preview, export dialog presets) to a follow-up design-first slice.
+Following the same delivery order as ADR 0022, this decision covers the core animation helpers (TypeScript and Go with golden parity), MCP tools, and export presets first. Pixel edit mode UI updates (configurable onion skin controls, timeline preview, and export dialog presets) are planned for a follow-up design-first slice.
 
 ## Decision
 
 ### 1. Canonical playback sequence (`spritePlaySequence`)
 
-Both cores expose `spritePlaySequence(doc, spriteId, tag?)` (TS) and `SpritePlaySequence(doc, spriteID, tag)` (Go):
+TypeScript exposes `spritePlaySequence(doc, spriteId, tag?)` and Go exposes `SpritePlaySequence(doc, spriteID, tag)`. For a full sprite or a named tag, the helper resolves frame indices in playback order and expands `forward`, `reverse`, `pingpong` (`[0..n-1, n-2..1]`), and `pingpong_reverse` (`[n-1..0, 1..n-2]`).
 
-- Resolves the frame indices in playback order for the full sprite or for a named tag, expanding `forward`, `reverse`, `pingpong` (`[0..n-1, n-2..1]`), and `pingpong_reverse` (`[n-1..0, 1..n-2]`).
-- Computes `totalDurationMs` (sum of durations across the playback sequence), `fps` (`round4(frames.length * 1000 / totalDurationMs)`), `repeat` (`tag.repeat` or `null`), and `loop` (`repeat !== 1`).
-- Keeps `create_sprite` and `edit_frames` aligned with the core schema by accepting optional `repeat` (`0..65535`) on tags.
+It also computes four playback fields:
 
-### 2. Deterministic configurable onion skin (`spriteOnionRaster` & `spriteOnionFrameDoc`)
+- `totalDurationMs`: sum of frame durations across the playback sequence
+- `fps`: `round4(frames.length * 1000 / totalDurationMs)`
+- `repeat`: `tag.repeat` or `null`
+- `loop`: `repeat !== 1`
+
+To match the core schema, `create_sprite` and `edit_frames` also accept an optional `repeat` (`0..65535`) on tags.
+
+### 2. Deterministic configurable onion skin (`spriteOnionRaster` and `spriteOnionFrameDoc`)
 
 Both cores expose `spriteOnionRaster(doc, spriteId, frame, options?)` and `spriteOnionFrameDoc(doc, frame, options?)`:
 
@@ -43,35 +48,64 @@ SpriteOnionOptions
   tag?: string           // optional tag range used for clamping and loop wrapping
 ```
 
-- **Integer math for TS/Go parity:**
-  - Base ghost alpha byte: $A_0 = \lfloor \text{clamp}(\text{opacity}, 0.05, 0.95) \times 255 + 0.5 \rfloor$.
-  - For a side with `count` ghosts at distance $d \in [1, \text{count}]$ (composited farthest-first): $A_d = \max(1, \lfloor A_0 \cdot (\text{count} + 1 - d) / \text{count} \rfloor)$.
-  - When `tint` is enabled, each RGB channel blends with the tint color $(T_r, T_g, T_b)$ via integer rounding: $c' = \lfloor (90 c + 165 T + 127) / 255 \rfloor$.
-  - Effective ghost alpha is `div255(srcA * A_d)`, composited back-to-front (`before` farthest→nearest, then `after` farthest→nearest, then the active `frame` at full opacity on top) using the same Porter-Duff `over` integer blend as `spriteRaster`.
-- **Automatic rig support (ADR 0022):** Every ghost frame is rasterized through `spriteRaster`, so live FK bone poses appear automatically in onion skin without any special casing.
-- **Zero renderer protocol changes:** `spriteOnionFrameDoc` replaces each sprite in a temporary render copy with a single RGBA `sprite_layer` at frame `"0"` holding the onion-composited pixels (and strips `rig` on that copy so poses are not applied twice). `render_screenshot`, `/api/screenshot`, `paprika-render`, and Chromium all render onion skin identically.
+#### Rig support and renderer compatibility
 
-### 3. Filmstrip visual verification (`preview_animation` & `export_sprite` `format: "filmstrip"`)
+Every ghost frame goes through `spriteRaster`, so live FK bone poses from ADR 0022 appear in onion skin automatically without separate rig code.
 
-- **`export_sprite`** gains `format: "filmstrip"` (also available on `GET /api/sprite?format=filmstrip`), producing `<base>-filmstrip.png`:
-  - Renders each frame on a crisp transparency checkerboard at integer `scale` (auto-scaled to at least 64 px per cell when omitted in `preview_animation`).
-  - Wraps frames into a grid (`columns`, default up to 8 columns for filmstrip) with per-cell headers showing frame index (`#0`, `#1`, …), duration (`100ms`), and tag name when scoped.
-  - Supports `playOrder` (expand tag playback order), `onion` (apply onion skin to each cell), and `showRig` (draw ADR 0022 FK bones and joint pivots computed by `RigWorldBones` over each cell).
-- **`preview_animation`** (read-only MCP tool, `readOnlyHint: true`):
-  - Single-call visual + diagnostic inspection of an animation cycle. Defaults to `playOrder: true`, auto-readable cell scale, and `showRig: true` when the sprite has a rig.
-  - Returns the filmstrip PNG (inline or saved to `path`) plus `structuredContent` reporting the playback sequence, `totalDurationMs`, `fps`, `loop`, `repeat`, all tag summaries, rig summary, and `staticTransitions` (consecutive playback steps with byte-identical rasters, catching unintended freezes or missing cel edits).
+Renderer protocols stay unchanged. `spriteOnionFrameDoc` creates a temporary render copy of the document and replaces each sprite with a single RGBA `sprite_layer` at frame `"0"` holding the composited onion-skin pixels. It strips `rig` on that copy so poses are not applied twice. Because of that, `render_screenshot`, `/api/screenshot`, `paprika-render`, and Chromium all produce identical onion-skin output.
+
+#### Integer math for TS/Go parity
+
+To keep TypeScript and Go output identical, compositing uses integer arithmetic:
+
+- Base ghost alpha byte: $A_0 = \lfloor \text{clamp}(\text{opacity}, 0.05, 0.95) \times 255 + 0.5 \rfloor$.
+- Per-distance alpha for a side with `count` ghosts at distance $d \in [1, \text{count}]$ (composited from farthest to nearest): $A_d = \max(1, \lfloor A_0 \cdot (\text{count} + 1 - d) / \text{count} \rfloor)$.
+- Tinted RGB channels when `tint` is enabled, blended with tint color $(T_r, T_g, T_b)$ via integer rounding: $c' = \lfloor (90 c + 165 T + 127) / 255 \rfloor$.
+- Effective ghost alpha is `div255(srcA * A_d)`, composited from back to front (`before` from farthest to nearest, then `after` from farthest to nearest, then the active `frame` at full opacity on top) using the same Porter-Duff `over` integer blend as `spriteRaster`.
+
+### 3. Filmstrip visual verification (`preview_animation` and `export_sprite` `format: "filmstrip"`)
+
+#### Filmstrip format in `export_sprite`
+
+`export_sprite` adds `format: "filmstrip"` (also available at `GET /api/sprite?format=filmstrip`) and writes `<base>-filmstrip.png`:
+
+- Each frame renders on a transparency checkerboard at integer `scale` (auto-scaled to at least 64 px per cell when omitted in `preview_animation`).
+- Frames wrap into a grid (`columns`, default up to 8 columns) with per-cell headers showing the frame index (`#0`, `#1`, ...), duration (`100ms`), and tag name when scoped to a tag.
+- Options include `playOrder` to expand tag playback order, `onion` to apply onion skin to each cell, and `showRig` to draw ADR 0022 FK bones and joint pivots computed by `RigWorldBones` over each cell.
+
+#### Single-call inspection with `preview_animation`
+
+`preview_animation` is a read-only MCP tool (`readOnlyHint: true`) for visual and diagnostic inspection of an animation cycle in one call. It defaults to `playOrder: true`, an auto-readable cell scale, and `showRig: true` when the sprite has a rig.
+
+The tool returns the filmstrip PNG (inline or saved to `path`) along with `structuredContent` reporting:
+
+- The playback sequence, `totalDurationMs`, `fps`, `loop`, and `repeat`
+- Summaries of all tags and the rig
+- `staticTransitions`: consecutive playback steps with byte-identical rasters, which flag unintended freezes or missing cel edits
 
 ### 4. Game engine export presets (`paprika`, `aseprite`, `godot`)
 
-`export_sprite` (and `GET /api/sprite`) extends `json` to `"paprika" | "aseprite" | "godot"` (default `"paprika"`):
+`export_sprite` and `GET /api/sprite` extend the `json` parameter to `"paprika" | "aseprite" | "godot"` (default `"paprika"`).
 
-- **`paprika`**: preserves all existing fields (`image`, `size`, `frameSize`, `scale`, `frames`, `tags`, and ADR 0022's `rig`), adds `repeat` on tags when set, and adds an `animations` summary list (`name`, `frames` in playback order, `direction`, `repeat`, `loop`, `totalDurationMs`, `fps`).
-- **`aseprite`**: populates `meta.layers` with the sprite's actual non-reference `sprite_layer` entries (`{ name, opacity, blendMode: "normal" }`) and emits `repeat` as a string on `meta.frameTags` when present, matching the Aseprite JSON specification.
-- **`godot`**: writes `<base>-sheet.png` and `<base>.tres` (`text/plain; charset=utf-8`), a Godot 4 `SpriteFrames` resource (`[gd_resource type="SpriteFrames" format=3]`) with an `ExtResource` for the sheet texture, one `AtlasTexture` sub-resource per frame rect, and one animation entry per tag (or `"default"` when untagged) honoring playback direction (`reverse`, `pingpong`, `pingpong_reverse`), `loop` (`repeat !== 1`), `speed` (FPS), and per-frame `duration` multipliers.
+#### `paprika`
+
+`paprika` preserves all existing fields (`image`, `size`, `frameSize`, `scale`, `frames`, `tags`, and ADR 0022's `rig`), includes `repeat` on tags when set, and adds an `animations` summary list (`name`, `frames` in playback order, `direction`, `repeat`, `loop`, `totalDurationMs`, `fps`).
+
+#### `aseprite`
+
+`aseprite` populates `meta.layers` with the sprite's actual non-reference `sprite_layer` entries (`{ name, opacity, blendMode: "normal" }`) and emits `repeat` as a string on `meta.frameTags` when present, following the Aseprite JSON specification.
+
+#### `godot`
+
+`godot` writes `<base>-sheet.png` and `<base>.tres` (`text/plain; charset=utf-8`), a Godot 4 `SpriteFrames` resource (`[gd_resource type="SpriteFrames" format=3]`). The `.tres` file includes:
+
+- An `ExtResource` for the sheet texture
+- One `AtlasTexture` sub-resource per frame rectangle
+- One animation entry per tag (or `"default"` when untagged), preserving playback direction (`reverse`, `pingpong`, `pingpong_reverse`), `loop` (`repeat !== 1`), `speed` (FPS), and per-frame `duration` multipliers
 
 ## Consequences
 
-- Zero document schema changes: existing `.paprika.json` documents, SQLite rows, and sync payloads stay untouched, and sprites without tags or rigs pay zero overhead.
-- `spriteOnionRaster`, `spriteOnionFrameDoc`, and `spritePlaySequence` are locked by golden fixtures in `server/internal/core/testdata/golden.json`.
-- A worst-case perf budget (`spriteOnionFrameMs`: 256×256, 8 layers × 24 frames, onion `before: 2, after: 2, tint: true`) is enforced in `packages/e2e/test/perf/`.
-- Pixel edit mode UI (onion skin popover, floating animation preview, tag/repeat editor, Godot export option in the Export dialog) is deferred to a follow-up design-first PR drawn in Paprika over MCP.
+- No document schema changes: existing `.paprika.json` documents, SQLite rows, and sync payloads stay untouched, and sprites without tags or rigs incur no extra overhead.
+- Golden fixtures in `server/internal/core/testdata/golden.json` lock TS/Go parity for `spriteOnionRaster`, `spriteOnionFrameDoc`, and `spritePlaySequence`.
+- `packages/e2e/test/perf/` enforces a worst-case performance budget (`spriteOnionFrameMs`: 256×256, 8 layers × 24 frames, onion `before: 2, after: 2, tint: true`).
+- Pixel edit mode UI (onion skin popover, floating animation preview, tag/`repeat` editor, and the Godot export option in the Export dialog) stays in a follow-up design-first PR drawn in Paprika over MCP.

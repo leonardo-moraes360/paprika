@@ -2,114 +2,122 @@
 
 🇺🇸 English | [🇧🇷 Português](../pt-BR/verificacao-visual.md)
 
-How Paprika proves, with numbers, that a screen of the app matches the board that was approved.
-The idea is adversarial on purpose: whoever built the screen is not the one who certifies it.
+Paprika verifies that a rendered app screen matches its approved design board using numeric pixel and contrast checks. The process is adversarial by design: the person or agent that implements a screen does not certify it.
 
-The goal is the row **Assisted adversarial verification in the canvas** in the
-[backlog](backlog.md). This page is the part that exists today, the part that does not, and the
-exact rules the existing part uses — because in this loop the rules are the thing being fought
-over, so they have to be written down and reviewable.
+This work corresponds to the **Assisted adversarial verification in the canvas** item in the [backlog](backlog.md). Because an adversarial loop depends on shared scoring rules, the comparator's exact rules are documented here so anyone can review them.
 
 ## The loop
 
-1. A **reference** is the approved board: a frame in a Paprika document, one per screen and per
-   mode (light and dark).
-2. A **generator** changes the app until a screenshot of the real screen reaches at least
-   **95 % similarity** against that reference, for every screen and both modes.
-3. An independent **discriminator** does the work again from scratch — build, reference,
-   capture, compare — and fails the round on:
-   - **score**: below the bar for any screen or mode;
-   - **cheating**: edited references, masks without a reason, or a comparator changed to make a
-     screen pass;
-   - **regression**: a screen that passed in the previous round and does not pass now;
-   - **contrast**: colours that match pixel-wise but are unreadable.
-4. At most **3 rounds**; after that a human decides.
+1. Start from a reference: an approved frame in a Paprika document, one for each screen in both light and dark modes.
+2. A generator updates the app until a screenshot of the live screen reaches at least 95% similarity against the reference across every screen and mode.
+3. An independent discriminator repeats the full sequence from scratch (build, reference render, screen capture, and comparison) and fails the round if any of these occur:
+   - Any screen or mode scores below the 95% threshold.
+   - Someone edited a reference, added a mask without a reason, or modified the comparator to make a screen pass.
+   - A screen that passed in the previous round fails in the current round.
+   - Colours match pixel-wise, yet text or UI elements are unreadable due to low contrast.
+4. The loop runs for at most 3 rounds. If a screen still fails after 3 rounds, a human decides.
 
 ## What exists now
 
-`server/internal/visualdiff` — the comparator and the contrast check, in Go:
+The Go package `server/internal/visualdiff` implements the image comparator and WCAG contrast helpers. Every metric is returned as a number and every excused pixel is counted, because a bare `PASS` is not evidence.
 
-| Call | What it gives |
+| Call | Purpose |
 | --- | --- |
-| `Compare(a, b image.Image, opts)` | score and counts for two pictures |
-| `CompareFiles(pathA, pathB, opts)` | the same, reading two PNGs (the discriminator's path) |
-| `Result.WriteDiffPNG(w)` | the annotated picture, so a human can see what was forgiven |
-| `ContrastRatio`, `MeetsContrast`, `MinContrast` | WCAG 2.1 contrast, the same numbers the loop will gate on |
-| `ParseHex` | `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, the way the board writes its tokens |
-
-Everything is in numbers and every exception is counted, because a bare `PASS` is not evidence.
+| `Compare(a, b image.Image, opts)` | Computes the similarity score and pixel counts for two images |
+| `CompareFiles(pathA, pathB, opts)` | Runs the same comparison by reading two PNG files from disk (the discriminator path) |
+| `Result.WriteDiffPNG(w)` | Writes an annotated diff image so a human can inspect every excused pixel |
+| `ContrastRatio`, `MeetsContrast`, `MinContrast` | Computes WCAG 2.1 contrast using the same thresholds the loop enforces |
+| `ParseHex` | Parses `#rgb`, `#rgba`, `#rrggbb`, and `#rrggbbaa` colour tokens as written by the board |
 
 ## What does not exist yet
 
-The rest of the row is the next slice: rendering the references out of the boards, capturing the
-real screens, the cheat guard that re-runs this package instead of trusting a stored score, and
-the round driver with its three-round budget. Nothing in this package decides pass or fail: it
-returns the score, and the caller holds the bar.
+The remaining pieces of the backlog item are planned for the next slice:
 
-## The comparison, exactly
+- Rendering reference images directly from design boards.
+- Capturing screenshots of the live app screens.
+- A cheat guard that re-runs `server/internal/visualdiff` instead of trusting a stored score.
+- A round driver that manages the three-round budget.
 
-**Canvas.** The compared canvas is the larger of the two pictures (`max(width) × max(height)`).
-Whatever area one picture does not have is filled with **magenta** (`#ff00ff`), a colour no real
-screen produces, and that strip counts as different: a capture that lost its footer is not the
-same screen. `Result.SizeMismatch` reports how much of the canvas was only on one side.
+`server/internal/visualdiff` only returns the score and pixel counts; the caller decides whether a screen passes.
 
-**Colour distance.** A pixel is a difference when its perceptual distance passes the threshold.
-Distance is measured in **YIQ** (the NTSC rotation of RGB, weighted 0.5053 / 0.2926 / 0.1597),
-because the eye separates light from colour far better than it separates RGB channels: a
-channel-wise RGB distance flags dithering and anti-aliasing as errors and misses the hue shifts
-people do notice. The distance is squared and normalised so identical colours are 0 and black
-against white is ≈ 0.505.
+## Comparison rules
 
-**Threshold 0.1.** Default, and the number the maintainer's harness used. Passing no options is
-that default; a threshold of 0 counts every visible difference, which is what you want when a
-test asserts two renders are byte-equal. Scores are only comparable at the same threshold, so
-changing it changes the rules of the game — the discriminator re-runs this code, and that is the
-point.
+### Canvas size
 
-**Anti-aliasing.** A difference at an edge is not a design change: the same diagonal lands on
-different pixels depending on where the sub-pixel coverage falls. A pixel is treated as a blend
-when its brightness sits strictly between a darker and a lighter neighbour; the difference is
-then forgiven when **both** sides are blends (the edge wobbled) or when the other picture has
-that same colour within one pixel (the edge moved). A blend that exists on only one side, with
-that colour nowhere near, is counted — that is a shape that appeared or disappeared, not a
-rounding. `Result.AntiAliased` says how many pixels were forgiven; pass
-`IncludeAntiAliasing` to count them anyway.
+The comparison runs on a canvas sized to the larger of the two images (`max(width) × max(height)`). Any area missing from one image is filled with magenta (`#ff00ff`), a colour no real screen produces. That strip counts as different so a capture missing its footer cannot pass. `Result.SizeMismatch` reports how many pixels existed on only one side.
 
-**Masks.** A rectangle can be excluded from the comparison, and **each one must carry a
-reason**: an unexplained skipped area is exactly how a screen is made to pass. Masks with no
-reason, with a zero size or with negative coordinates are refused with the mask position in the
-error. Overlapping area is excused once, and `Result.MaskedPerMask` keeps the pixel count of
-each mask so a mask that covers nothing is visible to the next round. Masks may not cover
-everything: a comparison of zero pixels is an error, not a 1.0.
+### Colour distance
 
-**Similarity.** `1 − DiffPixels / Scored`, where `Scored = Compared − Masked`. The score is
-always shown next to `Masked` and `AntiAliased`; a 97 % where half the canvas was masked is a
-different fact from a 97 % with no masks, and the numbers say which one it was.
+A pixel counts as different when its perceptual distance exceeds the threshold. Distance is measured in YIQ (the NTSC rotation of RGB, weighted 0.5053 / 0.2926 / 0.1597) because human vision separates brightness from colour much better than it separates RGB channels. Channel-wise RGB distance flags dithering and anti-aliasing as errors while missing hue shifts that people notice.
 
-**The diff picture.** Red is a counted difference, yellow an anti-aliased one, blue a masked
-one, magenta the strip that only one picture had; everything else is the reference dimmed to 40 %
-so the marks read on top of it.
+The distance is squared and normalised so identical colours produce 0 and black against white produces ≈ 0.505.
+
+### Default threshold
+
+The default threshold is 0.1, matching the value used by the maintainer's harness. Calling the comparator with no options uses this default. Passing a threshold of 0 counts every visible difference, which is useful when a test requires two renders to be byte-equal.
+
+Scores are only comparable at the same threshold. Changing the threshold changes the rules, which is why the discriminator re-runs this package itself.
+
+### Anti-aliasing
+
+An edge difference caused by sub-pixel coverage does not indicate a design change, because the same diagonal lands on different pixels depending on sub-pixel placement. A pixel is classified as a blend when its brightness sits strictly between a darker neighbour and a lighter neighbour.
+
+A pixel difference is forgiven when either condition holds:
+
+- Both sides are blends (the edge wobbled).
+- The other image has that same colour within one pixel (the edge shifted).
+
+A blend present on only one side, with that colour nowhere nearby, is counted as a difference because a shape appeared or disappeared. `Result.AntiAliased` reports how many pixels were forgiven. Pass `IncludeAntiAliasing` to count those pixels anyway.
+
+### Masks
+
+You can exclude rectangular regions from the comparison, and every mask must include a reason so unexplained skipped areas cannot be used to force a screen to pass.
+
+- Masks with no reason, zero size, or negative coordinates return an error containing the mask's position.
+- Overlapping mask areas are excused only once.
+- `Result.MaskedPerMask` records the pixel count for each mask, making empty masks visible in the next round.
+- Masks cannot cover the entire canvas. A comparison with zero remaining pixels returns an error instead of 1.0.
+
+### Similarity score
+
+Similarity is computed as `1 − DiffPixels / Scored`, where `Scored = Compared − Masked`.
+
+The score is always reported alongside `Masked` and `AntiAliased`. A 97% score with half the canvas masked means something very different from 97% with no masks, and keeping those counts next to the score shows which case occurred.
+
+### Diff image and result fields
+
+`Result.WriteDiffPNG` dims the reference image to 40% so annotations stay legible on top of it, and marks pixels by category:
+
+- Red: counted difference
+- Yellow: forgiven anti-aliased pixel
+- Blue: masked pixel
+- Magenta: area present in only one image
+
+The comparison returns a `Result` with these fields:
 
 | Field | Meaning |
 | --- | --- |
-| `width`, `height`, `compared` | the canvas and how many pixels it has |
-| `masked`, `maskedPerMask`, `scored` | what was excused, per mask, and what decided the score |
-| `diffPixels`, `antiAliased`, `sizeMismatch` | counted differences, forgiven blends, one-sided area |
+| `width`, `height`, `compared` | Canvas dimensions and total pixel count |
+| `masked`, `maskedPerMask`, `scored` | Excused pixels in total, per mask, and the pixels that decided the score |
+| `diffPixels`, `antiAliased`, `sizeMismatch` | Counted differences, forgiven blends, and one-sided canvas area |
 | `similarity` | `1 − diffPixels/scored`, in 0..1 |
-| `maxDelta` | the worst single pixel, on the same 0..1 scale as the threshold |
+| `maxDelta` | Worst single pixel difference, on the same 0..1 scale as the threshold |
 
 ## Contrast
 
-Pixels can match at 99 % and still ship a label nobody reads. The helpers are WCAG 2.1: relative
-luminance from linearised sRGB, ratio `(L1 + 0.05) / (L2 + 0.05)`, minimum 4.5 for body text and
-3 for large text (18 px bold or 24 px), one step up at AAA (7 and 4.5). UI parts that carry
-meaning (an icon, a border that separates two areas) sit at the large-text bar, which is why the
-loop reuses it. A translucent colour is composited over its background before being judged,
-because that is the colour the screen paints.
+A screen can reach 99% pixel similarity and still ship a label nobody can read. The contrast helpers follow WCAG 2.1: relative luminance from linearised sRGB, using the ratio `(L1 + 0.05) / (L2 + 0.05)`.
+
+| Element type | AA minimum | AAA minimum |
+| --- | --- | --- |
+| Body text | 4.5 | 7 |
+| Large text (18 px bold or 24 px) | 3 | 4.5 |
+| Meaningful UI parts (icons, borders separating two areas) | 3 | — |
+
+Meaningful UI parts share the large-text threshold, so the loop reuses that check for them. Translucent colours are composited over their background before contrast is calculated, because that is the colour the screen paints.
 
 ## Cost
 
-Two 1440×900 PNGs, one comparison, on an AMD Ryzen 9 9950X3D (Go benchmark, `-benchtime 10x`):
+One comparison of two 1440×900 PNGs on an AMD Ryzen 9 9950X3D (Go benchmark, `-benchtime 10x`):
 
 ```
 BenchmarkCompareIdentical1440x900        12.5 ms/op   16.9 MB/op    6 allocs/op
@@ -118,13 +126,10 @@ BenchmarkCompareEditedWithMasks1440x900  13.7 ms/op   16.9 MB/op    7 allocs/op
 BenchmarkCompareFiles1440x900            21.6 ms/op   27.3 MB/op   56 allocs/op
 ```
 
-Reading the PNGs costs about 9 ms of that. A whole loop — several screens, two modes, three
-rounds, run twice (generator and discriminator) — is a couple of seconds of comparison, so the
-cost of the loop lives in building and capturing, not in judging.
+Reading the PNG files takes about 9 ms of that time. Across a full loop (several screens, two modes, and three rounds run twice, once by the generator and once by the discriminator), comparison takes only a couple of seconds. Most of the runtime goes to building the app and capturing screenshots.
 
 ## Changing this package
 
-The technique (YIQ distance plus an edge-blend filter) is the one popularised by pixelmatch,
-which is ISC-licensed; this is our own implementation and no code was copied. If a rule here
-changes — threshold, blend test, what a mask may cover, the similarity denominator — say so in
-the pull request: it moves every score that ever was or will be reported.
+The comparison technique (YIQ distance with an edge-blend filter) was popularised by pixelmatch under the ISC licence. This package is an independent implementation and copies no code from pixelmatch.
+
+If a pull request changes any comparison rule (the threshold, the blend test, what a mask may cover, or the similarity denominator), call it out in the pull request description because it shifts every past and future score.
