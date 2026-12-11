@@ -71,7 +71,7 @@ maintained by [@leonardo-moraes360](https://github.com/leonardo-moraes360).
 To report privately:
 
 * open a private report through the repository's
-  [Report a vulnerability](https://github.com/leonardo-moraes360/paprika/security/advisories/new)
+  [Report a vulnerability](https://github.com/paprikaoss/paprika/security/advisories/new)
   form and start the title with `[Conduct]` (it is visible only to you and the
   maintainer); or
 * use GitHub's [report abuse](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam)

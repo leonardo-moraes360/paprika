@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/backup"
+	"github.com/paprikaoss/paprika/server/internal/backup"
 )
 
 func setUpEncrypted(t *testing.T) (string, []any) {

@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
 var contourKeys = map[string]bool{"children": true, "clip": true, "contour": true, "contourPath": true}

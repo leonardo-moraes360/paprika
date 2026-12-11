@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/core"
 )
 
 func pdfOf(t *testing.T, root string) []byte {

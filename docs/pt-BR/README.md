@@ -11,18 +11,18 @@
 
 <div align="center">
 
-[![Versão mais recente](https://img.shields.io/github/v/release/leonardo-moraes360/paprika?sort=semver&label=release)](https://github.com/leonardo-moraes360/paprika/releases/latest)
-[![Licença MIT](https://img.shields.io/github/license/leonardo-moraes360/paprika)](../../LICENSE)
+[![Versão mais recente](https://img.shields.io/github/v/release/paprikaoss/paprika?sort=semver&label=release)](https://github.com/paprikaoss/paprika/releases/latest)
+[![Licença MIT](https://img.shields.io/github/license/paprikaoss/paprika)](../../LICENSE)
 <br>
-[![Versão do Go](https://img.shields.io/github/go-mod/go-version/leonardo-moraes360/paprika?filename=server%2Fgo.mod&logo=go&logoColor=white)](../../server/go.mod)
-[![Versão do TypeScript](https://img.shields.io/github/package-json/dependency-version/leonardo-moraes360/paprika/dev/typescript?logo=typescript&logoColor=white)](../../package.json)
+[![Versão do Go](https://img.shields.io/github/go-mod/go-version/paprikaoss/paprika?filename=server%2Fgo.mod&logo=go&logoColor=white)](../../server/go.mod)
+[![Versão do TypeScript](https://img.shields.io/github/package-json/dependency-version/paprikaoss/paprika/dev/typescript?logo=typescript&logoColor=white)](../../package.json)
 [![Versão do Rust](https://img.shields.io/badge/rust-1.100%20%C2%B7%20edition%202024-CE422B?logo=rust&logoColor=white)](../../Dockerfile)
 <br>
-[![Imagem Docker no GHCR](https://img.shields.io/badge/ghcr.io-leonardo--moraes360%2Fpaprika-2496ED?logo=docker&logoColor=white)](https://github.com/leonardo-moraes360/paprika/pkgs/container/paprika)
-[![Imagem no Docker Hub](https://img.shields.io/docker/v/leogm360work/paprika?sort=semver&logo=docker&logoColor=white&label=docker%20hub)](https://hub.docker.com/r/leogm360work/paprika)
-[![Downloads no Docker Hub](https://img.shields.io/docker/pulls/leogm360work/paprika?logo=docker&logoColor=white)](https://hub.docker.com/r/leogm360work/paprika)
+[![Imagem Docker no GHCR](https://img.shields.io/badge/ghcr.io-paprikaoss%2Fpaprika-2496ED?logo=docker&logoColor=white)](https://github.com/paprikaoss/paprika/pkgs/container/paprika)
+[![Imagem no Docker Hub](https://img.shields.io/docker/v/paprikaoss/paprika?sort=semver&logo=docker&logoColor=white&label=docker%20hub)](https://hub.docker.com/r/paprikaoss/paprika)
+[![Downloads no Docker Hub](https://img.shields.io/docker/pulls/paprikaoss/paprika?logo=docker&logoColor=white)](https://hub.docker.com/r/paprikaoss/paprika)
 <br>
-[![CodeQL e govulncheck na main](https://img.shields.io/github/actions/workflow/status/leonardo-moraes360/paprika/main-health.yml?branch=main&label=CodeQL%20%C2%B7%20govulncheck&logo=github)](https://github.com/leonardo-moraes360/paprika/actions/workflows/main-health.yml)
+[![CodeQL e govulncheck na main](https://img.shields.io/github/actions/workflow/status/paprikaoss/paprika/main-health.yml?branch=main&label=CodeQL%20%C2%B7%20govulncheck&logo=github)](https://github.com/paprikaoss/paprika/actions/workflows/main-health.yml)
 [![Quality gate do SonarCloud](https://img.shields.io/sonar/quality_gate/leonardo-moraes360_paprika?server=https%3A%2F%2Fsonarcloud.io&logo=sonarcloud)](https://sonarcloud.io/summary/new_code?id=leonardo-moraes360_paprika)
 <br>
 [![M8ven Score](https://m8ven.ai/badge/mcp/leonardo-moraes360-paprika-9m2u9f)](https://m8ven.ai/mcp/leonardo-moraes360-paprika-9m2u9f?s=readme)
@@ -53,7 +53,7 @@ Tudo roda no seu computador. Não tem conta para criar, não tem limite de uso e
 Você precisa do [Docker](https://docs.docker.com/get-docker/). Depois, num terminal:
 
 ```bash
-git clone https://github.com/leonardo-moraes360/paprika.git
+git clone https://github.com/paprikaoss/paprika.git
 cd paprika
 docker compose up -d --build
 ```
@@ -82,7 +82,7 @@ Cole este prompt no seu agente (funciona melhor num que consiga rodar comandos n
 
 ```text
 Por favor, configure o Paprika para mim, uma ferramenta de design local para
-agentes de IA (https://github.com/leonardo-moraes360/paprika).
+agentes de IA (https://github.com/paprikaoss/paprika).
 
 1. Confira se o Docker e o Docker Compose estão instalados e rodando. Se não
    estiverem, pare e me diga como instalar; não instale nada sem me perguntar

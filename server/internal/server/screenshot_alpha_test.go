@@ -6,8 +6,8 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 func TestChromeScreenshotTransparentRoot(t *testing.T) {

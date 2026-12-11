@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/server"
 )
 
 func sidecarBin(t *testing.T) string {

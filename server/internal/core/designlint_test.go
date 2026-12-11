@@ -3,7 +3,7 @@ package core
 import (
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 func TestDesignLintInheritedRulesComeFirstWithTheirSource(t *testing.T) {

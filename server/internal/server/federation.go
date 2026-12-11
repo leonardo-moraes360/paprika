@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/federation/ap"
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/federation/ap"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
 // FederationConsentVersion is the version of the consent text for federation (ADR 0020 section 7). Raising it, when

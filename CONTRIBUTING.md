@@ -53,7 +53,7 @@ English is the primary language (`README.md` and the other root `*.md`, `docs/en
 
 ## Sharing libraries
 
-Libraries shared over federation or Explore follow the [content policy](docs/en-US/content-policy.md): only what you have the right to share, an SPDX license, no font files and no third-party marks you may not use. Report a library or publisher privately with a `[Content]` title in the repository's [Report a vulnerability](https://github.com/leonardo-moraes360/paprika/security/advisories/new) form.
+Libraries shared over federation or Explore follow the [content policy](docs/en-US/content-policy.md): only what you have the right to share, an SPDX license, no font files and no third-party marks you may not use. Report a library or publisher privately with a `[Content]` title in the repository's [Report a vulnerability](https://github.com/paprikaoss/paprika/security/advisories/new) form.
 
 ## Commits and pull requests
 

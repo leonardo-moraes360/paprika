@@ -1,5 +1,5 @@
 /** The repository that holds the issue forms (`repository` in the root `package.json`). */
-export const paprikaRepository = "leonardo-moraes360/paprika";
+export const paprikaRepository = "paprikaoss/paprika";
 
 export type IssueUrlOptions = {
   repository: string;

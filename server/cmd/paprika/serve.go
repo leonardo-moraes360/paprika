@@ -17,16 +17,16 @@ import (
 	"filippo.io/age"
 	"github.com/spf13/cobra"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/backup"
-	"github.com/leonardo-moraes360/paprika/server/internal/explore"
-	"github.com/leonardo-moraes360/paprika/server/internal/federation/ap"
-	"github.com/leonardo-moraes360/paprika/server/internal/fonts"
-	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
-	"github.com/leonardo-moraes360/paprika/server/internal/render"
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
-	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
-	"github.com/leonardo-moraes360/paprika/server/internal/team"
+	"github.com/paprikaoss/paprika/server/internal/backup"
+	"github.com/paprikaoss/paprika/server/internal/explore"
+	"github.com/paprikaoss/paprika/server/internal/federation/ap"
+	"github.com/paprikaoss/paprika/server/internal/fonts"
+	"github.com/paprikaoss/paprika/server/internal/keystore"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/render"
+	"github.com/paprikaoss/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/sqlitedriver"
+	"github.com/paprikaoss/paprika/server/internal/team"
 )
 
 type serveOptions struct {

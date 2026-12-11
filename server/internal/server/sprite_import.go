@@ -14,11 +14,11 @@ import (
 
 	"golang.org/x/image/webp"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/aseprite"
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	"github.com/leonardo-moraes360/paprika/server/internal/vision"
-	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
+	"github.com/paprikaoss/paprika/server/internal/aseprite"
+	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/vision"
+	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
 type importedSprite struct {

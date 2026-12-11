@@ -23,11 +23,11 @@ import (
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
-	"github.com/leonardo-moraes360/paprika/server/internal/export"
-	"github.com/leonardo-moraes360/paprika/server/internal/fonts"
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	"github.com/leonardo-moraes360/paprika/server/internal/render"
+	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/export"
+	"github.com/paprikaoss/paprika/server/internal/fonts"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/render"
 )
 
 type Chrome struct {

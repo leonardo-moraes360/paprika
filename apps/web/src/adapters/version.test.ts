@@ -8,7 +8,7 @@ describe("toVersionInfo", () => {
         version: "0.1.0+src",
         install: "compose",
         check: { enabled: true, locked: "" },
-        latest: { version: "0.2.0", url: "https://github.com/leonardo-moraes360/paprika/releases/tag/v0.2.0" },
+        latest: { version: "0.2.0", url: "https://github.com/paprikaoss/paprika/releases/tag/v0.2.0" },
         checkedAt: "2026-12-03T12:00:00Z",
         updateAvailable: true,
       }),
@@ -17,7 +17,7 @@ describe("toVersionInfo", () => {
       install: "compose",
       enabled: true,
       locked: "",
-      latest: { version: "0.2.0", url: "https://github.com/leonardo-moraes360/paprika/releases/tag/v0.2.0" },
+      latest: { version: "0.2.0", url: "https://github.com/paprikaoss/paprika/releases/tag/v0.2.0" },
       checkedAt: Date.parse("2026-12-03T12:00:00Z"),
       updateAvailable: true,
     });

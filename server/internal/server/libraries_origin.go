@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
 // LibraryOrigin says where a library from outside came from (PAP-A-168, ADR 0020 section 2). Such a library is

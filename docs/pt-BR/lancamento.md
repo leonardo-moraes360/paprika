@@ -7,7 +7,7 @@ O Paprika é lançado à mão. Nada cria tag, publica ou envia imagem sozinho: u
 ## Versões
 
 - As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/). A tag é `v<versão>` (`v1.0.0`), e a versão dentro do build é o mesmo número sem o `v`.
-- O binário recebe a versão no build: `server.Version` em `server/internal/server/mcp.go` vale `"dev"`, a menos que o build passe `-ldflags "-X github.com/leonardo-moraes360/paprika/server/internal/server.Version=<versão>"`. O `paprika --version` mostra esse valor, e a resposta do `initialize` do MCP o informa em `serverInfo.version`.
+- O binário recebe a versão no build: `server.Version` em `server/internal/server/mcp.go` vale `"dev"`, a menos que o build passe `-ldflags "-X github.com/paprikaoss/paprika/server/internal/server.Version=<versão>"`. O `paprika --version` mostra esse valor, e a resposta do `initialize` do MCP o informa em `serverInfo.version`.
 - A imagem Docker recebe a versão pelo argumento de build `VERSION`, que define tanto a versão do binário quanto o rótulo `org.opencontainers.image.version` ([docker](docker.md)). Um build da imagem que não o passa (`docker compose up --build`) usa o `version` do [`package.json`](../../package.json) da raiz com `+src` no fim (`0.2.0+src`), para o [aviso de versão nova](instalar.md#ser-avisado-quando-houver-versão-nova) conseguir comparar com as releases (os metadados de build não contam na comparação). O `pnpm build` e todo outro build dizem `dev`, que nunca verifica.
 - O [`CHANGELOG.md`](CHANGELOG.md) mantém uma seção **Unreleased** (não lançado), onde entra toda mudança visível para quem usa. Cortar uma versão transforma essa seção na seção da versão.
 

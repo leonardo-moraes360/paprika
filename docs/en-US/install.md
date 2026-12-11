@@ -12,7 +12,7 @@ Paprika runs on your own computer. The quickest way is Docker: one image holds t
 ## Start Paprika
 
 ```bash
-git clone https://github.com/leonardo-moraes360/paprika.git
+git clone https://github.com/paprikaoss/paprika.git
 cd paprika
 docker compose up -d --build
 ```
@@ -24,7 +24,7 @@ The first build takes a few minutes. When it finishes, open **http://localhost:4
 Each release is also published as a ready image (signed, with its SBOM), so you can skip the build and Git:
 
 ```bash
-docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:latest
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:latest
 ```
 
 How to check its signature, and the Docker Hub name: [published images](docker.md#published-images).
@@ -54,9 +54,9 @@ From the published image, replace the container and keep the volume:
 
 ```bash
 VERSION=1.0.0   # the version you are moving to
-docker pull ghcr.io/leonardo-moraes360/paprika:$VERSION
+docker pull ghcr.io/paprikaoss/paprika:$VERSION
 docker rm -f paprika
-docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:$VERSION
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:$VERSION
 ```
 
 From source: `git pull`, `pnpm install --frozen-lockfile`, `pnpm build` and start `server/bin/paprika serve` again ([run from source](development.md#run-from-source)).
@@ -69,7 +69,7 @@ The server can decide for every browser: `PAPRIKA_UPDATE_CHECK=on` or `off` turn
 
 ## Desktop app (preview)
 
-Each release also attaches a desktop app to its [GitHub release](https://github.com/leonardo-moraes360/paprika/releases/latest): a `.deb` and an AppImage for Linux, a `.dmg` for Apple Silicon and one for Intel, and a Windows installer (`-setup.exe`, x64). It runs the same server in a window, with login on, and keeps its data in the app data folder (`~/.local/share/org.paprikaspice.desktop/` on Linux). The MCP address is written to `mcp-url.txt` in that folder (port 4777 when it is free).
+Each release also attaches a desktop app to its [GitHub release](https://github.com/paprikaoss/paprika/releases/latest): a `.deb` and an AppImage for Linux, a `.dmg` for Apple Silicon and one for Intel, and a Windows installer (`-setup.exe`, x64). It runs the same server in a window, with login on, and keeps its data in the app data folder (`~/.local/share/org.paprikaspice.desktop/` on Linux). The MCP address is written to `mcp-url.txt` in that folder (port 4777 when it is free).
 
 It is a preview: the macOS and Windows builds are **not signed yet**, so macOS asks on the first open (right click › Open, or System Settings › Privacy & Security › Open Anyway) and Windows SmartScreen warns (More info › Run anyway). It has no updater, and screenshots and raster exports need the Docker image or a source build for now. Details: [`apps/desktop`](../../apps/desktop/README.md).
 

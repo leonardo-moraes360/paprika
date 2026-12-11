@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
+	"github.com/paprikaoss/paprika/server/internal/keystore"
 )
 
 var testKDF = keystore.KDF{Alg: "argon2id", Time: 1, MemoryKiB: 64, Threads: 1}

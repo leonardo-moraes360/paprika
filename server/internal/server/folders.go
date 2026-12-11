@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/core"
 )
 
 type Folder struct {

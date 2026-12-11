@@ -1,6 +1,6 @@
 package server
 
-import "github.com/leonardo-moraes360/paprika/server/internal/core"
+import "github.com/paprikaoss/paprika/server/internal/core"
 
 // derivedKeys are the fields a node keeps but a `create` refuses, because they follow other nodes: a group's size follows
 // its children and a connector's geometry follows its ends. A copy leaves them out and the document derives them again.

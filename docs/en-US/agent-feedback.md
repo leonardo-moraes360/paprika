@@ -34,7 +34,7 @@ Task: add bezier curves so agents and humans can draw organic shapes, then redra
 |---|--------|---------------|----------|------|
 | 15 | A node box that matches the drawing | Without `width`/`height` the box runs from the node origin to the far edge of the curve, so a `d` that starts at (40,30) leaves empty space at the top left, and overflow lint measures that box | Done (2026-11-22, PAP-A-001): `normalize: true` on create_nodes / create; `path_info.origin` reports the gap | — |
 | 16 | Layer several paths as one shape (body, shadow, highlight, calyx) | Each part repeats the same `x`/`y`; moving the pepper means moving 5 nodes | `group` node (see #8) or a `paths: []` list on one node | P2 |
-| 17 | Edit one control point | Changing a curve means rewriting the whole `d` string | Done (2026-11-24, PAP-B-076, https://github.com/leonardo-moraes360/paprika/pull/170): `edit_path` moves one anchor or its handles; `path_info.anchors` lists the same points | — |
+| 17 | Edit one control point | Changing a curve means rewriting the whole `d` string | Done (2026-11-24, PAP-B-076, https://github.com/paprikaoss/paprika/pull/170): `edit_path` moves one anchor or its handles; `path_info.anchors` lists the same points | — |
 | 18 | Know the drawn size before placing a part | `path_info` with `canvasBounds` answered it in one call; it also caught a typo (`d inválido: número esperado na posição 12`) | Keep: return position-accurate parse errors for every string field | — |
 
 ## 2026-11-21: Go server with SQLite (`server/`)
@@ -116,7 +116,7 @@ Task: core helpers that turn `d` into anchors with handles and back (`pathToSubp
 
 | # | Needed | What happened | Proposal | Pri. |
 |---|--------|---------------|----------|------|
-| 43 | Nudge one point of a path an agent drew | The human can now drag it on the canvas; an agent still rewrites `d`, and after a human edit the `d` it reads back has new numbers (quadratics and arcs become cubics, the box is renormalized) | Done (2026-11-24, PAP-B-076, https://github.com/leonardo-moraes360/paprika/pull/170): `edit_path` uses the canvas helpers, and `path_info.anchors` lists the same points | — |
+| 43 | Nudge one point of a path an agent drew | The human can now drag it on the canvas; an agent still rewrites `d`, and after a human edit the `d` it reads back has new numbers (quadratics and arcs become cubics, the box is renormalized) | Done (2026-11-24, PAP-B-076, https://github.com/paprikaoss/paprika/pull/170): `edit_path` uses the canvas helpers, and `path_info.anchors` lists the same points | — |
 | 44 | Edit a path inside an auto-layout frame | The node's position comes from the layout, so when an edit moves the top-left of the drawing the box grows in place and the shape shifts by that amount | Keep, or adopt "ignore layout" children (backlog A) and place edited paths absolutely | P3 |
 
 ## 2026-11-21: theme modes and tokens as CSS variables (backlog slice 1, item 5)
@@ -159,7 +159,7 @@ Task: `shape` and `connector` nodes, canvas tools, and `draw_diagram` for agents
 | 55 | Delete a shape and its arrow in one call | `delete_nodes` with the shape first and then its connector failed: the shape's delete had already taken the connector. Fixed: a connector removed that way earlier in the same transaction is skipped (deleting it twice is still an error) | — | — |
 | 56 | Know the ids of the arrows `draw_diagram` made | They default to `<from>-to-<to>` (with `-2`, `-3` for repeats) and come back in `edges`, in input order | — | — |
 | 57 | Say what an arrow means ("yes", "no") | Connectors have no label yet; agents put a small text node next to the arrow, which does not follow it | Done (2026-11-22): `label` on connectors and on `draw_diagram` edges, drawn halfway along the route in the stroke color with a halo of the background | — |
-| 58 | Move one shape of a drawn diagram without crossing others | Elbow routes ignore obstacles, so a moved shape can make an arrow cross another shape | Done (2026-11-24, PAP-B-077): elbow and rounded routes leave an 8px gap around other shapes that share the connector's parent; `draw_diagram` `relayout: true` updates existing shape ids and routes those connectors again in one undo step. PR: https://github.com/leonardo-moraes360/paprika/pull/174. | — |
+| 58 | Move one shape of a drawn diagram without crossing others | Elbow routes ignore obstacles, so a moved shape can make an arrow cross another shape | Done (2026-11-24, PAP-B-077): elbow and rounded routes leave an 8px gap around other shapes that share the connector's parent; `draw_diagram` `relayout: true` updates existing shape ids and routes those connectors again in one undo step. PR: https://github.com/paprikaoss/paprika/pull/174. | — |
 
 ## 2026-11-21: rename and delete workspaces
 

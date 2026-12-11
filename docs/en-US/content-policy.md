@@ -26,7 +26,7 @@ ADR 0020 gives each instance a block list kept by the project, on by default and
 
 ## Reporting
 
-Report a library or publisher privately through the repository's [Report a vulnerability](https://github.com/leonardo-moraes360/paprika/security/advisories/new) form, with a title that starts with `[Content]`. Include the publisher key, the library id or name, where you saw it (Explore entry or actor handle) and what is wrong. A rights holder should say which work is theirs and how to check it.
+Report a library or publisher privately through the repository's [Report a vulnerability](https://github.com/paprikaoss/paprika/security/advisories/new) form, with a title that starts with `[Content]`. Include the publisher key, the library id or name, where you saw it (Explore entry or actor handle) and what is wrong. A rights holder should say which work is theirs and how to check it.
 
 The maintainer reviews reports as the Code of Conduct describes. A publisher whose entry was listed can answer through the same form; a listing that was a mistake is removed in the next version of the list.
 

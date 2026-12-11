@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
-	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
+	"github.com/paprikaoss/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/sqlitedriver"
 )
 
 func TestEncryptAnOldPlainDatabase(t *testing.T) {

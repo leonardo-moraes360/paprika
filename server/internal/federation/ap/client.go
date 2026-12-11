@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/federation/httpsig"
+	"github.com/paprikaoss/paprika/server/internal/federation/httpsig"
 )
 
 // ErrForbiddenAddress means a remote URL resolved to an address the client does not reach (loopback, private,

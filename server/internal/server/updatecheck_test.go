@@ -43,7 +43,7 @@ func repoServer(t *testing.T, routes map[string]response) (*httptest.Server, *at
 	return srv, &hits
 }
 
-const release020 = `{"tag_name":"v0.2.0","html_url":"https://github.com/leonardo-moraes360/paprika/releases/tag/v0.2.0","published_at":"2026-12-10T12:00:00Z","draft":false,"prerelease":false}`
+const release020 = `{"tag_name":"v0.2.0","html_url":"https://github.com/paprikaoss/paprika/releases/tag/v0.2.0","published_at":"2026-12-10T12:00:00Z","draft":false,"prerelease":false}`
 
 func newChecker(t *testing.T, current, url string) *UpdateChecker {
 	t.Helper()
@@ -255,7 +255,7 @@ func TestUpdateCheckFallsBackToTagsWithoutReleases(t *testing.T) {
 		t.Fatal(err)
 	}
 	latest := u.Status().Obj("latest")
-	if latest.Str("version") != "0.9.1" || latest.Str("url") != "https://github.com/leonardo-moraes360/paprika/releases/tag/v0.9.1" {
+	if latest.Str("version") != "0.9.1" || latest.Str("url") != "https://github.com/paprikaoss/paprika/releases/tag/v0.9.1" {
 		t.Fatalf("latest %v", latest)
 	}
 }

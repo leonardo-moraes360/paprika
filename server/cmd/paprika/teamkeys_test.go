@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/server"
 )
 
 type fakeVault struct {

@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 
-export const REPO = "https://github.com/leonardo-moraes360/paprika";
+export const REPO = "https://github.com/paprikaoss/paprika";
 
 export const pretty = (p: string) => p.replace(/(^|\/)index\.html$/, "$1");
 

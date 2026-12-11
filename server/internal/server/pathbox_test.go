@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/core"
 )
 
 func inkOf(t *testing.T, s *Store, id string) (x, y, w, h float64) {

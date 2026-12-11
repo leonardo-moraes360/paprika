@@ -1,4 +1,4 @@
-module github.com/leonardo-moraes360/paprika/proto/tools
+module github.com/paprikaoss/paprika/proto/tools
 
 go 1.26.7
 

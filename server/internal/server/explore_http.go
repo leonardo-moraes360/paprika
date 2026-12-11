@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
-	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
+	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
 // Explore in the app (PAP-A-174, ADR 0020 sections 4 and 7): search the entries this instance heard, install one,

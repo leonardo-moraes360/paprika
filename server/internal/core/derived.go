@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 var plainBlockers = []string{"component", "componentProps", "instanceOf", "sourceId", "bind", "slot", "slots", "propValues", "overrides", "scale"}

@@ -5,7 +5,7 @@ import (
 	"compress/zlib"
 	"encoding/binary"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/aseprite"
+	"github.com/paprikaoss/paprika/server/internal/aseprite"
 )
 
 type buf struct{ bytes.Buffer }

@@ -14,12 +14,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 const (
-	updateRepoAPI  = "https://api.github.com/repos/leonardo-moraes360/paprika"
-	updateRepoPage = "https://github.com/leonardo-moraes360/paprika"
+	updateRepoAPI  = "https://api.github.com/repos/paprikaoss/paprika"
+	updateRepoPage = "https://github.com/paprikaoss/paprika"
 	updateCheckKey = "update_check"
 	updateInterval = 24 * time.Hour
 	updateRetry    = time.Hour

@@ -16,7 +16,7 @@ import (
 
 	"github.com/pressly/goose/v3"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/sqlitedriver"
+	"github.com/paprikaoss/paprika/server/internal/sqlitedriver"
 )
 
 //go:embed migrations/*.sql

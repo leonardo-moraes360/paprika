@@ -1,8 +1,8 @@
 package core
 
 import (
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
-	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
 var DesignTokenProps = []string{"fill", "stroke", "color", "fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "radius", "gap", "padding", "shadow"}

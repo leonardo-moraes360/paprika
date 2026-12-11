@@ -70,7 +70,7 @@
     "steps": [
       [
         "Start Paprika",
-        "git clone https://github.com/leonardo-moraes360/paprika.git\ncd paprika && docker compose up -d --build"
+        "git clone https://github.com/paprikaoss/paprika.git\ncd paprika && docker compose up -d --build"
       ],
       [
         "Open the canvas",
@@ -574,7 +574,7 @@
     "steps": [
       [
         "Suba o Paprika",
-        "git clone https://github.com/leonardo-moraes360/paprika.git\ncd paprika && docker compose up -d --build"
+        "git clone https://github.com/paprikaoss/paprika.git\ncd paprika && docker compose up -d --build"
       ],
       [
         "Abra o canvas",

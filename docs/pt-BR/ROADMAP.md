@@ -31,4 +31,4 @@ As features pararam em 2026-12-09 até a 1.0 (decisão do mantenedor). O [portã
 
 ## Como esta página muda
 
-A ordem vem da [ordem de prioridade do backlog](backlog.md#ordem-de-prioridade-portão-da-10-2026-12-09). Quando o backlog é repriorizado, esta página muda no mesmo pull request, e os itens do projeto são atualizados junto. Ideias e bugs entram pelas [issues](https://github.com/leonardo-moraes360/paprika/issues/new/choose).
+A ordem vem da [ordem de prioridade do backlog](backlog.md#ordem-de-prioridade-portão-da-10-2026-12-09). Quando o backlog é repriorizado, esta página muda no mesmo pull request, e os itens do projeto são atualizados junto. Ideias e bugs entram pelas [issues](https://github.com/paprikaoss/paprika/issues/new/choose).

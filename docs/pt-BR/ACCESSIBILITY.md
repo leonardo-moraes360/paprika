@@ -94,7 +94,7 @@ O Paprika dá a agentes e pessoas ferramentas para conferir os designs que fazem
 
 ## Como reportar um problema
 
-Abra uma [issue](https://github.com/leonardo-moraes360/paprika/issues/new) com o rótulo `accessibility` (ou escreva "accessibility" no título se não puder pôr rótulos) e inclua:
+Abra uma [issue](https://github.com/paprikaoss/paprika/issues/new) com o rótulo `accessibility` (ou escreva "accessibility" no título se não puder pôr rótulos) e inclua:
 
 - onde acontece (overview, editor, qual painel ou diálogo, o site);
 - o que você esperava e o que aconteceu, com os passos para reproduzir;

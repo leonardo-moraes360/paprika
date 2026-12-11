@@ -477,7 +477,7 @@ const file_render_v1_render_proto_rawDesc = "" +
 	"\vFORMAT_RGBA\x10\x022\x93\x01\n" +
 	"\rRenderService\x12=\n" +
 	"\x06Render\x12\x18.render.v1.RenderRequest\x1a\x19.render.v1.RenderResponse\x12C\n" +
-	"\bLoadFont\x12\x1a.render.v1.LoadFontRequest\x1a\x1b.render.v1.LoadFontResponseBGZEgithub.com/leonardo-moraes360/paprika/server/internal/render/renderv1b\x06proto3"
+	"\bLoadFont\x12\x1a.render.v1.LoadFontRequest\x1a\x1b.render.v1.LoadFontResponseBGZEgithub.com/paprikaoss/paprika/server/internal/render/renderv1b\x06proto3"
 
 var (
 	file_render_v1_render_proto_rawDescOnce sync.Once

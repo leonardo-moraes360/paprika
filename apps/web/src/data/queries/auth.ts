@@ -183,7 +183,7 @@ export function useBackupActions() {
   );
 }
 
-export const backupDocsUrl = "https://github.com/leonardo-moraes360/paprika/blob/main/server/README.md#backups";
+export const backupDocsUrl = "https://github.com/paprikaoss/paprika/blob/main/server/README.md#backups";
 
 export type AuthRefusal = { kind: "wrong-password" | "weak-password" | "rate-limited" | "conflict" | "other"; message?: string; retryAfter?: number };
 

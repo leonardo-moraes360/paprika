@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/core"
 
 	xdraw "golang.org/x/image/draw"
 )

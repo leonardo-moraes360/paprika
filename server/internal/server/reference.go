@@ -3,7 +3,7 @@ package server
 import (
 	"math"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/core"
 )
 
 func referencePlacement(frame *core.Node, imgW, imgH float64) (x, y, w, h float64) {

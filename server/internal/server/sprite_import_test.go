@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/aseprite"
-	"github.com/leonardo-moraes360/paprika/server/internal/aseprite/asetest"
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/aseprite"
+	"github.com/paprikaoss/paprika/server/internal/aseprite/asetest"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 func spriteDataURL(mime string, b []byte) string {

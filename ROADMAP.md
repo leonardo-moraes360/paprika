@@ -31,4 +31,4 @@ Feature work paused on 2026-12-09 until 1.0 (the maintainer's call). The [1.0 ga
 
 ## How this page changes
 
-The order comes from the [backlog's priority order](docs/en-US/backlog.md#priority-order-10-gate-2026-12-09). When the backlog is reprioritized, this page changes in the same pull request, and the project's items are updated to match. Ideas and bugs go through [issues](https://github.com/leonardo-moraes360/paprika/issues/new/choose).
+The order comes from the [backlog's priority order](docs/en-US/backlog.md#priority-order-10-gate-2026-12-09). When the backlog is reprioritized, this page changes in the same pull request, and the project's items are updated to match. Ideas and bugs go through [issues](https://github.com/paprikaoss/paprika/issues/new/choose).

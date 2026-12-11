@@ -203,7 +203,7 @@ func (h *Handler) nodeinfo(ctx context.Context, w http.ResponseWriter) {
 		"version": "2.1",
 		"software": map[string]any{
 			"name": "paprika", "version": in.Version,
-			"repository": "https://github.com/leonardo-moraes360/paprika", "homepage": "https://paprikaspice.org",
+			"repository": "https://github.com/paprikaoss/paprika", "homepage": "https://paprikaspice.org",
 		},
 		"protocols":         []string{"activitypub"},
 		"services":          map[string]any{"inbound": []string{}, "outbound": []string{}},

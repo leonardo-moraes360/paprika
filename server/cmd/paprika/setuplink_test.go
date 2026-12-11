@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/keystore"
-	"github.com/leonardo-moraes360/paprika/server/internal/server"
+	"github.com/paprikaoss/paprika/server/internal/keystore"
+	"github.com/paprikaoss/paprika/server/internal/server"
 )
 
 func startSetupServer(t *testing.T) *server.RunningServer {

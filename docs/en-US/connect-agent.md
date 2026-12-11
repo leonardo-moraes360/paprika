@@ -28,7 +28,7 @@ Copy this prompt into an agent that can run terminal commands, such as Claude Co
 
 ```text
 Please set up Paprika for me, a local design tool for AI agents
-(https://github.com/leonardo-moraes360/paprika).
+(https://github.com/paprikaoss/paprika).
 
 1. Check that Docker and Docker Compose are installed and running. If they
    aren't, stop and tell me how to install them; don't install anything

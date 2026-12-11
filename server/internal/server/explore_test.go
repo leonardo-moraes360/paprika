@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
 func TestExploreConsentIsSeparateFromFederation(t *testing.T) {

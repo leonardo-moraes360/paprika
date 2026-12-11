@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	z "github.com/leonardo-moraes360/paprika/server/internal/zod"
+	z "github.com/paprikaoss/paprika/server/internal/zod"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 func asObj(v any) *jsonv.Object {

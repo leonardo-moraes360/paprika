@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leonardo-moraes360/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/core"
 )
 
 func TestSidecarImagesDecodeEveryEmbeddedFormat(t *testing.T) {

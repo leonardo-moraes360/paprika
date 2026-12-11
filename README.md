@@ -11,18 +11,18 @@
 
 <div align="center">
 
-[![Latest release](https://img.shields.io/github/v/release/leonardo-moraes360/paprika?sort=semver&label=release)](https://github.com/leonardo-moraes360/paprika/releases/latest)
-[![MIT license](https://img.shields.io/github/license/leonardo-moraes360/paprika)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/paprikaoss/paprika?sort=semver&label=release)](https://github.com/paprikaoss/paprika/releases/latest)
+[![MIT license](https://img.shields.io/github/license/paprikaoss/paprika)](LICENSE)
 <br>
-[![Go version](https://img.shields.io/github/go-mod/go-version/leonardo-moraes360/paprika?filename=server%2Fgo.mod&logo=go&logoColor=white)](server/go.mod)
-[![TypeScript version](https://img.shields.io/github/package-json/dependency-version/leonardo-moraes360/paprika/dev/typescript?logo=typescript&logoColor=white)](package.json)
+[![Go version](https://img.shields.io/github/go-mod/go-version/paprikaoss/paprika?filename=server%2Fgo.mod&logo=go&logoColor=white)](server/go.mod)
+[![TypeScript version](https://img.shields.io/github/package-json/dependency-version/paprikaoss/paprika/dev/typescript?logo=typescript&logoColor=white)](package.json)
 [![Rust version](https://img.shields.io/badge/rust-1.100%20%C2%B7%20edition%202024-CE422B?logo=rust&logoColor=white)](Dockerfile)
 <br>
-[![Docker image on GHCR](https://img.shields.io/badge/ghcr.io-leonardo--moraes360%2Fpaprika-2496ED?logo=docker&logoColor=white)](https://github.com/leonardo-moraes360/paprika/pkgs/container/paprika)
-[![Docker Hub image](https://img.shields.io/docker/v/leogm360work/paprika?sort=semver&logo=docker&logoColor=white&label=docker%20hub)](https://hub.docker.com/r/leogm360work/paprika)
-[![Docker Hub pulls](https://img.shields.io/docker/pulls/leogm360work/paprika?logo=docker&logoColor=white)](https://hub.docker.com/r/leogm360work/paprika)
+[![Docker image on GHCR](https://img.shields.io/badge/ghcr.io-paprikaoss%2Fpaprika-2496ED?logo=docker&logoColor=white)](https://github.com/paprikaoss/paprika/pkgs/container/paprika)
+[![Docker Hub image](https://img.shields.io/docker/v/paprikaoss/paprika?sort=semver&logo=docker&logoColor=white&label=docker%20hub)](https://hub.docker.com/r/paprikaoss/paprika)
+[![Docker Hub pulls](https://img.shields.io/docker/pulls/paprikaoss/paprika?logo=docker&logoColor=white)](https://hub.docker.com/r/paprikaoss/paprika)
 <br>
-[![CodeQL and govulncheck on main](https://img.shields.io/github/actions/workflow/status/leonardo-moraes360/paprika/main-health.yml?branch=main&label=CodeQL%20%C2%B7%20govulncheck&logo=github)](https://github.com/leonardo-moraes360/paprika/actions/workflows/main-health.yml)
+[![CodeQL and govulncheck on main](https://img.shields.io/github/actions/workflow/status/paprikaoss/paprika/main-health.yml?branch=main&label=CodeQL%20%C2%B7%20govulncheck&logo=github)](https://github.com/paprikaoss/paprika/actions/workflows/main-health.yml)
 [![SonarCloud quality gate](https://img.shields.io/sonar/quality_gate/leonardo-moraes360_paprika?server=https%3A%2F%2Fsonarcloud.io&logo=sonarcloud)](https://sonarcloud.io/summary/new_code?id=leonardo-moraes360_paprika)
 <br>
 [![M8ven Score](https://m8ven.ai/badge/mcp/leonardo-moraes360-paprika-9m2u9f)](https://m8ven.ai/mcp/leonardo-moraes360-paprika-9m2u9f?s=readme)
@@ -53,7 +53,7 @@ Everything runs on your own computer. There is no account to create, no usage li
 You need [Docker](https://docs.docker.com/get-docker/). Then, in a terminal:
 
 ```bash
-git clone https://github.com/leonardo-moraes360/paprika.git
+git clone https://github.com/paprikaoss/paprika.git
 cd paprika
 docker compose up -d --build
 ```
@@ -82,7 +82,7 @@ Copy this prompt into your agent (it works best in one that can run terminal com
 
 ```text
 Please set up Paprika for me, a local design tool for AI agents
-(https://github.com/leonardo-moraes360/paprika).
+(https://github.com/paprikaoss/paprika).
 
 1. Check that Docker and Docker Compose are installed and running. If they
    aren't, stop and tell me how to install them; don't install anything
