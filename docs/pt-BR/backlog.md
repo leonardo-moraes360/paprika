@@ -668,7 +668,7 @@ Do spike em [app desktop com Tauri](research/desktop-tauri.md) (PR #412): protó
 | PAP-A-138 | Telas do desktop, desenhadas antes | F4: splash, "Conectar um agente" com a URL real do MCP, menu do desktop, sobre/atualizar, página de download no site; desenhado no Paprika antes do código | ⬜ | P3 |
 | PAP-A-139 | Reproduzir o F1 num Linux com GPU e reportar ao WebKit | Tirar a checagem de software da casca se o `auto` for seguro lá | ⬜ | P3 |
 | PAP-A-140 | WebKit nas suítes de teste e script de perf do desktop | Projeto `webkit` do Playwright para paridade, E2E e perf do canvas; `apps/desktop/scripts/perf.mjs` para início, memória e encerramento | ⬜ | P3 |
-| PAP-A-141 | Releases do desktop em todas as plataformas | `release-desktop.yml`: Linux primeiro, depois macOS e Windows após a decisão de assinatura; tap do Homebrew e winget depois disso | ⬜ | P3 |
+| PAP-A-141 | Releases do desktop em todas as plataformas | `release-desktop.yml`: Linux primeiro, depois macOS e Windows após a decisão de assinatura; tap do Homebrew e winget depois disso. 2026-12-10, escolha do mantenedor: macOS (`.dmg`, Apple Silicon e Intel, assinatura ad hoc) e Windows (NSIS, x64) saem **sem assinatura** agora, cada um com smoke test na CI. Falta: assinatura e notarização (conta Apple Developer, certificado Windows), Windows ARM, tap do Homebrew, winget | 🟡 | P3 |
 
 ## AI. Temas da leva 4 retomados (2026-12-03)
 

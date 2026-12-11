@@ -17,6 +17,8 @@ cd apps/desktop/src-tauri
 pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage
 ```
 
+On macOS and Windows the same steps work with `--bundles app,dmg` or `--bundles nsis` (and `--target <triple>` plus `TAURI_TARGET_TRIPLE` for another architecture); the release passes `mainBinaryName: "paprika-desktop"` so the app's binary never collides with the `paprika` sidecar on a case-insensitive disk. Those builds are not signed yet (PAP-A-141).
+
 `GO` and `RUSTC` override the tools `prepare.mjs` runs. The bundles land in `src-tauri/target/release/bundle/`. `pnpm dlx @tauri-apps/cli@2.13.0 dev` runs it without bundling.
 
 ## Runtime
