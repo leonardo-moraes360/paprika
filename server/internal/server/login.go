@@ -138,7 +138,7 @@ type login struct {
 	now      func() time.Time
 	logf     func(string)
 	onUnlock func(Vault)
-	access *accessGate
+	access   *accessGate
 
 	ks        *keystore.Keystore
 	encrypted bool

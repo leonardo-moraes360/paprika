@@ -107,8 +107,6 @@ func TestDecodeRejectsFrameCountAndCelBudgetBombs(t *testing.T) {
 		},
 	}
 	encoded := asetest.Encode(bomb, asetest.Options{})
-	bigPixels = nil
-	bomb = nil
 	if _, err := aseprite.Decode(encoded); err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("aggregate cel bomb: got %v", err)
 	}

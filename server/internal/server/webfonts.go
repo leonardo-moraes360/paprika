@@ -19,7 +19,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
@@ -427,13 +426,6 @@ func fontNote(family string, unknown bool) string {
 		return fmt.Sprintf("font %q is not on Google Fonts and not built in: the screenshot uses a fallback font", family)
 	}
 	return fmt.Sprintf("font %q could not be fetched from Google Fonts (offline or blocked): the screenshot uses a fallback font", family)
-}
-
-func withWebFaces(html, css string) string {
-	if css == "" || !utf8.ValidString(css) {
-		return html
-	}
-	return strings.Replace(html, "</head>", "<style>"+css+"</style></head>", 1)
 }
 
 func (c *Chrome) FontNotes(doc *core.Document, rootID, mode string) []string {
