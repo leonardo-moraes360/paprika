@@ -1,9 +1,10 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
+use zeroize::Zeroize;
 
 use anyhow::{Context, Result, anyhow, bail};
 use iroh::{
@@ -113,6 +114,18 @@ pub struct KeyInput {
     pub data: Option<[u8; 32]>,
 }
 
+impl Drop for KeyInput {
+    fn drop(&mut self) {
+        self.key.zeroize();
+        if let Some(ref mut n) = self.next {
+            n.zeroize();
+        }
+        if let Some(ref mut d) = self.data {
+            d.zeroize();
+        }
+    }
+}
+
 impl std::fmt::Debug for KeyInput {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("KeyInput(<redacted>)")
@@ -174,14 +187,29 @@ impl Config {
     }
 }
 
+const PEER_QUEUE_CAP: usize = 256;
+const MAX_ADDRS_PER_PEER: usize = 32;
+const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
+const JOIN_WINDOW: Duration = Duration::from_secs(60);
+const JOIN_MAX_PER_WINDOW: usize = 10;
+const JOIN_TRACK_CAP: usize = 4096;
+
 struct Peer {
     name: String,
     conn: Connection,
-    tx: mpsc::UnboundedSender<PeerMsg>,
+    tx: mpsc::Sender<PeerMsg>,
     dialer: EndpointId,
     since: Instant,
     app: String,
     format: String,
+}
+
+impl Peer {
+    fn try_send(&self, msg: PeerMsg) {
+        if let Err(mpsc::error::TrySendError::Full(_)) = self.tx.try_send(msg) {
+            self.conn.close(4u32.into(), b"slow peer");
+        }
+    }
 }
 
 #[derive(Default)]
@@ -199,9 +227,38 @@ struct State {
     docs: Option<DocStore>,
     rejected: Vec<Value>,
     agent_cap: Option<Role>,
+    join_tries: HashMap<EndpointId, VecDeque<Instant>>,
 }
 
 impl State {
+    fn allow_join_attempt(&mut self, remote: EndpointId, now: Instant) -> bool {
+        if self.join_tries.len() >= JOIN_TRACK_CAP && !self.join_tries.contains_key(&remote) {
+            self.join_tries.retain(|_, q| {
+                while q
+                    .front()
+                    .is_some_and(|t| now.duration_since(*t) >= JOIN_WINDOW)
+                {
+                    q.pop_front();
+                }
+                !q.is_empty()
+            });
+            if self.join_tries.len() >= JOIN_TRACK_CAP {
+                return false;
+            }
+        }
+        let q = self.join_tries.entry(remote).or_default();
+        while q
+            .front()
+            .is_some_and(|t| now.duration_since(*t) >= JOIN_WINDOW)
+        {
+            q.pop_front();
+        }
+        if q.len() >= JOIN_MAX_PER_WINDOW {
+            return false;
+        }
+        q.push_back(now);
+        true
+    }
     fn docs(&mut self) -> &mut DocStore {
         self.docs.as_mut().expect("doc store opened at start")
     }
@@ -254,39 +311,63 @@ impl ProtocolHandler for JoinHandler {
             return Ok(());
         };
         let node = Node(inner);
-        let (mut send, mut recv) = conn.accept_bi().await?;
-        let reply = match proto::read_frame::<JoinMsg>(&mut recv).await {
-            Ok(Some(JoinMsg::Request {
-                team,
-                secret,
-                name,
-                app,
-                format,
-                team_format,
-            })) => {
-                let remote = conn.remote_id();
-                if let Err(reason) = node.gate_versions(&remote, &name, &app, &format, &team_format)
-                {
-                    JoinMsg::Error { reason }
-                } else {
-                    match node.redeem(remote, &team, &secret, &name) {
-                        Ok(msg) => msg,
-                        Err(e) => {
-                            node.event(json!({"t": "rejected", "peer": remote.to_string(), "reason": format!("invite: {e:#}")}));
-                            JoinMsg::Error {
-                                reason: format!("{e:#}"),
+        let remote = conn.remote_id();
+        let allowed = node
+            .0
+            .state
+            .lock()
+            .unwrap()
+            .allow_join_attempt(remote, Instant::now());
+        if !allowed {
+            conn.close(5u32.into(), b"rate limited");
+            return Ok(());
+        }
+        let handled = tokio::time::timeout(JOIN_TIMEOUT, async {
+            let (mut send, mut recv) = conn.accept_bi().await?;
+            let reply =
+                match proto::read_frame_max::<JoinMsg>(&mut recv, proto::MAX_JOIN_FRAME).await {
+                    Ok(Some(JoinMsg::Request {
+                        team,
+                        secret,
+                        name,
+                        app,
+                        format,
+                        team_format,
+                    })) => {
+                        if let Err(reason) =
+                            node.gate_versions(&remote, &name, &app, &format, &team_format)
+                        {
+                            JoinMsg::Error { reason }
+                        } else {
+                            match node.redeem(remote, &team, &secret, &name) {
+                                Ok(msg) => msg,
+                                Err(e) => {
+                                    node.event(json!({"t": "rejected", "peer": remote.to_string(), "reason": format!("invite: {e:#}")}));
+                                    JoinMsg::Error {
+                                        reason: format!("{e:#}"),
+                                    }
+                                }
                             }
                         }
                     }
-                }
+                    _ => JoinMsg::Error {
+                        reason: "expected a join request".into(),
+                    },
+                };
+            let _ = proto::write_frame(&mut send, &reply).await;
+            let _ = send.finish();
+            Ok::<(), AcceptError>(())
+        })
+        .await;
+        match handled {
+            Ok(Ok(())) => {
+                let _ = tokio::time::timeout(Duration::from_secs(5), conn.closed()).await;
             }
-            _ => JoinMsg::Error {
-                reason: "expected a join request".into(),
-            },
-        };
-        let _ = proto::write_frame(&mut send, &reply).await;
-        let _ = send.finish();
-        conn.closed().await;
+            Ok(Err(e)) => return Err(e),
+            Err(_) => {
+                conn.close(6u32.into(), b"join timeout");
+            }
+        }
         Ok(())
     }
 }
@@ -516,7 +597,7 @@ impl Node {
         dialer: EndpointId,
     ) {
         let remote = conn.remote_id();
-        let (tx, mut rx) = mpsc::unbounded_channel::<PeerMsg>();
+        let (tx, mut rx) = mpsc::channel::<PeerMsg>(PEER_QUEUE_CAP);
         {
             let mut st = self.0.state.lock().unwrap();
             if let Some(old) = st.peers.get(&remote) {
@@ -543,9 +624,9 @@ impl Node {
                 },
             );
         }
-        let _ = tx.send(self.hello());
+        let _ = tx.try_send(self.hello());
         for msg in self.on_connect(remote) {
-            let _ = tx.send(msg);
+            let _ = tx.try_send(msg);
         }
         self.event(json!({"t": "peer", "peer": remote.to_string(), "state": "connected"}));
         let writer = tokio::spawn(async move {
@@ -846,7 +927,7 @@ impl Node {
                 if !missing.is_empty()
                     && let Some(p) = st.peers.get(&from)
                 {
-                    let _ = p.tx.send(PeerMsg::Envs { envs: missing });
+                    p.try_send(PeerMsg::Envs { envs: missing });
                 }
                 st.names.insert(from, name.clone());
                 if let Some(p) = st.peers.get_mut(&from) {
@@ -854,18 +935,28 @@ impl Node {
                     p.app = app;
                     p.format = format;
                 }
-                st.addrs
-                    .entry(from)
-                    .or_insert_with(|| EndpointAddr::new(from))
+                let entry = st
                     .addrs
-                    .extend(addr.addrs);
+                    .entry(from)
+                    .or_insert_with(|| EndpointAddr::new(from));
+                for a in addr.addrs {
+                    if entry.addrs.len() >= MAX_ADDRS_PER_PEER {
+                        break;
+                    }
+                    entry.addrs.insert(a);
+                }
                 for a in peers {
                     if st.allowed.contains(&a.id) && a.id != self.id() {
-                        st.addrs
-                            .entry(a.id)
-                            .or_insert_with(|| EndpointAddr::new(a.id))
+                        let peer_entry = st
                             .addrs
-                            .extend(a.addrs);
+                            .entry(a.id)
+                            .or_insert_with(|| EndpointAddr::new(a.id));
+                        for t in a.addrs {
+                            if peer_entry.addrs.len() >= MAX_ADDRS_PER_PEER {
+                                break;
+                            }
+                            peer_entry.addrs.insert(t);
+                        }
                     }
                 }
             }
@@ -994,7 +1085,7 @@ impl Node {
         let st = self.0.state.lock().unwrap();
         for (id, p) in &st.peers {
             if Some(*id) != except {
-                let _ = p.tx.send(msg.clone());
+                p.try_send(msg.clone());
             }
         }
     }
@@ -1233,7 +1324,7 @@ impl Node {
                     .get(&key)
                     .map(|p| p.tx.clone());
                 if let Some(tx) = removed {
-                    let _ = tx.send(PeerMsg::Team { team: team.clone() });
+                    let _ = tx.try_send(PeerMsg::Team { team: team.clone() });
                 }
                 self.broadcast(PeerMsg::Team { team }, Some(key));
                 let node = self.clone();

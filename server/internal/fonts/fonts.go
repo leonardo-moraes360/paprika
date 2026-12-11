@@ -333,6 +333,44 @@ func (s *Source) cachePath(key string) string {
 	return filepath.Join(s.CacheDir, hex.EncodeToString(sum[:16]))
 }
 
+func (s *Source) httpClient() *http.Client {
+	if s.Client != nil {
+		return s.Client
+	}
+	timeout := s.Timeout
+	if timeout == 0 {
+		timeout = 15 * time.Second
+	}
+	allowed := map[string]bool{"fonts.googleapis.com": true}
+	hosts := defaultHosts
+	if s.FileHosts != nil {
+		hosts = s.FileHosts
+	}
+	for _, h := range hosts {
+		allowed[strings.ToLower(h)] = true
+	}
+	if s.CSSURL != "" {
+		if u, err := url.Parse(s.CSSURL); err == nil && u.Host != "" {
+			allowed[strings.ToLower(u.Host)] = true
+		}
+	}
+	return &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 3 {
+				return errors.New("too many redirects")
+			}
+			if s.FileHosts == nil && req.URL.Scheme != "https" {
+				return errors.New("redirect away from https")
+			}
+			if !allowed[strings.ToLower(req.URL.Host)] {
+				return fmt.Errorf("redirect to disallowed host: %s", req.URL.Host)
+			}
+			return nil
+		},
+	}
+}
+
 func (s *Source) fetch(ctx context.Context, rawURL string, limit int64) ([]byte, int, error) {
 	if s.CacheDir != "" {
 		if b, err := os.ReadFile(s.cachePath(rawURL)); err == nil {
@@ -344,11 +382,7 @@ func (s *Source) fetch(ctx context.Context, rawURL string, limit int64) ([]byte,
 		return nil, 0, err
 	}
 	req.Header.Set("User-Agent", userAgent)
-	client := s.Client
-	if client == nil {
-		client = http.DefaultClient
-	}
-	res, err := client.Do(req)
+	res, err := s.httpClient().Do(req)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -372,11 +406,18 @@ func (s *Source) store(key string, b []byte) {
 		return
 	}
 	p := s.cachePath(key)
-	if os.MkdirAll(filepath.Dir(p), 0o755) != nil {
+	dir := filepath.Dir(p)
+	if os.MkdirAll(dir, 0o755) != nil {
 		return
 	}
-	tmp := p + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) == nil && os.Rename(tmp, p) != nil {
-		os.Remove(tmp)
+	f, err := os.CreateTemp(dir, ".font-*.tmp")
+	if err != nil {
+		return
+	}
+	tmp := f.Name()
+	_, werr := f.Write(b)
+	cerr := f.Close()
+	if werr != nil || cerr != nil || os.Rename(tmp, p) != nil {
+		_ = os.Remove(tmp)
 	}
 }

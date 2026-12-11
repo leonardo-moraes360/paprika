@@ -128,7 +128,11 @@ func LoadDocument(q querier, id string) (*core.Document, int64, error) {
 		}
 		tokens.Set(k, val)
 	}
+	rowsErr := rows.Err()
 	rows.Close()
+	if rowsErr != nil {
+		return nil, 0, rowsErr
+	}
 	modes, err := loadModes(q, id)
 	if err != nil {
 		return nil, 0, err
@@ -1008,6 +1012,8 @@ type Store struct {
 	errHandler   func(error)
 	stop         chan struct{}
 	stopOnce     sync.Once
+	watchDone    chan struct{}
+	deleteMu     sync.Mutex
 	Presence     *PresenceHub
 	deleteGrants map[string]deleteGrant
 	compare      compareMemory
@@ -1068,7 +1074,7 @@ func OpenStore(path string, opts OpenOptions) (*Store, error) {
 			}
 		}
 		doc := core.CreateDocument(name, "")
-		if err := writeDocument(db, doc, nil, 0, time.Now().UnixMilli(), nil); err != nil {
+		if err := writeDocumentTx(db, doc, 0, time.Now().UnixMilli()); err != nil {
 			db.Close()
 			return nil, err
 		}
@@ -1082,9 +1088,22 @@ func OpenStore(path string, opts OpenOptions) (*Store, error) {
 		poll = 300 * time.Millisecond
 	}
 	if poll > 0 {
+		s.watchDone = make(chan struct{})
 		go s.watch(poll)
 	}
 	return s, nil
+}
+
+func writeDocumentTx(db *sql.DB, doc *core.Document, version, now int64) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := writeDocument(tx, doc, nil, version, now, nil); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) load(id string) error {
@@ -1243,7 +1262,11 @@ func (s *Store) asideListenersLocked() []func(AsideEvent) {
 	return ls
 }
 
-func (s *Store) OnError(fn func(error)) { s.errHandler = fn }
+func (s *Store) OnError(fn func(error)) {
+	s.mu.Lock()
+	s.errHandler = fn
+	s.mu.Unlock()
+}
 
 func (s *Store) RecentHistory(limit int) []HistorySummary {
 	s.mu.Lock()
@@ -2054,6 +2077,7 @@ func (s *Store) ReloadIfChanged() (bool, error) {
 }
 
 func (s *Store) watch(every time.Duration) {
+	defer close(s.watchDone)
 	t := time.NewTicker(every)
 	defer t.Stop()
 	sweep := time.NewTicker(time.Minute)
@@ -2063,8 +2087,13 @@ func (s *Store) watch(every time.Duration) {
 		case <-s.stop:
 			return
 		case <-t.C:
-			if _, err := s.ReloadIfChanged(); err != nil && s.errHandler != nil {
-				s.errHandler(err)
+			if _, err := s.ReloadIfChanged(); err != nil {
+				s.mu.Lock()
+				handler := s.errHandler
+				s.mu.Unlock()
+				if handler != nil {
+					handler(err)
+				}
 			}
 		case now := <-sweep.C:
 			s.dropIdleAside(now)
@@ -2074,6 +2103,9 @@ func (s *Store) watch(every time.Duration) {
 
 func (s *Store) Close() error {
 	s.stopOnce.Do(func() { close(s.stop) })
+	if s.watchDone != nil {
+		<-s.watchDone
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.Close()
@@ -2298,7 +2330,7 @@ func (s *Store) CreateWorkspaceWithPage(name, page, actor string) (WorkspaceInfo
 		doc = res.Doc
 	}
 	now := time.Now().UnixMilli()
-	if err := writeDocument(s.db, doc, nil, 0, now, nil); err != nil {
+	if err := writeDocumentTx(s.db, doc, 0, now); err != nil {
 		return WorkspaceInfo{}, err
 	}
 	s.logWorkspaceOp(actor, "create", doc.Str("id"), name, nil)
@@ -2324,7 +2356,7 @@ func (s *Store) ImportWorkspace(input any, name, actor string) (WorkspaceInfo, e
 		return WorkspaceInfo{}, err
 	}
 	now := time.Now().UnixMilli()
-	if err := writeDocument(s.db, doc, nil, 0, now, nil); err != nil {
+	if err := writeDocumentTx(s.db, doc, 0, now); err != nil {
 		return WorkspaceInfo{}, err
 	}
 	info, err := s.workspaceInfo(id)
@@ -2528,6 +2560,8 @@ func (s *Store) ConsumeDeleteConfirm(id, token string) error {
 }
 
 func (s *Store) DeleteWorkspace(id, actor string) (string, error) {
+	s.deleteMu.Lock()
+	defer s.deleteMu.Unlock()
 	ws, err := s.listDocs(true, false, "")
 	if err != nil {
 		return "", err
@@ -2567,8 +2601,12 @@ func (s *Store) DeleteWorkspace(id, actor string) (string, error) {
 			return "", err
 		}
 	}
-	if _, err := s.db.Exec(`DELETE FROM documents WHERE id = ?`, id); err != nil {
+	res, err := s.db.Exec(`DELETE FROM documents WHERE id = ?`, id)
+	if err != nil {
 		return "", err
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return "", ErrNoWorkspace
 	}
 	s.mu.Lock()
 	delete(s.aside, id)

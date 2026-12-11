@@ -144,17 +144,30 @@ func (h *Handler) inbox(w http.ResponseWriter, r *http.Request) {
 // verify checks the request signature with the sender's key, fetching it again once when the cached one fails (the
 // actor rotated it).
 func (h *Handler) verify(ctx context.Context, r *http.Request, body []byte, actor string) error {
+	if h.Base != nil && h.Base.Host != "" && r.Host != "" && !strings.EqualFold(r.Host, h.Base.Host) {
+		return fmt.Errorf("request host %q does not match instance host %q", r.Host, h.Base.Host)
+	}
+	scheme := ""
+	if h.Base != nil {
+		scheme = h.Base.Scheme
+	}
 	try := func(fresh bool) error {
-		v := httpsig.Verifier{Resolve: func(ctx context.Context, keyID string) (crypto.PublicKey, error) {
-			pub, owner, err := h.Inbox.ActorKey(ctx, keyID, fresh)
-			if err != nil {
-				return nil, err
-			}
-			if owner != actor {
-				return nil, fmt.Errorf("key %s belongs to %s, not to %s", keyID, owner, actor)
-			}
-			return pub, nil
-		}}
+		v := httpsig.Verifier{
+			Scheme: scheme,
+			Resolve: func(ctx context.Context, keyID string) (crypto.PublicKey, error) {
+				if !SameHost(keyID, actor) {
+					return nil, fmt.Errorf("key %s is not on the same host as actor %s", keyID, actor)
+				}
+				pub, owner, err := h.Inbox.ActorKey(ctx, keyID, fresh)
+				if err != nil {
+					return nil, err
+				}
+				if owner != actor {
+					return nil, fmt.Errorf("key %s belongs to %s, not to %s", keyID, owner, actor)
+				}
+				return pub, nil
+			},
+		}
 		_, err := v.Verify(ctx, r, body)
 		return err
 	}

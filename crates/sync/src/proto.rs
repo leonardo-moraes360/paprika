@@ -7,7 +7,9 @@ pub const ALPN_JOIN: &[u8] = b"paprika/join/1";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const FORMAT_VERSION: &str = "paprika/1";
 pub const TEAM_FORMAT: &str = "paprika-team/2";
-const MAX_FRAME: usize = 64 << 20;
+pub const MAX_FRAME: usize = 64 << 20;
+pub const MAX_JOIN_FRAME: usize = 64 << 10;
+const READ_CHUNK: usize = 64 << 10;
 
 fn peer_label(peer_name: &str, peer_id_short: &str) -> String {
     if peer_name.is_empty() {
@@ -91,6 +93,13 @@ pub async fn write_frame<T: Serialize>(send: &mut SendStream, msg: &T) -> Result
 }
 
 pub async fn read_frame<T: DeserializeOwned>(recv: &mut RecvStream) -> Result<Option<T>> {
+    read_frame_max(recv, MAX_FRAME).await
+}
+
+pub async fn read_frame_max<T: DeserializeOwned>(
+    recv: &mut RecvStream,
+    max: usize,
+) -> Result<Option<T>> {
     let mut len = [0u8; 4];
     match recv.read_exact(&mut len).await {
         Ok(()) => {}
@@ -102,11 +111,20 @@ pub async fn read_frame<T: DeserializeOwned>(recv: &mut RecvStream) -> Result<Op
         }
     }
     let n = u32::from_be_bytes(len) as usize;
-    if n > MAX_FRAME {
-        bail!("frame too large: {n} bytes");
+    if n > max {
+        bail!("frame too large: {n} bytes (max {max})");
     }
-    let mut body = vec![0u8; n];
-    recv.read_exact(&mut body).await?;
+    // Read incrementally in bounded heap chunks so a 4-byte header cannot pre-allocate max bytes
+    // and the async Future state machine stays small on the stack.
+    let mut body = Vec::with_capacity(n.min(READ_CHUNK));
+    let mut chunk = vec![0u8; n.min(READ_CHUNK)];
+    while body.len() < n {
+        let want = (n - body.len()).min(chunk.len());
+        match recv.read(&mut chunk[..want]).await? {
+            Some(0) | None => bail!("frame truncated: got {} of {n} bytes", body.len()),
+            Some(got) => body.extend_from_slice(&chunk[..got]),
+        }
+    }
     Ok(Some(serde_json::from_slice(&body)?))
 }
 

@@ -248,7 +248,7 @@ impl Crdt {
         let tree = self.tree();
         let mut nodes = Map::new();
         let mut seen = HashSet::new();
-        let roots = self.walk(&tree, None, None, &mut nodes, &mut seen);
+        let roots = self.walk(&tree, None, None, &mut nodes, &mut seen, 0);
         let mut tokens = Map::new();
         for (k, v) in map_entries(&self.doc.get_map("tokens")) {
             tokens.insert(k, v);
@@ -276,7 +276,12 @@ impl Crdt {
         parent_id: Option<&str>,
         out: &mut Map<String, Value>,
         seen: &mut HashSet<String>,
+        depth: usize,
     ) -> Vec<Value> {
+        const MAX_WALK_DEPTH: usize = 128;
+        if depth >= MAX_WALK_DEPTH {
+            return Vec::new();
+        }
         let mut ids = Vec::new();
         for t in tree.children(parent).unwrap_or_default() {
             let Ok(meta) = tree.get_meta(t) else { continue };
@@ -300,7 +305,7 @@ impl Crdt {
                 .unwrap_or_default()
                 .to_string();
             if matches!(ty.as_str(), "frame" | "group" | "page") {
-                let kids = self.walk(tree, Some(t), Some(&id), out, seen);
+                let kids = self.walk(tree, Some(t), Some(&id), out, seen, depth + 1);
                 fields.insert("children".into(), Value::Array(kids));
             }
             out.insert(id.clone(), Value::Object(fields));

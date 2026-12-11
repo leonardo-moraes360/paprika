@@ -403,7 +403,12 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 	if msg := rendererStartup(opts.Shot); msg != "" {
 		logf(msg)
 	}
-	srv := &http.Server{Handler: rs}
+	srv := &http.Server{
+		Handler:           rs,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}
 	rs.server = srv
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -425,6 +430,13 @@ func (e *httpEnv) middleware() gin.HandlerFunc {
 				c.Abort()
 			}
 		}()
+		h := c.Writer.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		if p := c.Request.URL.Path; p == "/mcp" || p == "/api/team" || strings.HasPrefix(p, "/api/team/") {
+			h.Set("Cache-Control", "no-store")
+		}
 		if !AllowedRequest(c.Request, opts.Host, port) {
 			if c.Request.URL.Path == "/ws" && strings.EqualFold(c.Request.Header.Get("Upgrade"), "websocket") {
 				c.Status(http.StatusForbidden)
@@ -500,7 +512,19 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 	}
 
 	if opts.Team != nil {
-		opts.Team.Routes(engine)
+		if lg != nil {
+			teamGroup := engine.Group("", func(c *gin.Context) {
+				if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead && !lg.person(c.Request) {
+					send(c.Writer, http.StatusForbidden, errBody("only a signed-in person can manage team settings"), "")
+					c.Abort()
+					return
+				}
+				c.Next()
+			})
+			opts.Team.Routes(teamGroup)
+		} else {
+			opts.Team.Routes(engine)
+		}
 	} else {
 		// No team mode: 204 without a JSON body is what the web client reads as "no team", unlike a 404 (a console error on every open).
 		engine.GET("/api/team", func(c *gin.Context) { c.Status(http.StatusNoContent) })
@@ -632,6 +656,13 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		actor := "api"
 		if b.Has("actor") {
 			actor = b.Str("actor")
+		}
+		if lg != nil && !lg.person(c.Request) {
+			if a, ok := lg.agentFor(c.Request); ok {
+				actor = a.Actor()
+			} else {
+				actor = "agent:bearer"
+			}
 		}
 		res, err := store.Apply(b.Arr("ops"), actor, b.Str("label"))
 		if errors.Is(err, ErrReadOnly) {
@@ -909,6 +940,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			send(c.Writer, 500, errBody(err.Error()), "")
 			return
 		}
+		c.Writer.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data: 'self'; frame-ancestors 'none'")
 		send(c.Writer, 200, html, mimeTypes[".html"])
 	})
 	engine.Any("/api/screenshot", func(c *gin.Context) {

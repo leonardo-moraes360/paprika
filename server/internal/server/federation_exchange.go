@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/paprikaoss/paprika/server/internal/federation/ap"
@@ -33,6 +34,9 @@ type Federation struct {
 	Client *ap.Client
 	Log    func(string)
 	Now    func() time.Time
+
+	failedKeyMu sync.Mutex
+	failedKeys  map[string]time.Time
 }
 
 const (
@@ -128,6 +132,40 @@ func (f *Federation) Known(ctx context.Context, actor string) (bool, error) {
 	return n > 0, err
 }
 
+func (f *Federation) keyRecentlyFailed(keyID string) bool {
+	f.failedKeyMu.Lock()
+	defer f.failedKeyMu.Unlock()
+	at, ok := f.failedKeys[keyID]
+	if !ok {
+		return false
+	}
+	if f.now().Sub(at) >= keyRefetchWait {
+		delete(f.failedKeys, keyID)
+		return false
+	}
+	return true
+}
+
+func (f *Federation) markKeyFailed(keyID string) {
+	f.failedKeyMu.Lock()
+	defer f.failedKeyMu.Unlock()
+	if f.failedKeys == nil {
+		f.failedKeys = map[string]time.Time{}
+	}
+	now := f.now()
+	if len(f.failedKeys) >= 4096 {
+		for k, t := range f.failedKeys {
+			if now.Sub(t) >= keyRefetchWait {
+				delete(f.failedKeys, k)
+			}
+		}
+		if len(f.failedKeys) >= 4096 {
+			clear(f.failedKeys)
+		}
+	}
+	f.failedKeys[keyID] = now
+}
+
 // ActorKey returns the key keyID names and its owner, from the cache unless fresh (or not cached). A fresh fetch
 // happens at most once a minute per actor, so a forged signature cannot make Paprika fetch on every request.
 func (f *Federation) ActorKey(ctx context.Context, keyID string, fresh bool) (crypto.PublicKey, string, error) {
@@ -141,8 +179,12 @@ func (f *Federation) ActorKey(ctx context.Context, keyID string, fresh bool) (cr
 	switch {
 	case err == nil && (!fresh || f.now().Sub(time.UnixMilli(fetched)) < keyRefetchWait):
 	case err == nil || errors.Is(err, sql.ErrNoRows):
+		if f.keyRecentlyFailed(keyID) {
+			return nil, "", fmt.Errorf("key %s recently failed to resolve", keyID)
+		}
 		a, err := f.fetchKeyOwner(ctx, db, keyID)
 		if err != nil {
+			f.markKeyFailed(keyID)
 			return nil, "", err
 		}
 		uri, pemText = a.ID, a.PublicKeyPEM
@@ -284,6 +326,13 @@ func (f *Federation) Receive(ctx context.Context, a ap.Activity) error {
 	case "Update":
 		obj := a.ObjectMap()
 		if obj == nil || ap.Str(obj, "id") != a.Actor {
+			return nil
+		}
+		known, err := f.Known(ctx, a.Actor)
+		if err != nil {
+			return err
+		}
+		if !known {
 			return nil
 		}
 		ra, err := ap.ParseActor(obj, a.Actor)

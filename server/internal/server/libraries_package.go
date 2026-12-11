@@ -138,19 +138,21 @@ func (e *UnsafeContentError) Error() string {
 }
 
 var (
-	reRemote     = regexp.MustCompile(`(?i)^https?:`)
-	reSVGData    = regexp.MustCompile(`(?i)^data:image/svg`)
-	reCSSFetches = regexp.MustCompile(`(?i)url\s*\(|@import|expression\s*\(`)
+	reRemote        = regexp.MustCompile(`(?i)^https?:`)
+	reSVGData       = regexp.MustCompile(`(?i)^data:image/svg`)
+	reAllowedImgURI = regexp.MustCompile(`(?i)^data:image/(png|jpeg|jpg|gif|webp);base64,[a-z0-9+/=\s]+$`)
+	reCSSFetches    = regexp.MustCompile(`(?i)(?:url|image-set|expression)\s*\(|@import|<\s*/?\s*(?:style|script|iframe|object|embed)\b`)
+	reCSSEscape     = regexp.MustCompile(`\\`)
 )
 
 // checkPackageContent refuses what would reach outside the document when the library is drawn: images and assets
 // on another server (fetching them tells that server who opened the library), SVG images (they can carry scripts
-// and references of their own) and CSS that fetches (url(), @import) in any text value.
+// and references of their own) and CSS that fetches (url(), image-set(), @import, escapes) in any text value.
 func checkPackageContent(doc *core.Document) error {
 	for _, id := range core.Nodes(doc).Keys() {
 		n := core.GetNode(doc, id)
 		if n.Str("type") == "image" {
-			if err := checkImageSrc(n.Str("src"), "image "+id); err != nil {
+			if err := checkImageSrc(n.Str("src"), "image "+id, true); err != nil {
 				return err
 			}
 		}
@@ -159,28 +161,31 @@ func checkPackageContent(doc *core.Document) error {
 		for _, name := range assets.Keys() {
 			v, _ := assets.Get(name)
 			s, _ := v.(string)
-			if err := checkImageSrc(s, "asset "+name); err != nil {
+			if err := checkImageSrc(s, "asset "+name, false); err != nil {
 				return err
 			}
 		}
 	}
-	var walk func(where string, v any) error
-	walk = func(where string, v any) error {
+	var walk func(where string, v any, strictCSS bool) error
+	walk = func(where string, v any, strictCSS bool) error {
 		switch t := v.(type) {
 		case string:
 			if reCSSFetches.MatchString(t) {
-				return &UnsafeContentError{Where: where, Reason: "has CSS that fetches from outside (url(), @import)"}
+				return &UnsafeContentError{Where: where, Reason: "has CSS that fetches from outside (url(), image-set(), @import)"}
+			}
+			if strictCSS && reCSSEscape.MatchString(t) {
+				return &UnsafeContentError{Where: where, Reason: "has CSS escape sequences (\\)"}
 			}
 		case *jsonv.Object:
 			for _, k := range t.Keys() {
 				c, _ := t.Get(k)
-				if err := walk(where, c); err != nil {
+				if err := walk(where, c, strictCSS); err != nil {
 					return err
 				}
 			}
 		case []any:
 			for _, c := range t {
-				if err := walk(where, c); err != nil {
+				if err := walk(where, c, strictCSS); err != nil {
 					return err
 				}
 			}
@@ -189,7 +194,8 @@ func checkPackageContent(doc *core.Document) error {
 	}
 	for _, field := range []string{"nodes", "tokens", "modes", "tokenMeta", "designSystem"} {
 		if v, ok := doc.Get(field); ok {
-			if err := walk(field, v); err != nil {
+			strictCSS := field == "tokens" || field == "modes"
+			if err := walk(field, v, strictCSS); err != nil {
 				return err
 			}
 		}
@@ -197,12 +203,19 @@ func checkPackageContent(doc *core.Document) error {
 	return nil
 }
 
-func checkImageSrc(src, where string) error {
+func checkImageSrc(src, where string, allowRef bool) error {
+	s := strings.TrimSpace(src)
 	switch {
-	case reRemote.MatchString(src):
+	case s == "":
+		return nil
+	case allowRef && strings.HasPrefix(s, "$") && !strings.ContainsAny(s, ":/\\ \t\r\n"):
+		return nil
+	case reRemote.MatchString(s):
 		return &UnsafeContentError{Where: where, Reason: "points to another server; a package carries its images inside"}
-	case reSVGData.MatchString(src):
+	case reSVGData.MatchString(s):
 		return &UnsafeContentError{Where: where, Reason: "is an SVG image; a package takes PNG, JPEG, GIF or WebP"}
+	case !reAllowedImgURI.MatchString(s):
+		return &UnsafeContentError{Where: where, Reason: "must be an embedded PNG, JPEG, GIF or WebP data URI"}
 	}
 	return nil
 }

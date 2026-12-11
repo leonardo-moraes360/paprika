@@ -182,13 +182,23 @@ pub fn check_doc_id(id: &str) -> Result<()> {
 pub fn state_changes(state: &Value) -> Vec<Change> {
     let mut out = Vec::new();
     let nodes = state["nodes"].as_object().cloned().unwrap_or_default();
+    let mut seen = std::collections::HashSet::new();
     fn walk(
         ids: &[Value],
         parent: Option<&str>,
         nodes: &serde_json::Map<String, Value>,
         out: &mut Vec<Change>,
+        seen: &mut std::collections::HashSet<String>,
+        depth: usize,
     ) {
+        const MAX_DEPTH: usize = 128;
+        if depth >= MAX_DEPTH {
+            return;
+        }
         for id in ids.iter().filter_map(Value::as_str) {
+            if !seen.insert(id.to_string()) {
+                continue;
+            }
             let Some(n) = nodes.get(id).and_then(Value::as_object) else {
                 continue;
             };
@@ -202,7 +212,7 @@ pub fn state_changes(state: &Value) -> Vec<Change> {
                 fields,
             });
             if let Some(kids) = n.get("children").and_then(Value::as_array) {
-                walk(kids, Some(id), nodes, out);
+                walk(kids, Some(id), nodes, out, seen, depth + 1);
             }
         }
     }
@@ -214,6 +224,8 @@ pub fn state_changes(state: &Value) -> Vec<Change> {
         None,
         &nodes,
         &mut out,
+        &mut seen,
+        0,
     );
     if let Some(t) = state["tokens"].as_object()
         && !t.is_empty()

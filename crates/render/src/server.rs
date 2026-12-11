@@ -16,6 +16,22 @@ use pb::{Format, LoadFontRequest, LoadFontResponse, RenderRequest, RenderRespons
 
 pub const MAX_SIDE: u32 = 16_384;
 pub const MAX_PIXELS: u64 = 64 * 1024 * 1024;
+pub const MAX_ITEMS: usize = 200_000;
+pub const MAX_TABLE_LINES: usize = 100_000;
+pub const MAX_IMAGES: usize = 4_096;
+pub const MAX_FONTS: usize = 512;
+pub const MAX_FONT_BYTES: usize = 32 * 1024 * 1024;
+
+fn render_semaphore() -> &'static tokio::sync::Semaphore {
+    static SEM: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
+    SEM.get_or_init(|| {
+        let permits = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(2)
+            .clamp(1, 4);
+        tokio::sync::Semaphore::new(permits)
+    })
+}
 
 const INTER: [(u16, &[u8]); 3] = [
     (
@@ -114,6 +130,14 @@ pub fn font_store() -> &'static Mutex<FontStore> {
 }
 
 pub fn load_font(req: &LoadFontRequest) -> Result<LoadFontResponse, Status> {
+    if req.id.len() > 256 {
+        return Err(Status::invalid_argument("font id too long"));
+    }
+    if req.data.len() > MAX_FONT_BYTES {
+        return Err(Status::invalid_argument(format!(
+            "font data exceeds {MAX_FONT_BYTES} bytes"
+        )));
+    }
     font_store()
         .lock()
         .map_err(|_| Status::internal("font store poisoned"))?
@@ -140,6 +164,16 @@ pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
             req.items.len()
         )));
     }
+    if req.items.len() / STRIDE > MAX_ITEMS {
+        return Err(Status::invalid_argument(format!(
+            "too many items (max {MAX_ITEMS})"
+        )));
+    }
+    if !req.items.iter().all(|v| v.is_finite()) {
+        return Err(Status::invalid_argument(
+            "items must contain only finite numbers",
+        ));
+    }
     if !(req.zoom.is_finite() && req.zoom > 0.0) || !req.tx.is_finite() || !req.ty.is_finite() {
         return Err(Status::invalid_argument(
             "zoom must be positive and tx, ty finite",
@@ -147,7 +181,12 @@ pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
     }
     let background = match req.background.as_slice() {
         [] => [0.0; 4],
-        [r, g, b, a] => [*r, *g, *b, *a],
+        [r, g, b, a] if r.is_finite() && g.is_finite() && b.is_finite() && a.is_finite() => {
+            [*r, *g, *b, *a]
+        }
+        [_, _, _, _] => {
+            return Err(Status::invalid_argument("background values must be finite"));
+        }
         other => {
             return Err(Status::invalid_argument(format!(
                 "background must have 0 or 4 values (got {})",
@@ -155,6 +194,24 @@ pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
             )));
         }
     };
+    if req.images.len() > MAX_IMAGES {
+        return Err(Status::invalid_argument(format!(
+            "too many images (max {MAX_IMAGES})"
+        )));
+    }
+    if req.fonts.len() > MAX_FONTS {
+        return Err(Status::invalid_argument(format!(
+            "too many fonts (max {MAX_FONTS})"
+        )));
+    }
+    if req.paths.lines().count() > MAX_TABLE_LINES
+        || req.texts.lines().count() > MAX_TABLE_LINES
+        || req.gradients.lines().count() > MAX_TABLE_LINES
+    {
+        return Err(Status::invalid_argument(format!(
+            "table exceeds {MAX_TABLE_LINES} entries"
+        )));
+    }
     let fonts_used = if req.fonts.is_empty() {
         Vec::new()
     } else {
@@ -173,11 +230,16 @@ pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
         .collect();
     let mut renderer = CpuRenderer::new(w as u16, h as u16);
     let view = Affine::translate((req.tx, req.ty)) * Affine::scale(req.zoom);
-    let rgba = renderer.render(&scene, fonts(), view, background).to_vec();
     let format = Format::try_from(req.format).unwrap_or(Format::Unspecified);
     let (data, format) = match format {
-        Format::Rgba => (rgba, Format::Rgba),
-        _ => (encode_png(&rgba, w, h)?, Format::Png),
+        Format::Rgba => {
+            let rgba = renderer.render(&scene, fonts(), view, background).to_vec();
+            (rgba, Format::Rgba)
+        }
+        _ => {
+            let rgba = renderer.render(&scene, fonts(), view, background);
+            (encode_png(rgba, w, h)?, Format::Png)
+        }
     };
     Ok(RenderResponse {
         data,
@@ -215,6 +277,10 @@ impl RenderService for Service {
         &self,
         request: Request<RenderRequest>,
     ) -> Result<Response<RenderResponse>, Status> {
+        let _permit = render_semaphore()
+            .acquire()
+            .await
+            .map_err(|_| Status::unavailable("renderer shutting down"))?;
         let req = request.into_inner();
         tokio::task::spawn_blocking(move || render(&req))
             .await
@@ -378,5 +444,35 @@ mod tests {
             render(&req).unwrap_err().code(),
             tonic::Code::InvalidArgument
         );
+        req.background = vec![f32::NAN, 1.0, 1.0, 1.0];
+        assert_eq!(
+            render(&req).unwrap_err().code(),
+            tonic::Code::InvalidArgument
+        );
+        req.background = vec![1.0, 1.0, 1.0, 1.0];
+        let mut nan_item = vec![0.0; STRIDE];
+        nan_item[1] = f32::INFINITY;
+        req.items = nan_item;
+        assert_eq!(
+            render(&req).unwrap_err().code(),
+            tonic::Code::InvalidArgument
+        );
+        req.items.clear();
+        req.fonts = vec!["f".into(); MAX_FONTS + 1];
+        assert_eq!(
+            render(&req).unwrap_err().code(),
+            tonic::Code::InvalidArgument
+        );
+    }
+
+    #[test]
+    fn tiny_dash_pattern_is_bounded() {
+        let mut it = rect(0.0, 0.0, 1000.0, 1000.0, [0.0, 0.0, 0.0, 0.0]);
+        it[12] = 2.0;
+        it[16] = 1.0;
+        it[29] = 1e-5;
+        it[30] = 1e-5;
+        let res = render(&request(it, Format::Rgba)).unwrap();
+        assert_eq!(res.data.len(), 8 * 8 * 4);
     }
 }

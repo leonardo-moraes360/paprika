@@ -100,10 +100,10 @@ func (t *Service) Begin(ctx context.Context) error {
 	store := t.store
 	store.SetWriteGuard(t.guard)
 	t.sync.enqueue(t.sync.start)
-	t.stopDocs = store.OnChange(func(ev server.ChangeEvent) { t.sync.enqueue(func() { t.sync.onChange(ev) }) })
-	t.stopPins = store.OnPins(func(docID string) { t.sync.enqueue(func() { t.sync.pushPins(docID) }) })
-	t.stopPubs = store.OnLibraryPublish(func(id string) { t.sync.enqueue(func() { t.sync.pushVersions(id, nil) }) })
-	t.stopPres = store.Presence.OnPresence(func(p server.Presence) {
+	stopDocs := store.OnChange(func(ev server.ChangeEvent) { t.sync.enqueue(func() { t.sync.onChange(ev) }) })
+	stopPins := store.OnPins(func(docID string) { t.sync.enqueue(func() { t.sync.pushPins(docID) }) })
+	stopPubs := store.OnLibraryPublish(func(id string) { t.sync.enqueue(func() { t.sync.pushVersions(id, nil) }) })
+	stopPres := store.Presence.OnPresence(func(p server.Presence) {
 		if strings.HasPrefix(p.Agent, "peer:") {
 			return
 		}
@@ -115,7 +115,20 @@ func (t *Service) Begin(ctx context.Context) error {
 		}
 		_, _ = t.side().Call(c, map[string]any{"t": "presence", "data": data})
 	})
+	t.mu.Lock()
+	t.stopDocs = stopDocs
+	t.stopPins = stopPins
+	t.stopPubs = stopPubs
+	t.stopPres = stopPres
+	t.mu.Unlock()
 	return nil
+}
+
+func shortID(id string) string {
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
 }
 
 func (t *Service) Sidecar() *Sidecar { return t.side() }
@@ -138,12 +151,13 @@ func (t *Service) RotateKey(ctx context.Context) (json.RawMessage, error) {
 	t.scMu.Lock()
 	defer t.scMu.Unlock()
 	t.sc.Close()
+	t.sc = nil
 	sc, err := t.start(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("the key changed but the sidecar did not restart: %w (restart Paprika)", err)
 	}
 	t.sc = sc
-	t.log("time: chave trocada; sidecar reiniciado com " + sc.ID[:8])
+	t.log("time: chave trocada; sidecar reiniciado com " + shortID(sc.ID))
 	return res, nil
 }
 
@@ -173,17 +187,21 @@ func (t *Service) keepNextKey(res json.RawMessage) (json.RawMessage, error) {
 }
 
 func (t *Service) Close() {
-	if t.stopPres != nil {
-		t.stopPres()
+	t.mu.Lock()
+	stopPres, stopDocs, stopPubs, stopPins := t.stopPres, t.stopDocs, t.stopPubs, t.stopPins
+	t.stopPres, t.stopDocs, t.stopPubs, t.stopPins = nil, nil, nil, nil
+	t.mu.Unlock()
+	if stopPres != nil {
+		stopPres()
 	}
-	if t.stopDocs != nil {
-		t.stopDocs()
+	if stopDocs != nil {
+		stopDocs()
 	}
-	if t.stopPubs != nil {
-		t.stopPubs()
+	if stopPubs != nil {
+		stopPubs()
 	}
-	if t.stopPins != nil {
-		t.stopPins()
+	if stopPins != nil {
+		stopPins()
 	}
 	t.store.SetWriteGuard(nil)
 	t.sync.flush()
@@ -266,7 +284,7 @@ func (t *Service) peerName(id string) string {
 			return p.Name
 		}
 	}
-	return id[:8]
+	return shortID(id)
 }
 
 func (t *Service) statusMessage(raw json.RawMessage) string {
@@ -358,8 +376,15 @@ func (t *Service) Share(doc string) error {
 		doc = t.store.DocID()
 	}
 	errc := make(chan error, 1)
-	t.sync.enqueue(func() { errc <- t.sync.share(doc) })
-	return <-errc
+	if !t.sync.enqueue(func() { errc <- t.sync.share(doc) }) {
+		return ErrNotStarted
+	}
+	select {
+	case err := <-errc:
+		return err
+	case <-t.sync.stopped:
+		return ErrNotStarted
+	}
 }
 
 func (t *Service) Flush() { t.sync.flush() }

@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::Duration;
 
 use paprika_render::server::{Service, pb::render_service_server::RenderServiceServer};
 use tokio::io::AsyncReadExt;
@@ -7,6 +8,7 @@ use tokio_stream::wrappers::UnixListenerStream;
 use tonic::transport::Server;
 
 const MAX_MESSAGE: usize = 256 * 1024 * 1024;
+const RPC_TIMEOUT: Duration = Duration::from_secs(60);
 
 fn socket_arg() -> Result<PathBuf, String> {
     let mut args = std::env::args().skip(1);
@@ -52,12 +54,22 @@ async fn main() {
             std::process::exit(1);
         }
     };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(e) = std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600)) {
+            eprintln!("chmod {}: {e}", socket.display());
+            let _ = tokio::fs::remove_file(&socket).await;
+            std::process::exit(1);
+        }
+    }
     let (reporter, health) = tonic_health::server::health_reporter();
     reporter.set_serving::<RenderServiceServer<Service>>().await;
     let service = RenderServiceServer::new(Service)
         .max_decoding_message_size(MAX_MESSAGE)
         .max_encoding_message_size(MAX_MESSAGE);
     let result = Server::builder()
+        .timeout(RPC_TIMEOUT)
         .add_service(health)
         .add_service(service)
         .serve_with_incoming_shutdown(UnixListenerStream::new(listener), parent_gone())

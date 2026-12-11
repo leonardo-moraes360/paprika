@@ -1,5 +1,6 @@
 use std::{
     fs,
+    io::Write,
     path::{Path, PathBuf},
 };
 
@@ -127,11 +128,40 @@ impl Disk {
 
     pub fn write(&self, name: &str, plain: &[u8]) -> Result<()> {
         let path = self.path(name);
-        let tmp = path.with_extension("tmp");
-        fs::write(&tmp, self.encode(name, plain))?;
-        fs::rename(&tmp, &path)?;
-        Ok(())
+        write_atomic_private(&path, &self.encode(name, plain))
     }
+}
+
+pub fn write_atomic_private(path: &Path, data: &[u8]) -> Result<()> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let stem = path.file_name().and_then(|s| s.to_str()).unwrap_or("file");
+    let mut rand = [0u8; 8];
+    getrandom::fill(&mut rand).expect("random temp suffix");
+    let tmp = parent.join(format!(".{stem}.{}.tmp", hex::encode(rand)));
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let write_res = (|| -> Result<()> {
+        let mut f = opts
+            .open(&tmp)
+            .with_context(|| format!("creating {}", tmp.display()))?;
+        f.write_all(data)?;
+        f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e).with_context(|| format!("renaming {} to {}", tmp.display(), path.display()));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
