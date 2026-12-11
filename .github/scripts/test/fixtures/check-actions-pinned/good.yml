@@ -11,4 +11,4 @@ jobs:
       - uses: some-owner/some-tool@3333333333333333333333333333333333333333 # stable
       - uses: ./.github/actions/setup-node-pnpm
       - uses: "actions/checkout@4444444444444444444444444444444444444444" # v5.0.0
-      - uses: docker://ghcr.io/org/image:1.2.3
+      - uses: docker://ghcr.io/org/image:1.2.3@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

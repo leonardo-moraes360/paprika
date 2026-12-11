@@ -29,7 +29,7 @@ services:
       PAPRIKA_LOGIN: ${PAPRIKA_LOGIN:-}
       PAPRIKA_TOKEN: ${PAPRIKA_TOKEN:-}
       PAPRIKA_MCP_TOKEN: ${PAPRIKA_MCP_TOKEN:-}
-      PAPRIKA_IMPORT_DIRS: ${PAPRIKA_IMPORT_DIRS:-/import:/data}
+      PAPRIKA_IMPORT_DIRS: ${PAPRIKA_IMPORT_DIRS:-/import}
       # Federation (F2P, PAP-A-169), off by default: see docs/en-US/federation.md. The listener only starts after
       # `paprika federation consent`; it listens inside the container and is reached only through the
       # federation-proxy service below (docker compose --profile federation up -d).
@@ -44,7 +44,7 @@ services:
     restart: unless-stopped
     read_only: true
     tmpfs:
-      - /tmp:size=256m,mode=1777
+      - /tmp:size=256m,mode=1777,noexec,nosuid,nodev
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -66,10 +66,15 @@ services:
   # Optional TLS in front of the federation listener (PAP-A-169), only with --profile federation. Caddy gets a
   # certificate for PAPRIKA_FEDERATION_DOMAIN (which must point at this host, ports 80 and 443 open) and forwards
   # to the listener; the canvas, /api, /ws and /mcp are not on that listener, so they stay unreachable from outside.
+  # Set PAPRIKA_TOKEN or PAPRIKA_LOGIN=1 before enabling --profile federation so the internal API stays protected.
   federation-proxy:
     profiles: [federation]
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
-    command: ["caddy", "reverse-proxy", "--from", "${PAPRIKA_FEDERATION_DOMAIN:-localhost}", "--to", "paprika:4778"]
+    user: "65532:65532"
+    environment:
+      XDG_CONFIG_HOME: /config
+      XDG_DATA_HOME: /data
+    command: ["caddy", "reverse-proxy", "--from", "${PAPRIKA_FEDERATION_DOMAIN:-}", "--to", "paprika:4778"]
     ports:
       - "80:80"
       - "443:443"
@@ -79,16 +84,26 @@ services:
     restart: unless-stopped
     read_only: true
     tmpfs:
-      - /tmp:size=16m
+      - /tmp:size=16m,noexec,nosuid,nodev
+      - /config:size=8m,noexec,nosuid,nodev,uid=65532,gid=65532
+    sysctls:
+      - net.ipv4.ip_unprivileged_port_start=80
     cap_drop: [ALL]
-    cap_add: [NET_BIND_SERVICE]
     security_opt:
       - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 64
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "caddy", "version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   # A standing Explore node (PAP-A-172), only with --profile explore-node: what the project's bootstrap node runs, and
   # what anyone can run to help the topic. It holds and passes on signed entries; it has no database, no canvas and no
-  # API, and its only port is Iroh's UDP. It uses the paprika image (docker compose build first); its address is printed
-  # once at start (docker compose logs explore-node).
+  # API, and its only port is Iroh's UDP. It runs on its own network so it cannot reach paprika:4777. Build the image
+  # first (`docker compose build`); its address is printed once at start (`docker compose logs explore-node`).
   explore-node:
     profiles: [explore-node]
     image: paprika:local
@@ -98,8 +113,11 @@ services:
       - "4779:4779/udp"
     volumes:
       - explore-node-data:/data
+    networks: [explore]
     restart: unless-stopped
     read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -109,6 +127,9 @@ services:
     healthcheck:
       disable: true
     stop_grace_period: 10s
+
+networks:
+  explore:
 
 volumes:
   paprika-data:

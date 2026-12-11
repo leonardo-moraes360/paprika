@@ -19,7 +19,7 @@ permissions:
 
 env:
   FORCE_COLOR: "1"
-  GO_VERSION: "1.26"
+  GO_VERSION: "1.27"
 
 jobs:
   go:
@@ -37,12 +37,39 @@ jobs:
           cache-dependency-path: server/go.sum
       - name: go vet
         working-directory: server
-        run: go vet ./...
+        run: go vet -tags nodynamic ./...
       - name: govulncheck
         working-directory: server
         run: |
           go version
-          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -tags nodynamic ./...
+
+  audit:
+    name: Dependency audits (Rust + npm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: cargo audit (crates/render)
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: crates/render
+      - name: cargo audit (crates/sync)
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: crates/sync
+      - name: cargo audit (apps/desktop/src-tauri)
+        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: apps/desktop/src-tauri
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: pnpm audit
+        run: pnpm audit --audit-level=high
 
   codeql:
     name: CodeQL ${{ matrix.language }}

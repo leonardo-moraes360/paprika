@@ -53,6 +53,9 @@ ADD --checksum=sha256:43abf6e720fb7bc53c591b0862605c7d323d0a9d2dd33bcac07b062e13
 # ------------------------------------------------------------------ WASM renderer (crates/render)
 FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS wasm
 ARG WASM_BINDGEN_VERSION=0.2.130
+ARG SOURCE_DATE_EPOCH=0
+ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} \
+    CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128 --remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/src=/src"
 RUN --mount=type=bind,from=wasm-bindgen-tgz,source=/wasm-bindgen.tgz,target=/tmp/wasm-bindgen.tgz \
     tar -xzf /tmp/wasm-bindgen.tgz -C /usr/local/bin --strip-components=1 --wildcards \
       "wasm-bindgen-${WASM_BINDGEN_VERSION}-*-unknown-linux-musl/wasm-bindgen" \
@@ -82,7 +85,9 @@ RUN touch src/lib.rs \
 # Static musl binary, so it needs no libc next to it (ADR 0004). Symbols stripped and build paths
 # remapped through cargo's environment, so crates/sync/Cargo.toml stays as it is.
 FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS sync
-ENV CARGO_PROFILE_RELEASE_STRIP=symbols \
+ARG SOURCE_DATE_EPOCH=0
+ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} \
+    CARGO_PROFILE_RELEASE_STRIP=symbols \
     RUSTFLAGS="--remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/src=/src"
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG TARGETARCH
@@ -123,7 +128,9 @@ RUN . /cargo-target.env \
 # paprika-render: the vello_cpu painter behind an internal gRPC API on a Unix socket. Static musl
 # binary like paprika-sync; build.rs compiles proto/render/v1/render.proto with protox (no protoc).
 FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS render
-ENV CARGO_PROFILE_RELEASE_STRIP=symbols \
+ARG SOURCE_DATE_EPOCH=0
+ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} \
+    CARGO_PROFILE_RELEASE_STRIP=symbols \
     RUSTFLAGS="--remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/src=/src"
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG TARGETARCH
@@ -230,7 +237,7 @@ ARG VERSION=dev
 RUN --mount=type=cache,target=/root/.cache/go-build,from=go-deps,source=/root/.cache/go-build \
     v="${VERSION}"; if [ "$v" = dev ]; then v="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' /src/package.json)+src"; fi; \
     go build -ldflags="-s -w -X github.com/paprikaoss/paprika/server/internal/server.Version=${v}" -o /out/paprika ./cmd/paprika \
- && mkdir -p /out/data
+ && mkdir -p /out/data /out/import
 
 # `docker` HEALTHCHECK has no curl or shell to call in these images: a 1.2 MB static client of
 # GET /api/health (raw sockets from package syscall), written out and built right here.
@@ -324,7 +331,8 @@ COPY --link --chmod=0555 --from=healthcheck /out/healthcheck /app/healthcheck
 COPY --link --from=web /src/apps/web/dist/client/ /app/web/
 COPY --link --chmod=0555 --from=server /out/paprika /app/paprika
 COPY --link --from=server --chown=65532:65532 --chmod=0700 /out/data /data
-ENV PAPRIKA_DB=/data/paprika.db PAPRIKA_WEB_ROOT=/app/web PAPRIKA_INSTALL=docker PAPRIKA_BIND_INTERNAL=1
+COPY --link --from=server --chown=65532:65532 --chmod=0555 /out/import /import
+ENV PAPRIKA_DB=/data/paprika.db PAPRIKA_WEB_ROOT=/app/web PAPRIKA_INSTALL=docker PAPRIKA_BIND_INTERNAL=1 PAPRIKA_IMPORT_DIRS=/import
 USER 65532:65532
 WORKDIR /data
 VOLUME ["/data"]

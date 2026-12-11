@@ -15,4 +15,4 @@ runs:
         cache: ${{ inputs.cache == 'true' && 'pnpm' || '' }}
     - name: pnpm install
       shell: bash
-      run: pnpm install --frozen-lockfile
+      run: pnpm install --frozen-lockfile --ignore-scripts

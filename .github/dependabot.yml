@@ -9,6 +9,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
     commit-message:
       prefix: "build(deps)"
@@ -21,6 +23,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
     commit-message:
       prefix: "build(deps)"
@@ -28,11 +32,24 @@ updates:
       go-minor-patch:
         update-types: [minor, patch]
 
+  - package-ecosystem: gomod
+    directory: /proto/tools
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "build(deps)"
+
   - package-ecosystem: cargo
     directory: /crates/render
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
     commit-message:
       prefix: "build(deps)"
@@ -51,6 +68,34 @@ updates:
       - dependency-name: wgpu
         update-types: ["version-update:semver-major"]
 
+  - package-ecosystem: cargo
+    directory: /crates/sync
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps)"
+    groups:
+      sync-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /apps/desktop/src-tauri
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps)"
+    groups:
+      desktop-minor-patch:
+        update-types: [minor, patch]
+
   # Base images of the Dockerfile, pinned as tag@sha256:digest (rust:1.100-slim-trixie@sha256:...):
   # Dependabot moves the tag and the digest together. The checksum-pinned downloads in it
   # (wasm-bindgen, pnpm) are bumped by hand: see docs/en-US/docker.md.
@@ -59,7 +104,21 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps)"
+
+  # Compose service images (e.g. Caddy in compose.yaml), pinned by digest.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 3
     commit-message:
       prefix: "build(deps)"
 
@@ -70,6 +129,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "ci(deps)"
     groups:

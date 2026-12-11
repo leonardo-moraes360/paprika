@@ -360,11 +360,45 @@ var readOnlyTools = func() map[string]bool {
 	return out
 }()
 
+var localReadArgTools = map[string]string{
+	"analyze_image":     "src",
+	"compare_reference": "src",
+}
+
+func localReadArg(tool string, rawArgs any) string {
+	field := localReadArgTools[tool]
+	if field == "" {
+		return ""
+	}
+	o, ok := rawArgs.(*jsonv.Object)
+	if !ok || o == nil {
+		return ""
+	}
+	v, has := o.Get(field)
+	if !has || v == nil {
+		return ""
+	}
+	s, isStr := v.(string)
+	if !isStr {
+		return field
+	}
+	s = strings.TrimSpace(s)
+	if s == "" || strings.HasPrefix(strings.ToLower(s), "data:") {
+		return ""
+	}
+	return field
+}
+
 func scopeRefusal(scope, tool string) string {
 	return scopeRefusalWithArgs(scope, tool, nil)
 }
 
 func scopeRefusalWithArgs(scope, tool string, rawArgs any) string {
+	if scope != "" && scope != ScopeEditor {
+		if arg := localReadArg(tool, rawArgs); arg != "" {
+			return fmt.Sprintf("this agent's token is %s: it can run %s with a nodeId or data URI, not read local files from disk via %s; the owner can raise the scope in Settings › Agents", scope, tool, arg)
+		}
+	}
 	switch {
 	case scope == "" || scope == ScopeEditor || readOnlyTools[tool]:
 		return ""
