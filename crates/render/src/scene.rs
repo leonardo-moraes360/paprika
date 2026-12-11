@@ -477,9 +477,9 @@ impl Item {
             line.move_to(a);
             line.line_to(b);
             match border_dash(len, self.dash[0], self.dash[1]) {
-                Some(pattern) => {
-                    out.extend(vello::kurbo::dash(line.iter(), 0.0, &pattern).take(MAX_DASH_ELEMENTS / 4))
-                }
+                Some(pattern) => out.extend(
+                    vello::kurbo::dash(line.iter(), 0.0, &pattern).take(MAX_DASH_ELEMENTS / 4),
+                ),
                 None => out.extend(line),
             }
         }

@@ -162,7 +162,7 @@ func TestWave2RateLimiterLRUDoesNotLockOutOtherHosts(t *testing.T) {
 		tries: map[string]*attempts{},
 		now:   func() time.Time { return now },
 	}
-	for i := 0; i < limiterCap+50; i++ {
+	for i := range limiterCap + 50 {
 		now = now.Add(time.Millisecond)
 		host := "10.0." + string(rune('a'+(i/26)%26)) + "." + string(rune('a'+i%26))
 		for range freeAttempts + 1 {

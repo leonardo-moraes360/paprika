@@ -127,10 +127,7 @@ fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
 
 fn write_private_overwrite(path: &Path, contents: &str) -> std::io::Result<()> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let stem = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("file");
+    let stem = path.file_name().and_then(|s| s.to_str()).unwrap_or("file");
     let mut suffix = [0u8; 8];
     let _ = getrandom::fill(&mut suffix);
     let hex: String = suffix.iter().map(|b| format!("{b:02x}")).collect();
@@ -285,7 +282,8 @@ fn spawn_server(
         .spawn()
         .map_err(|e| format!("could not start paprika: {e}"))?;
     let (kind, mut key) = probe_keychain();
-    let mut hello = serde_json::json!({ "window": window, "keychain": kind, "key": key }).to_string();
+    let mut hello =
+        serde_json::json!({ "window": window, "keychain": kind, "key": key }).to_string();
     key.zeroize();
     let sent = child.stdin.as_mut().ok_or("no stdin").and_then(|stdin| {
         writeln!(stdin, "{token}\n{hello}")

@@ -185,9 +185,7 @@ pub fn render(req: &RenderRequest) -> Result<RenderResponse, Status> {
             [*r, *g, *b, *a]
         }
         [_, _, _, _] => {
-            return Err(Status::invalid_argument(
-                "background values must be finite",
-            ));
+            return Err(Status::invalid_argument("background values must be finite"));
         }
         other => {
             return Err(Status::invalid_argument(format!(

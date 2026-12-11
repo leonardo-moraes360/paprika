@@ -134,10 +134,7 @@ impl Disk {
 
 pub fn write_atomic_private(path: &Path, data: &[u8]) -> Result<()> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let stem = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("file");
+    let stem = path.file_name().and_then(|s| s.to_str()).unwrap_or("file");
     let mut rand = [0u8; 8];
     getrandom::fill(&mut rand).expect("random temp suffix");
     let tmp = parent.join(format!(".{stem}.{}.tmp", hex::encode(rand)));

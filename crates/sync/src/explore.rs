@@ -343,6 +343,7 @@ impl Index {
         Ok(serde_json::to_vec(&held)?)
     }
 
+    #[cfg(test)]
     fn save(&self, path: &Path) -> Result<()> {
         crate::seal::write_atomic_private(path, &self.encode_bytes()?)
     }
@@ -545,10 +546,9 @@ impl ExploreNode {
         let bytes = match encoded {
             Ok(b) => b,
             Err(e) => {
-                let _ = self
-                    .0
-                    .out
-                    .send(json!({"t": "warn", "message": format!("explore: encoding entries: {e:#}")}));
+                let _ = self.0.out.send(
+                    json!({"t": "warn", "message": format!("explore: encoding entries: {e:#}")}),
+                );
                 return;
             }
         };
@@ -559,16 +559,14 @@ impl ExploreNode {
         match res {
             Ok(Ok(())) => {}
             Ok(Err(e)) => {
-                let _ = self
-                    .0
-                    .out
-                    .send(json!({"t": "warn", "message": format!("explore: saving entries: {e:#}")}));
+                let _ = self.0.out.send(
+                    json!({"t": "warn", "message": format!("explore: saving entries: {e:#}")}),
+                );
             }
             Err(e) => {
-                let _ = self
-                    .0
-                    .out
-                    .send(json!({"t": "warn", "message": format!("explore: save task failed: {e}")}));
+                let _ = self.0.out.send(
+                    json!({"t": "warn", "message": format!("explore: save task failed: {e}")}),
+                );
             }
         }
     }
@@ -897,7 +895,12 @@ mod tests {
         let overflow = signed(&k, "lib", 1, t + CAP_REFRESH_PER_DAY as u64 + 1, "");
         let (core_ov, _) = verify(overflow.as_bytes(), t + CAP_REFRESH_PER_DAY as u64 + 1).unwrap();
         assert_eq!(
-            idx.offer(&core_ov, &overflow, false, t + CAP_REFRESH_PER_DAY as u64 + 1),
+            idx.offer(
+                &core_ov,
+                &overflow,
+                false,
+                t + CAP_REFRESH_PER_DAY as u64 + 1
+            ),
             Offer::Capped
         );
     }

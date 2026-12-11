@@ -234,7 +234,10 @@ impl State {
     fn allow_join_attempt(&mut self, remote: EndpointId, now: Instant) -> bool {
         if self.join_tries.len() >= JOIN_TRACK_CAP && !self.join_tries.contains_key(&remote) {
             self.join_tries.retain(|_, q| {
-                while q.front().is_some_and(|t| now.duration_since(*t) >= JOIN_WINDOW) {
+                while q
+                    .front()
+                    .is_some_and(|t| now.duration_since(*t) >= JOIN_WINDOW)
+                {
                     q.pop_front();
                 }
                 !q.is_empty()
@@ -244,7 +247,10 @@ impl State {
             }
         }
         let q = self.join_tries.entry(remote).or_default();
-        while q.front().is_some_and(|t| now.duration_since(*t) >= JOIN_WINDOW) {
+        while q
+            .front()
+            .is_some_and(|t| now.duration_since(*t) >= JOIN_WINDOW)
+        {
             q.pop_front();
         }
         if q.len() >= JOIN_MAX_PER_WINDOW {
@@ -1318,7 +1324,7 @@ impl Node {
                     .get(&key)
                     .map(|p| p.tx.clone());
                 if let Some(tx) = removed {
-                    let _ = tx.send(PeerMsg::Team { team: team.clone() });
+                    let _ = tx.try_send(PeerMsg::Team { team: team.clone() });
                 }
                 self.broadcast(PeerMsg::Team { team }, Some(key));
                 let node = self.clone();
