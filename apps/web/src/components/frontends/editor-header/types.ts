@@ -41,6 +41,8 @@ export type EditorHeaderProps = {
   agentsOpen?: boolean;
   onAgentsClick?: () => void;
   renderAgents?: (trigger: ReactElement) => ReactElement;
+  /** Opens the "Connect your agent" panel when no agent is active yet. */
+  onConnectAgent?: () => void;
   library?: EditorHeaderLibrary | null;
   team?: EditorHeaderTeam | null;
   onTeamClick?: () => void;

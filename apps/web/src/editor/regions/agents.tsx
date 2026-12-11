@@ -31,7 +31,7 @@ export function sameRoster(a: readonly AgentPresence[], b: readonly AgentPresenc
  * The roster: the frontend with its own trigger (active count on a clock of its own, so a tick re-renders only this
  * component). `onFocusAgent` goes to the agent's page, selects the nodes it touches and flies the canvas camera to them.
  */
-export const AgentsRoster = memo(function AgentsRoster() {
+export const AgentsRoster = memo(function AgentsRoster({ onConnectAgent }: { onConnectAgent?: () => void } = {}) {
   const agents = useLive((s) => s.agents, sameRoster);
   const pages = useLive(pagesKey, sameStrings);
   const tones = useAgentTones();
@@ -81,6 +81,7 @@ export const AgentsRoster = memo(function AgentsRoster() {
       onOpenPage={onOpenPage}
       followingId={following}
       onFollowAgent={follow}
+      onConnectAgent={onConnectAgent}
     />
   );
 });
@@ -90,16 +91,16 @@ export const AgentsRoster = memo(function AgentsRoster() {
  * server has reported (it only decides whether the header makes room for them); `renderAgents` ignores the header's own
  * trigger and renders the roster, whose label counts the ones active now.
  */
-export function useAgentsHeader() {
+export function useAgentsHeader(onConnectAgent?: () => void) {
   const agents = useLive((s) => s.agents.length);
   // One element per editor: a header that re-renders (the name changed) hands React the same element and the roster is not visited.
   const renderAgents = useMemo(() => {
     const roster = (
       <RegionProfiler id="agents">
-        <AgentsRoster />
+        <AgentsRoster onConnectAgent={onConnectAgent} />
       </RegionProfiler>
     );
     return () => roster;
-  }, []);
+  }, [onConnectAgent]);
   return { agents, renderAgents };
 }

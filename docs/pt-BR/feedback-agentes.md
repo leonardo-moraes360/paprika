@@ -1547,3 +1547,14 @@ Tarefa: desenhar a prancha "PAP-A-199 · Atalhos de uma tecla" com `docs/en-US/d
 
 - Visto na prancha: no tema claro as pílulas "Conectado" e "PT" ficam sem fundo visível contra o painel (conferir `lib-l-pilula`).
 - Bom: o `lint_design` achou 0 erros (21 avisos de contraste não textual da borda `line`, 196 infos de cor crua).
+
+
+## 2026-12-11 · Prancha do painel "Conectar seu agente" (Paprika local 1.0.0 pelo MCP)
+
+Tarefa: desenhar as pranchas clara e escura do painel "Conectar seu agente" com `docs/en-US/design/draw-connect-agent.mjs` num servidor `paprika serve` local e exportar as capturas em `docs/en-US/assets/boards/connect-agent/`.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 360 | Coluna `hug` envolvendo texto multilinha `fill` dentro de uma `row` | A coluna de texto do aviso de token (`w: "fill"`, `h: "hug"`) dentro do banner horizontal gerou aviso `layout-overflow` porque a altura da coluna saiu em 37,6 px para o texto quebrado em 2 linhas | Medir a altura do texto quebrado `fill` na largura resolvida da `row` antes de fechar a altura `hug` do pai (semelhante ao #358) | P2 |
+
+- Bom: o `lint_design` pegou na hora um erro de contraste WCAG no claro (`#177A87` sobre `#E0F2F5`, 4,36:1 → corrigido para `--color-select-soft-ink` `#167683`) e um estouro horizontal no card 1 antes de qualquer código web ser escrito; as duas pranchas fecharam com 0 erros.

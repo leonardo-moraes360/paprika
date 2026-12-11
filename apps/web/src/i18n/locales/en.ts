@@ -23,6 +23,7 @@ import { historyPanelEn } from "./frontends/historyPanel";
 import { designSystemEn } from "./frontends/designSystem";
 import { teamEn } from "./frontends/team";
 import { agentsEn } from "./frontends/agents";
+import { connectAgentEn } from "./frontends/connectAgent";
 import { pinsEn } from "./frontends/pins";
 import { overviewEn } from "./frontends/overview";
 import { importDialogEn } from "./frontends/importDialog";
@@ -64,6 +65,7 @@ export const en = {
     fontPicker: fontPickerEn,
     propertiesPanel: propertiesPanelEn,
     agents: agentsEn,
+    connectAgent: connectAgentEn,
     pins: pinsEn,
     team: teamEn,
     historyPanel: historyPanelEn,

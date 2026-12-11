@@ -16,6 +16,7 @@ import { historyPanelPtBR } from "./frontends/historyPanel";
 import { designSystemPtBR } from "./frontends/designSystem";
 import { teamPtBR } from "./frontends/team";
 import { agentsPtBR } from "./frontends/agents";
+import { connectAgentPtBR } from "./frontends/connectAgent";
 import { pinsPtBR } from "./frontends/pins";
 import type { Translation } from "../resources";
 import { zoomBarPtBR } from "./frontends/zoomBar";
@@ -64,6 +65,7 @@ export const ptBR: Translation = {
     fontPicker: fontPickerPtBR,
     propertiesPanel: propertiesPanelPtBR,
     agents: agentsPtBR,
+    connectAgent: connectAgentPtBR,
     pins: pinsPtBR,
     team: teamPtBR,
     historyPanel: historyPanelPtBR,

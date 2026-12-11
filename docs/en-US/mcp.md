@@ -6,6 +6,8 @@ Português: [pt-BR/mcp.md](../pt-BR/mcp.md).
 
 ## Connecting an agent
 
+You can copy a ready-made config directly from the web app: click **Connect agent** in the overview sidebar, in the editor header (when no agent is active), or in the footer of the active agents popover. It fills in the live `/mcp` URL and generates snippets for Claude Code, Cursor, Codex, VS Code, and generic HTTP/stdio clients (including auth token placeholders and a shortcut to Settings › Agents when login is enabled).
+
 ### HTTP (recommended)
 
 Start Paprika (`docker compose up -d --build`, or `paprika serve` from source) with the canvas open, then point your agent at `http://127.0.0.1:4777/mcp`. Docker also supports stdio; see [docker.md](docker.md).

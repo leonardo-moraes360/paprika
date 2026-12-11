@@ -1,5 +1,5 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
-import { Archive, Briefcase, Download, Globe, Languages, Layers, Library, Lightbulb, Network, Plus, Settings, Upload } from "lucide-react";
+import { Archive, Briefcase, Download, Globe, Languages, Layers, Library, Lightbulb, Network, Plug, Plus, Settings, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar } from "@/components/ui/avatar";
@@ -33,6 +33,7 @@ export type SidebarProps = {
   onCreateProject?: () => void;
   onSubmitProject?: (name: string) => Promise<boolean>;
   onOpenImport?: () => void;
+  onOpenConnectAgent?: () => void;
   onOpenProfile?: () => void;
   theme?: OverviewTheme;
   onThemeChange?: (theme: OverviewTheme) => void;
@@ -64,6 +65,7 @@ export function Sidebar({
   onCreateProject,
   onSubmitProject,
   onOpenImport,
+  onOpenConnectAgent,
   onOpenProfile,
   theme,
   onThemeChange,
@@ -244,8 +246,9 @@ export function Sidebar({
         {onOpenSuggestion ? <NavItem icon={<Lightbulb />} label={t("frontends.overview.sidebar.suggest")} onClick={onOpenSuggestion} /> : null}
       </div>
       <div className="flex-1" />
-      {onOpenImport || profile || showLanguage || showTheme || showVersion || showSettings ? (
+      {onOpenConnectAgent || onOpenImport || profile || showLanguage || showTheme || showVersion || showSettings ? (
         <div className="flex flex-col gap-1.5 border-t border-line px-2.5 py-2">
+          {onOpenConnectAgent ? <NavItem icon={<Plug />} label={t("frontends.overview.sidebar.connectAgent")} onClick={onOpenConnectAgent} /> : null}
           {onOpenImport ? <NavItem icon={<Upload />} label={t("frontends.overview.sidebar.importFiles")} onClick={onOpenImport} /> : null}
           {newVersion && onOpenNewVersion ? (
             <NavItem

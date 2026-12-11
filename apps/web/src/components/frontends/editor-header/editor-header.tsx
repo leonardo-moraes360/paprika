@@ -1,4 +1,4 @@
-import { Keyboard, Languages, Library, MapPin } from "lucide-react";
+import { Keyboard, Languages, Library, MapPin, Plug } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentStack } from "@/components/ui/agent-stack";
@@ -103,6 +103,7 @@ export function EditorHeader({
   agentsOpen,
   onAgentsClick,
   renderAgents,
+  onConnectAgent,
   library,
   team,
   onTeamClick,
@@ -162,7 +163,15 @@ export function EditorHeader({
         </Chip>
       ) : null}
       {library ? <LibraryStatus library={library} /> : null}
-      {agents > 0 ? (renderAgents ? renderAgents(agentsTrigger) : agentsTrigger) : null}
+      {agents > 0 ? (
+        renderAgents ? renderAgents(agentsTrigger) : agentsTrigger
+      ) : onConnectAgent ? (
+        <Chip label={t("frontends.editorHeader.connectAgent")} onClick={onConnectAgent}>
+          <Pill icon={<Plug />} className="border border-select bg-select-soft text-select-soft-ink">
+            <Compact full={t("frontends.editorHeader.connectAgent")} />
+          </Pill>
+        </Chip>
+      ) : null}
       {team?.access ? (
         <Tag tone={team.access === "commenter" ? "yellow" : "neutral"} data-testid="team-access">
           {t(team.access === "commenter" ? "frontends.editorHeader.commentsOnly" : "frontends.editorHeader.readOnly")}
