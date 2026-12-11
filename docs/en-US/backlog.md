@@ -29,7 +29,7 @@ After `v1.0.0` shipped on 2026-12-11, work continues strictly on 1.x-compatible 
    2. PAP-A-201: dotted borders and rounded dashed borders matching Chrome in WASM.
    3. PAP-A-202: WASM text baseline alignment at fractional zoom.
    4. "Connect your agent" panel with ready client configs (section I, design-first).
-2. **Next (1.x minor tracks):** adversarial visual verification (PAP-A-150..152); fonts in exports (PAP-A-154..156); chat on the canvas (PAP-A-157..159); 1.x-safe parts of PAP-A-060.
+2. **Next (1.x minor tracks):** canvas page/layer search bar (PAP-A-213, design-first); adversarial visual verification (PAP-A-150..152); fonts in exports (PAP-A-154..156); chat on the canvas (PAP-A-157..159); 1.x-safe parts of PAP-A-060.
 3. **Later (P3):** desktop sidecars and signed updater (section AH, PAP-A-161), motion tokens and animations (PAP-A-162..164), chat in team mode (PAP-A-160), and the remaining P3 rows.
 4. **2.0 (breaking):** removing deprecated MCP aliases (`label`, legacy folded single-action tool names) and any document-format changes such as unmaterialized lazy component copies.
 
@@ -129,6 +129,7 @@ The goal is to stabilize and cut v0.1.0. The release is manual, cut only with th
 | Resize handles on all four corners | Four corner handles on the selection (`web-legacy/src/Canvas.tsx`); dragging a corner keeps the opposite corner in place (2026-11-22). Relates to B "Rotation-aware hit testing and handles". Batch 3: PAP-B-029. | ✅ | — |
 | Aspect-ratio lock shortcuts while resizing, with a visual hint | Four-corner resize keeps the opposite corner fixed. `Shift` keeps the current ratio (the larger drag axis leads); `Shift+Alt` locks 1:1; a canvas hint names the active lock. Documented in `docs/en-US/canvas.md`. Batch 4: PAP-B-042. | ✅ | — |
 | Preview of the element itself while drawing it, not only its area | While dragging a creation tool, `web-legacy/src/Canvas.tsx` paints a semi-transparent ghost with the same `nodeStyle` defaults as the final node (`aria-hidden`, `pointer-events: none`); a plain click shows the default-size ghost before release. No document write until pointer up. Connector arrow ghost still open. Batch 4: PAP-B-043 (2026-11-22). | ✅ | — |
+| Search bar for pages and layers in the canvas | In workspaces with many pages or deep layer trees, finding a page or layer requires scrolling manually. See [AN](#an-post-10-canvas-navigation-2026-12-11) (PAP-A-213). Requested 2026-12-11 | ⬜ | P1 |
 
 ## C. Styling
 
@@ -765,3 +766,9 @@ Found while surveying what is not a feature, on `main` 7a631a1. The gate's order
 | PAP-A-207 | One actor name in both transports | Row Q, fb#22. The same `clientInfo.name` already gives the same actor over stdio and HTTP; add a parity test and document the fallback (User-Agent over HTTP, `agent:stdio` over stdio). Done: `TestActorNameIsTheSameOverStdioAndHTTP` covers both eras and both fallbacks | ✅ | P1 |
 | PAP-A-208 | Aliases for the target node and the page | `id` as an alias of `nodeId` on `analyze_image`, `trace_image` and `resize_image` (same rule as PAP-A-128), and `pageId` as an alias of `within` on `find_nodes` (fb#303). Additive. Done | ✅ | P1 |
 | PAP-A-209 | Contract stability policy for 1.x | In both `mcp.md`: within 1.x only additive changes; a deprecation is announced in the CHANGELOG and removed only in 2.0; the hidden aliases of the consolidated tools stay deprecated until 2.0. Done | ✅ | P1 |
+
+## AN. Post-1.0 canvas navigation (2026-12-11)
+
+| Id | Item | Scope | Status | Pri. |
+|---|---|---|---|---|
+| PAP-A-213 | Search bar for pages and layers in the canvas | Requested by the maintainer (2026-12-11): hard to find a page in a canvas with many pages (and equally useful for deep layer trees). Add a fast filter/search bar in the editor's left panel covering **Pages** and **Layers** (match by name, node type, or text content; expand matching branches in the virtualized layers tree without mutating collapse prefs; jumping to a page switches to it and picking a layer selects and focuses it on the canvas; keyboard shortcut such as `Ctrl/Cmd+K` or `Ctrl/Cmd+F` inside the editor, clear button and `Esc` to reset). Design-first in Paprika over MCP before implementing; check worst-case 2,000-node filter latency (Rule 7) | ⬜ | P1 |

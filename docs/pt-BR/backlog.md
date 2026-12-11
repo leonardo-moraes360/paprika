@@ -29,7 +29,7 @@ Depois que a `v1.0.0` saiu em 2026-12-11, o trabalho segue estritamente em mudan
    2. PAP-A-201: bordas pontilhadas e tracejadas com raio seguindo o Chrome no WASM.
    3. PAP-A-202: alinhamento da linha de base do texto WASM em zoom fracionário.
    4. Painel "Conectar seu agente" com configurações prontas por cliente (seção I, design-first).
-2. **Próximo (trilhas minor 1.x):** verificação visual adversarial (PAP-A-150..152); fontes nos exports (PAP-A-154..156); chat no canvas (PAP-A-157..159); partes compatíveis com 1.x do PAP-A-060.
+2. **Próximo (trilhas minor 1.x):** barra de pesquisa de páginas e camadas no canvas (PAP-A-213, design-first); verificação visual adversarial (PAP-A-150..152); fontes nos exports (PAP-A-154..156); chat no canvas (PAP-A-157..159); partes compatíveis com 1.x do PAP-A-060.
 3. **Depois (P3):** sidecars e updater assinado do desktop (seção AH, PAP-A-161), tokens de movimento e animações (PAP-A-162..164), chat no modo time (PAP-A-160) e o resto das linhas P3.
 4. **2.0 (breaking):** remoção dos aliases depreciados do MCP (`label`, nomes legados de tools consolidadas) e mudanças de formato de documento como cópias preguiçosas não materializadas.
 
@@ -129,6 +129,7 @@ A meta é estabilizar e cortar a v0.1.0. A release é manual e só sai com o ok 
 | Alças de redimensionar nos quatro cantos | Quatro alças nos cantos da seleção (`web-legacy/src/Canvas.tsx`); arrastar um canto mantém o canto oposto no lugar (2026-11-22). Relaciona com B "Hit test e alças que respeitam rotação". Leva 3: PAP-B-029. | ✅ | — |
 | Atalhos para travar a proporção ao redimensionar, com indicação visual | O redimensionamento nos quatro cantos mantém o canto oposto fixo. `Shift` mantém a proporção atual (o eixo com maior delta lidera); `Shift+Alt` trava 1:1; uma dica no canvas nomeia a trava ativa. Documentado em `docs/pt-BR/canvas.md`. Leva 4: PAP-B-042. | ✅ | — |
 | Preview do próprio elemento enquanto ele é desenhado, não só da área | Ao arrastar uma ferramenta de criação, `web-legacy/src/Canvas.tsx` pinta um fantasma semitransparente com os mesmos padrões de `nodeStyle` do nó final (`aria-hidden`, `pointer-events: none`); um clique simples mostra o fantasma no tamanho padrão antes de soltar. Sem escrita no documento até o pointer up. Fantasma da seta do conector ainda aberto. Leva 4: PAP-B-043 (2026-11-22). | ✅ | — |
+| Barra de pesquisa para páginas e camadas no canvas | Em workspaces com muitas páginas ou árvores profundas de camadas, achar uma página ou camada exige rolar manualmente. Ver [AN](#an-navegação-no-canvas-pós-10-2026-12-11) (PAP-A-213). Pedido em 2026-12-11 | ⬜ | P1 |
 
 ## C. Estilo
 
@@ -802,3 +803,9 @@ Achados no levantamento do que não é feature, na `main` 7a631a1. A ordem do po
 | PAP-A-207 | Um nome de ator nos dois transportes | Linha Q, fb#22. O mesmo `clientInfo.name` já dá o mesmo ator no stdio e no HTTP; falta um teste de paridade e documentar o fallback (User-Agent no HTTP, `agent:stdio` no stdio). Feito: `TestActorNameIsTheSameOverStdioAndHTTP` cobre as duas eras e os dois fallbacks | ✅ | P1 |
 | PAP-A-208 | Aliases para o nó alvo e a página | `id` como alias de `nodeId` em `analyze_image`, `trace_image` e `resize_image` (mesma regra do PAP-A-128) e `pageId` como alias de `within` no `find_nodes` (fb#303). Aditivo. Feito | ✅ | P1 |
 | PAP-A-209 | Política de estabilidade do contrato na 1.x | Nos dois `mcp.md`: na 1.x só mudanças aditivas; uma deprecação é avisada no CHANGELOG e só sai na 2.0; os aliases ocultos das ferramentas consolidadas ficam deprecados até a 2.0. Feito | ✅ | P1 |
+
+## AN. Navegação no canvas pós-1.0 (2026-12-11)
+
+| Id | Item | Escopo | Status | Pri. |
+|---|---|---|---|---|
+| PAP-A-213 | Barra de pesquisa para páginas e camadas no canvas | Pedido pelo mantenedor (2026-12-11): difícil achar uma página num canvas com muitas páginas (e igualmente útil em árvores fundas de camadas). Adicionar uma barra de pesquisa/filtro no painel esquerdo do editor cobrindo **Páginas** e **Camadas** (busca por nome, tipo do nó ou texto; expande os ramos correspondentes na árvore virtualizada sem alterar o estado salvo de recolher; escolher uma página abre nela e escolher uma camada seleciona e centraliza no canvas; atalho de teclado como `Ctrl/Cmd+K` ou `Ctrl/Cmd+F` no editor, botão de limpar e `Esc` para resetar). Design-first no Paprika pelo MCP antes de implementar; medir latência do filtro no pior caso de 2.000 nós (Regra 7) | ⬜ | P1 |
