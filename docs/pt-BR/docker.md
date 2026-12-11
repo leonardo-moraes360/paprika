@@ -139,7 +139,7 @@ Formato, retenção, as variáveis do S3 e as conferências estão no [README do
 
 ### Primeira configuração com login
 
-Com o login ligado (`PAPRIKA_LOGIN=1`), a primeira configuração fica reservada para um navegador no mesmo computador do servidor. Atrás do mapeamento de porta do Docker o servidor vê o seu navegador vindo da bridge (`172.x`), não do loopback, então a página pede para configurar pelo terminal. Peça ao container um link de uso único e abra:
+Ligue o login com `PAPRIKA_LOGIN=1 docker compose up -d` (o `compose.yaml` repassa a variável; com `docker run`, acrescente `-e PAPRIKA_LOGIN=1`). Com o login ligado, a primeira configuração fica reservada para um navegador no mesmo computador do servidor. Atrás do mapeamento de porta do Docker o servidor vê o seu navegador vindo da bridge (`172.x`), não do loopback, então a página pede para configurar pelo terminal. Peça ao container um link de uso único e abra:
 
 ```sh
 docker compose exec paprika /app/paprika setup-link
@@ -161,7 +161,7 @@ docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data \
   paprika
 ```
 
-O servidor recusa o arquivo se outros usuários puderem lê-lo ou se a instância nunca foi configurada. Quem lê o arquivo abre os dados, então deixe-o fora dos backups; para revogar, apague-o e reinicie. Veja o [SECURITY.md](../SECURITY.md#modelo-de-ameaça-e-escopo) e o [README do servidor](../../server/README.pt-BR.md#login-experimental).
+O servidor recusa o arquivo se outros usuários puderem lê-lo ou se a instância nunca foi configurada. Quem lê o arquivo abre os dados, então deixe-o fora dos backups; para revogar, apague-o e reinicie. Veja o [SECURITY.md](SECURITY.md#modelo-de-ameaça-e-escopo) e o [README do servidor](../../server/README.pt-BR.md#login-experimental).
 
 ## Screenshots sem navegador
 
@@ -199,7 +199,7 @@ Cada versão é publicada pelo [`release-image.yml`](../../.github/workflows/rel
 Tags: a versão (`0.1.0`) sempre; `<major>.<minor>` (`0.1`), `<major>` (a partir da 1.0) e `latest` só quando a versão é estável e a mais nova, então um patch numa linha antiga ou um pre-release nunca as move. Rode uma imagem publicada em vez de montar uma:
 
 ```bash
-docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:0.1.0
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/leonardo-moraes360/paprika:1.0.0
 ```
 
 O que o workflow faz, em ordem: monta a imagem a partir da tag com `VERSION`, `REVISION` e `CREATED` (a hora do commit da tag); confere que `paprika --version` imprime a versão; roda o smoke test do CI ([CI](#ci)); faz o mesmo com o build arm64, rodado sob QEMU; envia as duas plataformas como um índice de imagem com **SBOM** (SPDX) e **proveniência** (`mode=max`) do BuildKit anexados; confere que toda tag aponta para o digest enviado; **assina** o digest em cada registry com o cosign (`--recursive`: o índice e a imagem de cada plataforma), sem chave (Sigstore: o certificado cita este workflow e a tag, nenhuma chave fica guardada); **atesta** o SBOM de cada plataforma com a mesma assinatura; verifica os dois; e guarda `sbom-amd64.spdx.json`, `sbom-arm64.spdx.json` (e `sbom.spdx.json`, o de amd64 com o nome antigo), `digests.txt` e `SHA256SUMS` como artefato do workflow. O digest (`sha256:…`) é o checksum da imagem: baixe e rode pelo digest para ter exatamente o que foi assinado.

@@ -38,6 +38,16 @@ const slug = (s: string) =>
     .trim()
     .replace(/\s+/g, "-");
 
+const foldAnchor = (hash: string) => {
+  let h: string;
+  try {
+    h = decodeURIComponent(hash);
+  } catch {
+    h = hash;
+  }
+  return h.normalize("NFD").replace(/[̀-ͯ]/g, "");
+};
+
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 type Target = { page: string; anchor: string } | { url: string } | { asset: string } | null;
@@ -48,7 +58,7 @@ function resolveHref(link: string, src: string): Target {
   const target = posix.normalize(posix.join(posix.dirname(src), path));
   const anchor = hash ? `#${hash}` : "";
   const out = pageOf.get(target);
-  if (out) return { page: out, anchor };
+  if (out) return { page: out, anchor: hash ? `#${foldAnchor(hash)}` : "" };
   if (target.startsWith("..")) return null;
   const abs = join(ROOT, target);
   const isDir = existsSync(abs) && statSync(abs).isDirectory();
@@ -64,6 +74,7 @@ function resolveImage(link: string, src: string): Target {
 }
 
 function rewriteHref(link: string, src: string, page: string): string {
+  if (link.startsWith("#")) return `#${foldAnchor(link.slice(1))}`;
   const t = resolveHref(link, src);
   if (!t) return link;
   return "page" in t ? href(page, t.page) + t.anchor : "url" in t ? t.url : link;

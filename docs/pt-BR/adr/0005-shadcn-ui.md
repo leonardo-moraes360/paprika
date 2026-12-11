@@ -7,7 +7,7 @@
 - **Status:** Substituído pelo [ADR 0009](0009-app-web-tanstack-ui-sdk.md) (2026-11-29)
 - **Data:** 2026-11-22
 - **Emenda:** [ADR 0003: Tailwind CSS na interface do app do canvas](0003-tailwind-css.md) (as restrições continuam valendo; este ADR acrescenta como uma biblioteca de componentes vive dentro delas)
-- **Código:** [`web-legacy/src/components/ui/`](../../../web-legacy/src/components/ui) (primitivos), [`web-legacy/src/styles.css`](../../../web-legacy/src/styles.css) (aliases semânticos), [`web-legacy/src/lib/cn.ts`](../../../web-legacy/src/lib/cn.ts), [`web-legacy/components.json`](../../../web-legacy/components.json), galeria em `/ui` ([`web-legacy/src/UiGallery.tsx`](../../../web-legacy/src/UiGallery.tsx))
+- **Código:** `web-legacy/src/components/ui/` (primitivos), `web-legacy/src/styles.css` (aliases semânticos), `web-legacy/src/lib/cn.ts`, `web-legacy/components.json`, galeria em `/ui` (`web-legacy/src/UiGallery.tsx`)
 - **Board:** [`docs/en-US/assets/boards/PAP-B-030`](../../en-US/assets/boards/PAP-B-030) (desenhado no Paprika antes de instalar qualquer dependência)
 
 ## Contexto

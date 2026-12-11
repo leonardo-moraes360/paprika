@@ -2,11 +2,11 @@
 
 # Roadmap
 
-Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: cada linha aponta para o [backlog](backlog.md), que tem o escopo, as fatias e o status. As releases são feitas à mão, só com o ok do mantenedor, por isso não há datas aqui. Revisto em 2026-12-09. Os mesmos itens estão no [projeto Paprika roadmap](https://github.com/users/leonardo-moraes360/projects/1), com uma vista Roadmap.
+Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: cada linha aponta para o [backlog](backlog.md), que tem o escopo, as fatias e o status. As releases são feitas à mão, só com o ok do mantenedor, por isso não há datas aqui. Revisto em 2026-12-11. Os mesmos itens estão no [projeto Paprika roadmap](https://github.com/users/leonardo-moraes360/projects/1), com uma vista Roadmap.
 
-## Agora: estabilizar para a 1.0
+## Agora: lançar a 1.0
 
-As features estão paradas até a 1.0 (decisão do mantenedor, 2026-12-09). O [portão da 1.0](backlog.md#ordem-de-prioridade-portão-da-10-2026-12-09), em ordem:
+As features pararam em 2026-12-09 até a 1.0 (decisão do mantenedor). O [portão da 1.0](backlog.md#ordem-de-prioridade-portão-da-10-2026-12-09) fechou em 2026-12-11, com todos os itens abaixo feitos; o que mudou está no [changelog](CHANGELOG.md). As features voltam pelo **Próximo** quando a 1.0 sair. O portão era:
 
 - **Paridade de renderização:** os canvas acelerados batem com a referência em CPU numa GPU real (PAP-A-196), e DOM × vello batem em zoom fracionário (PAP-A-105).
 - **Bugs que doem hoje:** a primeira configuração do login pela imagem Docker (PAP-A-197) e os passos do histórico que sobram depois de reimportar (PAP-A-056).

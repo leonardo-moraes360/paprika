@@ -24,6 +24,9 @@ services:
     # Authorization: Bearer <token>, a browser opens http://localhost:4777/?token=<token> once. Required before publishing
     # the port beyond 127.0.0.1. PAPRIKA_MCP_TOKEN, the old name, still works.
     environment:
+      # Login (experimental, off by default): PAPRIKA_LOGIN=1 docker compose up -d. The first setup then asks for
+      # `docker compose exec paprika /app/paprika setup-link` (see docs/en-US/docker.md, "First setup with login").
+      PAPRIKA_LOGIN: ${PAPRIKA_LOGIN:-}
       PAPRIKA_TOKEN: ${PAPRIKA_TOKEN:-}
       PAPRIKA_MCP_TOKEN: ${PAPRIKA_MCP_TOKEN:-}
       PAPRIKA_IMPORT_DIRS: ${PAPRIKA_IMPORT_DIRS:-/import:/data}

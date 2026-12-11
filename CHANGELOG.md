@@ -6,6 +6,33 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+## 1.0.0 - 2026-12-11
+
+The first stable release. Feature work paused on 2026-12-09 to close the [1.0 gate](docs/en-US/backlog.md#priority-order-10-gate-2026-12-09): nine items about trust, not new features. What it brings:
+
+- **A stable MCP contract.** Within 1.x the contract only grows: tools and arguments are added, never renamed or removed without a deprecated alias that stays until 2.0 ([contract stability](docs/en-US/mcp.md#contract-stability-1x)). The cleanups saved for a breaking version landed now, once.
+- **The canvas renderers agree.** The accelerated canvases match the CPU reference on a real GPU, and the WASM canvas matches the DOM at fractional zoom.
+- **Login through Docker works with the usual port mapping**, and the publisher key joined the other private keys in the keystore and in every backup.
+- **Reach:** single-key shortcuts can be turned off (WCAG 2.1.4), the image is published for `linux/arm64` too, and the desktop app is built for macOS and Windows (not signed yet).
+- **Trustworthy CI:** the flaky end-to-end tests were fixed, and team mode and WebGPU run in a browser in CI.
+
+### Upgrading from 0.8
+
+- **Your data:** nothing to do. The database is migrated on the first start, after a copy (`<db>.v<from>-to-v<to>.<UTC time>.bak`), as in every release ([update](docs/en-US/install.md#update)).
+- **MCP clients that parse the text of `get_nodes`, `get_history` or `list_workspace_ops`** (PAP-A-204): the text is now the same object as `structuredContent` (`{nodes, missing?}`, `{entries, redo, steps, canUndo, canRedo}` and `{entries}`), not a bare array. Read `structuredContent`, or the `nodes`/`entries` field of the text. Clients that already read `structuredContent` need no change.
+- **MCP clients that send `label` on a write tool** (PAP-A-205): it keeps working as a deprecated alias of `historyLabel` for all of 1.x. Switch when convenient.
+- **MCP clients over HTTP** (PAP-A-206): after a server restart, an old `Mcp-Session-Id` gets HTTP 404 and the client must initialize again, as the protocol says. Clients that follow the protocol do this on their own; `paprika mcp` (stdio) does it for you.
+- **Publishing libraries with login** (PAP-A-211): the first unlock copies an existing `<db>.publisher-key` into the keystore, and `paprika lib export` asks for the password. Rotating that key with login needs `--key` with a file for now (PAP-A-212).
+
+### The full list
+
+- **Single-key shortcuts can be turned off** (PAP-A-199, WCAG 2.1.4): a **Keyboard** button in the editor header opens *Single-key shortcuts*, on by default and kept in this browser. Off, the keys of one printable character do nothing (the tool letters, `Shift+I`, and the pixel mode's `B E G I L U X , .`) and their letters leave the tooltips and `aria-keyshortcuts` ([accessibility](ACCESSIBILITY.md#keyboard-shortcuts)).
+- **arm64 image** (PAP-A-200): the published image is one index for `linux/amd64` and `linux/arm64`, signed and with an SBOM per platform; CI and the release smoke-test the arm64 image under QEMU.
+- **Desktop app for macOS and Windows** (PAP-A-141): the release builds a `.dmg` for Apple Silicon and one for Intel, and a Windows installer, next to the Linux `.deb` and AppImage. The macOS and Windows builds are **not signed yet**: macOS asks on the first open (right click › Open, or System Settings › Privacy & Security › Open Anyway) and Windows SmartScreen warns (More info › Run anyway). The desktop app is still a preview ([install](docs/en-US/install.md#desktop-app-preview)).
+- **Publisher key in the keystore and in every backup** (PAP-A-211): with login, the ed25519 key that signs published libraries lives in the keystore with the other private keys; the server answers locked while the keystore is closed. Without login it stays a file. Backups carry it, its rotations and the previous key, and `paprika restore` puts them back without overwriting.
+- **A dangling slot no longer blocks a workspace** (PAP-A-203): a slot that points to a node already gone renders as an empty slot and `lint_design` lists it (`dangling-slot`), instead of failing every write to the workspace. A write that would create one is still refused.
+- **Moving and copying components with groups and outside slot content**: moving pages to a new library, `create_instance` with a library and `update_library` no longer fail on a component that holds a group or a connector, and content a slot shows from outside the component travels with it.
+- **Accelerated canvas next to the left panel** (PAP-A-196): the handle between the left panel and the canvas no longer has the WebGPU canvas drawn over it.
 - **Opening a workspace after coming back** (PAP-A-198): opening a card, going back before the canvas showed and opening another card did nothing until the first opening animation ended. The other card now opens.
 - **MCP contract stability policy for 1.x** (PAP-A-209): within 1.x the contract only grows; a renamed tool or argument stays as a deprecated alias and leaves only in 2.0 ([contract stability](docs/en-US/mcp.md#contract-stability-1x)).
 - **MCP: more argument aliases** (PAP-A-208): `id` works for `nodeId` on `analyze_image`, `trace_image` and `resize_image`, and `pageId` for `within` on `find_nodes`.
@@ -15,6 +42,9 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 - **Re-import starts with a clean history** (PAP-A-056): `paprika import --replace` no longer leaves the old document's recorded undo and redo steps in the History panel, and updating a library imported from a package clears them too.
 - **First login setup through Docker** (PAP-A-197): with `PAPRIKA_LOGIN=1` and the usual port mapping, the setup page now tells you to run `docker compose exec paprika /app/paprika setup-link`, which prints a one-time link (10 minutes) that reserves the setup for your browser. Before, the setup only worked with host networking. The setup is still never open to the network, and nothing secret goes to the log.
 - **WASM canvas matches the DOM when zoomed** (PAP-A-105): borders keep square corners, dashed borders on boxes without radius follow Chrome's dash pattern, rotated boxes, centred strokes, outline offsets and paths land on the same pixels, and a clipping frame clips its children inside its border. Switching between DOM and WASM no longer moves edges at fractional zoom.
+- **Security update:** `golang.org/x/net` v0.64.0 (GO-2026-7052).
+- **Decisions:** [ADR 0021](docs/en-US/adr/0021-account-keys-backups.md) (account, keys and backups) is accepted, with notes on where the code differs from the text.
+- **Docs:** a review against the code for 1.0: the security policy now covers 1.x, the architecture page lists every ADR with its real state, and stale notes about Chromium, login and versions were fixed.
 
 ## 0.8.0 - 2026-12-09
 

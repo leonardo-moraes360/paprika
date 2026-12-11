@@ -2,11 +2,11 @@
 
 # Paprika server in Go
 
-The Paprika server: 29 MCP tools (stdio and Streamable HTTP at `/mcp`), atomic operations with shared undo/redo, the WebSocket protocol of the canvas (`/ws`), the HTTP API, and lint, export and screenshot. Data lives in **SQLite**; `.paprika.json` files go in and out with `import` and `export`. It started as a port of the former TypeScript server, removed once the Go one covered everything. Why and how: [ADR 0001](../docs/en-US/adr/0001-go-server-sqlite.md).
+The Paprika server: every MCP tool ([the list](../docs/en-US/mcp.md#mcp-tools)) (stdio and Streamable HTTP at `/mcp`), atomic operations with shared undo/redo, the WebSocket protocol of the canvas (`/ws`), the HTTP API, and lint, export and screenshot. Data lives in **SQLite**; `.paprika.json` files go in and out with `import` and `export`. It started as a port of the former TypeScript server, removed once the Go one covered everything. Why and how: [ADR 0001](../docs/en-US/adr/0001-go-server-sqlite.md).
 
 ## Build and run
 
-Requirements: Go 1.26+ (the `go` command downloads the toolchain if needed). Chromium is only needed for screenshots (SVG export uses core `layout(doc)`): the server uses `$PAPRIKA_CHROMIUM`, then Playwright's browsers (`$PLAYWRIGHT_BROWSERS_PATH` or `~/.cache/ms-playwright`), then `chromium`/`google-chrome` on `PATH`.
+Requirements: Go 1.26+ (the `go` command downloads the toolchain if needed). Screenshots and raster exports are drawn by the `paprika-render` sidecar (`crates/render`, built by `pnpm build`; `$PAPRIKA_RENDER` or next to the binary), with no browser ([ADR 0012](../docs/en-US/adr/0012-server-render-without-chromium.md)). Chromium is optional: capturing the real canvas, `import_html` with `computed: true`, and screenshots with nodes the sidecar does not draw use it when it is there (`$PAPRIKA_CHROMIUM`, then Playwright's browsers in `$PLAYWRIGHT_BROWSERS_PATH` or `~/.cache/ms-playwright`, then `chromium`/`google-chrome` on `PATH`).
 
 ```bash
 pnpm install && pnpm build            # builds the web app (apps/web/dist/client) and the server (pnpm go:build)
@@ -35,7 +35,7 @@ or over stdio:
 
 | Command | What it does |
 |---|---|
-| `paprika serve [--db F] [--doc ID] [--port 4777] [--host 127.0.0.1] [--web DIR] [--team]` | Canvas, HTTP API, MCP over HTTP and WebSocket |
+| `paprika serve [--db F] [--doc ID] [--port 4777] [--host 127.0.0.1] [--web DIR] [--team] [--login] [--backup-to D]` | Canvas, HTTP API, MCP over HTTP and WebSocket (`paprika serve --help` lists every flag) |
 | `paprika mcp [--db F] [--doc ID] [--port 4777] [--no-ui] [--url U]` | MCP over stdio; also serves the canvas if the port is free. When the database has login (`<db>.keys`) or `--url` is given, it forwards to the running server instead, with `$PAPRIKA_AGENT_TOKEN` |
 | `paprika import FILE.paprika.json [--db F] [--replace]` | Validates and stores a document (history starts empty) |
 | `paprika export [--db F] [--doc ID] [--root ID] [-o FILE]` | Writes the document as `.paprika.json` (stdout without `-o`) |
@@ -45,6 +45,8 @@ or over stdio:
 | `paprika lib export LIBRARY_ID [--db F] [--version N] [-o FILE] [--license SPDX] [--author NAME] [--key K]` | Writes a published library version as a signed `.paprika-lib` package ([Library packages](#library-packages)) |
 | `paprika lib import FILE.paprika-lib [--db F] [--accept-new-key]` | Checks a library package and adds its library, or a new version of a library from outside |
 | `paprika lib rotate-key [--db F] [--key K]` | Replaces the publisher key, with the old one signing the handover |
+| `paprika setup-link [--port 4777] [--open URL]` | Prints a one-time link that reserves the first login setup for the browser that opens it (Docker, [Login](#login-experimental)) |
+| `paprika key-file --out FILE [--db F]` | After the password, writes the key file `serve --login --key-file` starts unlocked with |
 | `paprika federation consent\|off\|status\|publish ID --handle H\|withdraw ID\|follow @H@S\|unfollow @H@S\|poll\|block domain\|actor V\|unblock domain\|actor V [--db F]` | Federation over ActivityPub, opt-in: accept the risks, turn it off, see it, publish or withdraw a library, follow or unfollow a library on another server, read the followed outboxes now, block or unblock a domain or an actor ([federation](../docs/en-US/federation.md)); `serve --federation-listen ADDR` starts the listener |
 | `paprika explore consent\|off\|status\|publish ID [--tags T] [--license SPDX]\|withdraw ID\|list\|search [WORDS] [--tag T]\|block\|unblock publisher\|library V\|blocks\|blocklist add URL --key K\|remove URL\|list\|sign FILE --key K [--db F]` | Explore (Community), opt-in and separate from federation: accept the risks, turn it off, see it, announce or stop announcing a library on the gossip topic, list and search the entries heard, block a publisher or a library, subscribe to or sign a block list ([explore](../docs/en-US/explore.md)); `serve` joins the topic while the consent holds |
 
@@ -97,7 +99,8 @@ contract/          MCP contract served verbatim (tool definitions, instructions,
 internal/jsonv     JSON values with JavaScript semantics (key order, number formatting, JSON.stringify)
 internal/zod       the subset of zod v4 used by the core, with the same messages
 internal/core      port of @paprika/core: schema, applyOps, History, nodeStyle, render/export, lint, outline, path
-internal/server    SQLite store, MCP (JSON-RPC over stdio and HTTP), HTTP API, WebSocket, screenshot (chromedp)
+internal/server    SQLite store, MCP (JSON-RPC over stdio and HTTP), HTTP API, WebSocket, screenshot (paprika-render, chromedp when Chromium is there)
+internal/…         backup, keystore and totp (login), team, federation and explore, libpkg (library packages), export, render, fonts, vision and visualdiff (image tools), aseprite, sqlitedriver
 scripts/           fixture and measure-script generators (run with Node against the @paprika/core build)
 ```
 
@@ -123,7 +126,7 @@ After changing `packages/core`: `pnpm build && pnpm go:golden`, then make `pnpm 
 ## Behavior notes
 
 - `GET /api/health` returns `file` (the database path), `storage: "sqlite"` and `docId`. `GET /api/export` downloads the active document as `.paprika.json`.
-- Workspaces are the documents of the database; `open_workspace` loads that document's stored undo history.
+- Workspaces are the documents of the database; opening one (`manage_workspace` with `action: "open"`, or the overview) loads that document's stored undo history.
 - No file watching: edit a `.paprika.json` and `import --replace` it, or go through the server.
 - `GET /mcp` answers 405 (stateless server without a standalone SSE stream; MCP clients handle it).
 - A failing undo keeps its entry in the history instead of dropping it.

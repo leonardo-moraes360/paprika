@@ -4,12 +4,14 @@
 
 ## Versões suportadas
 
-O Paprika está antes da 1.0 (`0.x`). Só o commit mais recente da `main` recebe correções de segurança; ainda não há branches de release mantidas.
+As correções de segurança entram na `main` e saem no próximo lançamento da linha 1.x mais nova: um patch (`1.0.1`) quando a correção não pode esperar a próxima minor. Versões anteriores não recebem patch; não há branches de release mantidas. Atualizar dentro da 1.x mantém seus dados e o contrato do MCP ([estabilidade do contrato](mcp.md#estabilidade-do-contrato-1x)).
 
 | Versão | Suportada |
 |---|---|
+| lançamento `1.x` mais novo | ✅ |
 | `main` | ✅ |
-| qualquer anterior | ❌ |
+| lançamentos `1.x` anteriores | ❌ (atualize para o mais novo) |
+| `0.x` | ❌ |
 
 ## Como reportar uma vulnerabilidade
 
@@ -64,7 +66,7 @@ O Paprika é uma ferramenta **local**: um dono, uma instância, numa máquina qu
 - Bancos criados antes do login seguem em texto claro até o dono cifrar (`POST /api/auth/encrypt`, PAP-A-187), o que também apaga os arquivos `key` antigos em texto claro da pasta do time. A cópia em texto claro que fica (`<db>.plain-*.bak`) lê como o banco antigo: apague depois de conferir os workspaces. O `addrs.json`, o arquivo de permissão dos agentes e um `<db>.backup-key` antigo seguem em texto claro.
 - Enquanto destravado, as chaves e o banco aberto ficam na memória do servidor. Travar encerra as sessões, mas o banco segue aberto até o processo parar. Swap, core dumps e inspeção de memória pelo mesmo usuário ou pelo root não são tratados.
 - Clientes MCP (agentes) são confiáveis para editar dentro do escopo, mas a entrada deles é validada (schemas zod no TypeScript, checagens equivalentes no Go) e toda escrita é uma transação atômica.
-- O screenshot roda um Chromium headless que baixa as imagens `https://` referenciadas no documento.
+- Screenshots e exportações raster são desenhados pelo sidecar `paprika-render`, que não baixa nada. O servidor sai para a rede sozinho em dois casos: arquivos de fonte do Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) na primeira vez que uma família diferente da Inter é desenhada, o que `PAPRIKA_WEB_FONTS=off` impede, e a checagem de versão nova, desligada por padrão. Federação e Explorar são opt-in e têm páginas próprias. Rodando do código-fonte com Chromium instalado (`PAPRIKA_CHROMIUM`), um screenshot ainda pode ir para um Chromium headless, que baixa as imagens `https://` referenciadas no documento.
 
 **Dentro do escopo**, por exemplo:
 

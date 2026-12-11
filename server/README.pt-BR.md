@@ -2,11 +2,11 @@
 
 # Servidor do Paprika em Go
 
-O servidor do Paprika: 29 ferramentas MCP (stdio e Streamable HTTP em `/mcp`), operações atômicas com undo/redo compartilhado, o protocolo WebSocket do canvas (`/ws`), a API HTTP, e lint, export e screenshot. Os dados ficam em **SQLite**; arquivos `.paprika.json` entram e saem com `import` e `export`. Nasceu como port do antigo servidor TypeScript, removido quando o Go passou a cobrir tudo. Por que e como: [ADR 0001](../docs/pt-BR/adr/0001-servidor-go-sqlite.md).
+O servidor do Paprika: todas as ferramentas MCP ([a lista](../docs/pt-BR/mcp.md#ferramentas-mcp)) (stdio e Streamable HTTP em `/mcp`), operações atômicas com undo/redo compartilhado, o protocolo WebSocket do canvas (`/ws`), a API HTTP, e lint, export e screenshot. Os dados ficam em **SQLite**; arquivos `.paprika.json` entram e saem com `import` e `export`. Nasceu como port do antigo servidor TypeScript, removido quando o Go passou a cobrir tudo. Por que e como: [ADR 0001](../docs/pt-BR/adr/0001-servidor-go-sqlite.md).
 
 ## Compilar e rodar
 
-Requisitos: Go 1.26+ (o comando `go` baixa o toolchain se precisar). O Chromium só é necessário para screenshots (o export SVG usa o `layout(doc)` do core): o servidor usa `$PAPRIKA_CHROMIUM`, depois os navegadores do Playwright (`$PLAYWRIGHT_BROWSERS_PATH` ou `~/.cache/ms-playwright`), depois `chromium`/`google-chrome` no `PATH`.
+Requisitos: Go 1.26+ (o comando `go` baixa o toolchain se precisar). Screenshots e exportações raster são desenhados pelo sidecar `paprika-render` (`crates/render`, montado pelo `pnpm build`; `$PAPRIKA_RENDER` ou ao lado do binário), sem navegador ([ADR 0012](../docs/pt-BR/adr/0012-render-no-servidor-sem-chromium.md)). O Chromium é opcional: capturar o canvas de verdade, `import_html` com `computed: true` e screenshots com nós que o sidecar não desenha usam ele quando existe (`$PAPRIKA_CHROMIUM`, depois os navegadores do Playwright em `$PLAYWRIGHT_BROWSERS_PATH` ou `~/.cache/ms-playwright`, depois `chromium`/`google-chrome` no `PATH`).
 
 ```bash
 pnpm install && pnpm build            # compila o app web (apps/web/dist/client) e o servidor (pnpm go:build)
@@ -35,7 +35,7 @@ ou via stdio:
 
 | Comando | O que faz |
 |---|---|
-| `paprika serve [--db F] [--doc ID] [--port 4777] [--host 127.0.0.1] [--web DIR] [--team]` | Canvas, API HTTP, MCP via HTTP e WebSocket |
+| `paprika serve [--db F] [--doc ID] [--port 4777] [--host 127.0.0.1] [--web DIR] [--team] [--login] [--backup-to D]` | Canvas, API HTTP, MCP via HTTP e WebSocket (`paprika serve --help` lista todas as flags) |
 | `paprika mcp [--db F] [--doc ID] [--port 4777] [--no-ui] [--url U]` | MCP via stdio; também serve o canvas se a porta estiver livre. Quando o banco tem login (`<db>.keys`) ou `--url` é passado, repassa ao servidor que está rodando, com `$PAPRIKA_AGENT_TOKEN` |
 | `paprika import ARQUIVO.paprika.json [--db F] [--replace]` | Valida e grava um documento (o histórico começa vazio) |
 | `paprika export [--db F] [--doc ID] [--root ID] [-o ARQUIVO]` | Escreve o documento como `.paprika.json` (stdout sem `-o`) |
@@ -45,6 +45,8 @@ ou via stdio:
 | `paprika lib export ID_DA_BIBLIOTECA [--db F] [--version N] [-o ARQUIVO] [--license SPDX] [--author NOME] [--key K]` | Grava uma versão publicada de biblioteca como pacote `.paprika-lib` assinado ([Pacotes de biblioteca](#pacotes-de-biblioteca)) |
 | `paprika lib import ARQUIVO.paprika-lib [--db F] [--accept-new-key]` | Confere um pacote de biblioteca e adiciona a biblioteca, ou uma versão nova de uma biblioteca de fora |
 | `paprika lib rotate-key [--db F] [--key K]` | Troca a chave de publicador, com a antiga assinando a passagem |
+| `paprika setup-link [--port 4777] [--open URL]` | Imprime um link de uso único que reserva a primeira configuração do login para o navegador que o abrir (Docker, [Login](#login-experimental)) |
+| `paprika key-file --out ARQUIVO [--db F]` | Depois da senha, grava o arquivo de chave com que o `serve --login --key-file` sobe destravado |
 | `paprika federation consent\|off\|status\|publish ID --handle H\|withdraw ID\|follow @H@S\|unfollow @H@S\|poll\|block domain\|actor V\|unblock domain\|actor V [--db F]` | Federação por ActivityPub, opt-in: aceitar os riscos, desligar, ver, publicar ou retirar uma biblioteca, seguir ou deixar de seguir uma biblioteca de outro servidor, ler agora os outboxes seguidos, bloquear ou desbloquear um domínio ou um ator ([federação](../docs/pt-BR/federacao.md)); `serve --federation-listen ENDEREÇO` sobe o listener |
 | `paprika explore consent\|off\|status\|publish ID [--tags T] [--license SPDX]\|withdraw ID\|list\|search [PALAVRAS] [--tag T]\|block\|unblock publisher\|library V\|blocks\|blocklist add URL --key K\|remove URL\|list\|sign ARQUIVO --key K [--db F]` | Explorar (Comunidade), opt-in e separado da federação: aceitar os riscos, desligar, ver, anunciar ou parar de anunciar uma biblioteca no tópico de gossip, listar e buscar as entradas ouvidas, bloquear um publicador ou uma biblioteca, assinar ou criar uma lista de bloqueio ([explorar](../docs/pt-BR/explorar.md)); o `serve` entra no tópico enquanto o consentimento vale |
 
@@ -97,7 +99,8 @@ contract/          contrato MCP servido como está (definições das ferramentas
 internal/jsonv     valores JSON com semântica de JavaScript (ordem de chaves, formato de números, JSON.stringify)
 internal/zod       o subconjunto do zod v4 usado pelo core, com as mesmas mensagens
 internal/core      port de @paprika/core: schema, applyOps, History, nodeStyle, render/export, lint, outline, path
-internal/server    store SQLite, MCP (JSON-RPC via stdio e HTTP), API HTTP, WebSocket, screenshot (chromedp)
+internal/server    store SQLite, MCP (JSON-RPC via stdio e HTTP), API HTTP, WebSocket, screenshot (paprika-render, chromedp quando há Chromium)
+internal/…         backup, keystore e totp (login), team, federation e explore, libpkg (pacotes de biblioteca), export, render, fonts, vision e visualdiff (ferramentas de imagem), aseprite, sqlitedriver
 scripts/           geradores das fixtures e do script de medida (rodam com Node sobre o build do @paprika/core)
 ```
 
@@ -123,7 +126,7 @@ Depois de mudar `packages/core`: `pnpm build && pnpm go:golden`, e faça o `pnpm
 ## Notas de comportamento
 
 - `GET /api/health` devolve `file` (o caminho do banco), `storage: "sqlite"` e `docId`. `GET /api/export` baixa o documento ativo como `.paprika.json`.
-- Os workspaces são os documentos do banco; `open_workspace` carrega o histórico de undo gravado daquele documento.
+- Os workspaces são os documentos do banco; abrir um (`manage_workspace` com `action: "open"`, ou a tela inicial) carrega o histórico de undo gravado daquele documento.
 - Sem observação de arquivo: edite um `.paprika.json` e rode `import --replace`, ou passe pelo servidor.
 - `GET /mcp` responde 405 (servidor sem estado, sem stream SSE avulso; os clientes MCP lidam com isso).
 - Um undo que falha mantém a entrada no histórico em vez de descartá-la.
