@@ -2,94 +2,178 @@
 
 # Federation (F2P)
 
-Paprika can publish component libraries to the fediverse over ActivityPub, so other Paprika instances can follow and install them, and people on Mastodon or GoToSocial can follow a library and see its new versions ([ADR 0020](adr/0020-community-federation.md)). It is **off by default** and stays off until a person reads what it exposes and turns it on.
+Paprika can publish component libraries to the fediverse over ActivityPub ([ADR 0020](adr/0020-community-federation.md)). Other Paprika instances can follow and install those libraries, and people on Mastodon or GoToSocial can follow a library to see its new versions as posts.
 
-This page covers the listener and publishing a library outside (PAP-A-169), following and being followed (PAP-A-170), the interface (PAP-A-173) and how to expose it safely. Agents use the MCP tools of PAP-A-175 ([MCP](mcp.md)).
+Federation is **off by default**. It stays off until a person reads what it exposes and turns it on.
 
 ## What it exposes
 
-- A **separate listener** that serves only federation routes:
-  - `/.well-known/webfinger` and `/.well-known/nodeinfo`, plus `/nodeinfo/2.1`;
-  - the instance actor `/fed/actor`;
-  - one `Service` actor per library published outside, `/fed/libraries/<handle>`, with its outbox, one `LibraryVersion` and one preview `Note` per version, and the signed `.paprika-lib` packages.
-- The canvas, `/api`, `/ws` and `/mcp` do not exist on it and stay on `127.0.0.1`.
-- Anyone on the internet can read what you publish outside: the library's name, description, version notes and packages. Publishing is per library, and a library that came from outside is never published again from here.
-- Each library actor has its own RSA-2048 key (Mastodon and GoToSocial do not accept ed25519 actor keys). The keys are kept in the database, so they are encrypted at rest with login. The packages are signed with your publisher key (in the keystore with login, otherwise `<db>.publisher-key`; every backup carries it; see the [server README](../../server/README.md#library-packages)).
-- Withdrawing a library makes its URLs answer `410 Gone`. Copies that already left are not deleted anywhere, and there is no central takedown.
-- The **inboxes** take activities from any server, each one checked by its HTTP signature against the sender's key (fetched once and cached). People on Mastodon or GoToSocial follow a library and see each new version as a post; another Paprika gets the `LibraryVersion` and installs the package. Block a domain or an actor with `paprika federation block`.
-- **Following** a library on another server makes this instance fetch documents and packages from that server, which sees your address. Only `https` URLs on public addresses are fetched, so a remote document cannot point Paprika at your local network.
+Turning on federation starts a dedicated ActivityPub listener (PAP-A-169) and allows outbound fetches to remote servers.
+
+### Public data and withdrawal
+
+Anyone on the internet can read the libraries you publish outside: each library's name, description, version notes, and `.paprika-lib` packages. Publishing is per library. A library that came from outside is never re-published from your instance.
+
+Withdrawing a library makes its URLs answer `410 Gone`. Copies that already left are not deleted anywhere, and there is no central takedown.
+
+### Network isolation and listener routes
+
+The federation listener runs separately from the main server. The canvas, `/api`, `/ws`, and `/mcp` do not exist on it and stay on `127.0.0.1`.
+
+The listener exposes only these routes:
+
+- `/.well-known/webfinger`, `/.well-known/nodeinfo`, and `/nodeinfo/2.1`
+- `/fed/actor` (the instance actor)
+- `/fed/libraries/<handle>` (one `Service` actor per published library, with its outbox, one `LibraryVersion` and one preview `Note` per version, and the signed `.paprika-lib` packages)
+
+Inboxes accept activities from any server. Paprika checks each incoming activity's HTTP signature against the sender's key, which it fetches once and caches. You can block a domain or an actor with `paprika federation block`.
+
+Following a library on another server makes your instance fetch documents and packages from that server, which sees your address. Paprika fetches only `https` URLs on public addresses, so a remote document cannot point requests at your local network.
+
+### Keys and signing
+
+Each published library actor has its own RSA-2048 key, because Mastodon and GoToSocial do not accept ed25519 actor keys. Paprika keeps actor keys in the database, so they are encrypted at rest when login is enabled.
+
+Packages are signed with your publisher key. With login enabled, the key lives in the keystore; otherwise it sits in `<db>.publisher-key`. Every backup includes it (see the [server README](../../server/README.md#library-packages)).
 
 ## Turning it on
 
-1. **Accept the risks:** in the app, click **Federations (F2P)** in the overview sidebar (or Settings > Community with login), read the risks, tick **I understand the risks** and turn it on. From the command line, `paprika federation consent` shows the text and asks you to type `entendo os riscos`.
-   - Only a person turns it on: a request with an `Authorization` header (an agent or a script with the access token) is refused, with login on only a signed-in browser session counts, and in team mode only an admin.
-   - The database records who accepted, when, and which version of the text.
-   - A later version of Paprika that exposes something new raises that version, and the listener stays off until you accept again.
-   - `PAPRIKA_FEDERATION=off` locks it off for an instance.
-2. **Publish a library outside:** `paprika federation publish <library id> --handle brand --license CC-BY-4.0 --author "Your name"`.
-   - The library must be local and published (`publish_library`).
-   - The handle is 1 to 30 lower-case letters, digits or `_`, and becomes `@brand@your.domain`.
-3. **Start the listener:** `PAPRIKA_FEDERATION_URL=https://fed.example.org paprika serve --federation-listen 127.0.0.1:4778`, or `PAPRIKA_FEDERATION_LISTEN`.
-   - `serve` refuses to start it without the public URL or on an address outside the loopback. Without a current consent it starts but answers nothing (`503`), so turning federation on in the app takes effect without a restart.
-   - In Docker the container's own bind is internal (`PAPRIKA_BIND_INTERNAL=1`), and the port is reached only through the proxy below.
-4. **Put TLS in front** (see below). The public URL must be `https://`, except `localhost` and `*.test` for tests.
+### Setup steps
 
-In the app, the **Federations** page (overview sidebar, once on) shows the listener, the delivery queue and three tabs: **Following** (follow by handle, check now, unfollow), **Published** (publish one of your libraries outside with a handle and a license, withdraw it) and **Blocks** (domains and actors). In the editor, **Import › Origin** follows a library by handle too, or leads to the risks while federation is off. **Turn off** is on the page and in Settings > Community. The HTTP routes behind it are `GET /api/community`, `POST /api/community/{explore|federation}/consent` (`{version, understood: true}`) and `/off`, and `POST /api/federation/{follow|unfollow|poll|publish|withdraw|block|unblock}`.
+1. Accept the risks.
+   - In the app: click **Federations (F2P)** in the overview sidebar (or open **Settings > Community** with login enabled), read the risk notice, tick **I understand the risks**, and turn it on.
+   - From the command line: run `paprika federation consent`, read the text, and type `entendo os riscos`.
+   - Only a person can turn federation on. Requests with an `Authorization` header (an agent or a script using an access token) are refused. When login is enabled, only a signed-in browser session counts, and in team mode only an admin can enable it.
+   - The database records who accepted, when, and which version of the text they agreed to. If a later version of Paprika exposes something new, that version increments and the listener stays off until you accept again.
+   - Set `PAPRIKA_FEDERATION=off` to lock federation off for an instance.
 
-Other commands:
-- `paprika federation status` shows whether it is on, the consent, the libraries published outside, the libraries followed, the blocks and how many deliveries wait.
-- `paprika federation withdraw <library id>` withdraws one library.
-- `paprika federation off` turns federation off. The listener stops answering at once (`503`) until a new consent.
+2. Publish a library outside:
+
+   ```bash
+   paprika federation publish <library id> --handle brand --license CC-BY-4.0 --author "Your name"
+   ```
+
+   The library must be local and already published (`publish_library`). A handle takes 1 to 30 lowercase letters, digits, or `_`, so `brand` becomes `@brand@your.domain`.
+
+3. Start the federation listener:
+
+   ```bash
+   PAPRIKA_FEDERATION_URL=https://fed.example.org paprika serve --federation-listen 127.0.0.1:4778
+   ```
+
+   You can also set the listen address with `PAPRIKA_FEDERATION_LISTEN`. `serve` refuses to start the listener without a public URL or on an address outside loopback. Without a current consent, the listener still starts and answers `503` to every request, so enabling federation in the app takes effect without a restart.
+
+   In Docker, the container binds internally (`PAPRIKA_BIND_INTERNAL=1`), and the port is reachable only through the proxy described in [Exposing it](#exposing-it).
+
+4. Put TLS in front of the listener (see [Exposing it](#exposing-it)). The public URL must use `https://`, except `localhost` and `*.test` for tests.
+
+### Managing federation in the app
+
+Once federation is on, the **Federations** page in the overview sidebar (PAP-A-173) shows the listener, the delivery queue, and three tabs:
+
+- **Following**: follow a library by handle, check for updates now, or unfollow.
+- **Published**: publish one of your local libraries outside with a handle and a license, or withdraw it.
+- **Blocks**: manage blocked domains and actors.
+
+In the editor, **Import › Origin** also lets you follow a library by handle, or leads to the risk prompt while federation is off. **Turn off** is on the **Federations** page and in **Settings > Community**.
+
+### Other CLI commands
+
+- `paprika federation status`: shows whether federation is on, the consent record, libraries published outside, libraries followed, blocks, and how many deliveries are waiting.
+- `paprika federation withdraw <library id>`: withdraws one library.
+- `paprika federation off`: turns federation off. The listener stops answering at once (`503`) until a new consent is accepted.
+
+### Local HTTP API
+
+The app interface calls these local endpoints:
+
+- `GET /api/community`
+- `POST /api/community/{explore|federation}/consent` with `{version, understood: true}`
+- `POST /api/community/{explore|federation}/off`
+- `POST /api/federation/{follow|unfollow|poll|publish|withdraw|block|unblock}`
 
 ## Being followed
 
-With the listener on, a library published outside can be followed like any account: search for `@brand@fed.example.org` on Mastodon or GoToSocial and follow it. Paprika accepts at once (the library actor does not ask for approval).
+With the listener on, anyone can follow a published library like a regular account (PAP-A-170). Search for `@brand@fed.example.org` on Mastodon or GoToSocial and follow it. Paprika accepts follows automatically without approval.
 
-- Every new version you publish (`publish_library`) reaches the followers within seconds: a `Create` with the `LibraryVersion` for another Paprika, with the preview `Note` for everyone else.
-- A new name or description goes out as an `Update`. Withdrawing the library sends a `Delete`; Mastodon and GoToSocial then drop the account and its posts.
-- Deliveries wait in a queue in the database and are tried again with a growing wait (30 seconds, doubling up to 12 hours) for about two days. A server that answers 4xx (other than 408 and 429) is not tried again.
-- `GET /fed/libraries/<handle>/followers` shows how many follow, never who.
+Every new version you publish (`publish_library`) reaches followers within seconds:
+
+- Another Paprika instance gets a `Create` activity with the `LibraryVersion` and installs the package.
+- Mastodon, GoToSocial, and other servers get a `Create` activity with the preview `Note`, shown as a post.
+
+A new name or description goes out as an `Update`. Withdrawing the library sends a `Delete`, and Mastodon and GoToSocial drop the account and its posts.
+
+### Delivery queue and follower count
+
+Pending deliveries wait in a database queue. Failed deliveries retry with a growing wait (starting at 30 seconds and doubling up to 12 hours) for about two days. A server that answers `4xx` (other than `408` and `429`) is not retried.
+
+`GET /fed/libraries/<handle>/followers` returns how many follow, never who.
 
 ## Following a library
 
-`paprika federation follow @brand@fed.example.org` finds the library's actor, brings its newest version at once (read-only, checked by its signature as any [package](../../server/README.md#library-packages)) and keeps it up to date:
+Run `paprika federation follow @brand@fed.example.org` to find the library's actor, fetch its newest version right away, and keep it up to date. The installed library is read-only and verified by its signature like any [package](../../server/README.md#library-packages).
 
-- **With a public address** (`serve --federation-listen` and `PAPRIKA_FEDERATION_URL`), `serve` sends a `Follow` signed by the instance actor and new versions arrive through the inbox. The outbox is also read once a day, in case a delivery was lost.
-- **Without one**, nothing is sent: while `serve` runs it reads the library's outbox every 30 minutes. `paprika federation poll` reads them all now.
+Run `paprika federation unfollow @brand@fed.example.org` to stop following. When your instance has a public address, Paprika sends an `Undo` activity. The library stays locally, read-only, with its source intact. If the author withdraws a library, `status` marks it as withdrawn and your copy stays.
 
-`paprika federation unfollow @brand@fed.example.org` stops following (an `Undo` goes out when there is a public address). The library stays here, read-only, with its source. When the author withdraws a library, `status` shows it as withdrawn and the copy stays.
+### Push and polling
 
-A version is only installed when it is signed by the key the library already follows, or by one it handed over to ([trust](adr/0020-community-federation.md)); anything else is refused and shows as `lastError` in `status`.
+How new versions arrive depends on whether your instance has a public federation address:
 
-An agent follows over MCP with `follow_library {actor}`, which needs the same consent: with federation off it answers how a person turns it on. What it returns carries `untrusted: true` ([MCP](mcp.md)).
+- With a public address (`serve --federation-listen` and `PAPRIKA_FEDERATION_URL`), `serve` sends a `Follow` signed by the instance actor and new versions arrive through the inbox. Paprika also reads the remote outbox once a day in case a delivery was lost.
+- Without a public address, nothing is sent. While `serve` runs, it reads each followed library's outbox every 30 minutes. Run `paprika federation poll` to check them all now.
+
+### Signature verification
+
+Paprika installs a version only when it is signed by the key the library already follows, or by a key it handed over to ([trust](adr/0020-community-federation.md)). Anything else is refused and shows as `lastError` in `status`.
+
+### Following from an agent (MCP)
+
+An agent follows over MCP with `follow_library {actor}` (PAP-A-175, [MCP](mcp.md)). It requires the same human consent: while federation is off, it answers how a person turns it on. What it returns carries `untrusted: true`.
 
 ## Blocking
 
-`paprika federation block domain spam.example` refuses every activity from that domain and its subdomains, drops its accounts from your followers and stops following its libraries. `paprika federation block actor https://spam.example/users/x` does the same for one actor. `unblock` undoes either. Blocks are checked before any key is fetched.
+You can block a whole domain or a single actor from the CLI (or in the **Blocks** tab):
+
+- `paprika federation block domain spam.example` refuses every activity from that domain and its subdomains, drops its accounts from your followers, and stops following its libraries.
+- `paprika federation block actor https://spam.example/users/x` does the same for one actor.
+- `unblock` undoes either block.
+
+Paprika checks blocks before fetching any remote key.
 
 ## Exposing it
 
-The listener speaks plain HTTP on the loopback. Put a reverse proxy with TLS or a tunnel in front of it, and point only the federation routes at it. Never point it at port 4777.
+The listener speaks plain HTTP on the loopback interface. Put a reverse proxy with TLS or a tunnel in front of it, and point only the federation routes at it. Never point it at port 4777.
 
-- **Docker Compose:** the optional `federation-proxy` service (Caddy, with an automatic Let's Encrypt certificate) runs only with the `federation` profile:
+### Docker Compose
 
-  ```bash
-  PAPRIKA_FEDERATION_DOMAIN=fed.example.org \
-  PAPRIKA_FEDERATION_URL=https://fed.example.org \
-  PAPRIKA_FEDERATION_LISTEN=0.0.0.0:4778 \
-  docker compose --profile federation up -d
-  docker compose exec paprika /app/paprika federation consent
-  ```
+The optional `federation-proxy` service (Caddy, with an automatic Let's Encrypt certificate) runs only with the `federation` profile:
 
-  The domain must point at the host, with ports 80 and 443 open. Port 4778 is never published on the host.
-- **Your own proxy:** forward `https://fed.example.org/*` to `http://127.0.0.1:4778`. Keep the `Host` header, so WebFinger answers for `acct:<handle>@fed.example.org`.
-- **A tunnel** (Cloudflare Tunnel, Tailscale Funnel and the like) works the same way: the public URL is the tunnel's.
+```bash
+PAPRIKA_FEDERATION_DOMAIN=fed.example.org \
+PAPRIKA_FEDERATION_URL=https://fed.example.org \
+PAPRIKA_FEDERATION_LISTEN=0.0.0.0:4778 \
+docker compose --profile federation up -d
+docker compose exec paprika /app/paprika federation consent
+```
 
-The listener enforces its own limits:
-- about 30 requests a second per client address (behind a proxy this becomes a limit for the whole listener);
-- 1 MiB bodies, 16 KiB headers, and short timeouts;
+The domain must point at the host, with ports 80 and 443 open. Port 4778 is never published on the host.
+
+### Reverse proxy or tunnel
+
+If you use your own proxy, forward `https://fed.example.org/*` to `http://127.0.0.1:4778`. Keep the `Host` header so WebFinger answers for `acct:<handle>@fed.example.org`.
+
+A tunnel (Cloudflare Tunnel, Tailscale Funnel, and the like) works the same way. Set the public URL (`PAPRIKA_FEDERATION_URL`) to the tunnel's address.
+
+### Listener limits and caching
+
+The listener enforces its own limits and headers:
+
+- About 30 requests per second per client address (behind a proxy, this becomes a limit for the whole listener).
+- 1 MiB bodies, 16 KiB headers, and short timeouts.
 - `nosniff` and `default-src 'none'` on every answer.
 
-Answers are cacheable for 5 minutes, packages for an hour.
+Answers are cacheable for 5 minutes, and packages for 1 hour.
 
-`PAPRIKA_FEDERATION_ALLOW_PRIVATE` (a comma separated list of CIDR ranges, for example `172.16.0.0/12`) lets the instance fetch from those private ranges. It exists for a local lab ([`server/internal/federation/lab`](../../server/internal/federation/lab)); leave it unset otherwise.
+### Private ranges for a local lab
+
+`PAPRIKA_FEDERATION_ALLOW_PRIVATE` takes a comma-separated list of CIDR ranges (for example, `172.16.0.0/12`) and lets the instance fetch from those private ranges. It exists for a local lab ([`server/internal/federation/lab`](../../server/internal/federation/lab)); leave it unset otherwise.

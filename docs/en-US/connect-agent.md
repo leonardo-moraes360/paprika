@@ -2,7 +2,7 @@
 
 # Connect your agent
 
-Paprika gives your agent its own set of tools over [MCP](https://modelcontextprotocol.io), the protocol most AI agents use to talk to other programs. Once connected, the agent draws on the same canvas you have open in the browser.
+Paprika gives your agent a set of tools over [MCP](https://modelcontextprotocol.io), the protocol most AI agents use to talk to other programs. Once connected, the agent draws on the same canvas you have open in the browser.
 
 Start Paprika first: [Install with Docker](install.md).
 
@@ -16,15 +16,15 @@ Start a new session if the tools don't show up right away.
 
 ## Other agents
 
-Add an MCP server of type "HTTP" (sometimes called "streamable HTTP") with the address `http://localhost:4777/mcp`. For agents that only speak stdio, see [MCP tools and file format](mcp.md#connecting-an-agent).
+Add an MCP server of type "HTTP" (sometimes called "streamable HTTP") at `http://localhost:4777/mcp`. For agents that only support stdio, see [MCP tools and file format](mcp.md#connecting-an-agent).
 
 ## Ask for a first design
 
-Try something like *"Use Paprika to design a sign-up screen for a coffee shop app."* You'll see the agent's cursor, with its name, moving on the canvas while it works. You can fix anything by hand, and undo works for both of you.
+Try a prompt like *"Use Paprika to design a sign-up screen for a coffee shop app."* While it works, you'll see the agent's named cursor moving on the canvas. You can adjust anything by hand, and undo works for both of you.
 
 ## Or let your agent set everything up
 
-Copy this prompt into an agent that can run terminal commands, such as Claude Code. It installs Paprika, connects itself and draws a welcome frame.
+Copy this prompt into an agent that can run terminal commands, such as Claude Code. It installs Paprika, connects itself, and draws a welcome frame.
 
 ```text
 Please set up Paprika for me, a local design tool for AI agents
@@ -51,5 +51,5 @@ If something fails, show me the error and what you'd suggest. Keep host port
 
 ## Next steps
 
-- Every tool the agent gets, and the document format: [MCP tools and file format](mcp.md).
-- Point at something on the canvas for the agent to fix: [Using the canvas](canvas.md).
+- [MCP tools and file format](mcp.md): every tool the agent gets, plus the document format.
+- [Using the canvas](canvas.md): how to point at something on the canvas for the agent to fix.

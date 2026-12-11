@@ -16,7 +16,11 @@ server/bin/paprika serve --db design.db
 # canvas: http://127.0.0.1:4777   ·   MCP: http://127.0.0.1:4777/mcp
 ```
 
-Screenshot pelo MCP precisa de um Chromium (o export SVG usa o `layout(doc)` do core e não). O servidor encontra sozinho os navegadores do Playwright; se não houver nenhum, instale um (ou aponte `PAPRIKA_CHROMIUM` para qualquer Chrome):
+### Screenshots via MCP
+
+Tirar screenshots pelo MCP precisa do Chromium. O export SVG usa o `layout(doc)` do core e não precisa de navegador.
+
+O servidor encontra os navegadores do Playwright sozinho. Se não houver nenhum instalado, instale o Chromium do Playwright ou aponte `PAPRIKA_CHROMIUM` para qualquer Chrome:
 
 ```bash
 pnpm --filter @paprika/e2e exec playwright install chromium
@@ -32,11 +36,19 @@ apps/web          o app web que o servidor serve por padrão (SPA do TanStack St
 apps/site         landing page (desenhada no Paprika) + site de docs, publicados em paprikaspice.org
 ```
 
-A UI do canvas segue o idioma do navegador na primeira visita (`en` ou `pt-BR`), pode ser trocada na barra superior e lembra a escolha no `localStorage` (`paprika.locale`). Nomes padrão de página ("Page 1" / "Página 1") e workspace em branco seguem esse idioma quando criados pela UI; MCP/HTTP caem no inglês. Mensagens de erro da API HTTP ficam em inglês (como o MCP). As suítes E2E fixam `pt-BR` via `packages/e2e/test/e2e/locale.ts`, salvo quando o teste cobre o inglês.
+### Idioma do canvas
+
+Na primeira visita, a UI do canvas acompanha o idioma do navegador (`en` ou `pt-BR`). Você pode trocar o idioma na barra superior, e a escolha fica salva no `localStorage` (`paprika.locale`).
+
+- Nomes padrão de página ("Page 1" / "Página 1") e de workspaces em branco seguem esse idioma quando criados pela UI.
+- Os fallbacks de MCP e HTTP ficam em inglês, assim como as mensagens de erro da API HTTP e do MCP.
+- As suítes E2E fixam `pt-BR` via `packages/e2e/test/e2e/locale.ts`, salvo quando o teste cobre o inglês.
 
 ## Servidor (Go + SQLite)
 
-O servidor fica em `server/` e guarda documentos, tokens e o histórico de undo/redo em SQLite; arquivos `.paprika.json` entram e saem com `paprika import` / `paprika export` (para versionar um design, por exemplo). Comandos, estrutura do banco e testes: [server/README.pt-BR.md](../../server/README.pt-BR.md); registro da decisão: [ADR 0001](adr/0001-servidor-go-sqlite.md). O lint (`cd server && golangci-lint run`) inclui o analisador `modernize` para a CI manter limpas as reescritas no estilo do gopls (`errors.AsType`, `slices.Contains`, …).
+O servidor Go fica em `server/` e guarda documentos, tokens e o histórico de undo/redo em SQLite. Use `paprika import` e `paprika export` para mover arquivos `.paprika.json` para dentro e fora do banco (para versionar um design, por exemplo). Veja [server/README.pt-BR.md](../../server/README.pt-BR.md) para comandos, estrutura do banco e testes, e o [ADR 0001](adr/0001-servidor-go-sqlite.md) para o registro da decisão.
+
+O lint em Go (`cd server && golangci-lint run`) inclui o analisador `modernize`, para que a CI verifique reescritas no estilo do gopls, como `errors.AsType` e `slices.Contains`.
 
 ## Comandos
 
@@ -50,19 +62,42 @@ pnpm --filter @paprika/e2e test:team  # modo time em dois navegadores (precisa d
 pnpm test:render  # renderizador Rust (crates/render): testes nativos com vello_cpu, depois o sidecar paprika-render contra o cliente Go
 ```
 
-Corridas de E2E que só aparecem num runner de CI ocupado aparecem localmente com `PAPRIKA_E2E_CPU_THROTTLE=4` (deixa a CPU da página quatro vezes mais lenta via CDP) e duas suítes em paralelo; `CI=1` roda dois workers, como a CI. Todo `expect.poll` em `packages/e2e` espera até 8 s (o timeout de ação do Playwright), e não o 1 s do Vitest, e o `canvas.e2e` volta ao workspace demo depois de um teste que falhou, para uma falha não derrubar o resto do arquivo.
+### Reproduzir problemas de timing no E2E
 
-O sidecar de renderização (`paprika-render`, [ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)) fala gRPC por um socket Unix. O contrato é `proto/render/v1/render.proto`: o Rust gera o lado dele no build (`protox`, sem `protoc`), e o lado Go em `server/internal/render/renderv1` fica versionado. Depois de editar o `.proto`, compile as ferramentas fixadas (`go -C proto/tools build -o <dir>/ github.com/bufbuild/buf/cmd/buf google.golang.org/protobuf/cmd/protoc-gen-go google.golang.org/grpc/cmd/protoc-gen-go-grpc`; versões e checksums em `proto/tools/go.mod`), coloque `<dir>` no `PATH` e rode `buf lint && buf generate` em `proto/`; a CI falha quando o código Go versionado está desatualizado.
+Para reproduzir condições de corrida que só aparecem em um runner de CI ocupado, defina `PAPRIKA_E2E_CPU_THROTTLE=4` (que deixa a CPU da página quatro vezes mais lenta via CDP) e rode duas suítes em paralelo. Definir `CI=1` roda dois workers, como na CI.
 
-O texto é medido por tabelas dos arquivos da Inter embutidos (avanços e kerning). Elas são geradas, não editadas: depois de trocar uma fonte em `server/internal/export/fonts`, rode `python3 -m venv /tmp/paprika-fonts && /tmp/paprika-fonts/bin/pip install -r scripts/fonts/requirements.txt && /tmp/paprika-fonts/bin/python scripts/fonts/gen-metrics.py`, que reescreve `packages/core/src/fontMetrics.ts` e `server/internal/core/fontmetrics_data.go`, e depois `pnpm go:golden`.
+Todo `expect.poll` em `packages/e2e` espera até 8 s (o timeout de ação do Playwright), substituindo o padrão de 1 s do Vitest. Quando um teste falha, `canvas.e2e` restaura o workspace demo para que essa falha não derrube o restante do arquivo.
 
-O CI roda só em pull requests e escolhe os jobs pelos arquivos que a PR altera: veja [docs/pt-BR/ci.md](ci.md).
+### CI e harness de verificação
 
-Este repositório usa o [toolbelt](https://github.com/leonardo-moraes360/toolbelt) (`tb`) como harness: invariantes em `.toolbelt/invariants.yaml` (`tb mem list`) e `tb verify run` / `tb stack verify guard` antes de concluir. Sessões do Claude Code na nuvem instalam o `tb` fixado ao iniciar ([docs/pt-BR/sessoes-agentes.md](sessoes-agentes.md)).
+A CI roda apenas em pull requests e escolhe os jobs conforme os arquivos alterados na PR. Veja mais em [docs/pt-BR/ci.md](ci.md).
+
+Este repositório usa o [toolbelt](https://github.com/leonardo-moraes360/toolbelt) (`tb`) como harness de agentes. As invariantes ficam em `.toolbelt/invariants.yaml` (`tb mem list`), e você roda `tb verify run` ou `tb stack verify guard` antes de concluir o trabalho. Sessões do Claude Code na nuvem instalam o `tb` fixado ao iniciar ([docs/pt-BR/sessoes-agentes.md](sessoes-agentes.md)).
+
+### Protobuf do sidecar de renderização
+
+O sidecar de renderização (`paprika-render`, [ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)) fala gRPC por um socket Unix usando o contrato em `proto/render/v1/render.proto`. O Rust gera o lado dele no build com `protox` (sem `protoc`), enquanto o código Go em `server/internal/render/renderv1` fica versionado.
+
+Depois de editar `proto/render/v1/render.proto`, gere novamente o código Go (a CI falha quando ele está desatualizado):
+
+1. Compile as ferramentas fixadas (versões e checksums ficam em `proto/tools/go.mod`):
+   `go -C proto/tools build -o <dir>/ github.com/bufbuild/buf/cmd/buf google.golang.org/protobuf/cmd/protoc-gen-go google.golang.org/grpc/cmd/protoc-gen-go-grpc`
+2. Coloque `<dir>` no `PATH`.
+3. Rode `buf lint && buf generate` em `proto/`.
+
+### Métricas de fonte
+
+A medição de texto usa tabelas de avanços e kerning geradas a partir dos arquivos embutidos da fonte Inter. Não edite essas tabelas à mão.
+
+Depois de trocar uma fonte em `server/internal/export/fonts`:
+
+1. Gere novamente `packages/core/src/fontMetrics.ts` e `server/internal/core/fontmetrics_data.go`:
+   `python3 -m venv /tmp/paprika-fonts && /tmp/paprika-fonts/bin/pip install -r scripts/fonts/requirements.txt && /tmp/paprika-fonts/bin/python scripts/fonts/gen-metrics.py`
+2. Rode `pnpm go:golden`.
 
 ## CLI
 
-O binário `paprika` usa [Cobra](https://cobra.dev/): um comando por subcomando (`serve`, `mcp`, `import`, `export`, `list`, `backup`, `restore`, `key-file`, `lib`, `version`), cada um com suas flags e `paprika <comando> --help`.
+O binário `paprika` usa [Cobra](https://cobra.dev/), com um comando por subcomando (`serve`, `mcp`, `import`, `export`, `list`, `backup`, `restore`, `key-file`, `lib`, `version`). Cada subcomando tem suas próprias flags e `paprika <comando> --help`.
 
 ```bash
 server/bin/paprika --help
@@ -70,13 +105,17 @@ server/bin/paprika export --help
 source <(server/bin/paprika completion bash)    # também zsh e fish
 ```
 
-`server/cmd/paprika/cli_test.go` trava a superfície: saída golden do `--help` e tabela de flags (`server/cmd/paprika/testdata/`, atualize com `cd server && go test ./cmd/paprika -update` quando mudar uma flag de propósito), as invocações que `Dockerfile`, `compose.team.yaml`, `package.json` e `packages/e2e/test/harness.ts` usam e os códigos de saída (2 para comando desconhecido, 1 para flag inválida ou erro em execução).
+`server/cmd/paprika/cli_test.go` testa a superfície da CLI:
+
+- Saída golden do `--help` e tabela de flags em `server/cmd/paprika/testdata/`. Atualize com `cd server && go test ./cmd/paprika -update` quando alterar uma flag de propósito.
+- As invocações usadas por `Dockerfile`, `compose.team.yaml`, `package.json` e `packages/e2e/test/harness.ts`.
+- Códigos de saída: 2 para comando desconhecido e 1 para flag inválida ou erro em execução.
 
 ## Segurança
 
-- Escuta em `127.0.0.1` por padrão; Host e Origin são validados (bloqueia DNS rebinding e CSRF de páginas abertas no navegador).
-- `--host` fora do loopback precisa de `PAPRIKA_TOKEN` (ou `--insecure-no-auth`, que deixa o documento aberto na rede); com o token, toda superfície o exige ([mcp](mcp.md#conectar-um-agente)). Login com senha vem com o PAP-A-182.
-- A imagem Docker escuta em `0.0.0.0` dentro do contêiner; publique no loopback do host (`-p 127.0.0.1:4777:4777`, como faz o `compose.yaml`) e defina `PAPRIKA_TOKEN` antes de publicar em outro lugar ([docker.md](docker.md)).
-- Imagens `https://` são baixadas pelo Chromium ao tirar screenshots.
+- O servidor escuta em `127.0.0.1` por padrão e valida Host e Origin para bloquear DNS rebinding e CSRF de páginas abertas no navegador.
+- Usar `--host` fora do loopback exige `PAPRIKA_TOKEN` ou `--insecure-no-auth` (que deixa o documento aberto na rede). Com o token definido, toda superfície o exige ([mcp](mcp.md#conectar-um-agente)). Login com senha vem com o PAP-A-182.
+- A imagem Docker escuta em `0.0.0.0` dentro do contêiner. Publique no loopback do host (`-p 127.0.0.1:4777:4777`, como faz o `compose.yaml`) e defina `PAPRIKA_TOKEN` antes de publicar em outro lugar ([docker.md](docker.md)).
+- O Chromium baixa imagens `https://` ao tirar screenshots.
 
-Para reportar uma vulnerabilidade, veja o [docs/pt-BR/SECURITY.md](SECURITY.md).
+Para reportar uma vulnerabilidade, veja [docs/pt-BR/SECURITY.md](SECURITY.md).

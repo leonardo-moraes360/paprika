@@ -2,43 +2,54 @@
 
 # ADR 0019: Um design system por workspace (regras, página virtual e `get_design_system`)
 
-- **Status:** Aceito (decisão do mantenedor, 2026-12-03: opção A)
-- **Data:** 2026-12-03
-- **Backlog:** PAP-A-142 (modelo e `get_design_system`), PAP-A-143 (página no canvas, UI), PAP-A-144 (lint), seção AI
-- **Código hoje:** `server/internal/core/schema.go` (`DocumentSchema`: `tokens`, `modes`, `tokenMeta`, `assets`), `server/internal/core/component.go` e `component_props.go` (componentes e instâncias), `server/internal/core/lint.go` (`raw-color`, `unknown-token`), `server/internal/server/mcp.go` (`get_design_guide` com `topic: "styles"`), `packages/core` (o mesmo modelo em TypeScript)
+| Campo | Valor |
+| --- | --- |
+| Status | Aceito (decisão do mantenedor, 2026-12-03: opção A) |
+| Data | 2026-12-03 |
+| Backlog | PAP-A-142 (modelo e `get_design_system`), PAP-A-143 (página no canvas, UI), PAP-A-144 (lint), seção AI |
+
+Código relevante na `main`:
+
+- `server/internal/core/schema.go` (`DocumentSchema`: `tokens`, `modes`, `tokenMeta`, `assets`)
+- `server/internal/core/component.go` e `component_props.go` (componentes e instâncias)
+- `server/internal/core/lint.go` (`raw-color`, `unknown-token`)
+- `server/internal/server/mcp.go` (`get_design_guide` com `topic: "styles"`)
+- `packages/core` (o mesmo modelo em TypeScript)
 
 ## Contexto
 
-A leva 4 decidiu (2026-11-22) que o design system é "uma página especial mais `get_design_system`", e o trabalho parou junto com o PAP-B-053..060. Voltou em 2026-12-03 como P1.
+A leva 4 decidiu em 2026-11-22 que o design system seria "uma página especial mais `get_design_system`", e o trabalho parou junto com o PAP-B-053..060. Ele voltou em 2026-12-03 como P1.
 
-O que um workspace já tem, na `main`:
+Um workspace na `main` já reúne várias peças de um design system, mas nenhuma dá ao agente a visão completa:
 
 | Peça | Onde | O que um agente lê hoje |
 | --- | --- | --- |
-| Tokens com tipo e modos | `tokens`, `modes`, `tokenMeta` no documento | valores pelo `get_document_outline`; `set_tokens` grava |
-| Componentes, props, variantes, slots | frames com `component: true`, instâncias com `instanceOf` | `find_nodes`, `get_nodes`; não há lista de componentes com suas props |
-| Receitas de estilo | o guia do servidor (`get_design_guide {topic: "styles"}`), PAP-A-099 | o mesmo texto para todo workspace |
-| Regras do workspace | em lugar nenhum | nada: o agente só sabe que "o botão primário usa `$accent`" por uma pessoa ou pelas pranchas |
+| Tokens com tipo e modos | `tokens`, `modes`, `tokenMeta` no documento | Valores pelo `get_document_outline`; `set_tokens` grava |
+| Componentes, props, variantes, slots | Frames com `component: true`, instâncias com `instanceOf` | `find_nodes` e `get_nodes`; não há lista de componentes com suas props |
+| Receitas de estilo | Guia do servidor (`get_design_guide {topic: "styles"}`), PAP-A-099 | O mesmo texto para todo workspace |
+| Regras do workspace | Em lugar nenhum | Nada: o agente só descobre que "o botão primário usa `$accent`" por uma pessoa ou lendo as pranchas |
 
-Desde 2026-12-03 o mantenedor usa um workspace só, "Paprika", com 42 páginas (guia da marca, app, site e outros). O guia da marca é um conjunto de páginas, não um workspace próprio.
+Desde 2026-12-03, o mantenedor mantém um único workspace chamado "Paprika" com 42 páginas (guia da marca, app, site e outras pranchas). O guia da marca é um conjunto de páginas dentro desse workspace, ao lado do app e do site.
 
-Então o que falta não é guardar tokens ou componentes: é **uma chamada que diz ao agente qual é o sistema deste workspace**, um lugar onde as pessoas o vejam e regras escritas para o lint cobrar.
+Os workspaces já guardam tokens e componentes. O que falta é uma única chamada que diga ao agente o que existe no sistema daquele workspace, um lugar onde as pessoas possam consultá-lo e regras escritas para o lint cobrar.
 
 ## Opções
 
 ### A. Regras no documento, página virtual desenhada pelo app (escolhida)
 
-- O documento ganha um campo opcional, `designSystem`, com o que não está em nenhum outro lugar: regras escritas, a ordem e os grupos dos componentes e quais páginas guardam o sistema (para o guia dentro do workspace "Paprika").
-- A lista de páginas mostra uma entrada **Design system** quando o workspace tem tokens ou componentes. Ela não é um nó `page`: o app a desenha a partir de `tokens`, `modes`, `tokenMeta`, dos componentes e de `designSystem`. Nunca fica desatualizada, não custa nada no histórico nem no sync, e o export do workspace leva o campo como qualquer outro.
-- `get_design_system` lê exatamente o que a página mostra.
+O documento ganha um campo opcional, `designSystem`, para o que não está em nenhum outro lugar: regras escritas, ordem e agrupamento dos componentes e quais páginas guardam o sistema (caso do guia dentro do workspace "Paprika").
+
+Quando o workspace tem tokens ou componentes, a lista de páginas mostra a entrada **Design system**. Essa entrada não tem um nó `page` no documento. O app a desenha diretamente a partir de `tokens`, `modes`, `tokenMeta`, dos componentes e de `designSystem`, então ela nunca fica desatualizada e não gera ruído no histórico nem no sync. O export do workspace leva `designSystem` como qualquer outro campo do documento.
+
+O `get_design_system` devolve exatamente o que a página mostra.
 
 ### B. Uma página com nós gerados
 
-O servidor mantém uma página real e regenera os nós dela a cada mudança de token ou componente. Dá para exportar como prancha, mas cada mudança de token reescreve centenas de nós: ruído no histórico, no desfazer por autor, no sync do time e no delta do WebSocket. E convida as pessoas a editar nós que a próxima regeneração joga fora.
+O servidor mantém uma página real e regenera seus nós a cada mudança de token ou componente. Ela pode ser exportada como prancha como qualquer outra página, mas cada alteração de token reescreve centenas de nós. Isso cria ruído no histórico, no desfazer por autor, no sync do time e nos deltas do WebSocket, além de convidar pessoas a editar nós que a próxima regeneração descarta.
 
 ### C. Só uma aba no painel
 
-Uma aba **Design system** ao lado de Camadas e Páginas, sem página. É o menor trabalho, mas o sistema fica fora de vista enquanto se desenha, e a aba não tem espaço para prévias de componentes num tamanho útil.
+Uma aba **Design system** fica ao lado de **Camadas** e **Páginas**, sem página dedicada. Exige menos trabalho, mas o sistema fica fora de vista enquanto se desenha, e uma aba estreita não tem espaço para prévias de componentes em tamanho útil.
 
 ## Desenho da opção A
 
@@ -60,63 +71,114 @@ Uma aba **Design system** ao lado de Camadas e Páginas, sem página. É o menor
 }
 ```
 
-- `text` sempre existe, para pessoas e agentes. `check` é opcional; sem ele a regra é só orientação.
-- Tipos de checagem no primeiro corte: `token-only` (as props listadas precisam ser `$token`), `scale` (uma prop de comprimento precisa ser de um grupo de tokens, como espaçamento), `font` (famílias limitadas aos tokens listados), `prefer-component` (um frame cujo nome ou papel bate é uma cópia feita à mão de um componente).
-- Os dois cores validam o campo (`DocumentSchema` em Go e TypeScript, goldens compartilhados como hoje).
+Toda regra precisa ter `text`, para pessoas e agentes. O campo `check` é opcional; sem ele, a regra vale apenas como orientação escrita.
+
+Os dois cores validam `designSystem` por meio do `DocumentSchema` em Go e TypeScript, com goldens compartilhados como hoje.
+
+#### Tipos de checagem iniciais
+
+| Tipo | O que valida |
+| --- | --- |
+| `token-only` | As props listadas precisam usar um `$token` |
+| `scale` | Uma prop de comprimento precisa pertencer a um grupo de tokens, como espaçamento |
+| `font` | Famílias de fonte limitadas aos tokens listados |
+| `prefer-component` | Sinaliza um frame cujo nome ou papel coincide como cópia feita à mão de um componente |
 
 ### MCP
 
-- `get_design_system {workspaceId?, include?}` devolve numa chamada: tokens por tipo e coleção com o valor de cada modo, componentes com chave, nome, grupo, props, variantes, slots e tamanho, as regras, as receitas que se aplicam e `designSystem.version`. `include` corta a resposta (por exemplo, só `components`).
-- `set_design_rules` adiciona, edita ou remove regras num passo de desfazer, com escritas parciais como o resto do MCP.
-- As instruções do servidor dizem: chame `get_design_system` antes de desenhar num workspace que tem um, e de novo quando `changes.tokens` ou um componente mudar (os tokens de mudança por domínio do PAP-A-027).
+`get_design_system {workspaceId?, include?}` devolve o design system do workspace em uma única chamada:
+
+- Tokens agrupados por tipo e coleção, com o valor de cada modo
+- Componentes com chave, nome, grupo, props, variantes, slots e tamanho
+- Regras
+- Receitas de estilo aplicáveis
+- `designSystem.version`
+
+O parâmetro opcional `include` recorta a resposta para seções específicas (por exemplo, só `components`).
+
+`set_design_rules` adiciona, edita ou remove regras em um único passo de desfazer, usando escritas parciais no estilo de `update_nodes`, como o resto do MCP.
+
+As instruções do servidor orientam os agentes a chamar `get_design_system` antes de desenhar em um workspace que tenha design system, e a chamá-lo de novo sempre que `changes.tokens` ou um componente mudar (os tokens de mudança por domínio do PAP-A-027).
 
 ### Página (UI, PAP-A-143)
 
-Desenhada antes no Paprika local com os componentes do guia. Três seções: tokens (amostras, escalas, tipografia), componentes (prévias vivas dos másters, agrupadas), regras (texto, com selo quando há checagem e a contagem de avisos atuais do lint). As regras são editadas no lugar; tokens e componentes abrem onde moram. A prancha vai ao mantenedor antes de qualquer código.
+A página é desenhada primeiro no Paprika local com os componentes do guia da marca, e a prancha vai ao mantenedor antes do início da implementação.
+
+Ela tem três seções:
+
+- Tokens: amostras, escalas e tipografia.
+- Componentes: prévias vivas dos másters, organizadas por grupo.
+- Regras: texto da regra, um selo quando há `check` ativo e a contagem de avisos atuais do lint.
+
+As regras são editadas no próprio lugar. Clicar em um token ou componente abre o item onde ele mora.
 
 ### Lint (PAP-A-144)
 
-O `check` de cada regra vira um aviso do lint que nomeia a regra e o token ou componente certo. O `raw-color` continua; quando uma regra `token-only` cobre cor, o aviso dele traz o texto da regra.
+O `check` de cada regra gera um aviso do lint que nomeia a regra e o token ou componente esperado. A checagem `raw-color` continua; quando uma regra `token-only` cobre cor, o aviso dela traz o texto da regra.
 
 ## O que este ADR não decide
 
-- Compartilhar um sistema entre workspaces: isso são as [bibliotecas](0007-bibliotecas-de-componentes.md). Uma biblioteca publica os componentes e tokens que este ADR organiza; o design system não depende de bibliotecas.
+- Compartilhar um design system entre workspaces é papel das [bibliotecas](0007-bibliotecas-de-componentes.md). Uma biblioteca publica os componentes e tokens que este ADR organiza, e o design system não depende de bibliotecas.
 - Componentes de código do repositório do usuário (linha P3 em H).
 
 ## Emenda (2026-12-03): o design system mora na biblioteca
 
-Decidido pelo mantenedor depois que o [ADR 0007](0007-bibliotecas-de-componentes.md) fez da biblioteca uma entidade própria: **o design system mora na biblioteca, com extras locais em cada workspace.**
+Depois que o [ADR 0007](0007-bibliotecas-de-componentes.md) transformou a biblioteca em uma entidade própria, o mantenedor decidiu que o design system mora na biblioteca, com extras locais permitidos em cada workspace.
 
-- A biblioteca é um documento, então leva o campo `designSystem` e mostra a página virtual como qualquer workspace. Regras, tokens e componentes são publicados juntos em cada versão da biblioteca.
-- Um workspace que carrega bibliotecas mostra, na página Design system, o que herdou de cada biblioteca (somente leitura, com nome e versão da biblioteca e **Abrir na biblioteca**) e, separado, o que é só dele: tokens, componentes e regras locais.
-- O `get_design_system` devolve a soma, com `source: {libraryId, version}` ou `"local"` em cada token, componente e regra. O `set_design_rules` grava só regras locais num workspace; as herdadas mudam na biblioteca.
-- O lint aplica as regras herdadas e as locais do mesmo jeito, e os avisos dizem de onde a regra vem.
-- Um workspace que não carrega biblioteca continua com um design system próprio, como descrito acima.
-- A prancha (PAP-A-143) ganha uma seção "Herdado de <biblioteca> vN"; o resto continua.
+- Como a biblioteca é um documento, ela carrega o campo `designSystem` e exibe a página virtual como qualquer workspace. Regras, tokens e componentes são publicados juntos em cada versão da biblioteca.
+- Na página **Design system** de um workspace que carrega bibliotecas, os itens herdados aparecem em modo somente leitura sob o nome e a versão de cada biblioteca, com a ação **Abrir na biblioteca**. Tokens locais, componentes locais e regras locais aparecem em seções separadas.
+- O `get_design_system` devolve a soma, marcando cada token, componente e regra com `source: {libraryId, version}` ou `"local"`.
+- O `set_design_rules` grava apenas regras locais em um workspace; regras herdadas mudam na biblioteca.
+- O lint aplica regras herdadas e locais do mesmo jeito, e cada aviso indica de onde a regra vem.
+- Um workspace que não carrega bibliotecas mantém seu próprio design system independente, como descrito acima.
+- A prancha (PAP-A-143) ganha uma seção "Herdado de <biblioteca> vN", e o resto continua igual.
 
 ## Notas de implementação (PAP-A-142, 2026-12-03)
 
-Onde o código difere do esboço acima, e por quê:
+O código difere do esboço inicial acima em alguns pontos:
 
-- **`version` é um hash do conteúdo, não um contador.** O `get_design_system` devolve um hash de tudo o que devolve (e das bibliotecas carregadas), então ele muda exatamente quando a resposta muda, sem escrita para mantê-lo. O documento não guarda versão.
-- **O armazenamento precisa de uma migração.** O servidor guarda os campos de nível de documento em colunas de `documents`, então o `designSystem` mora numa coluna nova `documents.design_system` (migração Go 4), e não numa tabela de mapa como o `tokenMeta`. Bancos antigos ganham a coluna vazia; documento sem o campo funciona como antes.
-- **Componentes são nomeados pelo id do nó** em `groups` e nas checagens `prefer-component`; não há uma chave de componente separada.
-- **A op é `set_design_system`** (o campo inteiro, `null` remove), então desfazer, histórico, delta do WebSocket (`designSystem` na mensagem de delta) e desfazer por autor funcionam como em qualquer outra op. O `set_design_rules` lê o campo atual, mescla as regras por id e grava com essa op.
-- **O token de mudança `tokens` também cobre o `designSystem`** (só quando o campo existe, para o hash de um workspace sem ele não mudar).
-- **Regras herdadas** vêm de `(*Store).LoadedLibraries(docID)`, o método que o trabalho das bibliotecas (PAP-A-146..147) adiciona; o `get_design_system` usa quando ele existe. Componentes com `libraryRef` e tokens com `tokenMeta.library` levam essa biblioteca como `source`.
-- **Ainda não:** o sync do time não leva o `designSystem` (como hoje não leva o `tokenMeta`); ele entra no modo time junto com as bibliotecas (PAP-A-149).
+- O `get_design_system` calcula `version` como um hash de conteúdo de tudo o que devolve (incluindo as bibliotecas carregadas), sem guardar um contador no documento. O hash muda exatamente quando a resposta muda, sem precisar de escrita extra para mantê-lo atualizado.
+- Como o servidor guarda campos de nível de documento em colunas de `documents`, o `designSystem` fica em uma nova coluna `documents.design_system` (migração Go 4), diferente do `tokenMeta` (que usa uma tabela de mapa). Bancos antigos recebem a coluna vazia, e documentos sem o campo funcionam como antes.
+- `groups` e checagens `prefer-component` identificam componentes pelo id do nó; não existe uma chave de componente separada.
+- As atualizações passam pela op `set_design_system` (o campo inteiro, ou `null` para remover). Assim, desfazer, histórico, desfazer por autor e delta do WebSocket (`designSystem` na mensagem de delta) funcionam como em qualquer outra op. O `set_design_rules` lê o campo atual, mescla as regras por id e grava o resultado com `set_design_system`.
+- O token de mudança `tokens` cobre `designSystem` apenas quando o campo existe, para que o hash de um workspace sem design system continue igual.
+- As regras herdadas vêm de `(*Store).LoadedLibraries(docID)`, método adicionado pelo trabalho das bibliotecas (PAP-A-146..147); o `get_design_system` usa esse método quando disponível. Componentes com `libraryRef` e tokens com `tokenMeta.library` levam essa biblioteca como `source`.
+- O sync do time ainda não leva `designSystem` (assim como hoje não leva `tokenMeta`). Ele entra no modo time junto com as bibliotecas no PAP-A-149.
 
 ## Notas de implementação (PAP-A-143 e PAP-A-144, 2026-12-03)
 
-- **Uma regra de lint, `design-rule`,** em vez dos códigos `off-token-color`, `off-scale-spacing` e `off-system-font` que o backlog citava: o aviso leva o `check` e o `ruleId` da regra, então um código cobre todas as checagens e o formato é o da prancha (`ruleId`, `check`, `prop`, `value`, `source`, `text`, `suggest`). Severidade `warning`; `lintIgnore: ["design-rule"]` e `ignoreRules` silenciam.
-- **O que passa:** `token-only` aceita um `$token` e valores neutros (0, transparent, none, auto, normal); `scale` aceita um token da escala ou um literal igual a um dos valores dela; `font` compara a primeira família da pilha (`Inter, system-ui` passa com `font.sans = Inter`); `prefer-component` ignora o componente, as instâncias dele e o que estiver dentro delas. Cópias de instância (`sourceId`) e nós de biblioteca (`libraryRef`) não são checados: o aviso fica no componente.
-- **A sugestão** é o token mais próximo do conjunto permitido cujo `tokenMeta.type` combina com a prop (token sem tipo combina com qualquer uma): distância RGB para cores, diferença absoluta para números, mesma primeira família para fontes.
-- **Onde o app mostra:** na Revisão (painel de propriedades do documento), não no campo do próprio nó como a prancha desenhou, porque a Revisão é onde o lint já mora; a página Design system conta os avisos locais por regra.
-- **As partes herdadas da página** ficam vazias até as bibliotecas serem carregadas no app; o `lint_design` já cobra as regras herdadas no servidor.
+### Regra de lint e avisos
+
+O lint usa uma única regra, `design-rule`, em vez dos três códigos citados inicialmente no backlog (`off-token-color`, `off-scale-spacing`, `off-system-font`). Cada aviso carrega o `check` e o `ruleId` da regra, no formato da prancha (`ruleId`, `check`, `prop`, `value`, `source`, `text`, `suggest`). A severidade é `warning`, e tanto `lintIgnore: ["design-rule"]` quanto `ignoreRules` silenciam o aviso.
+
+### O que passa em cada checagem
+
+| Checagem | Valores aceitos |
+| --- | --- |
+| `token-only` | Qualquer `$token` e valores neutros (0, transparent, none, auto, normal) |
+| `scale` | Um token da escala ou um literal igual a um dos valores dela |
+| `font` | Compara a primeira família da pilha (`Inter, system-ui` passa com `font.sans = Inter`) |
+| `prefer-component` | Ignora o próprio componente, suas instâncias e tudo o que estiver dentro delas |
+
+Cópias de instância (`sourceId`) e nós de biblioteca (`libraryRef`) não são checados, para que o aviso fique no próprio componente.
+
+### Sugestões
+
+Ao sugerir uma substituição, o lint escolhe o token mais próximo no conjunto permitido cujo `tokenMeta.type` combina com a prop (tokens sem tipo combinam com qualquer prop):
+
+- Cores: distância RGB
+- Números: diferença absoluta
+- Fontes: mesma primeira família
+
+### Onde aparece no app e seções herdadas
+
+O app mostra os avisos do lint em **Revisão** (painel de propriedades do documento), onde o lint já mora, em vez de no campo do próprio nó como a prancha desenhou. A página **Design system** conta os avisos locais por regra.
+
+As partes herdadas da página **Design system** ficam vazias até o trabalho das bibliotecas carregar bibliotecas no app, embora o `lint_design` já cobre as regras herdadas no servidor.
 
 ## Consequências
 
-- O agente ganha uma chamada no lugar de ler o outline, procurar nós e adivinhar as regras.
-- Um campo opcional novo no documento, nos dois cores; documentos sem ele funcionam como hoje. Sem migração do SQLite: o campo viaja no documento como o `tokenMeta`.
-- A página virtual é nova no app (toda outra página é um nó). A lista de páginas, os links (PAP-A-125) e o snapshot por página (ADR 0008) precisam tratá-la como uma vista sem nós.
-- Se a escolha for B, o custo vai para o ruído no histórico e no sync, e o lint precisa ignorar a página gerada.
+- O agente faz uma única chamada em vez de ler o outline, procurar nós e adivinhar as regras do workspace.
+- Os dois cores ganham um novo campo opcional no documento, e documentos sem ele funcionam como hoje. (O desenho inicial assumia que não haveria migração no SQLite, como no `tokenMeta`; o PAP-A-142 acabou adicionando a migração Go 4, como descrito acima.)
+- A página virtual introduz uma vista sem nós em um app onde toda outra página é um nó. A lista de páginas, os links (PAP-A-125) e o snapshot por página (ADR 0008) precisam tratá-la dessa forma.
+- Se a opção B fosse escolhida, o custo iria para o ruído no histórico e no sync, e o lint precisaria ignorar a página gerada.

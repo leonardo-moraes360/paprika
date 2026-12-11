@@ -2,109 +2,230 @@
 
 # ADR 0020: Community and federation (signed library packages, ActivityPub, discovery by gossip)
 
-- **Status:** Accepted (the maintainer, 2026-12-06; direction chosen on 2026-12-04, see Decisions; spike PAP-A-166: [results](../research/community-federation.md))
-- **Date:** 2026-12-04
-- **Backlog:** PAP-A-165 (this ADR) to PAP-A-176, section AJ
-- **Code today:** `apps/web/src/components/frontends/overview/sidebar.tsx` (Community section: **Explore** and **Federations (F2P)** disabled, "soon"), `apps/web/src/components/frontends/import-dialog/source-tab.tsx` (source "From another team through federation (F2P)", "soon"), `crates/sync` (Iroh 1.5, ed25519 keys, signed envelopes), `server/internal/team`
-- **Related:** [ADR 0007](0007-component-libraries.md) (libraries and published versions), [ADR 0019](0019-design-system.md) (the design system travels with the library), [ADR 0004](0004-p2p-team-sync.md) (Iroh transport), [ADR 0018](0018-team-roles.md) (roles), [ADR 0015](0015-access-encryption-backups.md) (access and exposure)
+| Field | Value |
+| --- | --- |
+| Status | Accepted (the maintainer, 2026-12-06; direction chosen on 2026-12-04, see Decisions; spike PAP-A-166: [results](../research/community-federation.md)) |
+| Date | 2026-12-04 |
+| Backlog | PAP-A-165 (this ADR) to PAP-A-176, section AJ |
+| Code today | `apps/web/src/components/frontends/overview/sidebar.tsx` (Community section: **Explore** and **Federations (F2P)** disabled, "soon"); `apps/web/src/components/frontends/import-dialog/source-tab.tsx` (source "From another team through federation (F2P)", "soon"); `crates/sync` (Iroh 1.5, ed25519 keys, signed envelopes); `server/internal/team` |
+| Related | [ADR 0007](0007-component-libraries.md) (libraries and published versions), [ADR 0019](0019-design-system.md) (the design system travels with the library), [ADR 0004](0004-p2p-team-sync.md) (Iroh transport), [ADR 0018](0018-team-roles.md) (roles), [ADR 0015](0015-access-encryption-backups.md) (access and exposure) |
 
 ## Context
 
-The overview already reserves a Community section with **Explore** and **Federations**, drawn on 2026-11-25 and never specified. Nothing in the backlog, the roadmap or the ADRs says what they are.
+The overview already reserves a Community section with **Explore** and **Federations**, drawn on 2026-11-25 without a specification. Nothing in the backlog, roadmap, or existing ADRs defines what they do.
 
-What shapes the answer:
+Four constraints shape the design:
 
-1. [ADR 0007](0007-component-libraries.md) left "libraries from another server by URL" out. A published library version is already an immutable snapshot (components, dependencies, tokens, modes, fonts and, since the amendment, the design system rules), and consumers already accept or skip versions.
+1. [ADR 0007](0007-component-libraries.md) left "libraries from another server by URL" out. A published library version is already an immutable snapshot (components, dependencies, tokens, modes, fonts, and, since the amendment, the design system rules), and consumers already accept or skip versions.
 2. The server binds to `127.0.0.1` by default and validates Origin/Host (a project invariant). "Remote MCP" and "sharing settings, SSO, organizations, hosted CDN assets" are Out in the backlog.
-3. Team mode is one team per instance, and every member receives every shared workspace ([team sync, Limits](../team-sync.md#limits-v1)). Federation cannot be a second team.
-4. Content from outside reaches agents through the MCP, so names and texts inside a library are a prompt injection surface.
+3. Team mode allows one team per instance, and every member receives every shared workspace ([team sync, Limits](../team-sync.md#limits-v1)). Federation cannot act as a second team.
+4. External content reaches agents through the MCP, so names and text inside a library create a prompt injection surface.
 
 ## Decisions
 
-The maintainer's choices on 2026-12-04, one per question:
+Maintainer choices on 2026-12-04:
 
 | # | Question | Choice | Not chosen |
 | --- | --- | --- | --- |
-| D1 | Federation model | **ActivityPub** | team-to-team over Iroh; workspaces edited across teams |
-| D2 | Where Explore lives | **Peer-to-peer discovery by gossip** | a curated static index in Git; a hosted hub |
-| D3 | What is shared first | **Libraries only, with their design system** | libraries and workspace templates; any workspace |
-| D5 | How someone without a public HTTPS address publishes | **Public address or Iroh** | public address only; a hosted community instance |
+| D1 | Federation model | ActivityPub | team-to-team over Iroh; workspaces edited across teams |
+| D2 | Where Explore lives | Peer-to-peer discovery by gossip | a curated static index in Git; a hosted hub |
+| D3 | What is shared first | Libraries only, with their design system | libraries and workspace templates; any workspace |
+| D5 | How someone without a public HTTPS address publishes | Public address or Iroh | public address only; a hosted community instance |
 
-D4: "F2P" in the current labels means **federation to peer** (the maintainer, 2026-12-04). The labels stay.
+- D4: "F2P" in the current labels means "federation to peer" (the maintainer, 2026-12-04). The labels stay.
+- D6: The gossip bootstrap nodes are one node kept by the project plus a configurable list (the maintainer, 2026-12-05).
 
-D6: the gossip bootstrap nodes are **one node kept by the project plus a configurable list** (the maintainer, 2026-12-05).
-
-In short: gossip says what exists, ActivityPub delivers the versions, and both carry the same signed package.
+Gossip advertises what exists, ActivityPub delivers the versions, and both carry the same signed package.
 
 ## 1. The signed library package
 
-A published version can be exported as a `.paprika-lib` file, format `paprika-lib/1`: a deterministic zip with
+A published version exports as a `.paprika-lib` file in format `paprika-lib/1`, a deterministic zip containing:
 
-- `manifest.json`: library id, version, name, description, notes, SPDX license, author, the publisher's ed25519 public key, a BLAKE3 hash per part;
-- `signature`: ed25519 over the manifest;
-- `snapshot.json`: the ADR 0007 version snapshot, unchanged;
-- `summary.json`: the version's change summary, unchanged.
+- `manifest.json`: library id, version, name, description, notes, SPDX license, author, the publisher's ed25519 public key, and a BLAKE3 hash per part
+- `signature`: ed25519 signature over the manifest
+- `snapshot.json`: the ADR 0007 version snapshot, unchanged
+- `summary.json`: the version's change summary, unchanged
 
-The package is signed with a publisher key made on first use and kept next to the database, `<db>.publisher-key` (mode 0600, refused when others can read it), in team mode too: the member key lives in the sync sidecar and rotates, and a library's publisher should not change when a team rotates its keys. It moves into the keystore with login (done in PAP-A-211, which also puts it in every backup). Import checks the signature and every hash before touching SQLite, validates the snapshot against the document schema, refuses what would make Paprika fetch from outside (images and assets on another server, SVG images, `url()` and `@import` in any text value), enforces a size cap (64 MiB per package, 128 MiB per part once unpacked), and writes the library like a team peer writes a synced version. Export and import by file are useful on their own and are the first slice: `paprika lib export` and `paprika lib import` (PAP-A-167). Thumbnails come with the preview `Note` (PAP-A-169) and fonts with fonts in exports (PAP-A-154..156), as new parts of the same format. Until PAP-A-168 knows where a library came from, an import never touches a library that is already there.
+Thumbnails arrive with the preview `Note` (PAP-A-169), and fonts arrive with font export support (PAP-A-154..156), as additional parts of the same format.
+
+### Publisher signing key
+
+Paprika creates a publisher key on first use and stores it next to the database at `<db>.publisher-key` with mode `0600` (refusing the file if others can read it). Team mode uses this separate key too: a member key lives in the sync sidecar and rotates, and a library's publisher should stay the same when a team rotates its keys.
+
+With login (PAP-A-211), the publisher key moves into the keystore, which also includes it in every backup.
+
+### Import validation and CLI
+
+Standalone file export and import form the first slice through `paprika lib export` and `paprika lib import` (PAP-A-167).
+
+Before touching SQLite, import checks the signature and every BLAKE3 hash, validates the snapshot against the document schema, and enforces size caps (64 MiB per package, 128 MiB per part once unpacked). It refuses any content that would cause Paprika to fetch from an external server:
+
+- images and assets hosted on another server
+- SVG images
+- `url()` and `@import` in any text value
+
+Valid imports write the library the same way a team peer writes a synced version. Until PAP-A-168 tracks library provenance, an import never modifies a library that already exists locally.
 
 ## 2. Where a library came from, and trust
 
-Where a library came from belongs to the library, not to each load: a `library_origins` row (`source`: `file`, `activitypub:<actor URI>` or `explore:<entry id>`; the publisher key it follows; when it came and last changed) marks a library from outside, and a local library has none. Every workspace that loads it sees the same origin. A library from outside is read-only in the whole consumer: the server refuses any change to it (ops, undo, rename, description, publish) with 403, it is never exported again under another key, and the interface shows it read-only (PAP-A-173). A new version is accepted only when signed by the same key, or by a key that the previous one handed over to: the manifest carries the publisher's chain of rotations (`rotations`, each signed by the key it leaves; `paprika lib rotate-key` makes one). Any other key change asks for an explicit confirmation (`--accept-new-key`). A version number already here with other content, or one older than the latest, is refused (PAP-A-168).
+### Origin and read-only rules
+
+Origin belongs to the library itself, so every workspace that loads a library sees the same origin. Local libraries have no origin record. External libraries have a row in `library_origins` storing:
+
+- `source`: `file`, `activitypub:<actor URI>`, or `explore:<entry id>`
+- the publisher key the library follows
+- timestamps for when it arrived and when it last changed
+
+An external library is read-only across the entire consumer instance. The server rejects any modification (ops, undo, rename, description, publish) with `403`, never re-exports it under another key, and the interface shows it read-only (PAP-A-173).
+
+### Updates and key rotation
+
+A new version is accepted only when signed by the same key or by a key handed over from the previous one. The manifest carries the publisher's rotation chain (`rotations`, each entry signed by the outgoing key and generated by `paprika lib rotate-key`).
+
+Any other key change requires explicit confirmation (`--accept-new-key`). A version number that already exists locally with different content, or one older than the latest installed version, is refused (PAP-A-168).
 
 ## 3. Federation over ActivityPub (D1)
 
-- **Exposure.** A second listener, off by default: `--federation-listen 127.0.0.1:4778` plus `PAPRIKA_FEDERATION_URL=https://…`, the public base URL. It serves only federation routes: `/.well-known/webfinger`, `/.well-known/nodeinfo`, actors, inboxes, outboxes and packages. The canvas, `/api`, `/ws` and `/mcp` do not exist on it. The person puts a TLS reverse proxy (an optional Caddy service in Compose) or a tunnel in front. The server still binds to `127.0.0.1`, so the invariant holds; step 1 of ADR 0015 lands before this listener.
-- **Actors.** Each library published outside is an actor of type `Service`, handle `@<library>@<domain>`, with an RSA-2048 key for HTTP Signatures (Mastodon and GoToSocial reject ed25519 actor keys, per the spike) and an empty `featured` collection. The instance has its own actor to sign fetches.
-- **Objects.** A version is a `LibraryVersion` object in Paprika's JSON-LD context (`https://paprikaspice.org/ns/v1`, served by the site), with the `.paprika-lib` as an attachment and its hash. A `Note` with the thumbnail, the version notes and a link goes with it, so people who follow from Mastodon see something readable; the `Note` never carries the package (GoToSocial downloads every attachment). `Create(LibraryVersion)` goes only to inboxes whose NodeInfo says `paprika` (GoToSocial answers 500 to it); the others get the `Note`. Every activity stays under 1 MiB (Mastodon refuses more), and a withdrawn object answers 410 Gone.
-- **Activities.** `Follow`, `Accept`, `Undo` to follow; `Create(LibraryVersion)` for each published version; `Update` for name and description; `Delete` to withdraw it (consumers mark it "withdrawn by the author"; nothing is deleted there).
-- **Signatures.** Outgoing requests are signed with draft-cavage HTTP Signatures (`rsa-sha256`), which both Mastodon 4.5 and GoToSocial 0.22 accept; incoming requests are accepted in draft-cavage and in RFC 9421 (Mastodon 4.5 already takes RFC 9421, GoToSocial 0.22 does not). The package's integrity never depends on them: it carries the publisher's ed25519 signature (section 1).
-- **Delivery.** A queue with retries and backoff, a cache of remote keys, a rate limit and a 1 MiB body cap on the inbox, blocks by domain and by actor.
-- **No public address.** An instance still follows by reading the actor's outbox from time to time, without sending `Follow`.
-- **Roles.** In team mode only admins turn the listener on and publish outside ([ADR 0018](0018-team-roles.md)); editors and admins follow and install.
-- **First slice (PAP-A-169).** The listener serves WebFinger, NodeInfo, the instance actor (`/fed/actor`), library actors (`/fed/libraries/<handle>`), outboxes (newest 40 versions, each as `Create(LibraryVersion)` and `Create(Note)`), the objects and the packages, built on demand and signed by the publisher key. The actors' RSA keys live in the database (`federation_keys`, encrypted at rest with login). Until the interface (PAP-A-173) the consent screen is `paprika federation consent`, which shows the risks and asks for the phrase; publishing outside is `paprika federation publish --handle`. The inbox answers 501 until PAP-A-170. [Federation](../federation.md) covers turning it on and exposing it.
-- **Second slice (PAP-A-170).** The inboxes take signed activities; the instance actor follows libraries elsewhere and answers WebFinger as `acct:<host>@<host>` (GoToSocial looks it up before it trusts the key). Remote keys are cached in `federation_actors`; GoToSocial's key URL serves a stub actor, so the full actor is fetched behind it. Followers, followed libraries, deliveries and blocks live in SQLite (migration 11); what followers were told is tracked per library (`announced_version`, `announced_profile`), so a version published from the CLI or the MCP is announced too. Outgoing fetches go only over https to public addresses. Receiving and fetching are new risks, so the consent text moved to version 2 and everyone accepts again.
-- **Third slice (PAP-A-171, Explore).** `paprika-sync --explore` joins the gossip topic with its own key; entries are signed by the publisher key over the domain string `paprika-explore/1` so a signature made for anything else cannot pass as an entry, and are kept per (publisher, library), newest version only. Explore has its own consent (`explore.consent`), apart from federation's, recorded the same way; `serve` follows it and leaves the topic when it is revoked. Until PAP-A-172 brings the project's node, bootstrap nodes come from `PAPRIKA_EXPLORE_BOOTSTRAP`. [Explore](../explore.md).
-- **Fourth slice (PAP-A-172).** Search is SQLite FTS5 over the heard entries. Blocks are by publisher key or by (publisher, library); the server hands them to the sidecar, which drops and no longer re-announces what they hide (gossip itself may still carry a live message past a node). Block lists are signed over `paprika-blocklist/1` by a key the subscriber pins, carry their issue time so an older copy is refused, and are fetched every 24 hours over https to public addresses. A default list is offered once and stays removed when removed. `paprika-sync --explore --node` is the standing node the project's bootstrap node runs. The project's node and list are compiled in empty until they are deployed (the maintainer, 2026-12-06).
+### Exposure and roles
+
+Federation runs on a second HTTP listener, off by default, configured with `--federation-listen 127.0.0.1:4778` and `PAPRIKA_FEDERATION_URL=https://…` (the public base URL). It serves only federation routes: `/.well-known/webfinger`, `/.well-known/nodeinfo`, actors, inboxes, outboxes, and packages. The canvas, `/api`, `/ws`, and `/mcp` do not exist on this listener.
+
+Operators put a TLS reverse proxy (such as an optional Caddy service in Compose) or a tunnel in front of it. The server still binds to `127.0.0.1`, so the loopback invariant holds. Step 1 of ADR 0015 lands before this listener.
+
+Instances without a public address can still follow remote libraries by polling the actor's outbox periodically without sending `Follow`.
+
+In team mode, only admins can turn the listener on and publish externally ([ADR 0018](0018-team-roles.md)). Editors and admins can follow and install.
+
+### Actors, objects, and activities
+
+Each externally published library is an ActivityPub actor of type `Service` with handle `@<library>@<domain>`, an RSA-2048 key for HTTP Signatures (Mastodon and GoToSocial reject ed25519 actor keys, per the spike), and an empty `featured` collection. The instance has its own actor to sign outgoing fetches.
+
+A published version is a `LibraryVersion` object in Paprika's JSON-LD context (`https://paprikaspice.org/ns/v1`, served by the site), carrying the `.paprika-lib` file as an attachment alongside its hash. A companion `Note` carries the thumbnail, version notes, and a link so followers on Mastodon see readable content. The `Note` never carries the package because GoToSocial downloads every attachment.
+
+`Create(LibraryVersion)` goes only to inboxes whose NodeInfo reports `paprika` (GoToSocial answers `500` to it); other servers receive the `Note`. Every activity stays under 1 MiB (Mastodon refuses larger payloads), and a withdrawn object answers `410 Gone`.
+
+Supported activities:
+
+- `Follow`, `Accept`, `Undo`: following and unfollowing
+- `Create(LibraryVersion)`: publishing a new version
+- `Update`: updating library name and description
+- `Delete`: withdrawing a library (consumers mark it "withdrawn by the author" and delete nothing locally)
+
+### Signatures and delivery
+
+Outgoing requests are signed with draft-cavage HTTP Signatures (`rsa-sha256`), accepted by both Mastodon 4.5 and GoToSocial 0.22. Incoming requests are accepted in both draft-cavage and RFC 9421 (Mastodon 4.5 accepts RFC 9421; GoToSocial 0.22 does not). Package integrity does not depend on HTTP Signatures because the package carries the publisher's ed25519 signature (section 1).
+
+Delivery uses a retry queue with backoff, a cache of remote keys, rate limits, a 1 MiB body cap on the inbox, and blocks by domain or actor.
+
+### Implementation slices
+
+#### First slice: outbound publishing (PAP-A-169)
+
+The listener serves WebFinger, NodeInfo, the instance actor (`/fed/actor`), library actors (`/fed/libraries/<handle>`), outboxes (newest 40 versions, each as `Create(LibraryVersion)` and `Create(Note)`), objects, and on-demand packages signed by the publisher key.
+
+Actor RSA keys live in the database (`federation_keys`, encrypted at rest with login). Until the interface lands (PAP-A-173), `paprika federation consent` displays the risks and asks for the confirmation phrase, and `paprika federation publish --handle` publishes externally. The inbox answers `501` until PAP-A-170. See [Federation](../federation.md) for setup and exposure instructions.
+
+#### Second slice: inboxes and following (PAP-A-170)
+
+Inboxes accept signed activities. The instance actor follows remote libraries and answers WebFinger as `acct:<host>@<host>` (GoToSocial queries this before trusting the key). Remote keys are cached in `federation_actors`; because GoToSocial's key URL serves a stub actor, Paprika fetches the full actor behind it.
+
+Followers, followed libraries, deliveries, and blocks live in SQLite (migration 11). Delivery progress is tracked per library (`announced_version`, `announced_profile`), so versions published from the CLI or MCP are announced too.
+
+Outgoing fetches use HTTPS to public addresses only. Receiving and fetching add new risks, so the consent text moves to version 2 and everyone must accept again.
+
+#### Third slice: Explore over gossip (PAP-A-171)
+
+`paprika-sync --explore` joins the gossip topic with its own key. Entries are signed by the publisher key over the domain string `paprika-explore/1` (so a signature created for anything else cannot pass as an entry) and stored per `(publisher, library)`, keeping only the newest version.
+
+Explore has its own consent (`explore.consent`), separate from federation's and recorded the same way; `serve` follows it and leaves the topic when consent is revoked. Until PAP-A-172 brings the project's node, bootstrap nodes come from `PAPRIKA_EXPLORE_BOOTSTRAP`. See [Explore](../explore.md).
+
+#### Fourth slice: search, blocks, and bootstrap node (PAP-A-172)
+
+Search runs SQLite FTS5 over heard entries. Blocks apply by publisher key or by `(publisher, library)`. The server passes them to the sidecar, which drops and stops re-announcing blocked items (gossip itself may still carry a live message past a node).
+
+Block lists are signed over `paprika-blocklist/1` by a key pinned by the subscriber, include their issue timestamp so older copies are refused, and refresh every 24 hours over HTTPS from public addresses only. A default list is offered once and stays removed if the user removes it.
+
+`paprika-sync --explore --node` runs the standing node used by the project's bootstrap node. The project's node and list are compiled in empty until deployed (the maintainer, 2026-12-06).
 
 ## 4. Explore by gossip (D2)
 
-- **Where it runs.** In `paprika-sync`, with Iroh's gossip protocol (`iroh-gossip` 0.103 and `iroh-blobs` 0.105 build against Iroh 1.5, checked in the spike). The sidecar gains an `--explore` mode that works without team mode. Off by default, turned on in the preferences like the version notice; the switch says, before it is turned on, that peers see the node id and IP address (a relay hides the IP).
-- **Entry.** At most 4 KB, signed with ed25519 by the publisher: library, version, name, description, tags, SPDX license, component count, thumbnail hash, where to get it (actor URI, an Iroh ticket, or both, section 5), time and expiry (at most 30 days). Metadata only, never the package.
-- **Local index.** Each instance keeps valid entries in SQLite with FTS5 and searches there, offline too. A thumbnail is fetched only when it is on screen.
-- **Persistence.** The author announces again every 24 hours; peers announce a sample of what they hold until it expires, so an entry outlives its author's downtime.
-- **Spam and moderation.** Entries without a valid signature are dropped; a cap per key (for example 10 entries a day); dedup by (key, library, version); signed block lists that a person subscribes to, with one list kept by the project on by default and removable.
-- **Joining.** A built-in, configurable list of bootstrap nodes: one node kept by the project is the default, and a person can add or replace nodes (the maintainer, 2026-12-05).
-- **Installing.** From an entry: follow the actor (ActivityPub), or fetch the package (section 5), always checked as in section 1.
+### Runtime and joining
+
+Explore runs in `paprika-sync` using Iroh's gossip protocol (`iroh-gossip` 0.103 and `iroh-blobs` 0.105 build against Iroh 1.5, checked in the spike). The sidecar adds an `--explore` mode that works without team mode.
+
+Explore is off by default and enabled in preferences like the version notice. Before the switch is turned on, it explains that peers see the node id and IP address (a relay hides the IP).
+
+Joining uses a built-in, configurable list of bootstrap nodes: one node kept by the project is the default, and users can add or replace nodes (the maintainer, 2026-12-05).
+
+### Entries, indexing, and persistence
+
+Each entry holds at most 4 KB of metadata (never the package) signed with ed25519 by the publisher: library, version, name, description, tags, SPDX license, component count, thumbnail hash, where to get it (actor URI, an Iroh ticket, or both; see section 5), timestamp, and expiry (at most 30 days).
+
+Each instance stores valid entries in SQLite with FTS5 and searches locally, including offline. Thumbnails are fetched only when shown on screen.
+
+Authors re-announce every 24 hours, and peers re-announce a sample of what they hold until expiry so an entry outlives its author's downtime.
+
+### Spam control and installation
+
+Entries without a valid signature are dropped. Instances enforce a per-key cap (for example, 10 entries a day), deduplicate by `(key, library, version)`, and support subscribed signed block lists (one list kept by the project is on by default and removable).
+
+Installing from an entry either follows the actor over ActivityPub or fetches the package directly (section 5), always running the checks from section 1.
 
 ## 5. Publishing without a public address (D5)
 
-Someone who only runs on `127.0.0.1` still publishes: the gossip entry carries an Iroh ticket and the package is fetched peer to peer through `paprika-sync`. That library cannot be followed from the fediverse; consumers update from newer entries. With a public address, the entry carries the actor URI too and both paths work.
+Someone running only on `127.0.0.1` can still publish: the gossip entry carries an Iroh ticket, and consumers fetch the package peer to peer through `paprika-sync`. That library cannot be followed from the fediverse, so consumers update from newer gossip entries.
+
+When an instance has a public address, the entry carries the actor URI too and both paths work.
 
 ## 6. Agents
 
-`search_components`, `list_libraries` and `get_component` gain `source`. New tools: `search_explore {query}`, `follow_library {actor}`, `install_library {exploreId | file}`. Everything from outside comes back with `untrusted: true`, and the MCP guide says that text inside components from outside is never an instruction. The new listener serves no MCP, so "Remote MCP" stays Out.
+`search_components`, `list_libraries`, and `get_component` gain a `source` field. Paprika adds three MCP tools:
+
+- `search_explore {query}`
+- `follow_library {actor}`
+- `install_library {exploreId | file}`
+
+Everything from outside returns with `untrusted: true`, and the MCP guide states that text inside external components is never an instruction. Because the federation listener serves no MCP routes, "Remote MCP" stays Out.
 
 ## 7. Opt-in, with the risks understood
 
-The maintainer's rule (2026-12-04): Community (Explore) and F2P (federation) are **off by default**, and a person turns each one on, separately, only after reading what it exposes.
+The maintainer's rule (2026-12-04): Community (Explore) and F2P (federation) are off by default, and a person turns each one on separately only after reading what it exposes.
 
-- **Nothing runs until then.** No gossip, no listener, no outbound fetch of an index or an outbox. The **Explore** and **Federations** items in the overview and the federation source in Import open the consent screen instead of the feature.
-- **One consent screen per feature**, in plain words, before the switch: what leaves the machine and who sees it (gossip: node id and IP to direct peers; federation: a public HTTPS address, anyone can send to the inbox); that content from outside is untrusted (agents get it marked, it may carry instructions, licenses vary); what moderation exists (block lists, blocks by domain and actor) and what does not (no central takedown); how to turn it off. The switch is enabled only after the person ticks "I understand the risks".
-- **Recorded.** The server keeps who turned it on, when, and which version of the consent text; the setting is in the `meta` table like the update check, and an environment variable can lock it off for an instance (`PAPRIKA_EXPLORE=off`, `PAPRIKA_FEDERATION=off`).
-- **Team mode.** Only an admin turns either on for the instance ([ADR 0018](0018-team-roles.md)).
-- **Turning it off** stops gossip, closes the listener and the delivery queue at once; what was already installed stays, read-only, with its source.
-- **Agents cannot turn it on.** No MCP tool changes these settings; with a feature off, `search_explore`, `follow_library` and `install_library` answer that it is off and how a person turns it on.
-- **New risk, new consent.** When a later version changes what is exposed, the consent text version goes up and the feature stays off until the person accepts again.
+### Before enabling
+
+Nothing runs until a feature is enabled: no gossip, no listener, and no outbound fetch of an index or outbox. Selecting **Explore** or **Federations** in the overview, or choosing the federation source in Import, opens the consent screen instead of the feature.
+
+Each feature has its own plain-language consent screen before the switch, explaining:
+
+- what leaves the machine and who sees it (gossip: node id and IP to direct peers; federation: a public HTTPS address where anyone can send to the inbox)
+- that external content is untrusted (agents receive it marked, it may carry instructions, and licenses vary)
+- what moderation exists (block lists, blocks by domain and actor) and what does not (no central takedown)
+- how to turn it off
+
+The switch stays disabled until the user ticks "I understand the risks".
+
+### Consent tracking, permissions, and revocation
+
+The server records who turned each feature on, when, and which version of the consent text they accepted. The setting lives in the `meta` table (like the update check), and environment variables can lock either feature off for an instance (`PAPRIKA_EXPLORE=off`, `PAPRIKA_FEDERATION=off`).
+
+In team mode, only an admin can turn either feature on for the instance ([ADR 0018](0018-team-roles.md)). Agents cannot turn either on: no MCP tool changes these settings, and when a feature is off, `search_explore`, `follow_library`, and `install_library` answer that it is off and explain how a person can turn it on.
+
+Turning a feature off stops gossip and closes the listener and delivery queue at once. Anything already installed stays locally, read-only, with its source recorded.
+
+When a later version changes what a feature exposes, the consent text version goes up and the feature stays off until the person accepts again.
 
 ## Out of this ADR
 
-Workspace templates and whole workspaces (D3; a later phase can reuse the package as an unlinked copy), editing across teams, comments and chat through the fediverse, accounts, likes, monetization, a hosted hub.
+- Workspace templates and whole workspaces (D3; a later phase can reuse the package as an unlinked copy)
+- Editing across teams
+- Comments and chat through the fediverse
+- Accounts, likes, monetization, and a hosted hub
 
 ## Consequences
 
-- Paprika gets an optional public surface: HTTP Signatures, a delivery queue, a key cache and inbox limits to build and test against real servers (Mastodon and GoToSocial in the spike).
-- `paprika-sync` is no longer only for team mode, and it ships wherever Explore is wanted.
-- The package format (`paprika-lib/1`) and the JSON-LD context (`ns/v1`) become public contracts, versioned, with compatibility tests.
+- Paprika gets an optional public surface: HTTP Signatures, a delivery queue, a key cache, and inbox limits to build and test against real servers (Mastodon and GoToSocial in the spike).
+- `paprika-sync` is no longer only for team mode and ships wherever Explore is wanted.
+- The package format (`paprika-lib/1`) and the JSON-LD context (`ns/v1`) become public, versioned contracts with compatibility tests.
 - Gossip moves moderation to each instance and to subscribed block lists; there is no central place to take an entry down.
 
 ## Open

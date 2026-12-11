@@ -1,90 +1,500 @@
 # Using the canvas
 
-Everything you can do by hand in the browser: workspaces, tools, shortcuts, diagrams and how agents show up. Back to the [README](../../README.md).
+Everything you can do by hand in the browser: workspaces, tools, shortcuts, diagrams, and how agents appear on the canvas. Back to the [README](../../README.md).
 
 Português: [pt-BR/canvas.md](../pt-BR/canvas.md).
 
 ## Workspaces and tools
 
-Workspaces: `http://127.0.0.1:4777` opens on the workspace overview: one click selects a card, a double click (or Enter) opens that workspace's canvas at `/w/<id>`, a double click on the name (or F2) renames it, the picture button (or dropping an image on the card) sets its cover image, and the trash button (or Delete) deletes it after a confirmation; without a cover the card shows the first letter of the name; the Paprika logo goes back. A workspace is one document of the database. The server has one active workspace, shared by the canvas and the MCP agents: picking a card on the overview or calling `open_workspace` switches it for everyone, but loading `/w/<id>` (a link, a reload, a new tab) only views that workspace: the tab points its WebSocket at it (`{"type":"view","workspaceId"}`), edits and undo from that tab go to that workspace, and the active workspace does not change. A tab does not follow an agent that switches the active workspace; the overview does. HTTP: `GET /api/workspaces`, `POST /api/workspaces` (`{ "name" }`), `POST /api/workspaces/<id>/open`, `PATCH /api/workspaces/<id>` (`{ "name" }`), `DELETE /api/workspaces/<id>` (409 for the only workspace), `GET`/`PUT`/`DELETE /api/workspaces/<id>/cover` (PUT takes the raw PNG, JPEG, WebP or GIF, at most 2 MiB; never SVG). Libraries ([ADR 0007](adr/0007-component-libraries.md)) have their own entry in the overview sidebar: each card shows the published version, the shared components and how many workspaces load it; **New library** creates one and opens it on the canvas. The card menu opens, renames (F2), sets or removes the cover, archives and deletes it; a library that some workspace loads cannot be deleted (**Delete (used in N)** is disabled and the server answers 409), only archived. Archived libraries show under **Archived**, counted with the archived workspaces, and **Restore** brings them back. In a workspace, the menu of a page in the **Pages** panel offers **Move to a new library…**: the dialog takes the library's name (the page's by default), lets you tick more pages, each with how many components it holds (a selection without components cannot move), and moves them; a toast says the library is loaded here and **Open library** opens it. HTTP: `GET /api/libraries` (`?workspaceId=` fills `loaded`/`loadedVersion` for that workspace, `?includeArchived=1`), `POST /api/libraries` (`{ "name", "description"?, "fromWorkspace"?, "pages"? }`; with `fromWorkspace` and `pages` it moves those pages into the new library, as `create_library` does, and answers 422 when a page cannot move); renaming, cover, archive, open and delete use the `/api/workspaces/<id>` routes. A library opens on the canvas like a workspace, with **Libraries** at the start of the path, a **Library** badge, how many changes it has since its last version and **Publish version**: the dialog lists the components added, changed and removed, the tokens and the rules that changed, takes notes (up to 500 characters) and makes the version, which cannot be changed afterwards (`GET /api/libraries/<id>/publish` previews it, `POST /api/libraries/<id>/publish` with `{ "notes"? }` publishes; 409 when nothing changed or no component is shared). In a workspace that uses a library, the system page that holds its linked copies (**Libraries**) does not show in the pages list. The **Libraries** section at the bottom of the left panel lists the components of the libraries loaded here (under the version this workspace uses) and of the workspace itself, with a search; a click inserts an instance on the page in view and selects it, and dragging a row onto the canvas places it where it is dropped (inside the frame under the pointer, as a file drop does). Its **+** (or **Load library…** when none is loaded) opens a dialog that lists the published libraries; when their tokens clash with this workspace's, it asks once whether to prefix them with the library's name or keep this workspace's values, and that choice is kept for every later copy and update. HTTP: `GET /api/libraries/<id>/load?workspaceId=` (what loading would bring: the conflicts), `POST /api/libraries/<id>/load` (`{ "workspaceId", "onConflict"? }`), `GET /api/components?workspaceId=&q=` (local and library components), `POST /api/workspaces/<id>/instances` (`{ "componentId", "libraryId"?, "parentId"?, "x"?, "y"? }`, the same as `create_instance`). An instance of a library component shows **From: <library> vN** in the properties panel with **Open in library**, which goes to the component in its library (`/w/<library>?node=<component>&from=<workspace>&fromPage=…&fromNode=…`); the library then shows a **Back to <workspace>** bar under the header that returns to the page and the selection that were left (the browser's Back does the same). The linked copy itself is read-only: its panel says so and has no fields, and a write that touches it is refused with a warning (**You cannot edit “Button” here · It comes from Brand**) whose action opens the library. In a library, the properties panel with nothing selected is titled **Library**. Right-clicking an instance (or a node of its linked copy) on the canvas or in the Layers panel also offers **Open in library**. In a library, the label of each component frame says **Shared** or **Hidden (draft)** (`libraryHidden`). When a library this workspace loads has a newer published version, its group in the **Libraries** section shows **vN available**: the dialog says what changed among the components used here, how many instances they have, the components added, the tokens that change, the version notes and the overrides that would be lost; **Update** applies it as one undo step and **Skip this version** keeps the current one until the next. The **Design system** page lists the libraries loaded here, each with a link to open it. HTTP: `GET /api/workspaces/<id>/library-updates` (each loaded library with `current`, `latest`, `available`, `summary`, `affected`, `notes` and `lostOverrides`), `POST /api/workspaces/<id>/library-updates/<libraryId>` (`{ "version"?, "skip"? }`, the same as `update_library`; 409 when it is not loaded, never published or already on that version).
+### Workspaces
 
-Opening a workspace from the overview (design "App · nova interface", page "2 · Editor", "Transição da home para o canvas") uses the View Transitions API and asks the server for the document before it leaves the overview. When the document is in hand within 300 ms the card turns into the canvas (250 ms) and the brand pattern never appears. Otherwise the brand pattern (guide, page 10: the symbol half in color, half monochrome, with the lockup on a solid plate) fades in over 300 ms, swaps color and monochrome every 300 ms while the document loads, for at least one full cycle, then fades out in 250 ms while the canvas grows out of the card. With `prefers-reduced-motion` it is a 150 ms fade with no pattern; a browser without View Transitions opens the canvas directly, on its "Opening workspace…" state. After 5 s without the document the canvas route takes over with that state.
+Opening `http://127.0.0.1:4777` loads the workspace overview. Each workspace is one document in the database, and the Paprika logo in the canvas header returns to this overview.
 
-Shortcuts: `V` select, `I` point for the AI (pins), `F` frame, `R` rectangle, `O` ellipse, `T` text, `P` pen (click = corner point, click and drag = bezier handles, click the first point to close, `Enter`/`Esc`/double-click to finish an open path, `Backspace` removes the last point), `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` (your own steps), `Ctrl+H` history, `Ctrl+D` duplicate, `Delete`, arrows (Shift = 10px), `Esc` selects the parent, `Enter` selects the direct children, `Tab` / `Shift+Tab` cycle siblings.
-Undo per author: `Ctrl+Z` (and the toolbar Undo button) undoes the latest applied step of the human of this tab, never an agent's; `Ctrl+Y` / `Ctrl+Shift+Z` redo the last step this tab undid. A toast (one at a time, about 6 s, paused while hovered or focused, `role="status"`) says what happened: "Undone: <step>" with **Redo**; "Undone your step: <step>. N newer steps by agents were kept." when agents wrote after you; "Nothing of yours to undo. The latest steps are by <agent>." with **View history** when every step belongs to someone else; and "Can't undo only this step: newer steps changed the same elements." when the selective undo is not safe (nothing is changed). `Ctrl+H` (or the toolbar menu, or **View history**) opens the History panel: all steps (at most 500) grouped by author, newest first, with the undone ones marked "undone", a filter **All** / **Only mine**, a click that selects the step's nodes and centres them on the canvas, and a per-step menu (**Undo this step**, **Redo this step**, **Select the step's nodes**, **Copy label**). Undoing an agent's step asks for confirmation (destructive alert dialog); your own steps undo directly.
-How it works: every history step records who made it (`actor`) and a footprint of what it touched (node ids, the child lists it changed, layout and component coupling), computed from the step's inverse and kept with the persisted history (`history.meta`). Undoing a step that is not the newest is a selective undo: it applies that step's stored inverse on top of the current document, as one normal write (version bump, WebSocket delta, persistence), and only when no newer, still-applied step has a footprint that overlaps it (and the inverse still applies); otherwise nothing is written and the result is `conflict`. The undone step moves to the redo list with the author who undid it; redo is checked the same way (no overlapping step applied since, and the pending redos above it first). A new write clears only the redo of the author who wrote. `Ctrl+Z` is `{"type":"undo","mode":"own"}` over the WebSocket and the panel uses `{"type":"undo"|"redo","mode":"step","step":<id>}`; both answer with an `ack` carrying `step` (`result` is `undone`, `redone`, `nothing`, `conflict` or `missing`, plus `label`, `actor`, `newer`, `withActor`). `GET /api/workspaces/<id>/history` returns the panel feed. MCP `undo` / `redo` and the plain WebSocket `undo` / `redo` keep their linear behavior (the newest step of any author), now with the same conflict check on redo. Changes that arrive from a team peer are not history steps, so a selective undo does not see them.
-Layer order (Z): `Page Up` brings forward one step, `Page Down` sends backward one step, `Ctrl+Page Up` (or `Cmd+Page Up`) brings to front, `Ctrl+Page Down` (or `Cmd+Page Down`) sends to back — same `index` directives as MCP (`forward` / `backward` / `front` / `back`), one undo step. The inspector's **Ordem** section has the four actions with those shortcuts in the button titles. Shortcuts do not fire while focus is in an input, textarea, select or contenteditable.
-Selection: `Shift`-click (canvas or layers) adds or removes a node, and so does `Cmd`-click. `Ctrl`-click selects the node under the cursor, through groups and instances. Dragging on empty canvas draws a selection box, `Ctrl+A` selects the siblings (or the whole page), `Ctrl+G` groups the selection, `Ctrl+Shift+G` ungroups, `Ctrl+Alt+G` (`Cmd+Alt+G` on macOS) wraps the selection in a frame. The multi-selection inspector aligns (`left` / `center` / `right` / `top` / `middle` / `bottom`) and distributes (horizontal / vertical, 3 or more) in one undo step each. Each layer row can hide or lock that node; **Show all** and **Unlock all** in the layers panel apply to the current page, also one undo step each. A click inside a group selects the group; double-click selects the node under the cursor. `Enter` selects the direct children of the selected frames and groups; when the selection has no children, `Enter` still arms pan. `Tab` and `Shift+Tab` move to the next and previous sibling. Right-click lists the layers under the cursor, front to back, and choosing a row selects that node. These shortcuts stay quiet while typing or while a control has keyboard focus. Dragging, arrows, `Delete` and `Ctrl+D` act on the whole selection.
-Center content: a frame with children (text, icon or image) shows a **Content** section in the inspector with a one-line summary of the children, two icon toggle groups (Horizontal: left, center, right; Vertical: top, middle, bottom) and a **Center** button. The control edits the frame's auto-layout, the same one the **Layout auto** section shows: **Center** turns on a row layout (a column layout stays a column) with `justify` and `align` set to `center`, padding 0 and the gap kept, so the children enter the flow and stop using their own x and y; each toggle group changes one axis and keeps the other (in a row, Horizontal is `justify` and Vertical is `align`; in a column it is the other way around); no toggle is active while the children are placed by hand or the layout uses `stretch` or `between`. `Alt+C` on the canvas, the **Center content** item of the right-click menu and the button do the same for every selected frame in one undo step (`Alt+C` and the menu item undo the centering by removing the auto-layout when every selected frame is already centered). A rect or ellipse cannot hold children in the model, so when text, icons or images are drawn over one (siblings above it, fully inside its bounds, visible and unlocked, up to 64 siblings scanned; a circle for an ellipse; not rotated, not in an auto-layout parent, not part of an instance) the same section works on it: the shape becomes a frame in place (same id, geometry, fill, stroke, radius, effects and z-order; an ellipse becomes a frame with `radius` half its size), adopts that content without moving it, and gets the centered layout, all in one undo step that restores the original rect or ellipse. A shape with nothing over it only shows the hint to add a text or icon; a frame with no children does not show the section.
-Drag and drop: dragging a node over a frame or group reparents it on drop (`move` through `applyOps`, one undo). Inside an auto-layout frame the drop point picks the child index and an insertion marker follows the pointer; auto-layout children are draggable. Layers panel rows drag to reorder siblings or drop onto a container to reparent. Dropping PNG/JPEG/WebP/AVIF/GIF, SVG, HTML or Aseprite (`.ase`/`.aseprite`) files from the OS onto the canvas imports them at the drop point (images as `image` nodes with a data URI; SVG/HTML via the same importers as paste; an Aseprite file as an editable `sprite` with its layers, frames, palette and tags, decoded by the server through `POST /api/sprite/import`, which takes the raw file, up to 3.5 MB, and answers `{node, warnings}`). The Import dialog takes the same files.
-Panel sections: in the left panel (Pages, Layers) and the right panel (the workspace sections and the sections of the selected node), a collapsed section moves below the open ones, keeping its order among the collapsed ones, and the open sections take the space; opening it again brings it back to its place. The keyboard focus stays on the header that moved. The move slides in 200 ms, and with reduced motion the section just appears in its new place (PAP-A-119). The line between two open sections is a divider: drag it to set the height of the section above, from its header and two rows (92 px) up to the bottom of the panel on screen; the sections below give up height down to their own minimum before they are pushed down, and a section taller than its height scrolls inside. With the divider focused, the up and down arrows move it 8 px (40 px with Shift), Home and End go to the minimum and the maximum, and Enter or a double click goes back to the height of the content. A collapsed section has no divider under it. Heights are kept per section in the browser, like the open state (PAP-A-120).
-Resize: the selection shows four corner handles; dragging one keeps the opposite corner fixed. Hold `Shift` while dragging to keep the current aspect ratio (the axis with the larger delta leads; the other follows). Hold `Shift+Alt` to lock a 1:1 square. A small hint under the size badge names the active lock (`Proporção · Shift` or `1:1 · Shift+Alt`). Each resize is one undo step. When the node is rotated, the outline, the corner handles and the rotate handle sit on that rotated box (the same corners as `get_bounds`), and a corner drag stays in the node's own axes so the opposite corner does not move. The rotate handle sits just outside the top edge; `Shift` snaps the angle to 15°. A marquee selects a rotated node only when the rectangle touches that rotated box.
+On the overview grid:
 
-Handles say what they change before you drag them (PAP-A-121). Each kind has its own shape and cursor: square corners (a resize arrow that turns with the node), a round rotate knob with a curved arrow (a rotate cursor), solid padding bars and hollow gap bars with a tick (a resize arrow along the side or the gap), round arrow ends and diamond gradient handles (a move cursor). Hovering a handle for 150 ms, or reaching it with Tab, lights what it will change (the two edges of a corner, the rotation arc, the padding or gap band, the node an arrow end is attached to, the gradient line) and shows a label with the property and its current value, such as `Top padding · 16`, `Gap · 20`, `Width and height · 320 × 140`, `Rotation · 0°` or `Arrow end · attached to Card`; while you drag, the same label follows the live value. The handles and labels are DOM overlays, so they look the same with the DOM and the WASM·GPU renderer, and keep their size on screen at any zoom. Touch has no hover: the label shows while you press. Path points keep their shape and get no label yet.
-Links: **Copy link** in the right-click menu of the canvas (the selection, or the topmost layer under the pointer) and in the layers menu, **Copy page link** in the menu of a page (right click, Shift+F10 or the context menu key), and `Alt+L` (the selection, else the page in view) copy a link such as `http://127.0.0.1:4777/w/<workspace>?page=<page>&node=<id>,<id>` and say so in a toast with the link; when the browser refuses the clipboard, the toast shows the link to copy by hand. Opening the link opens the workspace in that tab only (the server's active workspace does not change), switches to the page, selects the nodes and centers the view on them; ids that are gone are ignored. When every node is gone it opens the page of the link (or the first page, if that is gone too) and says so; a workspace that is not on this server goes back to the overview with the reason. The `page` and `node` parameters leave the address once the link is opened.
+- Click a card to select it, or double-click (or press `Enter`) to open its canvas at `/w/<id>`.
+- Double-click the workspace name (or press `F2`) to rename it.
+- Click the picture button, or drop an image onto the card, to set its cover image. Cards without a cover show the first letter of the workspace name.
+- Click the trash button (or press `Delete`) to delete a workspace after confirming.
 
-Measure: with one or more nodes selected, hold `Alt` and point at another node to see the distances in red, in document px (up to two decimals). Pointing at the parent or any ancestor shows the four insets from the selection to its edges; pointing at the selection itself, or at empty space in the parent, measures to the direct parent. A sibling that shares a band with the selection shows one line across the gap; one placed diagonally shows a gap per axis with dashed guides to its nearest edges; one that overlaps shows the distances between matching edges. `Alt` resolves the node under the pointer like a click (the group, not what is inside it); `Alt+Ctrl` measures to the deepest node. Several selected nodes measure from the box around them all, a rotated node from its bounding box. The lines and values keep their size at any zoom and look the same with the DOM and the WASM renderers. Nothing is measured while a drag, a resize or a text edit runs, where `Alt` keeps its own meaning.
-Spacing: a selected auto-layout frame (row or column) shows a bar on each padding edge and one in each gap between flowing children, including the gap between wrapped lines. Drag a padding bar to change that side; when the four sides differ, `padding` is stored as top, right, bottom, left. Hold `Alt` to set every side to the value of the side you are dragging. Drag a gap bar along the flow to change `layout.gap` (the same value on the main axis and between wrapped lines). The flex layout previews while the pointer is down and the release is one undo step. A click that does not move does not write. Locked frames, instances and component copies do not show the bars. The bars follow that frame's rotation.
-Grid: a frame whose **Layout auto** mode is **grid** lists its tracks in the inspector, one row each for **Columns** and **Rows**: a type menu (px, fr, hug), the value (hidden for hug) and a remove button; **+ column** and **+ row** add one (up to 24), and the last column cannot be removed. Changing the type keeps the size in place: fr becomes px at the measured size, px becomes `1fr`. Without `rows` the rows are **automatic (hug)**; **+ row** writes them out and **Automatic** clears them. The gap is two fields, **Column gap** and **Row gap**, with a link that keeps them equal (only `gap` is written); unlinking copies `gap` into `columnGap` and `rowGap`, and linking again keeps the column gap for both. A child of a grid shows **Cell in the grid** in **Position and size**: start and span for the column and the row (an empty start reads "auto" and leaves the child to auto placement), with a warning when the span reaches past the declared tracks. On the canvas, the selected grid frame shows its cells with dashed edges and each track's declared value (`1fr`, `160`, `hug`) above the columns and left of the rows, plus one bar per gap band, placed in the longest stretch that no spanning child covers: dragging it changes `columnGap` or `rowGap` (`gap` while they are linked; `Alt` sets both), the band lights up and a badge shows the value. A selected child of a grid shows the area it takes and a badge such as `col 1 / span 2 · row auto / span 2`. Both read the tracks from the layout engine, so they look the same with the DOM and the WASM renderers.
-Spacing: a selected auto-layout frame (row or column) shows a bar on each padding edge and one in each gap between flowing children, including the gap between wrapped lines. Drag a padding bar to change that side; when the four sides differ, `padding` is stored as top, right, bottom, left. Hold `Alt` to set every side to the value of the side you are dragging. Drag a gap bar along the flow to change `layout.gap` (the same value on the main axis and between wrapped lines). The flex layout previews while the pointer is down and the release is one undo step. A click that does not move does not write. Locked frames, instances and component copies do not show the bars. The bars follow that frame's rotation.
+The server keeps one active workspace shared by the overview and MCP agents. Selecting a card on the overview or calling `open_workspace` switches the active workspace for everyone.
 
-Components: "Make component" in the inspector of a frame, then "New instance". A click inside an instance selects the instance; select a copy in the layers (or double-click it) to override its text, colors, opacity or visibility. Changes to the component reach every instance; "Detach" turns an instance into plain nodes.
-Theme modes: the inspector's document panel lists the tokens of each mode and adds one with `dark: bg = #14161f`; "Theme mode" on a frame or page applies a mode to everything inside it.
-Diagrams: `S` box, `D` diamond (decision), `G` triangle, `C` cylinder, `B` parallelogram, `U` cloud, `N` sticky note, `A` arrow. A click creates a shape at its default size (or drag to size it) and starts editing its text; double-click a shape to edit the text again (`Enter` adds a line, `Esc`, `Ctrl+Enter` or clicking away confirms). With the arrow tool, drag from one shape to another: both ends stick to the shapes and the arrow follows them when they move (an end dropped on empty canvas stays at that point). A selected arrow shows a handle on each end: drag it onto a shape to attach, or onto empty canvas to detach (one undo step). Deleting a shape deletes its arrows; the inspector gives an arrow a label ("yes", "no", drawn halfway along it in the stroke color), switches it between elbow and straight, picks the side of each end, the arrowheads and dashes.
-Color fields: the swatch opens a custom picker (saturation/value plane, hue and alpha, hex and RGB). The pipette uses the EyeDropper API when the browser has it; otherwise the next click on the canvas reads the color of the node under the pointer. Document color tokens appear as swatches and write `$token`; recent colors are remembered in the browser. Alpha below 1 commits `rgba(...)`. Enter or Space opens the picker from the swatch, arrow keys move the active control, Escape closes it and returns focus to the swatch.
-Font family (text nodes): the inspector **Fonte** field is a combobox (`FontPicker`) with common stacks, families already used in the document, and optional system fonts. Opening the list never queries the OS; **Usar fontes do sistema…** calls the Local Font Access API (`queryLocalFonts`) on demand when the browser supports it. Each row previews in its own face; typing a name that is not in the list and choosing **Usar “…”** (or Enter) still commits a custom `fontFamily` string.
-Double-click a text node to edit it on the canvas. The toolbar applies bold, italic, size, color and a link to the selection (the **Link address** field applies to the selection and removes the link under the cursor); a link without its own color takes the color of the text, is underlined (thickness `max(1px, 0.06em)`, offset `0.15em`, skip-ink auto) and looks the same in the editor, on the canvas, in the screenshot and in the exports; when a block with `href` also holds another link (at any depth), the export writes the block as a `<div>` with its own link as an empty `<a>` covering it (the first child, named by the node name, else its text, else the `href`) and lifts the inner links above it, because an `<a>` inside an `<a>` is invalid HTML; Enter inserts a line break, and Escape or Ctrl/Cmd+Enter commits `text` and `runs`. Replacing the whole string in the inspector clears `runs`. The canvas paints the same spans as HTML export.
-Diagrams: `S` box, `D` diamond (decision), `G` triangle, `C` cylinder, `B` parallelogram, `U` cloud, `N` sticky note, `A` arrow. A click creates a shape at its default size (or drag to size it) and starts editing its text; double-click a shape to edit the text again (`Enter` adds a line, `Esc`, `Ctrl+Enter` or clicking away confirms). With the arrow tool, drag from one shape to another: both ends stick to the shapes and the arrow follows them when they move (an end dropped on empty canvas stays at that point). A selected arrow shows a handle on each end: drag it onto a shape to attach, or onto empty canvas to detach (one undo step). Deleting a shape deletes its arrows; the inspector gives an arrow a label ("yes", "no", drawn halfway along it in the stroke color), switches it between elbow and straight, picks the side of each end, the arrowheads and dashes.
-Point editing: double-click a path to edit its points. Drag a point (its handles come along) or a handle (the opposite handle mirrors it; hold `Alt` to move it alone). Double-click a point to switch between corner and smooth, double-click the outline to add a point, `Delete` removes the selected point, `Esc` or `Enter` finish. Each gesture is one undo step. Quadratic curves and arcs become cubic curves once you edit them.
-Paste and export: `Ctrl+V` with SVG markup, HTML (e.g. copied from a web page) or a raster image (PNG, JPEG, WebP, AVIF, GIF) in the clipboard creates editable nodes inside the selected frame, or on the page at the center of the view. An image becomes an `image` node whose `src` is a `data:image/` URI (the same path as `import_image`); `.fig` and PDF are refused. The `⇩` toolbar button downloads the selection (or the current page) as SVG.
-Toolbar dock: drag the grip on the floating toolbar to the left, top, right or bottom edge of the canvas (left/right lay the tools out vertically), or pick the side in the toolbar's `⋯` menu. The choice is remembered in this browser (`paprika.toolbar.dock`). When a side panel is collapsed into its floating button (see above), that button moves past the toolbar so the two never overlap.
-Pages: the "Pages" / "Páginas" panel on the left switches pages, `+` adds one (the first `+` turns the current canvas into "Page 1" / "Página 1" in the UI language), double-click renames, `×` deletes (undoable). The language control in the top bar (and browser language on first visit) picks English or Brazilian Portuguese; the choice is kept in `localStorage` (`paprika.locale`).
-Renaming: double-click a layer in the "Camadas" panel or a frame title on the canvas to rename it in place. `Enter` or clicking away confirms, `Esc` cancels; each rename is one undo step. Instance copies take their name from the component.
-Navigation: scroll = pan, `Ctrl`+scroll = zoom, hold `Space` and drag = pan (the cursor turns into a hand). Hold `Enter` and drag does the same, unless the selection has children: then `Enter` selects those children instead of arming pan.
-Agent edits flash on the canvas and show up under "Atividade" (activity): each row shows the actor (color dot and name), the action, a relative time, batch grouping for consecutive edits by the same actor, and an "agora" marker for the undo/redo position; long labels truncate with the full text in `aria-label`. A click on a row goes to the nodes of that step as a click on an agent does: their page, selected and centred in the viewport (a page the tab has not loaded yet is loaded first); hovering the row says where it goes ("Go to 2 nodes by claude").
-Agent presence: every agent connected over MCP gets its own cursor, name and color on the canvas, like a multiplayer session. Each tool call (reads too) moves the cursor to the nodes it acted on, outlines them and labels what the agent is doing; the list at the top right shows who is in the document, and a click on an agent there opens its page, selects the nodes it last touched and centres them in the viewport (on a page the tab has not loaded yet, the camera waits for the page to arrive). The crosshair button on each row **follows** the agent: the viewport gets an outline in the agent's colour, a chip under the toolbar says "Following <agent>" with its current tool (or that it is idle), and the camera goes to every node the agent reads or writes next, changing page when needed, at most every 300 ms and without touching your selection or zooming in. Esc, **Stop**, the pressed button, a pan or zoom of your own, Fit or another page end it with a short toast; an agent that leaves the workspace ends it too. Two sessions of the same client get distinct names ("claude-code", "claude-code 2"). Presence is not saved: an idle agent fades after 15 s and disappears after 2 minutes. Nodes an agent creates appear at once in their final form, in the DOM and on the WASM layer; only the agent's outline walks them in tree order to show what it built, and the whole walk takes about 2 s at most per write (a long queue is walked faster, skipping some nodes). Two agents writing at the same time each get their own walk. With `prefers-reduced-motion` there is no walk, only the final state.
-Comments: `I` (or the pin button in the toolbar) is **Comment**. Click an element to pin it, or drag to mark an area, then write the comment in the box that opens next to the pin (`Ctrl+Enter` sends, `Esc` cancels). **To** says who it is for: **Any agent** (the default: the comment is a task for agents, as pins always were), an agent by name (only that agent may take it), **Everyone on the team**, or one member of the team; without team mode the people option is **Just a note**, which no agent reads as a task. Open comments show on the canvas with a number: red for agents, the member's color for a person; when an agent takes one with `claim_pin` the pin turns its color and shows its name, and `resolve_pin` takes it off the canvas. `Shift+I` (or the chip in the top bar) opens the **Comments** panel, filtered by recipient (**For me**: named to you or to everyone; **Agents**; **All**) and by status (open, resolved, all): the thread (human and agent replies), who it is for (change it in the **To** field of the card), "Show on canvas", reopen, mark resolved and delete. The top bar chip says "N for you" while there are open comments for you, and the number of open comments otherwise. The composer on the pin and in the panel appends a reply. A link to this workspace in a pin or a reply (see Links above) shows as a chip with the node's name (`Name +2` for several nodes, the page's name for a page link); clicking it goes to the nodes as opening the link does. Links to other workspaces and other addresses stay plain text. Pins are not part of the design: they are not exported and not in the undo history. HTTP: `GET /api/pins` (`?workspaceId=`, `?status=`), `POST /api/pins` (`{region, text, nodeId?, pageId?, workspaceId?, to?}`), `PATCH /api/pins/<id>` (`{status: "open" | "resolved"}`, `{text}` or `{to}`; `to` is `""` any agent, `"agent:<name>"`, `"people"` or `"person:<id>"`), `POST /api/pins/<id>/replies` (`{text}`), `DELETE /api/pins/<id>`; the WebSocket sends `{type:"pins", rev}` when they change.
+Opening `/w/<id>` directly (via a link, a page reload, or a new tab) only views that workspace in that tab. The tab points its WebSocket at that workspace (`{"type":"view","workspaceId"}`), sends its edits and undo actions there, and leaves the server's active workspace unchanged. If an agent switches the active workspace, open canvas tabs stay where they are while the overview updates.
+
+#### Opening transition
+
+Opening a workspace from the overview (design `"App · nova interface"`, page `"2 · Editor"`, `"Transição da home para o canvas"`) uses the View Transitions API and requests the document before leaving the overview.
+
+- If the document arrives within 300 ms, the card expands directly into the canvas in 250 ms and the brand pattern never appears.
+- If loading takes longer, the brand pattern (guide, page 10: the symbol half in color and half monochrome, with the lockup on a solid plate) fades in over 300 ms. It swaps color and monochrome every 300 ms for at least one full cycle, then fades out over 250 ms as the canvas grows out of the card.
+- With `prefers-reduced-motion`, the app uses a 150 ms fade with no brand pattern.
+- Browsers without View Transitions open the canvas directly in the `"Opening workspace…"` state. If the document still has not arrived after 5 s, the canvas route takes over in that same state.
+
+#### Workspace HTTP routes
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/workspaces` | Lists workspaces. |
+| `POST /api/workspaces` | Creates a workspace (`{ "name" }`). |
+| `POST /api/workspaces/<id>/open` | Sets the active workspace. |
+| `PATCH /api/workspaces/<id>` | Renames a workspace (`{ "name" }`). |
+| `DELETE /api/workspaces/<id>` | Deletes a workspace (returns `409` if it is the only workspace). |
+| `GET`/`PUT`/`DELETE /api/workspaces/<id>/cover` | Reads, sets, or removes the cover. `PUT` accepts raw PNG, JPEG, WebP, or GIF up to 2 MiB; SVG is rejected. |
+
+### Component libraries
+
+Component libraries ([ADR 0007](adr/0007-component-libraries.md)) have their own entry in the overview sidebar. Each card displays the published version, shared component count, and how many workspaces load it. Click **New library** to create one and open it on the canvas.
+
+From a library card's menu you can open, rename (`F2`), set or remove the cover, archive, or delete it. You cannot delete a library while any workspace loads it (**Delete (used in N)** is disabled and the server returns `409`), though you can archive it. Archived libraries appear under **Archived**, counted alongside archived workspaces, and **Restore** brings them back.
+
+To turn existing pages into a library, open a page's menu in the **Pages** panel and choose **Move to a new library…**. The dialog defaults to the page name, lets you check additional pages (showing how many components each holds, since a selection with no components cannot move), and moves them. A toast confirms that the library is loaded in the current workspace, with an **Open library** action.
+
+#### Editing and publishing a library
+
+A library opens on the canvas like a workspace, with **Libraries** at the start of the breadcrumb path, a **Library** badge, a counter of changes since the last version, and a **Publish version** button. With nothing selected, the properties panel is titled **Library**, and each component frame is labeled **Shared** or **Hidden (draft)** (`libraryHidden`).
+
+Clicking **Publish version** lists added, changed, and removed components along with changed tokens and rules. You can add release notes (up to 500 characters) and publish an immutable version.
+
+#### Loading libraries and using instances
+
+At the bottom of the left panel, the **Libraries** section lists components from loaded libraries (at the version the workspace uses) alongside local components, with a search box. Click a component to insert an instance on the current page and select it, or drag a row onto the canvas to drop it at the pointer (nesting inside the frame underneath, like a file drop). The system page that stores linked copies (**Libraries**) stays hidden from the pages list.
+
+Click **+** (or **Load library…** when none is loaded) to browse published libraries. If incoming tokens clash with the workspace's own tokens, Paprika asks once whether to prefix them with the library name or keep the workspace's values, then reuses that choice for future copies and updates.
+
+Selecting an instance of a library component shows **From: <library> vN** in the properties panel with an **Open in library** link. Right-clicking the instance (or a node inside its linked copy) on the canvas or in the Layers panel also shows **Open in library**. Opening it navigates to `/w/<library>?node=<component>&from=<workspace>&fromPage=…&fromNode=…`, where a **Back to <workspace>** bar under the header returns you to the page and selection you left (the browser's Back button does the same).
+
+Linked copies are read-only. Their properties panel has no editable fields, and any write touching a linked copy is rejected with a warning (**You cannot edit "Button" here · It comes from Brand**) that includes a link to open the library.
+
+#### Updating loaded libraries
+
+When a loaded library publishes a newer version, its group in the **Libraries** section displays **vN available**. Opening the update dialog lists changes to components used in this workspace, their instance counts, newly added components, changed tokens, version notes, and any overrides that would be lost.
+
+Click **Update** to apply the update in a single undo step, or **Skip this version** to stay on the current version until the next release. The **Design system** page also lists every loaded library with a link to open it.
+
+#### Library HTTP routes
+
+Renaming, cover images, archiving, opening, and deleting libraries use the `/api/workspaces/<id>` routes. Library-specific endpoints:
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/libraries` | Lists libraries. `?workspaceId=` populates `loaded` and `loadedVersion` for that workspace; `?includeArchived=1` includes archived libraries. |
+| `POST /api/libraries` | Creates a library (`{ "name", "description"?, "fromWorkspace"?, "pages"? }`). Passing `fromWorkspace` and `pages` moves those pages into the new library like `create_library`, returning `422` if a page cannot move. |
+| `GET /api/libraries/<id>/publish` | Previews changes since the last published version. |
+| `POST /api/libraries/<id>/publish` | Publishes a version (`{ "notes"? }`). Returns `409` if nothing changed or no component is shared. |
+| `GET /api/libraries/<id>/load?workspaceId=` | Previews what loading the library would bring, including token conflicts. |
+| `POST /api/libraries/<id>/load` | Loads a library (`{ "workspaceId", "onConflict"? }`). |
+| `GET /api/components?workspaceId=&q=` | Searches local and loaded library components. |
+| `POST /api/workspaces/<id>/instances` | Inserts an instance (`{ "componentId", "libraryId"?, "parentId"?, "x"?, "y"? }`), matching `create_instance`. |
+| `GET /api/workspaces/<id>/library-updates` | Lists each loaded library with `current`, `latest`, `available`, `summary`, `affected`, `notes`, and `lostOverrides`. |
+| `POST /api/workspaces/<id>/library-updates/<libraryId>` | Updates or skips a library version (`{ "version"?, "skip"? }`), matching `update_library`. Returns `409` if not loaded, never published, or already on that version. |
+
+### Navigation, pages, and workspace UI
+
+Scroll to pan and hold `Ctrl` while scrolling to zoom. You can also hold `Space` and drag to pan (the cursor turns into a hand). Holding `Enter` and dragging pans as well, unless the current selection has children, in which case `Enter` selects those children instead.
+
+#### Pages, renaming, and language
+
+Use the "Pages" / "Páginas" panel on the left to switch pages. Click `+` to add a page (the first `+` turns the existing canvas into "Page 1" / "Página 1" in the active UI language), double-click a page to rename it, and click `×` to delete it (undoable).
+
+Double-click any layer in the "Camadas" panel or any frame title on the canvas to rename it in place. Press `Enter` or click away to confirm, or press `Esc` to cancel; each rename is one undo step. Instance copies inherit their name from the component.
+
+The language switcher in the top bar chooses between English and Brazilian Portuguese (defaulting to the browser language on the first visit) and saves the choice in `localStorage` under `paprika.locale`.
+
+#### Toolbar dock
+
+Drag the grip on the floating toolbar to the left, top, right, or bottom edge of the canvas, or pick a side from the toolbar's `⋯` menu. Docking left or right lays out the tools vertically, and the browser remembers your dock position under `paprika.toolbar.dock`. When a side panel collapses into its floating button, that button shifts clear of the toolbar so they never overlap.
+
+#### Panel sections and dividers
+
+In both the left panel (Pages, Layers) and the right panel (workspace and selected node sections), collapsing a section moves it below the open sections while keeping the relative order of collapsed sections (PAP-A-119). Open sections expand into the freed space, and reopening a collapsed section returns it to its original position. Keyboard focus stays on the moved header; the transition slides in 200 ms, or jumps immediately when reduced motion is enabled.
+
+The line between two open sections is a resizable divider (PAP-A-120). Drag it to resize the section above, from a minimum of its header plus two rows (92 px) down to the bottom of the panel. Sections below shrink to their own minimums before being pushed down, and any section taller than its allotted height scrolls internally. Collapsed sections have no divider underneath.
+
+When a divider has keyboard focus:
+
+- Up and Down arrows move it by 8 px (`Shift` moves by 40 px).
+- `Home` and `End` jump to the minimum and maximum heights.
+- `Enter` or double-clicking resets the section to its content height.
+
+Section heights persist per section in the browser alongside open/collapsed state.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `V` | Select tool |
+| `I` | Comment / point for the AI (pins) |
+| `F` | Frame |
+| `R` | Rectangle |
+| `O` | Ellipse |
+| `T` | Text |
+| `P` | Pen: click for a corner point, click and drag for bezier handles, click the first point to close, `Enter`/`Esc`/double-click to finish an open path, `Backspace` to remove the last point |
+| `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` | Undo / redo your own steps |
+| `Ctrl+H` | Open History panel |
+| `Ctrl+D` | Duplicate selection |
+| `Delete` | Delete selection |
+| Arrow keys (`Shift` = 10 px) | Nudge selection |
+| `Esc` | Select parent |
+| `Enter` | Select direct children (or arm pan if selection has no children) |
+| `Tab` / `Shift+Tab` | Cycle through siblings |
+
+### Selection, grouping, and layer order
+
+#### Selecting and grouping
+
+- `Shift`-click or `Cmd`-click (on the canvas or in Layers) adds or removes a node from the selection.
+- `Ctrl`-click selects the node directly under the cursor, piercing groups and instances.
+- Dragging on empty canvas draws a selection box.
+- Clicking inside a group selects the group; double-clicking selects the node under the cursor.
+- Right-clicking opens a menu of layers under the cursor from front to back; picking one selects it.
+- `Ctrl+A` selects all siblings (or the whole page).
+- `Ctrl+G` groups the selection, `Ctrl+Shift+G` ungroups, and `Ctrl+Alt+G` (`Cmd+Alt+G` on macOS) wraps the selection in a frame.
+
+Dragging, arrow keys, `Delete`, and `Ctrl+D` act on the entire selection. With multiple nodes selected, the inspector provides alignment (`left`, `center`, `right`, `top`, `middle`, `bottom`) and distribution (horizontal or vertical for 3 or more nodes), each as one undo step.
+
+Each row in the Layers panel can hide or lock its node. **Show all** and **Unlock all** apply to the current page in one undo step each. Navigation and selection shortcuts stay silent while typing or when a form control has keyboard focus.
+
+#### Layer order (Z)
+
+Change stacking order with `Page Up` (forward one step), `Page Down` (backward one step), `Ctrl+Page Up` or `Cmd+Page Up` (bring to front), and `Ctrl+Page Down` or `Cmd+Page Down` (send to back). These match the MCP `index` directives (`forward`, `backward`, `front`, `back`) and record one undo step each.
+
+The inspector's **Ordem** section has all four buttons with their shortcuts in the button titles. None of these shortcuts fire while focus is inside an `input`, `textarea`, `select`, or `contenteditable` element.
+
+### Moving, resizing, and canvas handles
+
+#### Drag and drop reparenting
+
+Dragging a node over a frame or group reparents it on drop (`move` via `applyOps`, one undo step). Inside an auto-layout frame, the pointer chooses the child index with a live insertion marker, and auto-layout children can be dragged directly. In the Layers panel, drag rows to reorder siblings or drop them onto a container to reparent.
+
+#### Resizing and rotating
+
+Selecting a node shows four corner handles; dragging one keeps the opposite corner fixed. Hold `Shift` to preserve the aspect ratio (the axis with the larger delta leads), or hold `Shift+Alt` to lock a 1:1 square. A hint under the size badge displays the active constraint (`Proporção · Shift` or `1:1 · Shift+Alt`). Each resize is one undo step.
+
+On a rotated node, the selection outline, corner handles, and rotate handle align with the rotated box (matching the corners from `get_bounds`). Dragging a corner stays on the node's own axes so the opposite corner stays fixed. The rotate handle sits just outside the top edge, and holding `Shift` snaps rotation to 15° increments. A marquee selection picks up a rotated node only when the rectangle touches its rotated box.
+
+#### Handle previews and labels
+
+Every canvas handle identifies what it controls before you drag (PAP-A-121). Each type has a distinct shape and cursor:
+
+- Square corners use a resize arrow that rotates with the node.
+- Round rotate knobs have a curved arrow and a rotate cursor.
+- Solid padding bars and hollow gap bars (with a tick) use a resize arrow along the edge or gap.
+- Round arrow ends and diamond gradient handles use a move cursor.
+
+Hovering over a handle for 150 ms, or reaching it with `Tab`, highlights what it affects (the two edges of a corner, the rotation arc, the padding or gap band, the node an arrow end attaches to, or the gradient line) and displays its property and current value, such as `Top padding · 16`, `Gap · 20`, `Width and height · 320 × 140`, `Rotation · 0°`, or `Arrow end · attached to Card`. While dragging, the label updates live.
+
+Because handles and labels are DOM overlays, they render identically on the DOM and WASM·GPU renderers and stay the same size on screen at any zoom level. On touch devices, labels appear while pressing instead of on hover. Path points keep their existing shape and do not have labels yet.
+
+#### Measuring distances
+
+With one or more nodes selected, hold `Alt` and point at another node to see red distance guides in document pixels (up to two decimal places):
+
+- Pointing at the parent or an ancestor shows all four insets to its edges. Pointing at the selection itself or at empty space inside the parent measures to the direct parent.
+- A sibling sharing a horizontal or vertical band shows one line across the gap.
+- A diagonal sibling shows one gap per axis with dashed guides extending to its nearest edges.
+- An overlapping sibling shows distances between matching edges.
+
+Holding `Alt` resolves the target under the pointer like a normal click (selecting groups as a whole); holding `Alt+Ctrl` measures to the deepest node. Multiple selected nodes measure from their combined bounding box, and rotated nodes measure from their bounding box. Measurement lines stay constant in screen size at any zoom and look the same on both DOM and WASM renderers. Measuring turns off during drags, resizes, and text edits, where `Alt` keeps its editing role.
+
+### Layout: spacing, centering, and grids
+
+#### Auto-layout spacing handles
+
+A selected auto-layout frame (row or column) displays a handle bar on each padding edge and in every gap between flowing children, including gaps between wrapped lines.
+
+- Drag a padding bar to adjust that side. When the four sides differ, `padding` is saved as top, right, bottom, left. Hold `Alt` while dragging to set all four sides to the same value.
+- Drag a gap bar along the flow axis to edit `layout.gap` (which applies to both the main axis and wrapped lines).
+
+The flex layout updates live while the pointer is down and commits as one undo step on release. Clicking without dragging writes nothing. Locked frames, instances, and component copies do not show spacing bars; on rotated frames, the bars follow the frame's rotation.
+
+#### Centering content
+
+When a frame has children (text, icons, or images), the inspector shows a **Content** section with a one-line child summary, two icon toggle groups (Horizontal: left, center, right; Vertical: top, middle, bottom), and a **Center** button.
+
+These controls edit the frame's auto-layout (the same settings shown in **Layout auto**):
+
+- **Center** turns on a row layout (keeping column layouts as columns), sets both `justify` and `align` to `center`, sets padding to `0`, and keeps the existing gap. Children join the flow and stop using manual x/y coordinates.
+- Each toggle group edits one axis while preserving the other. In a row, Horizontal maps to `justify` and Vertical to `align`; in a column, they swap. No toggle is active while children are manually positioned or when the layout uses `stretch` or `between`.
+- Pressing `Alt+C`, picking **Center content** from the canvas right-click menu, or clicking **Center** applies this to every selected frame in one undo step. If every selected frame is already centered, `Alt+C` and the right-click menu item remove the auto-layout to undo centering.
+
+Rectangles and ellipses cannot hold children in the document model, so Paprika handles shapes with overlaid content automatically. If text, icons, or images sit above a rectangle or circle-shaped ellipse as siblings (fully inside its bounds, visible, unlocked, up to 64 siblings scanned, unrotated, outside an auto-layout parent, and outside an instance), the **Content** section appears on the shape. Applying it converts the shape into a frame in place (preserving its id, geometry, fill, stroke, radius, effects, and z-order; an ellipse gets a `radius` equal to half its size), adopts the overlaid content without moving it, and applies centered auto-layout in a single undo step that restores the original shape if undone.
+
+A shape with nothing over it shows a hint to add text or an icon. A frame with no children hides the **Content** section.
+
+#### Grids
+
+When a frame's **Layout auto** mode is set to **grid**, the inspector lists its tracks under **Columns** and **Rows**. Each track row has a type selector (`px`, `fr`, `hug`), a value field (hidden for `hug`), and a remove button. Click **+ column** or **+ row** to add tracks (up to 24); the last remaining column cannot be removed.
+
+Switching a track's type keeps its current size in place (`fr` converts to `px` at the measured width/height, and `px` converts to `1fr`). When no `rows` are declared, rows default to **automatic (hug)**; clicking **+ row** writes explicit rows, and **Automatic** clears them again.
+
+Gaps appear as **Column gap** and **Row gap** with a link toggle between them. While linked, both share `gap`. Unlinking copies `gap` into `columnGap` and `rowGap`, and relinking copies the column gap to both.
+
+Children of a grid frame show **Cell in the grid** under **Position and size**, with start and span fields for columns and rows. Leaving a start field empty displays `"auto"` for automatic placement, and the inspector warns if a span extends past the declared tracks.
+
+On the canvas, a selected grid frame displays dashed cell outlines, declared track labels (`1fr`, `160`, `hug`) above columns and left of rows, and one draggable bar per gap band placed along the longest stretch uncovered by a spanning child. Dragging a gap bar changes `columnGap` or `rowGap` (or `gap` while linked; holding `Alt` sets both), highlights the band, and shows a value badge. Selecting a grid child highlights its occupied area with a badge such as `col 1 / span 2 · row auto / span 2`. Both overlays read tracks directly from the layout engine, so they match across DOM and WASM renderers.
+
+### Text, colors, components, and themes
+
+#### Inline text editing
+
+Double-click any text node to edit it directly on the canvas. The inline toolbar applies bold, italic, size, color, and links to the current text selection (the **Link address** field applies a URL to the selection or removes the link under the cursor). Press `Enter` for a line break, and `Escape` or `Ctrl/Cmd+Enter` to commit `text` and `runs`. Replacing the entire text string in the inspector clears `runs`.
+
+A link without an explicit color inherits the text color and renders underlined (thickness `max(1px, 0.06em)`, offset `0.15em`, skip-ink auto), matching across the editor, canvas, screenshots, and exports. The canvas paints the same spans as HTML export. Because nested `<a>` elements are invalid HTML, when a block with an `href` also contains another link at any depth, HTML export writes the block as a `<div>` with an empty covering `<a>` as its first child (named by the node name, then its text, then the `href`) and lifts the inner links above it.
+
+#### Font family
+
+The inspector's **Fonte** field is a combobox (`FontPicker`) listing common font stacks, families already used in the document, and optional system fonts. Opening the dropdown never queries the OS; click **Usar fontes do sistema…** to invoke the Local Font Access API (`queryLocalFonts`) on demand in supported browsers. Each entry previews in its own typeface, and typing a name outside the list and picking **Usar "..."** (or pressing `Enter`) commits a custom `fontFamily` string.
+
+#### Color fields and gradients
+
+Clicking a color swatch opens a custom picker with a saturation/value plane, hue and alpha sliders, and hex and RGB inputs. The pipette tool uses the browser's EyeDropper API when available; otherwise, the next canvas click samples the color of the node under the pointer.
+
+Document color tokens appear as swatches and commit `$token`, recent colors are remembered in the browser, and any alpha value below 1 commits `rgba(...)`. Press `Enter` or `Space` on a swatch to open the picker, use arrow keys to adjust the active control, and press `Escape` to close it and return focus to the swatch.
+
+A selected, unrotated node with a structured `gradient` shows canvas handles for its angle, center, radius, and each color stop. Because `nodeStyle` paints that exact object, the canvas, screenshots, and exports stay identical.
+
+#### Local components and theme modes
+
+To create a local component, select a frame and click **Make component** in the inspector, then click **New instance** to instantiate it. Clicking inside an instance selects the whole instance; double-click a child (or select it in the Layers panel) to override its text, colors, opacity, or visibility. Edits to the component propagate to every instance, and **Detach** turns an instance back into plain nodes.
+
+In the inspector's document panel, you can view tokens by theme mode and add a mode using the syntax `dark: bg = #14161f`. Setting **Theme mode** on a frame or page applies that mode to everything inside it.
+
+### Diagrams and vector paths
+
+#### Diagrams
+
+Create diagram elements with single-key shortcuts:
+
+- `S` box, `D` diamond (decision), `G` triangle, `C` cylinder, `B` parallelogram, `U` cloud, `N` sticky note
+- `A` arrow
+
+Click to place a shape at its default size (or drag to size it) and immediately type its label. Double-click any shape later to edit its text (`Enter` adds a new line; `Esc`, `Ctrl+Enter`, or clicking away confirms).
+
+With the arrow tool (`A`), drag from one shape to another so both ends attach and follow the shapes as they move; dropping an end on empty canvas pins it to that coordinate. A selected arrow shows a handle on each end that you can drag onto a shape to attach or onto empty canvas to detach (one undo step). Deleting a shape also deletes its attached arrows. In the inspector, you can add a midpoint label (`"yes"`, `"no"`, drawn in the stroke color), switch between elbow and straight routing, pick each end's attachment side, and configure arrowheads and dashes.
+
+#### Point editing
+
+Double-click a vector path to edit its points:
+
+- Drag a point to move it along with its handles, or drag a handle to adjust the curve (the opposite handle mirrors it; hold `Alt` to move one handle independently).
+- Double-click a point to toggle between corner and smooth.
+- Double-click the path outline to insert a point.
+- Press `Delete` to remove the selected point.
+- Press `Esc` or `Enter` to finish editing.
+
+Each gesture records one undo step. Quadratic curves and arcs convert to cubic curves once edited.
+
+### Import, paste, export, and links
+
+#### Dragging files and importing
+
+Drop PNG, JPEG, WebP, AVIF, GIF, SVG, HTML, or Aseprite (`.ase`/`.aseprite`) files from your OS onto the canvas to import them at the drop point. The Import dialog accepts the same formats:
+
+- Raster images become `image` nodes with a data URI.
+- SVG and HTML use the same importers as clipboard paste.
+- Aseprite files import as editable `sprite` nodes (preserving layers, frames, palette, and tags), decoded on the server via `POST /api/sprite/import`, which accepts the raw file up to 3.5 MB and returns `{node, warnings}`.
+
+#### Paste and SVG export
+
+Press `Ctrl+V` with SVG markup, HTML (such as content copied from a web page), or a raster image (PNG, JPEG, WebP, AVIF, GIF) on the clipboard to create editable nodes inside the selected frame, or at the center of the current view. Pasted images become `image` nodes with a `data:image/` `src` (the same path as `import_image`). `.fig` and PDF files are refused.
+
+Click the `⇩` toolbar button to download the selection (or the current page if nothing is selected) as SVG.
+
+#### Deep links
+
+Copy a direct link to nodes or a page in three ways:
+
+- Right-click the canvas (for the selection or topmost layer under the pointer) or a layer row and choose **Copy link**.
+- Open a page's context menu (right-click, `Shift+F10`, or the context menu key) and choose **Copy page link**.
+- Press `Alt+L` to copy a link to the current selection, or to the current page if nothing is selected.
+
+Links follow the format `http://127.0.0.1:4777/w/<workspace>?page=<page>&node=<id>,<id>`. A toast confirms the copy and shows the URL; if the browser blocks clipboard access, the toast displays the link so you can copy it manually.
+
+Opening a link opens that workspace only in the current tab (without changing the server's active workspace), switches to the target page, selects the listed nodes, and centers the view on them. Missing node IDs are skipped. If every node is missing, Paprika opens the link's page (or the first page if that page is also gone) and shows a notice. If the workspace does not exist on this server, the app returns to the overview with the reason. The `page` and `node` query parameters are cleared from the address bar after opening.
+
+### Undo per author and history
+
+Pressing `Ctrl+Z` (or clicking the toolbar Undo button) undoes the latest applied step made by the human in this tab, never an agent's step. `Ctrl+Y` and `Ctrl+Shift+Z` redo the last step undone in this tab.
+
+A toast (`role="status"`, one at a time, visible for about 6 s and paused on hover or focus) reports the outcome:
+
+- `"Undone: <step>"` with a **Redo** button.
+- `"Undone your step: <step>. N newer steps by agents were kept."` when agents made edits after yours.
+- `"Nothing of yours to undo. The latest steps are by <agent>."` with a **View history** button when all recent steps belong to someone else.
+- `"Can't undo only this step: newer steps changed the same elements."` when selective undo is not safe (nothing changes).
+
+Press `Ctrl+H` (or use the toolbar menu or **View history**) to open the History panel. It lists up to 500 steps newest first, grouped by author, with undone steps marked `"undone"` and a filter for **All** or **Only mine**. Clicking a step selects its nodes and centers them on the canvas. Each step menu lets you **Undo this step**, **Redo this step**, **Select the step's nodes**, or **Copy label**. Your own steps undo immediately; undoing an agent's step asks for confirmation in a destructive alert dialog.
+
+#### How selective undo works
+
+Every history entry records its author (`actor`) and a footprint of what it touched (node IDs, modified child lists, and layout or component coupling), computed from the step's inverse and persisted in `history.meta`.
+
+Undoing a step that is not the newest runs a selective undo. The server applies that step's stored inverse on top of the current document as one normal write (version bump, WebSocket delta, persistence) only if no newer, still-applied step has an overlapping footprint and the inverse still applies. Otherwise nothing is written and the result is `conflict`.
+
+Undone steps move to the redo list tagged with the author who undid them. Redo runs the same overlap check against newer applied steps, requiring pending redos above it to apply first. Any new write clears only the redo list of the author who wrote.
+
+- Over WebSocket, `Ctrl+Z` sends `{"type":"undo","mode":"own"}` and the History panel sends `{"type":"undo"|"redo","mode":"step","step":<id>}`. Both reply with an `ack` containing `step` (`result` is `undone`, `redone`, `nothing`, `conflict`, or `missing`, along with `label`, `actor`, `newer`, and `withActor`).
+- `GET /api/workspaces/<id>/history` returns the History panel feed.
+- MCP `undo`/`redo` and plain WebSocket `undo`/`redo` keep linear behavior (undoing the newest step by any author), with the same conflict check on redo.
+- Changes arriving from a team peer are not history steps, so selective undo does not see them.
+
+### Agent activity, presence, and comments
+
+#### Activity feed
+
+Edits made by agents flash on the canvas and appear in "Atividade". Each row shows the actor (color dot and name), action, relative timestamp, batch grouping for consecutive edits by the same actor, and an `"agora"` marker for the current undo/redo position. Long labels truncate with the full text in `aria-label`.
+
+Hovering over a row shows where it leads (such as `"Go to 2 nodes by claude"`). Clicking a row switches to the relevant page (loading it first if the tab has not loaded it yet), selects the step's nodes, and centers them in the viewport.
+
+#### Agent presence and follow mode
+
+Every agent connected over MCP has its own cursor, name, and color on the canvas, similar to a multiplayer session. Multiple sessions from the same client receive distinct names (`"claude-code"`, `"claude-code 2"`). Presence is ephemeral and never saved: an idle agent fades after 15 s and disappears after 2 minutes.
+
+Every tool call (including reads) moves the agent's cursor to the affected nodes, outlines them, and labels the action. The list in the top-right corner shows who is currently active; clicking an agent opens its page, selects the nodes it last touched, and centers the viewport (waiting for the page to load if needed).
+
+Click the crosshair button on an agent's row to **follow** it. The viewport gets a colored border, a chip below the toolbar displays `"Following <agent>"` with its current tool (or idle status), and the camera tracks every node the agent reads or writes across pages, throttled to at most once every 300 ms, without altering your selection or zooming in. Follow mode ends with a short toast when you press `Esc`, click **Stop** or the active crosshair button, pan or zoom manually, trigger Fit, switch pages, or when the agent leaves the workspace.
+
+When an agent creates nodes, they appear immediately in their final state on both the DOM and WASM layers. Only the agent's outline walks the new nodes in tree order to show what was built, taking at most about 2 s per write (longer queues move faster and skip some nodes). Concurrent writes from multiple agents each get their own walk. With `prefers-reduced-motion`, the walk is skipped and nodes appear directly in their final state.
+
+#### Comments and pins
+
+Press `I` (or click the pin button on the toolbar) to activate **Comment**. Click an element to pin it or drag to mark a region, then type in the box next to the pin (`Ctrl+Enter` sends, `Esc` cancels).
+
+Choose the recipient in **To**:
+
+- **Any agent** (default): treated as a task any agent can claim.
+- A specific agent by name: only that agent may claim it.
+- **Everyone on the team** or a specific team member (outside team mode, the people option is **Just a note**, which agents ignore).
+
+Open comments appear on the canvas as numbered pins: red for agents, or the person's color for team members. When an agent claims a pin via `claim_pin`, the pin adopts that agent's color and name; `resolve_pin` removes it from the canvas.
+
+Press `Shift+I` (or click the chip in the top bar) to open the **Comments** panel. The top-bar chip displays `"N for you"` whenever open comments are addressed to you, and the total open comment count otherwise. Inside the panel, filter by recipient (**For me**: addressed to you or everyone; **Agents**; **All**) and status (open, resolved, all). Each card shows the reply thread (human and agent messages), an editable **To** field, and actions to show on canvas, reopen, resolve, or delete. Both the pin popover and the panel composer append replies.
+
+Workspace links pasted into a pin or reply render as clickable chips showing the target name (`Name +2` for multiple nodes, or the page name for a page link) and jump straight to the target. Links to other workspaces or external URLs stay plain text. Pins are separate from the design itself: they are never exported and do not enter the undo history.
+
+#### Comment HTTP routes and events
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/pins` | Lists pins (supports `?workspaceId=` and `?status=`). |
+| `POST /api/pins` | Creates a pin (`{region, text, nodeId?, pageId?, workspaceId?, to?}`). |
+| `PATCH /api/pins/<id>` | Updates `{status: "open" | "resolved"}`, `{text}`, or `{to}`, where `to` is `""` (any agent), `"agent:<name>"`, `"people"`, or `"person:<id>"`. |
+| `POST /api/pins/<id>/replies` | Appends a reply (`{text}`). |
+| `DELETE /api/pins/<id>` | Deletes a pin. |
+
+The WebSocket broadcasts `{type:"pins", rev}` whenever pins change.
 
 ## Design system page
 
-When the workspace has tokens, components or a design system ([ADR 0019](adr/0019-design-system.md)), the pages list shows a **Design system** entry pinned above the pages, with its own icon. It cannot be renamed, deleted or dragged. It opens a page that the app draws from the document, without nodes, and shows what `get_design_system` returns to agents: token cards per collection (a swatch for every mode, bars for lengths, a sample for fonts), a preview of each component grouped as the design system says, with **Open on the canvas** (goes to its page, selects it and centres it), and the rules. Local rules are edited in place: **Edit** opens the text, the kind of check (none, `token-only`, `scale`, `font`, `prefer-component`) and its fields; **Save rule** writes one `set_design_system` op, so one Ctrl+Z takes it back. Rules that come from a library are read only and show the library's badge. Each rule with a check shows how many findings it has now. A finding also shows in **Review** in the properties panel (with nothing selected): the rule, its text, the value found and the token to use; **Use $token** writes it in one update where one update can (a fill, a color, a stroke, a font field, a radius, a gap or padding), and **See rule** opens this page. Picking a page, following an agent or opening a link closes it.
+When a workspace has tokens, components, or a design system ([ADR 0019](adr/0019-design-system.md)), a pinned **Design system** entry with its own icon appears above the page list. It cannot be renamed, deleted, or dragged.
+
+Opening it renders a generated overview of the same data `get_design_system` returns to agents, without creating canvas nodes:
+
+- Token cards grouped by collection, showing a swatch per theme mode, bars for length scales, and samples for fonts.
+- Previews of every component organized into the design system's groups, each with an **Open on the canvas** button that switches to its page, selects it, and centers it.
+- Design rules with live finding counts for every rule that runs a check.
+
+Local rules can be edited in place. Click **Edit** to change the rule text, check kind (none, `token-only`, `scale`, `font`, `prefer-component`), and check fields, then click **Save rule** to commit a single `set_design_system` op (undoable with one `Ctrl+Z`). Rules imported from a library are read-only and display the library's badge.
+
+Rule findings also appear under **Review** in the properties panel whenever nothing is selected, showing the rule, its description, the value found, and the expected token. Click **Use $token** to fix it in one update wherever a single update applies (fill, color, stroke, font field, radius, gap, or padding), or click **See rule** to jump to the Design system page. Switching pages, following an agent, or opening a link closes the Design system page.
 
 ## Editing a sprite's pixels
 
-Double click a sprite (or select it and press Enter) to edit its pixels. The toolbar then holds the pixel tools: pencil (B), eraser (E), paint bucket (G), eyedropper (I; Alt with the pencil), line (L; Shift snaps to 45°) and rectangle (U; Shift makes a square). The left button paints the primary color and the right button the secondary one; X swaps them. The bar over the canvas shows the sprite, the brush size and the pixel grid and onion skin switches; the right panel becomes the palette (click picks the primary color, right click the secondary). A stroke shows as you draw and goes to the document as ONE `paint` op when you release, so Ctrl+Z takes back the whole stroke. You paint the top layer that is visible and unlocked, or the layer you pick in the layers panel. Painting a locked layer does nothing and shows one warning toast. Painting a frame whose cel repeats another frame (a linked cel) first asks: **Separate and paint** gives the frame its own copy of the pixels and paints the pixel you clicked, in one `paint` op with `unlink: true` (one undo step); **Cancel** leaves both frames as they are. Under the swatches, the color field edits the primary entry (`#rrggbb` or `#rrggbbaa`; an entry that was a `$token` becomes a plain color) and repaints every pixel that uses that index, in every frame; **+** adds an entry with the primary's color and picks it. Each is one `update` of the sprite's `palette`, about 16 ms and 1.3 KB on the WebSocket on a 256×256 sprite with 8 layers × 24 frames, since the layers are not touched. Esc or **Done** leaves; so does selecting another node or changing the page. The timeline under the canvas shows the layers (top first) × frames: a dot is a cel, a ring with a line is a cel that repeats another frame, and the current frame is highlighted. Click a cell (or move with the arrows) to pick the layer and frame; the eye and the lock hide and lock a layer (one `update` each, as in the layers panel). Tags show as bands over their frames with their direction (→ ← ↔). The playback bar steps frames (`,` and `.`), plays and pauses (Enter, also on a cell), toggles the onion skin, edits the duration of the current frame (`D`, ms, one `update` of the sprite's `frames`) and turns looping on or off. Playback follows each frame's duration and, when the current frame is inside a tag, plays that tag in its direction (forward, reverse, ping-pong); without a tag it plays every frame. It is editor state only: nothing is written while it plays.
+Double-click a sprite (or select it and press `Enter`) to enter pixel editing mode. Press `Esc`, click **Done**, select another node, or switch pages to exit.
+
+### Pixel tools and painting
+
+While editing a sprite, the toolbar switches to pixel tools:
+
+| Tool | Shortcut | Notes |
+| --- | --- | --- |
+| Pencil | `B` | Hold `Alt` for temporary eyedropper |
+| Eraser | `E` | Erases pixels |
+| Paint bucket | `G` | Flood fill |
+| Eyedropper | `I` | Samples color |
+| Line | `L` | Hold `Shift` to snap to 45° |
+| Rectangle | `U` | Hold `Shift` for a square |
+
+Left-click paints with the primary color, right-click paints with the secondary color, and `X` swaps them. The bar above the canvas shows the sprite name, brush size, pixel grid toggle, and onion skin toggle. The right panel displays the palette, where left-click sets the primary color and right-click sets the secondary color.
+
+Strokes preview live as you draw and commit to the document as a single `paint` op on release, so one `Ctrl+Z` undoes the entire stroke. Painting targets the topmost visible, unlocked layer, or whichever layer you pick in the Layers panel. Attempting to paint on a locked layer does nothing and triggers a warning toast.
+
+### Linked cels and palette editing
+
+If you try to paint on a frame whose cel is linked to another frame, Paprika prompts before changing anything. **Separate and paint** gives the frame its own pixel copy and paints the clicked pixel in a single `paint` op with `unlink: true` (one undo step); **Cancel** leaves both frames linked.
+
+Below the palette swatches, the color input edits the primary palette entry (`#rrggbb` or `#rrggbbaa`; an entry pointing to a `$token` turns into a plain color) and repaints every pixel using that index across every frame. Click **+** to add a new entry initialized to the primary color and select it. Each palette edit sends one `update` to the sprite's `palette`, taking about 16 ms and 1.3 KB over WebSocket on a 256×256 sprite with 8 layers × 24 frames because the layer pixel data stays untouched.
+
+### Timeline and playback
+
+The timeline below the canvas displays layers (top first) across frames. A solid dot marks a normal cel, a ring with a line marks a linked cel repeating another frame, and the current frame is highlighted. Click a cell or move with the arrow keys to pick a layer and frame; use the eye and lock icons to hide or lock layers (one `update` each, matching the Layers panel). Tags appear as bands across their frame ranges with direction arrows (`→`, `←`, `↔`).
+
+The playback bar lets you step frames (`,` and `.`), play or pause (`Enter`, including from a timeline cell), toggle onion skin, edit the current frame's duration (`D`, in milliseconds, committing one `update` of the sprite's `frames`), and toggle looping. Playback respects each frame's duration. If the current frame sits inside a tag, playback loops or plays that tag in its direction (forward, reverse, or ping-pong); outside a tag, it plays every frame. Playback is purely local editor state and writes nothing to the document.
 
 ## Renderer: DOM, WASM CPU or WASM GPU
 
-The menu at the right of the zoom pill switches how shapes are drawn ([ADR 0002](adr/0002-canvas-renderer-rust-wasm.md)):
+The menu to the right of the zoom pill chooses how the canvas draws shapes ([ADR 0002](adr/0002-canvas-renderer-rust-wasm.md)):
 
-- **DOM** (default): every node is an HTML element styled by `nodeStyle`, the same engine as the screenshot and the export.
-- **WASM · CPU** (`cpu`): frames, rectangles, ellipses, paths and plain Inter text are drawn by `crates/render` (Rust, [vello](https://github.com/linebender/vello), `vello_cpu`) on a `<canvas>` under the DOM. It works in any browser. Images, other text, selection and hit testing stay in the DOM. The core lays the text out (the same Inter advances, kerning and line breaks as `get_bounds`, [ADR 0012](adr/0012-server-render-without-chromium.md)) and the renderer draws the glyph outlines of the Inter files the server serves at `/fonts/`; if they cannot be loaded, text stays on the DOM. The DOM element keeps its box with a transparent color, so selection and editing work as before, and the text being edited is drawn by the DOM.
-- **WASM · GPU** (`gpu`): the same renderer on **WebGPU**. The item is disabled ("no WebGPU") when the browser has no `navigator.gpu`. If the browser has it but cannot start the renderer (no adapter, device lost), the canvas shows a warning and goes back to WASM · CPU, which is also the mode saved from then on.
+- **DOM** (default): renders every node as an HTML element styled by `nodeStyle`, using the same engine as screenshots and exports.
+- **WASM · CPU** (`cpu`): renders frames, rectangles, ellipses, paths, and plain Inter text with `crates/render` (Rust, [vello](https://github.com/linebender/vello), `vello_cpu`) onto a `<canvas>` beneath the DOM. It works in any browser while keeping images, other text, selection, and hit testing in the DOM. Core handles text layout (using the same Inter advances, kerning, and line breaks as `get_bounds`, [ADR 0012](adr/0012-server-render-without-chromium.md)), and the renderer draws glyph outlines from the Inter files served at `/fonts/` (falling back to DOM text if they fail to load). The DOM text element keeps its box with transparent text so selection and editing still work, and actively edited text is painted by the DOM.
+- **WASM · GPU** (`gpu`): runs the same renderer on WebGPU. The option is disabled (`"no WebGPU"`) when the browser lacks `navigator.gpu`. If the browser exposes WebGPU but startup fails (no adapter or lost device), the canvas shows a warning and switches back to WASM · CPU, saving that fallback mode.
 
-A selected node with a structured `gradient` shows handles for the angle, the center, the radius and each stop, while the node is not rotated. The same object is what `nodeStyle` paints, so the canvas, the screenshot and the export stay identical.
+### Persistence and URL overrides
 
-The choice is saved in the browser (`localStorage`, key `paprika.renderer`; an old `wasm` saved there is still read, as described below); `?renderer=dom`, `?renderer=cpu` or `?renderer=gpu` in the URL overrides it. `?renderer=wasm` is the value the app used when there was a single WASM mode: it means `gpu` where the browser has WebGPU and `cpu` where it does not, and with `?capture=` (the server's screenshot) it is always `cpu`, so a capture never depends on the machine's GPU. `render_screenshot` renders with the DOM by default; `renderer: "wasm"` opens the page with `?renderer=wasm&capture=<id>`. Nodes the WASM layer cannot draw exactly keep their DOM paint: a filter or backdrop filter other than blur, a backdrop filter on an ellipse or path, any filter or backdrop filter on WebGPU, a shadow, outline or gradient on a path, a color the core cannot resolve (`hsl()`, named colors it does not know), text outside Inter or with runs or a link, and images that are not PNG, JPEG, WebP or AVIF embedded as data URLs (remote URLs, GIF, SVG); `WASM_FALLBACK_RULES` in `packages/core/src/displayList.ts` is the full list. An image the layer draws stays on the DOM until the browser has decoded its picture, then only its box stays there (for selection and hit testing). Known difference: DOM text and DOM images sit above WASM-drawn shapes, even when a shape comes later in the layer order; what WASM draws follows the layer order. Screenshots and exports are unchanged (HTML).
+Your renderer choice is stored in `localStorage` under `paprika.renderer`. You can override it per URL with `?renderer=dom`, `?renderer=cpu`, or `?renderer=gpu`.
 
-A node stays on the DOM when any of these rules holds (`WASM_FALLBACK_RULES` in `packages/core/src/displayList.ts`, one case each in `packages/core/test/wasmPaintable.test.ts`):
+The legacy value `wasm` (whether saved in `localStorage` or passed as `?renderer=wasm`) resolves to `gpu` when the browser supports WebGPU and `cpu` otherwise. When `?capture=` is present for server screenshots, `wasm` always resolves to `cpu` so captures never depend on host GPU hardware. `render_screenshot` defaults to DOM; passing `renderer: "wasm"` opens the page with `?renderer=wasm&capture=<id>`.
+
+### Fallback to DOM
+
+Any node that the WASM layer cannot paint identically stays painted by the DOM. This includes filters or backdrop filters other than blur, backdrop filters on ellipses or paths, any filter or backdrop filter on WebGPU, shadows/outlines/gradients on paths, colors core cannot resolve (`hsl()` or unknown named colors), text outside Inter or with runs or links, and images other than PNG, JPEG, WebP, or AVIF embedded as data URLs (remote URLs, GIF, and SVG stay in DOM).
+
+An image painted by the WASM layer stays visible in the DOM until the browser decodes it, after which only its DOM box remains for selection and hit testing. One known stacking difference remains: DOM-painted text and images sit above WASM-drawn shapes even if a shape comes later in layer order, whereas shapes painted by WASM follow layer order among themselves. Screenshots and HTML exports are unaffected.
+
+The full list of fallback checks is defined in `WASM_FALLBACK_RULES` in `packages/core/src/displayList.ts`, with one test per rule in `packages/core/test/wasmPaintable.test.ts`:
 
 | Rule | Why |
 | --- | --- |
-| Not a frame, rectangle, ellipse, path, image, sprite or text | Groups, connectors and `shape` nodes are DOM |
-| Text in a family other than Inter (or the default, `sans-serif`, `system-ui`), with rich runs, with a link, or in a color that is not a classic solid | The renderer has the three embedded Inter weights, one style per node, and no underline |
-| Uneven corner radii, or under a frame with them | The renderer takes one radius |
-| Under a rotated ancestor | The display list rotates a box about its own centre only |
-| Gradient, or a fill / stroke / shadow color that is not a classic solid | Gradients, `oklch()`, `color-mix()`, Display P3 |
-| Outline, filter or backdrop filter | CSS only |
-| More than one shadow, an inner shadow, or any shadow on a path | One outer shadow on a frame, rectangle or ellipse is drawn by WASM |
+| Not a frame, rectangle, ellipse, path, image, sprite, or text | Groups, connectors, and `shape` nodes stay on DOM |
+| Text outside Inter (or the default, `sans-serif`, `system-ui`), with rich runs, with a link, or with a non-classic solid color | The renderer embeds three Inter weights, one style per node, and no underline |
+| Uneven corner radii, or inside a frame with uneven corner radii | The renderer accepts a single radius |
+| Inside a rotated ancestor | The display list rotates each box only around its own center |
+| Gradient, or a fill/stroke/shadow color that is not a classic solid | Gradients, `oklch()`, `color-mix()`, Display P3 |
+| Outline, filter, or backdrop filter | CSS only |
+| More than one shadow, an inner shadow, or any shadow on a path | WASM draws one outer shadow on frames, rectangles, and ellipses |
 | Dashed or dotted stroke | CSS only |
-| Stroke position other than inside (center for paths) | WASM strokes inside, and paths on the centre line |
+| Stroke position other than inside (or center for paths) | WASM strokes shapes inside and paths along the center line |
 
-Positions come from the DOM layout, not from the document: `measureBoxes` reads each node's exact fractional box (`getBoundingClientRect` relative to the world, divided by the zoom, in 1/64 px units like the layout engine), so ancestor borders and fractional auto-layout sizes are included; rotated nodes use their centre and own size, and their descendants chain through the offsets. `wasm.e2e` asserts that every box is within 0.1 px of the DOM layout on a fixture with nested inside strokes, fractional padding and gaps, rotation and a clipped frame, and compares it pixel by pixel with the DOM.
+### Layout measurement and path strokes
 
-Stroke widths on paths are in viewBox units in every renderer (DOM, WASM, screenshot and export): when a path's box differs from its `viewBox`, the stroke scales with the geometry, so `stroke.width: 10` on a 20×20 box over a `0 0 100 100` viewBox is 2 px. The WASM renderer multiplies the width by the same `min(w/vw, h/vh)` it applies to the points, and the paint-order overlap check uses the scaled width. `wasm.e2e` covers box ≠ viewBox (small, large and thin strokes) pixel by pixel against the DOM; it runs in CI on any change to `crates/render`, `packages/core`, `apps/web` or `packages/e2e`.
+The WASM renderer gets node positions from the DOM layout instead of reading raw document coordinates. `measureBoxes` reads each node's exact fractional `getBoundingClientRect` relative to the world, divided by zoom, in 1/64 px units matching the layout engine. Ancestor borders and fractional auto-layout sizes are included automatically; rotated nodes use their center and own size, with descendants chaining through offsets. `wasm.e2e` verifies every box is within 0.1 px of DOM layout on a fixture combining nested inside strokes, fractional padding and gaps, rotation, and a clipped frame, then compares pixels against the DOM.
 
-**GPU parity on real hardware.** CI has no GPU, so `wasm.e2e` only covers vello_cpu, and the CI job "WebGPU in the browser" runs `pnpm test:gpu` with `PAPRIKA_GPU_HEADLESS=1`: headless Playwright Chromium with `--use-webgpu-adapter=swiftshader --enable-features=Vulkan --use-angle=vulkan`, where `?renderer=gpu` accepts the software adapter (auto mode still rejects it). Without those flags headless Chromium resolves `device.lost` ("destroyed") as soon as a WebGPU canvas is configured, while it keeps drawing, and the layer falls back to vello_cpu; on a machine without a GPU driver (a GitHub runner) the Vulkan loader also needs `VK_ICD_FILENAMES` pointing at the `vk_swiftshader_icd.json` shipped next to Chromium, which the suite sets. Before the scenes, a plain WebGPU page checks that the browser keeps a device, so an environment problem is not reported as a renderer divergence. SwiftShader proves the WebGPU path, not a vendor driver. `pnpm test:gpu` (`packages/e2e/test/gpu`) is the manual check for a machine with a GPU and a display: it opens a headed Chrome (`/usr/bin/google-chrome` or `PAPRIKA_CHROMIUM`), captures every scene in DOM, WASM · CPU and WASM · GPU, in the light and dark themes at the fit zoom and three steps in, and fails when the layer is not on WebGPU or the GPU differs from vello_cpu (pixels outside the colour range of their 3×3 neighbourhood in the CPU capture, or more DOM divergence than vello_cpu has). Scenes: ten synthetic boards (`scenes.ts`: shapes, strokes, corners, shadows, gradients, opacity, rotation, text, images, connectors), every fixture of `packages/e2e/fixtures`, and any `.paprika.json` in `PAPRIKA_GPU_EXTRA` (exported workspaces, not committed). It writes the PNGs, the diffs and `report.json` to `PAPRIKA_GPU_REPORT`. Run it before a release; the run of 2026-11-28 is in [docs/en-US/research/gpu-parity-2026-11-28](research/gpu-parity-2026-11-28/README.md). vello's GPU output has straight alpha, and the canvas is configured premultiplied: the copy to the surface premultiplies (`crates/render/src/present.rs`), or the antialiased edges over the empty canvas come out brighter than the shape.
+Path stroke widths are measured in `viewBox` units across every renderer (DOM, WASM, screenshots, and exports). When a path's box differs from its `viewBox`, stroke width scales with the geometry: `stroke.width: 10` on a 20×20 box over a `0 0 100 100` `viewBox` renders at 2 px. WASM multiplies stroke width by the same `min(w/vw, h/vh)` factor applied to path points, and the paint-order overlap check uses the scaled width. `wasm.e2e` tests box ≠ `viewBox` (small, large, and thin strokes) pixel by pixel against the DOM and runs in CI on changes to `crates/render`, `packages/core`, `apps/web`, or `packages/e2e`.
 
-The WASM renderer is built by `pnpm build` when Rust is installed (`rustup target add wasm32-unknown-unknown` and `cargo install wasm-bindgen-cli --version 0.2.130`); without it the build prints a warning and the button stays disabled. `PAPRIKA_REQUIRE_WASM=1` turns that warning into an error.
+### GPU parity on real hardware
 
-`shadow` is one object or a list of up to 8 `{x, y, blur, spread, color, inner?}`. `inner` paints `inset` on the box. A path or shape keeps outer shadows as `drop-shadow()` and paints an inner shadow as an inset box, because CSS `drop-shadow` has no inset; there the SVG export warns and skips the inner layer and the spread. On frames, rectangles, ellipses and images the SVG and image exports draw every shadow, inner ones and spread included. `outline` is `{color, width, style?, offset?}`. When the stroke already uses the CSS outline (center or outside), the outline field is a solid ring on `box-shadow` so both stay visible. `filter` and `backdropFilter` are `{blur?, saturate?, grayscale?, brightness?, sepia?, invert?, hueRotate?}`; an empty object is refused. The inspector section Efeitos edits all four.
+Because CI runners have no physical GPU, `wasm.e2e` covers `vello_cpu`, while the `"WebGPU in the browser"` CI job runs `pnpm test:gpu` with `PAPRIKA_GPU_HEADLESS=1`. That mode launches headless Playwright Chromium with `--use-webgpu-adapter=swiftshader --enable-features=Vulkan --use-angle=vulkan`, where `?renderer=gpu` accepts the software adapter (automatic mode still rejects it).
+
+Without those flags, headless Chromium fires `device.lost` (`"destroyed"`) as soon as a WebGPU canvas is configured even though it keeps drawing, causing the canvas to fall back to `vello_cpu`. On runners without a GPU driver, the Vulkan loader also needs `VK_ICD_FILENAMES` pointing at the `vk_swiftshader_icd.json` bundled beside Chromium, which the suite sets automatically. Before capturing scenes, a plain WebGPU check page verifies that the browser keeps a valid device so environment failures do not look like renderer diffs. SwiftShader validates the WebGPU pipeline, though it does not test vendor drivers.
+
+For hardware verification before a release, run `pnpm test:gpu` (`packages/e2e/test/gpu`) on a machine with a GPU and a display:
+
+- Opens headed Chrome (`/usr/bin/google-chrome` or `PAPRIKA_CHROMIUM`).
+- Captures every scene in DOM, WASM · CPU, and WASM · GPU, in both light and dark themes, at fit zoom and three zoom steps in.
+- Fails if WebGPU is not active, if GPU pixels fall outside the color range of their 3×3 neighborhood in the CPU capture, or if GPU diverges more from DOM than `vello_cpu` does.
+- Runs 10 synthetic boards (`scenes.ts`: shapes, strokes, corners, shadows, gradients, opacity, rotation, text, images, connectors), every fixture in `packages/e2e/fixtures`, and any `.paprika.json` files listed in `PAPRIKA_GPU_EXTRA` (exported workspaces kept outside git).
+- Writes PNGs, diff images, and `report.json` to `PAPRIKA_GPU_REPORT`.
+
+Results from the 2026-11-28 run are in [docs/en-US/research/gpu-parity-2026-11-28](research/gpu-parity-2026-11-28/README.md). Because vello's GPU output uses straight alpha while the canvas surface expects premultiplied alpha, `crates/render/src/present.rs` premultiplies pixels during presentation so antialiased edges over empty canvas do not appear brighter than the shape.
+
+### Building the WASM renderer
+
+`pnpm build` compiles the WASM renderer automatically when Rust is installed (`rustup target add wasm32-unknown-unknown` and `cargo install wasm-bindgen-cli --version 0.2.130`). Without Rust, the build logs a warning and leaves the WASM toggle disabled. Set `PAPRIKA_REQUIRE_WASM=1` to fail the build instead of warning.
+
+### Shadows, outlines, and filters
+
+The inspector's **Efeitos** section edits four visual effect fields:
+
+- `shadow`: a single object or a list of up to 8 `{x, y, blur, spread, color, inner?}` entries. Setting `inner` paints an `inset` shadow on the box. Paths and shapes paint outer shadows with CSS `drop-shadow()` and inner shadows as an inset box because CSS `drop-shadow` has no inset mode; on those nodes, SVG export warns and omits inner shadows and spread. On frames, rectangles, ellipses, and images, both SVG and raster exports render every shadow including inner shadows and spread.
+- `outline`: `{color, width, style?, offset?}`. When a center or outside stroke already occupies CSS `outline`, the `outline` field renders as a solid ring on `box-shadow` so both stay visible.
+- `filter` and `backdropFilter`: `{blur?, saturate?, grayscale?, brightness?, sepia?, invert?, hueRotate?}`. Empty objects are rejected.
