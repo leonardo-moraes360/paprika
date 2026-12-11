@@ -114,9 +114,10 @@ pub async fn read_frame_max<T: DeserializeOwned>(
     if n > max {
         bail!("frame too large: {n} bytes (max {max})");
     }
-    // Read incrementally in bounded chunks so a 4-byte header cannot pre-allocate max bytes.
+    // Read incrementally in bounded heap chunks so a 4-byte header cannot pre-allocate max bytes
+    // and the async Future state machine stays small on the stack.
     let mut body = Vec::with_capacity(n.min(READ_CHUNK));
-    let mut chunk = [0u8; READ_CHUNK];
+    let mut chunk = vec![0u8; n.min(READ_CHUNK)];
     while body.len() < n {
         let want = (n - body.len()).min(chunk.len());
         match recv.read(&mut chunk[..want]).await? {
