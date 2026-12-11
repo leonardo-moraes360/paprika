@@ -1,7 +1,7 @@
 use crate::scene::{Item, Kind, Scene};
 use crate::text::Fonts;
 use vello_cpu::{
-    Pixmap, RenderContext, Resources,
+    Pixmap, RenderContext, ResetOptions, Resources,
     color::{AlphaColor, Srgb},
     kurbo::{Affine as CAffine, Shape, Stroke},
 };
@@ -30,7 +30,10 @@ impl CpuRenderer {
     }
 
     pub fn resize(&mut self, width: u16, height: u16) {
-        self.ctx.reset_and_resize(width, height);
+        self.ctx.reset_with(ResetOptions {
+            size: Some((width, height)),
+            ..Default::default()
+        });
         self.pixmap = Pixmap::new(width, height);
     }
 
