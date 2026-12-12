@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"runtime"
@@ -44,11 +45,14 @@ func LoadOrCreateKey(path string) (key ed25519.PrivateKey, created bool, err err
 	if err != nil {
 		return nil, false, err
 	}
+	defer clear(der)
+	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+	defer clear(pemBytes)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, false, err
 	}
-	_, werr := f.Write(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	_, werr := f.Write(pemBytes)
 	if err := errors.Join(werr, f.Close()); err != nil {
 		_ = os.Remove(path)
 		return nil, false, err
@@ -58,17 +62,26 @@ func LoadOrCreateKey(path string) (key ed25519.PrivateKey, created bool, err err
 
 // LoadKey reads the ed25519 publisher key at path, refusing a file other users can read.
 func LoadKey(path string) (ed25519.PrivateKey, error) {
-	info, err := os.Stat(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file", path)
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 		return nil, ErrKeyMode
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := io.ReadAll(io.LimitReader(f, 64*1024))
 	if err != nil {
 		return nil, err
 	}
+	defer clear(raw)
 	key, err := ParseKey(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
@@ -82,6 +95,7 @@ func ParseKey(raw []byte) (ed25519.PrivateKey, error) {
 	if block == nil || block.Type != "PRIVATE KEY" {
 		return nil, errors.New("not a PEM private key")
 	}
+	defer clear(block.Bytes)
 	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	if err != nil {
 		return nil, err
@@ -99,6 +113,7 @@ func EncodeKey(key ed25519.PrivateKey) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer clear(der)
 	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), nil
 }
 
@@ -188,6 +203,7 @@ func EnsureVaultKey(v KeyVault, legacy string) (VaultResult, error) {
 	var res VaultResult
 	if raw := v.Key(VaultKey); len(raw) > 0 {
 		key, err := ParseKey(raw)
+		clear(raw)
 		if err != nil {
 			return res, fmt.Errorf("publisher key in the keystore: %w", err)
 		}
@@ -195,6 +211,11 @@ func EnsureVaultKey(v KeyVault, legacy string) (VaultResult, error) {
 		return res, nil
 	}
 	set := map[string][]byte{}
+	defer func() {
+		for _, b := range set {
+			clear(b)
+		}
+	}()
 	key, err := LoadKey(legacy)
 	switch {
 	case err == nil:
@@ -231,7 +252,9 @@ func EnsureVaultKey(v KeyVault, legacy string) (VaultResult, error) {
 // atomically to <keyPath>.rotations (mode 0600). Neither <keyPath> nor <keyPath>.prev is written to disk.
 func RotateVaultKey(v KeyVault, keyPath string) (old, next ed25519.PrivateKey, err error) {
 	if raw := v.Key(VaultKey); len(raw) > 0 {
-		if old, err = ParseKey(raw); err != nil {
+		old, err = ParseKey(raw)
+		clear(raw)
+		if err != nil {
 			return nil, nil, fmt.Errorf("publisher key in the keystore: %w", err)
 		}
 	} else {
@@ -254,10 +277,12 @@ func RotateVaultKey(v KeyVault, keyPath string) (old, next ed25519.PrivateKey, e
 	if err != nil {
 		return nil, nil, err
 	}
+	defer clear(nextPEM)
 	prevPEM, err := EncodeKey(old)
 	if err != nil {
 		return nil, nil, err
 	}
+	defer clear(prevPEM)
 	rs = append(rs, Rotate(old, next.Public().(ed25519.PublicKey)))
 	chain, err := json.MarshalIndent(rs, "", "  ")
 	if err != nil {
@@ -269,6 +294,7 @@ func RotateVaultKey(v KeyVault, keyPath string) (old, next ed25519.PrivateKey, e
 		return nil, nil, err
 	}
 	priorPrev := v.Key(VaultPrevKey)
+	defer clear(priorPrev)
 	if err := v.SetKeys(map[string][]byte{VaultKey: nextPEM, VaultPrevKey: prevPEM}); err != nil {
 		_ = os.Remove(tmp)
 		return nil, nil, err

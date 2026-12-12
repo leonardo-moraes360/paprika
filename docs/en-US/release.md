@@ -56,7 +56,9 @@ Create the GitHub release from that tag, using the version's section of `CHANGEL
 
 ### Docker images
 
-Pushing the tag starts [`release-image.yml`](../../.github/workflows/release-image.yml), which builds the image from the tag, smoke-tests it, and publishes it to GHCR and Docker Hub, signed and with an SBOM ([published images](docker.md#published-images)). Check that the run is green and that every tag listed in its summary is published before announcing the release.
+Pushing the tag starts [`release-image.yml`](../../.github/workflows/release-image.yml), which builds the image from the tag, smoke-tests it, scans it with Trivy, and publishes it to GHCR and Docker Hub, signed and with an SBOM ([published images](docker.md#published-images)). Check that the run is green and that every tag listed in its summary is published before announcing the release.
+
+If the GitHub release for the tag already exists when the workflow finishes, it attaches `sbom*.spdx.json`, `digests.txt`, and `SHA256SUMS` to the release automatically; otherwise download them from the `paprika-<version>-image` workflow artifact and attach them when creating the release.
 
 To publish a tag cut before the workflow existed (v0.1.0), run it manually in GitHub via **Actions → Release image → Run workflow**, enter the tag, and leave **dry run** off.
 
@@ -70,9 +72,19 @@ It produces versioned packages for three platforms:
 - macOS: `.dmg` for Apple Silicon and `.dmg` for Intel
 - Windows: NSIS installer (`-setup.exe`, x64)
 
-Each package runs a smoke test on its own OS (Linux runs under Xvfb): a fresh install waits for the first setup, the bundled server reports the release version, and killing the app leaves no server behind. Each platform job keeps its package and `SHA256SUMS` as a workflow artifact.
+Each package runs a smoke test on its own OS (Linux runs under Xvfb): a fresh install waits for the first setup, the bundled server reports the release version, and killing the app leaves no server behind. On a tag push, the `finalize` job builds a unified `SHA256SUMS` + SPDX SBOM (`desktop-sbom.spdx.json`), signs `SHA256SUMS` keyless with Sigstore (`SHA256SUMS.bundle`), and creates a GitHub build provenance attestation.
 
-The workflow does not publish anything on its own. Download the artifacts from the tag's run and attach the files to the GitHub release. Between releases, you can package locally with `pnpm desktop:package` (requires Go, Rust, and the WebKitGTK headers; see `apps/desktop/README.md`).
+The workflow does not publish anything on its own. Download the finalized artifacts from the tag's run and attach the packages, `SHA256SUMS`, `SHA256SUMS.bundle`, and `desktop-sbom.spdx.json` to the GitHub release. Users can verify downloaded packages before opening them:
+
+```bash
+cosign verify-blob SHA256SUMS --bundle SHA256SUMS.bundle \
+  --certificate-identity-regexp '^https://github\.com/paprikaoss/paprika/\.github/workflows/release-desktop\.yml@refs/tags/v.+$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum -c --ignore-missing SHA256SUMS
+gh attestation verify <package-file> --repo paprikaoss/paprika
+```
+
+Between releases, you can package locally with `pnpm desktop:package` (requires Go, Rust, and the WebKitGTK headers; see `apps/desktop/README.md`).
 
 macOS and Windows builds are not signed yet (PAP-A-141). Mention this in the release notes so users know what to expect on first open:
 

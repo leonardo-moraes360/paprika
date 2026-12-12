@@ -258,7 +258,7 @@ func (w *WebFonts) store(kind, key string, b []byte) {
 	}
 	p := w.cachePath(kind, key)
 	dir := filepath.Dir(p)
-	if os.MkdirAll(dir, 0o755) != nil {
+	if os.MkdirAll(dir, 0o750) != nil {
 		return
 	}
 	f, err := os.CreateTemp(dir, ".wf-*.tmp")

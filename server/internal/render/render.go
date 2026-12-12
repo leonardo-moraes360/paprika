@@ -177,7 +177,7 @@ func (c *Client) start(ctx context.Context) (*process, error) {
 		return nil, err
 	}
 	sock := filepath.Join(dir, "render.sock")
-	cmd := exec.Command(bin, "--socket", sock)
+	cmd := exec.CommandContext(context.Background(), bin, "--socket", sock)
 	cmd.Stderr = c.Stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

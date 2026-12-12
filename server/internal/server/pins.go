@@ -506,20 +506,31 @@ func (s *Store) attachReplies(pins []Pin) {
 		return
 	}
 	by := map[string][]PinReply{}
-	for _, p := range pins {
-		rows, err := s.db.Query(`SELECT id, author, text, created_at FROM pin_replies WHERE pin_id = ? ORDER BY created_at, id`, p.ID)
+	loadPinReplies := func(pinID string) ([]PinReply, bool) {
+		rows, err := s.db.Query(`SELECT id, author, text, created_at FROM pin_replies WHERE pin_id = ? ORDER BY created_at, id`, pinID)
 		if err != nil {
-			return
+			return nil, false
 		}
+		defer rows.Close()
+		var list []PinReply
 		for rows.Next() {
 			var r PinReply
 			if err := rows.Scan(&r.ID, &r.Author, &r.Text, &r.CreatedAt); err != nil {
-				rows.Close()
-				return
+				return nil, false
 			}
-			by[p.ID] = append(by[p.ID], r)
+			list = append(list, r)
 		}
-		rows.Close()
+		if rows.Err() != nil {
+			return nil, false
+		}
+		return list, true
+	}
+	for _, p := range pins {
+		list, ok := loadPinReplies(p.ID)
+		if !ok {
+			return
+		}
+		by[p.ID] = list
 	}
 	for i := range pins {
 		rs := by[pins[i].ID]

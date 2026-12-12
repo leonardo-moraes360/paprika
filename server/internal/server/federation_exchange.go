@@ -337,7 +337,7 @@ func (f *Federation) Receive(ctx context.Context, a ap.Activity) error {
 		}
 		ra, err := ap.ParseActor(obj, a.Actor)
 		if err != nil {
-			return fmt.Errorf("%w: %v", ap.ErrRejected, err)
+			return fmt.Errorf("%w: %w", ap.ErrRejected, err)
 		}
 		return f.cacheActor(ctx, db, ra)
 	case "Delete":
@@ -432,7 +432,7 @@ func (f *Federation) importVersion(ctx context.Context, db *sql.DB, actor string
 	res, err := ImportLibraryPackage(db, raw, ImportOptions{Source: sourcePrefix + actor})
 	if err != nil {
 		_, _ = db.ExecContext(ctx, `UPDATE federation_following SET last_error = ? WHERE actor = ?`, err.Error(), actor)
-		return fmt.Errorf("%w: %v", ap.ErrRejected, err)
+		return fmt.Errorf("%w: %w", ap.ErrRejected, err)
 	}
 	m := res.Package.Manifest
 	_, err = db.ExecContext(ctx, `UPDATE federation_following SET library_id = ?, last_version = MAX(last_version, ?), last_error = '' WHERE actor = ?`,
@@ -525,23 +525,24 @@ func (f *Federation) announce(ctx context.Context, db *sql.DB) error {
 		announced, latest   int64
 		withdrawn           bool
 	}
-	rows, err := db.QueryContext(ctx, `SELECT library_id, handle, announced_version, announced_profile, withdrawn_at IS NOT NULL,
-		(SELECT COALESCE(MAX(version), 0) FROM library_versions v WHERE v.library_id = federated_libraries.library_id)
-		FROM federated_libraries WHERE announced_version >= 0`)
-	if err != nil {
-		return err
-	}
 	var todo []pending
-	for rows.Next() {
-		var p pending
-		if err := rows.Scan(&p.id, &p.handle, &p.announced, &p.profile, &p.withdrawn, &p.latest); err != nil {
-			rows.Close()
+	if err := func() error {
+		rows, err := db.QueryContext(ctx, `SELECT library_id, handle, announced_version, announced_profile, withdrawn_at IS NOT NULL,
+			(SELECT COALESCE(MAX(version), 0) FROM library_versions v WHERE v.library_id = federated_libraries.library_id)
+			FROM federated_libraries WHERE announced_version >= 0`)
+		if err != nil {
 			return err
 		}
-		todo = append(todo, p)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var p pending
+			if err := rows.Scan(&p.id, &p.handle, &p.announced, &p.profile, &p.withdrawn, &p.latest); err != nil {
+				return err
+			}
+			todo = append(todo, p)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 	for _, p := range todo {
@@ -615,22 +616,23 @@ func randomID() string {
 // sendFollows sends the Follow of a library followed from here, and the Undo of one no longer followed. Without a
 // public address nothing is sent: the library is read from its outbox instead.
 func (f *Federation) sendFollows(ctx context.Context, db *sql.DB) error {
-	rows, err := db.QueryContext(ctx, `SELECT actor, inbox, state, follow_id FROM federation_following WHERE state IN (?, ?)`, followNew, followUndo)
-	if err != nil {
-		return err
-	}
 	type row struct{ actor, inbox, state, followID string }
 	var todo []row
-	for rows.Next() {
-		var r row
-		if err := rows.Scan(&r.actor, &r.inbox, &r.state, &r.followID); err != nil {
-			rows.Close()
+	if err := func() error {
+		rows, err := db.QueryContext(ctx, `SELECT actor, inbox, state, follow_id FROM federation_following WHERE state IN (?, ?)`, followNew, followUndo)
+		if err != nil {
 			return err
 		}
-		todo = append(todo, r)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var r row
+			if err := rows.Scan(&r.actor, &r.inbox, &r.state, &r.followID); err != nil {
+				return err
+			}
+			todo = append(todo, r)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 	for _, r := range todo {
@@ -674,27 +676,28 @@ func (f *Federation) deliver(ctx context.Context, db *sql.DB) error {
 	if f.AP == nil {
 		return nil
 	}
-	rows, err := db.QueryContext(ctx, `SELECT d.id, d.actor, d.inbox, d.body, d.attempts, COALESCE(l.handle, '') FROM federation_deliveries d
-		LEFT JOIN federated_libraries l ON l.library_id = d.actor WHERE d.next_at <= ? ORDER BY d.id LIMIT 20`, f.now().UnixMilli())
-	if err != nil {
-		return err
-	}
 	type row struct {
 		id                         int64
 		actor, inbox, body, handle string
 		attempts                   int
 	}
 	var due []row
-	for rows.Next() {
-		var r row
-		if err := rows.Scan(&r.id, &r.actor, &r.inbox, &r.body, &r.attempts, &r.handle); err != nil {
-			rows.Close()
+	if err := func() error {
+		rows, err := db.QueryContext(ctx, `SELECT d.id, d.actor, d.inbox, d.body, d.attempts, COALESCE(l.handle, '') FROM federation_deliveries d
+			LEFT JOIN federated_libraries l ON l.library_id = d.actor WHERE d.next_at <= ? ORDER BY d.id LIMIT 20`, f.now().UnixMilli())
+		if err != nil {
 			return err
 		}
-		due = append(due, r)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var r row
+			if err := rows.Scan(&r.id, &r.actor, &r.inbox, &r.body, &r.attempts, &r.handle); err != nil {
+				return err
+			}
+			due = append(due, r)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 	for _, r := range due {
@@ -735,23 +738,24 @@ func (f *Federation) deliver(ctx context.Context, db *sql.DB) error {
 // day for the others.
 func (f *Federation) pollDue(ctx context.Context, db *sql.DB) error {
 	now := f.now()
-	rows, err := db.QueryContext(ctx, `SELECT actor FROM federation_following WHERE withdrawn_at IS NULL AND
-		((state = ? AND polled_at <= ?) OR (state IN (?, ?) AND polled_at <= ?)) ORDER BY polled_at LIMIT 5`,
-		followPolling, now.Add(-pollEvery).UnixMilli(), followPending, followAccepted, now.Add(-pollFollowed).UnixMilli())
-	if err != nil {
-		return err
-	}
 	var due []string
-	for rows.Next() {
-		var a string
-		if err := rows.Scan(&a); err != nil {
-			rows.Close()
+	if err := func() error {
+		rows, err := db.QueryContext(ctx, `SELECT actor FROM federation_following WHERE withdrawn_at IS NULL AND
+			((state = ? AND polled_at <= ?) OR (state IN (?, ?) AND polled_at <= ?)) ORDER BY polled_at LIMIT 5`,
+			followPolling, now.Add(-pollEvery).UnixMilli(), followPending, followAccepted, now.Add(-pollFollowed).UnixMilli())
+		if err != nil {
 			return err
 		}
-		due = append(due, a)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var a string
+			if err := rows.Scan(&a); err != nil {
+				return err
+			}
+			due = append(due, a)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return err
 	}
 	for _, a := range due {
@@ -982,21 +986,22 @@ func Block(db *sql.DB, kind, value string) error {
 }
 
 func blockedActors(ctx context.Context, db *sql.DB, query string) ([]string, error) {
-	rows, err := db.QueryContext(ctx, query)
-	if err != nil {
-		return nil, err
-	}
 	var actors []string
-	for rows.Next() {
-		var a string
-		if err := rows.Scan(&a); err != nil {
-			rows.Close()
-			return nil, err
+	if err := func() error {
+		rows, err := db.QueryContext(ctx, query)
+		if err != nil {
+			return err
 		}
-		actors = append(actors, a)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var a string
+			if err := rows.Scan(&a); err != nil {
+				return err
+			}
+			actors = append(actors, a)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return nil, err
 	}
 	var out []string

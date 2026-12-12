@@ -228,12 +228,6 @@ For offline rendering, put TTF or OTF files in `/data/fonts/local` or in the fol
 - Color filters (`saturate`, `grayscale`, `brightness`, `sepia`, `invert`, and `hue-rotate` in `filter` or `backdropFilter`) render without their color effect; blur is kept.
 - Backdrop filters on an ellipse or a path, along with remote, GIF, and SVG images, are not drawn.
 
-### When Chromium is needed
-
-`render_screenshot` with `renderer: "wasm"` also uses `paprika-render`. Capturing the real canvas in a browser and running `import_html` with `computed: true` require Chromium, which the image does not include and cannot run without libc.
-
-When running Paprika from source with Chromium installed (`PAPRIKA_CHROMIUM`), both work. A screenshot containing nodes the sidecar cannot draw falls back to Chrome automatically, and `PAPRIKA_PAINTER=chromium` sends every screenshot to Chrome.
-
 ## Targets
 
 There is one image, based on distroless `static-debian13:nonroot`. `runtime` is the default target, and `--target slim` still builds it for scripts that pass that name. Its current size appears in the "Image sizes" step of the CI `docker` job (the old image with Chrome was 354 MB / 162 MB).

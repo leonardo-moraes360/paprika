@@ -240,7 +240,7 @@ func installError(err error) error {
 	var key *KeyChangedError
 	switch {
 	case errors.As(err, &key):
-		return fmt.Errorf("%v. Agents cannot accept a new key: a person checks it and runs `paprika lib import --accept-new-key`", err)
+		return fmt.Errorf("%w. Agents cannot accept a new key: a person checks it and runs `paprika lib import --accept-new-key`", err)
 	case errors.Is(err, libpkg.ErrNotPackage):
 		return fmt.Errorf("not a Paprika library package: %w", err)
 	}

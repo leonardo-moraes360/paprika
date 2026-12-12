@@ -50,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: read
+      contents: write
       packages: write
       # Keyless signing: cosign trades the job's OIDC token for a short-lived Sigstore certificate
       # that names this workflow and the tag. No signing key is stored anywhere.
@@ -352,3 +352,22 @@ jobs:
           name: paprika-${{ steps.tag.outputs.version }}-image
           path: release-image/
           if-no-files-found: error
+
+      - name: Attach SBOM and checksums to GitHub Release
+        if: steps.tag.outputs.push == 'true' && startsWith(steps.tag.outputs.tag, 'v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" \
+              release-image/sbom.spdx.json \
+              release-image/sbom-amd64.spdx.json \
+              release-image/sbom-arm64.spdx.json \
+              release-image/digests.txt \
+              release-image/SHA256SUMS \
+              --clobber
+            echo "Uploaded image SBOMs, digests and SHA256SUMS to GitHub Release $TAG"
+          else
+            echo "::notice::GitHub Release $TAG does not exist yet; attach the files from the workflow artifact after creating the release."
+          fi

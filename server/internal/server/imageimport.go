@@ -107,7 +107,18 @@ func readImportFile(path string, limit int64, tooBig func(int64) error) ([]byte,
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(dirs[0], path)
 	}
-	real, err := filepath.EvalSymlinks(filepath.Clean(path))
+	clean := filepath.Clean(path)
+	lexicalAllowed := false
+	for _, d := range dirs {
+		if within(d, clean) {
+			lexicalAllowed = true
+			break
+		}
+	}
+	if !lexicalAllowed {
+		return nil, "", fmt.Errorf("path %q is outside the allowed directories (%s; set %s)", path, strings.Join(dirs, ", "), ImportDirsEnv)
+	}
+	real, err := filepath.EvalSymlinks(clean)
 	if err != nil {
 		return nil, "", notFound(path, dirs)
 	}
@@ -121,7 +132,12 @@ func readImportFile(path string, limit int64, tooBig func(int64) error) ([]byte,
 	if !allowed {
 		return nil, "", fmt.Errorf("path %q is outside the allowed directories (%s; set %s)", path, strings.Join(dirs, ", "), ImportDirsEnv)
 	}
-	st, err := os.Stat(real)
+	f, err := os.Open(real) //nolint:gosec // real is resolved via EvalSymlinks and verified within(d, real)
+	if err != nil {
+		return nil, "", fmt.Errorf("cannot read %q: %w", path, err)
+	}
+	defer f.Close()
+	st, err := f.Stat()
 	if err != nil {
 		return nil, "", fmt.Errorf("cannot read %q: %w", path, err)
 	}
@@ -131,11 +147,6 @@ func readImportFile(path string, limit int64, tooBig func(int64) error) ([]byte,
 	if st.Size() > limit {
 		return nil, "", tooBig(st.Size())
 	}
-	f, err := os.Open(real)
-	if err != nil {
-		return nil, "", fmt.Errorf("cannot read %q: %w", path, err)
-	}
-	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, "", fmt.Errorf("cannot read %q: %w", path, err)

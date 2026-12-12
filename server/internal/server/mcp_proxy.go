@@ -162,7 +162,7 @@ func (p StdioProxy) post(ctx context.Context, body []byte, extra map[string]stri
 	}
 	res, err := p.client().Do(req)
 	if err != nil {
-		return nil, "", 0, fmt.Errorf("the Paprika server at %s is not answering: %v", p.URL, err)
+		return nil, "", 0, fmt.Errorf("the Paprika server at %s is not answering: %w", p.URL, err)
 	}
 	defer res.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))

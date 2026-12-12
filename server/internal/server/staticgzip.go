@@ -100,7 +100,7 @@ func sendStatic(w http.ResponseWriter, r *http.Request, file string, data []byte
 	}
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
-		w.Write(data)
+		w.Write(data) //nolint:gosec // static asset loaded from os.OpenRoot(webRoot) with strict MIME type
 	}
 }
 
@@ -134,6 +134,6 @@ func sendEmbedded(w http.ResponseWriter, r *http.Request, data []byte, ct string
 	}
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
-		w.Write(data)
+		w.Write(data) //nolint:gosec // static asset loaded from os.OpenRoot(webRoot) with strict MIME type
 	}
 }

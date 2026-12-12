@@ -503,7 +503,7 @@ func mcpProxyURL(o mcpOptions) (string, error) {
 	}
 	dbPath, _ := filepath.Abs(o.DB)
 	if _, err := os.Stat(dbPath + ".keys"); err != nil {
-		return "", nil
+		return "", nil //nolint:nilerr // absence of .keys simply means login mode is off
 	}
 	return fmt.Sprintf("http://127.0.0.1:%d/mcp", o.Port), nil
 }

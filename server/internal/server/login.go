@@ -230,7 +230,9 @@ func (l *login) openStoreLocked(ks *keystore.Keystore) error {
 	if l.open == nil || l.store.Load() != nil {
 		return nil
 	}
-	store, team, err := l.open(ks.Key(DBKey))
+	dbKey := ks.Key(DBKey)
+	defer clear(dbKey)
+	store, team, err := l.open(dbKey)
 	if err != nil {
 		return fmt.Errorf("opening the database: %w", err)
 	}
@@ -441,6 +443,9 @@ func (l *login) issueSession(w http.ResponseWriter, r *http.Request) string {
 	value := randomToken()
 	now := l.now()
 	l.sessions[hashOf(value)] = &session{id: sessionID(), agent: userAgent(r), from: remoteHost(r), created: now, lastSeen: now}
+	if l.desktop != nil && l.windowOK(r) {
+		l.desktop.loggedOut = false
+	}
 	setCookie(w, SessionCookie, value, int(sessionMax/time.Second))
 	return value
 }
@@ -982,6 +987,9 @@ func (l *login) handleLogout(c *gin.Context) {
 	key, hadSession := l.sessionKey(c.Request)
 	if hadSession {
 		delete(l.sessions, key)
+	}
+	if l.desktop != nil && l.windowOK(c.Request) {
+		l.desktop.loggedOut = true
 	}
 	l.mu.Unlock()
 	if hadSession {

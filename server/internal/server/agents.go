@@ -447,5 +447,8 @@ func (l *login) agentScope(actor string) string {
 			return a.Scope
 		}
 	}
+	if rows.Err() != nil {
+		return ""
+	}
 	return ""
 }

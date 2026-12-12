@@ -277,6 +277,27 @@ jobs:
         # shellcheck disable=SC2086 # word splitting of the package list is intended
         run: go test -tags nodynamic -shuffle=on $PKGS
 
+  go-race:
+    name: Go test -race
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache-dependency-path: server/go.sum
+      - name: go test -race (concurrent packages)
+        working-directory: server
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -timeout 12m -tags nodynamic ./internal/server ./internal/team ./internal/render ./internal/federation/ap ./internal/fonts ./internal/explore ./internal/keystore ./cmd/paprika-healthcheck
+
   # ---------------------------------------------------------------- Rust
 
   rust:
@@ -658,7 +679,7 @@ jobs:
     name: CI OK
     # The one check to require in branch protection: green when every job that ran passed and
     # the skipped ones were skipped on purpose by the plan.
-    needs: [plan, build, unit, suites, golden, go-lint, govulncheck, go-test, rust, sync, team-browser, gpu-browser, codeql, docker, secrets, site]
+    needs: [plan, build, unit, suites, golden, go-lint, govulncheck, go-test, go-race, rust, sync, team-browser, gpu-browser, codeql, docker, secrets, site]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

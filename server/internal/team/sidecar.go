@@ -151,7 +151,7 @@ func Start(ctx context.Context, opts Options, onEvent func(Event)) (*Sidecar, er
 		keyLine = append(keyLine, '\n')
 		args = append(args, "--key-stdin")
 	}
-	cmd := exec.Command(bin, args...)
+	cmd := exec.CommandContext(context.Background(), bin, args...)
 	cmd.Stderr = opts.Stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

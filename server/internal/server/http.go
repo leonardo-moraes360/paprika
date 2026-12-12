@@ -66,7 +66,10 @@ var mimeTypes = map[string]string{
 	".wasm":  "application/wasm",
 }
 
-const maxBody = 8 * 1024 * 1024
+const (
+	maxBody    = 8 * 1024 * 1024
+	maxWSConns = 64
+)
 
 func isLoopbackHost(h string) bool { return h == "127.0.0.1" || h == "localhost" || h == "::1" }
 
@@ -74,14 +77,14 @@ func AllowedRequest(r *http.Request, bindHost string, port int) bool {
 	p := strconv.Itoa(port)
 	allowed := map[string]bool{"127.0.0.1:" + p: true, "localhost:" + p: true, "[::1]:" + p: true}
 	if !isLoopbackHost(bindHost) {
-		allowed[bindHost+":"+p] = true
+		allowed[net.JoinHostPort(bindHost, p)] = true
 	}
 	if r.Host == "" || !allowed[r.Host] {
 		return false
 	}
 	if origin := r.Header.Get("Origin"); origin != "" {
 		u, err := url.Parse(origin)
-		if err != nil || u.Host == "" || !allowed[u.Host] {
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || !allowed[u.Host] {
 			return false
 		}
 	}
@@ -122,7 +125,7 @@ func readJSON(c *gin.Context) (any, bool, bool) {
 		send(c.Writer, he.status, errBody(he.msg), "")
 		return nil, false, false
 	}
-	send(c.Writer, 500, errBody(err.Error()), "")
+	send(c.Writer, 500, errBody("internal server error"), "")
 	return nil, false, false
 }
 
@@ -360,7 +363,8 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 			webRoot, _ = filepath.Abs(opts.WebRoot)
 		}
 	}
-	ln, err := net.Listen("tcp", net.JoinHostPort(opts.Host, strconv.Itoa(opts.Port)))
+	var lc net.ListenConfig
+	ln, err := lc.Listen(context.Background(), "tcp", net.JoinHostPort(opts.Host, strconv.Itoa(opts.Port)))
 	if err != nil {
 		return nil, err
 	}
@@ -425,7 +429,7 @@ func (e *httpEnv) middleware() gin.HandlerFunc {
 			if p := recover(); p != nil {
 				logf(fmt.Sprintf("erro HTTP: %v", p))
 				if !c.Writer.Written() {
-					send(c.Writer, 500, errBody(fmt.Sprint(p)), "")
+					send(c.Writer, 500, errBody("internal server error"), "")
 				}
 				c.Abort()
 			}
@@ -1162,12 +1166,19 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		sendEmbedded(c.Writer, c.Request, raw, "font/ttf")
 	})
 	engine.GET("/ws", func(c *gin.Context) {
+		hub.mu.Lock()
+		full := len(hub.conns) >= maxWSConns
+		hub.mu.Unlock()
+		if full {
+			send(c.Writer, http.StatusTooManyRequests, errBody("too many active websocket connections"), "")
+			return
+		}
 		var sessKey [32]byte
 		var hasSess bool
 		if lg != nil {
 			sessKey, hasSess = lg.sessionKey(c.Request)
 		}
-		conn, err := websocket.Accept(c.Writer, c.Request, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionContextTakeover})
+		conn, err := websocket.Accept(c.Writer, c.Request, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionNoContextTakeover})
 		if err != nil {
 			return
 		}
@@ -1407,6 +1418,11 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 	out := newOutbox(cancel)
 	out.reserveDoc()
 	hub.mu.Lock()
+	if len(hub.conns) >= maxWSConns {
+		hub.mu.Unlock()
+		_ = conn.Close(websocket.StatusTryAgainLater, "too many connections")
+		return
+	}
 	hub.conns[conn] = out
 	if hasSess {
 		hub.sessions[conn] = sessKey

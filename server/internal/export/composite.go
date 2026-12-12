@@ -2,6 +2,7 @@ package export
 
 import (
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"image"
 	"io"
@@ -37,7 +38,7 @@ func parseSVGTree(s string) (*svgNode, error) {
 	var root *svgNode
 	for {
 		tok, err := dec.Token()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {

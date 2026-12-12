@@ -16,6 +16,7 @@ import {
   renderTailwindHTML,
   sveltePreviewHTML,
   TAILWIND_CDN,
+  TAILWIND_CDN_INTEGRITY,
   type Document,
   type Op,
 } from "@paprika/core";
@@ -122,7 +123,10 @@ describe("E2E: export tailwind vs html", () => {
         const css = await utilitiesFor(classes);
         const ungenerated = await page.evaluate(([list, sheet]) => (list as string[]).filter((c) => !(sheet as string).includes(`.${CSS.escape(c)}`)), [classes, css] as const);
         expect(ungenerated).toEqual([]);
-        const html = tailwind.html.replace(`<script src="${TAILWIND_CDN}"></script>`, () => `<style>${css}</style>`);
+        const html = tailwind.html.replace(
+          `<script src="${TAILWIND_CDN}" integrity="${TAILWIND_CDN_INTEGRITY}" crossorigin="anonymous"></script>`,
+          () => `<style>${css}</style>`,
+        );
         const a = await shoot(reference.html, reference.bounds);
         const b = await shoot(html, tailwind.bounds);
         expect(await diffRatio(page, a, b)).toBeLessThan(0.01);
@@ -161,7 +165,13 @@ describe("E2E: the server's Tailwind page with the Tailwind browser script", () 
   beforeAll(async () => {
     browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
     page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    await page.route(TAILWIND_CDN, (route) => route.fulfill({ contentType: "text/javascript", body: browserBuild }));
+    await page.route(TAILWIND_CDN, (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        headers: { "access-control-allow-origin": "*" },
+        body: browserBuild,
+      }),
+    );
     await page.route(/^https?:/, (route) => {
       if (route.request().url() === TAILWIND_CDN) return route.fallback();
       outside.push(route.request().url());
@@ -196,7 +206,7 @@ describe("E2E: the server's Tailwind page with the Tailwind browser script", () 
         for (const rootId of roots) {
           const text = async (format: string) => ((await agent.callTool({ name: "export_code", arguments: { rootId, format } })) as { content: { text: string }[] }).content[0]!.text;
           const tailwind = await text("tailwind-html");
-          expect(tailwind).toContain(`<script src="${TAILWIND_CDN}"></script>`);
+          expect(tailwind).toContain(`<script src="${TAILWIND_CDN}" integrity="${TAILWIND_CDN_INTEGRITY}" crossorigin="anonymous"></script>`);
           await page.setViewportSize({ width: 1280, height: 800 });
           const a = await shootRoot(await text("html"), rootId);
           await page.setViewportSize({ width: 1280, height: 800 });

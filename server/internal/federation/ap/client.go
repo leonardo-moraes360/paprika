@@ -144,23 +144,23 @@ func SameHost(a, b string) bool {
 	return err1 == nil && err2 == nil && ua.Host != "" && strings.EqualFold(ua.Host, ub.Host)
 }
 
-func (c *Client) do(req *http.Request, max int64) ([]byte, *http.Response, error) {
+func (c *Client) do(req *http.Request, max int64) ([]byte, int, string, error) {
 	if c.UserAgent != "" {
 		req.Header.Set("User-Agent", c.UserAgent)
 	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, nil, err
+		return nil, 0, "", err
 	}
 	defer res.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(res.Body, max+1))
 	if err != nil {
-		return nil, res, err
+		return nil, res.StatusCode, res.Header.Get("Content-Type"), err
 	}
 	if int64(len(data)) > max {
-		return nil, res, fmt.Errorf("%s: answer larger than %d bytes", req.URL, max)
+		return nil, res.StatusCode, res.Header.Get("Content-Type"), fmt.Errorf("%s: answer larger than %d bytes", req.URL, max)
 	}
-	return data, res, nil
+	return data, res.StatusCode, res.Header.Get("Content-Type"), nil
 }
 
 // StatusError is an answer outside 2xx.
@@ -192,14 +192,14 @@ func (c *Client) Get(ctx context.Context, raw, accept string, max int64) ([]byte
 			return nil, "", err
 		}
 	}
-	data, res, err := c.do(req, max)
+	data, status, contentType, err := c.do(req, max)
 	if err != nil {
 		return nil, "", err
 	}
-	if res.StatusCode/100 != 2 {
-		return nil, "", &StatusError{URL: raw, Status: res.StatusCode}
+	if status/100 != 2 {
+		return nil, "", &StatusError{URL: raw, Status: status}
 	}
-	return data, res.Header.Get("Content-Type"), nil
+	return data, contentType, nil
 }
 
 // GetJSON fetches an ActivityPub document.
@@ -229,12 +229,12 @@ func (c *Client) Post(ctx context.Context, inbox string, body []byte, signer htt
 	if err := signer.SignCavage(req, body); err != nil {
 		return err
 	}
-	_, res, err := c.do(req, 64<<10)
+	_, status, _, err := c.do(req, 64<<10)
 	if err != nil {
 		return err
 	}
-	if res.StatusCode/100 != 2 {
-		return &StatusError{URL: inbox, Status: res.StatusCode}
+	if status/100 != 2 {
+		return &StatusError{URL: inbox, Status: status}
 	}
 	return nil
 }

@@ -46,7 +46,23 @@ async fn main() {
             std::process::exit(2);
         }
     };
-    let _ = tokio::fs::remove_file(&socket).await;
+    if let Ok(meta) = tokio::fs::symlink_metadata(&socket).await {
+        #[cfg(unix)]
+        let is_socket = {
+            use std::os::unix::fs::FileTypeExt;
+            meta.file_type().is_socket()
+        };
+        #[cfg(not(unix))]
+        let is_socket = false;
+        if meta.file_type().is_symlink() || !is_socket {
+            eprintln!("refusing to replace non-socket path {}", socket.display());
+            std::process::exit(1);
+        }
+        if let Err(e) = tokio::fs::remove_file(&socket).await {
+            eprintln!("remove {}: {e}", socket.display());
+            std::process::exit(1);
+        }
+    }
     let listener = match UnixListener::bind(&socket) {
         Ok(l) => l,
         Err(e) => {

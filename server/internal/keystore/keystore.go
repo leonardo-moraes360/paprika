@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -182,7 +183,9 @@ func New(password string, k KDF) (*Keystore, []string, error) {
 
 func (ks *Keystore) setPasswordSlot(password string) {
 	salt := random(saltLen)
-	slot := wrapSlot(passwordSlotID, kindPassword, passwordKey(password, salt, ks.f.KDF), salt, ks.vaultKey)
+	wk := passwordKey(password, salt, ks.f.KDF)
+	defer clear(wk)
+	slot := wrapSlot(passwordSlotID, kindPassword, wk, salt, ks.vaultKey)
 	for i := range ks.f.Slots {
 		if ks.f.Slots[i].ID == passwordSlotID {
 			ks.f.Slots[i] = slot
@@ -209,6 +212,7 @@ func (ks *Keystore) newCodeSlots() ([]string, error) {
 			return nil, err
 		}
 		ks.f.Slots = append(ks.f.Slots, wrapSlot("code-"+strconv.Itoa(i+1), kindRecovery, key, salt, ks.vaultKey))
+		clear(key)
 	}
 	return codes, nil
 }
@@ -252,6 +256,9 @@ func (ks *Keystore) Key(name string) []byte {
 }
 
 func (ks *Keystore) SetKey(name string, value []byte) {
+	if old, ok := ks.keys[name]; ok {
+		clear(old)
+	}
 	ks.keys[name] = append([]byte(nil), value...)
 }
 
@@ -276,7 +283,10 @@ func (ks *Keystore) MatchesPassword(password string) bool {
 	if !ok {
 		return false
 	}
-	got, err := open(passwordKey(password, s.Salt, ks.f.KDF), s.Nonce, s.Box, slotAADPrefix+s.ID)
+	wk := passwordKey(password, s.Salt, ks.f.KDF)
+	defer clear(wk)
+	got, err := open(wk, s.Nonce, s.Box, slotAADPrefix+s.ID)
+	defer clear(got)
 	return err == nil && subtle.ConstantTimeCompare(got, ks.vaultKey) == 1
 }
 
@@ -349,20 +359,33 @@ func Exists(path string) bool {
 	return err == nil
 }
 
+const maxKeystoreFile = 1 << 20
+
 func Load(path string) (*Sealed, error) {
-	st, err := os.Stat(path)
+	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("keystore %s: not a regular file", path)
+	}
 	if runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 {
 		return nil, ErrOpenMode
 	}
-	data, err := os.ReadFile(path)
+	data, err := io.ReadAll(io.LimitReader(f, maxKeystoreFile+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(data) > maxKeystoreFile {
+		return nil, fmt.Errorf("keystore %s: file too large", path)
 	}
 	s, err := Parse(data)
 	if err != nil {
@@ -372,9 +395,9 @@ func Load(path string) (*Sealed, error) {
 }
 
 const (
-	maxKDFTime      = 64
-	maxKDFMemoryKiB = 4 * 1024 * 1024
-	maxKDFThreads   = 64
+	maxKDFTime      = 16
+	maxKDFMemoryKiB = 512 * 1024
+	maxKDFThreads   = 16
 )
 
 func Parse(data []byte) (*Sealed, error) {
@@ -400,13 +423,15 @@ func (s *Sealed) CodesLeft() int {
 func (s *Sealed) withVaultKey(vaultKey []byte) (*Keystore, error) {
 	plain, err := open(vaultKey, s.f.Vault.Nonce, s.f.Vault.Box, vaultAAD)
 	if err != nil {
+		clear(vaultKey)
 		return nil, err
 	}
+	defer clear(plain)
 	keys := map[string][]byte{}
 	if err := json.Unmarshal(plain, &keys); err != nil {
+		clear(vaultKey)
 		return nil, err
 	}
-	clear(plain)
 	f := s.f
 	f.Slots = append([]Slot(nil), s.f.Slots...)
 	return &Keystore{f: f, vaultKey: vaultKey, keys: keys}, nil
@@ -420,7 +445,9 @@ func (s *Sealed) UnlockPassword(password string) (*Keystore, error) {
 		if slot.Kind != kindPassword {
 			continue
 		}
-		vk, err := open(passwordKey(password, slot.Salt, s.f.KDF), slot.Nonce, slot.Box, slotAADPrefix+slot.ID)
+		wk := passwordKey(password, slot.Salt, s.f.KDF)
+		vk, err := open(wk, slot.Nonce, slot.Box, slotAADPrefix+slot.ID)
+		clear(wk)
 		if err != nil {
 			return nil, err
 		}
@@ -442,6 +469,7 @@ func (s *Sealed) UnlockCode(code string) (*Keystore, string, error) {
 			return nil, "", err
 		}
 		vk, err := open(key, slot.Nonce, slot.Box, slotAADPrefix+slot.ID)
+		clear(key)
 		if err != nil {
 			continue
 		}
@@ -475,7 +503,11 @@ func (ks *Keystore) MatchCode(code string) (string, bool) {
 		if err != nil {
 			return "", false
 		}
-		if got, err := open(key, slot.Nonce, slot.Box, slotAADPrefix+slot.ID); err == nil && subtle.ConstantTimeCompare(got, ks.vaultKey) == 1 {
+		got, err := open(key, slot.Nonce, slot.Box, slotAADPrefix+slot.ID)
+		clear(key)
+		matched := err == nil && subtle.ConstantTimeCompare(got, ks.vaultKey) == 1
+		clear(got)
+		if matched {
 			return slot.ID, true
 		}
 	}

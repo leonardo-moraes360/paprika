@@ -287,7 +287,8 @@ const tailwindClassNameAttr: StyleEmitter = (css, owner) => {
   return `${cls}${inline}`;
 };
 
-export const TAILWIND_CDN = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4";
+export const TAILWIND_CDN = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js";
+export const TAILWIND_CDN_INTEGRITY = "sha384-t+qLIxS5zM/KF99/doWY+dxTsavdvgayaZt8A9ntLsUjEkiXzYl5M3Ij8zVFPL9j";
 
 function bodyClasses(bounds: Bounds, background: string, fluid: { min: number; max: number } | null): string {
   const size = fluid
@@ -301,7 +302,7 @@ export function renderTailwindHTML(doc: Document, opts: RenderOptions = {}): { h
   const tokens = p.vars ? `\n<style>${safeStyleCSS(tokenStylesheet(doc))}</style>` : "";
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(doc.name)}</title>
-<script src="${TAILWIND_CDN}"></script>${tokens}
+<script src="${TAILWIND_CDN}" integrity="${TAILWIND_CDN_INTEGRITY}" crossorigin="anonymous"></script>${tokens}
 </head><body${p.bodyMode} class="${escapeHtml(bodyClasses(p.bounds, p.background, p.fluid))}">${p.body}</body></html>`;
   return { html, bounds: p.bounds };
 }

@@ -228,12 +228,6 @@ O campo `warnings` informa qualquer família que não carregou (com o motivo e a
 - Filtros de cor (`saturate`, `grayscale`, `brightness`, `sepia`, `invert` e `hue-rotate`, em `filter` ou `backdropFilter`) saem sem o efeito de cor; o desfoque permanece.
 - Backdrop filter em elipse ou path, além de imagens remotas, GIF e SVG, não são desenhados.
 
-### Quando o Chromium é necessário
-
-O `render_screenshot` com `renderer: "wasm"` também usa o `paprika-render`. Capturar o canvas real num navegador e rodar `import_html` com `computed: true` exigem Chromium, que a imagem não traz e nem conseguiria rodar sem libc.
-
-Rodando o Paprika direto do código com Chromium instalado (`PAPRIKA_CHROMIUM`), os dois recursos funcionam. Um screenshot com nós que o sidecar não desenha volta sozinho para o Chrome, e `PAPRIKA_PAINTER=chromium` envia todos os screenshots para lá.
-
 ## Alvos
 
 Existe uma única imagem, sobre a distroless `static-debian13:nonroot`. `runtime` é o alvo padrão, e `--target slim` continua montando a mesma imagem para scripts que passam esse nome. O tamanho atual aparece no passo "Image sizes" do job `docker` na CI (a imagem antiga com Chrome tinha 354 MB / 162 MB).

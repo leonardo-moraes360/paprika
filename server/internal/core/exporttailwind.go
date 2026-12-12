@@ -8,7 +8,10 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
-const tailwindCDN = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"
+const (
+	tailwindCDN          = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js"
+	tailwindCDNIntegrity = "sha384-t+qLIxS5zM/KF99/doWY+dxTsavdvgayaZt8A9ntLsUjEkiXzYl5M3Ij8zVFPL9j"
+)
 
 var (
 	reWS         = regexp.MustCompile(`[` + jsWS + `]+`)
@@ -353,7 +356,7 @@ func RenderTailwindHTML(doc *Document, opts RenderOptions) (string, Bounds, erro
 		tokens = "\n<style>" + SafeStyleCSS(TokenStylesheet(doc)) + "</style>"
 	}
 	html := "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>" + EscapeHTML(doc.Str("name")) + "</title>\n" +
-		`<script src="` + tailwindCDN + `"></script>` + tokens + "\n" +
+		`<script src="` + tailwindCDN + `" integrity="` + tailwindCDNIntegrity + `" crossorigin="anonymous"></script>` + tokens + "\n" +
 		"</head><body" + p.bodyMode + ` class="` + EscapeHTML(twBodyClasses(p.bounds, p.background, p.fluid)) + `">` + p.body + "</body></html>"
 	return html, p.bounds, nil
 }

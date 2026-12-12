@@ -45,7 +45,8 @@ func localHost(h string) bool {
 
 // Listen starts the listener on addr (host:port).
 func Listen(addr string, h *Handler) (*Listener, error) {
-	ln, err := net.Listen("tcp", addr)
+	var lc net.ListenConfig
+	ln, err := lc.Listen(context.Background(), "tcp", addr)
 	if err != nil {
 		return nil, err
 	}

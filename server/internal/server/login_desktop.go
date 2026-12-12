@@ -32,6 +32,7 @@ type desktop struct {
 	keychain   Keychain
 	remembered bool
 	failed     bool
+	loggedOut  bool
 	claimed    atomic.Bool
 }
 
@@ -92,7 +93,7 @@ func (l *login) desktopSession(w http.ResponseWriter, r *http.Request) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	d := l.desktop
-	if d == nil || !d.remembered || l.ks == nil || !l.windowOK(r) || l.sessionOKLocked(r) {
+	if d == nil || !d.remembered || d.loggedOut || l.ks == nil || !l.windowOK(r) || l.sessionOKLocked(r) {
 		return
 	}
 	value := l.issueSession(w, r)

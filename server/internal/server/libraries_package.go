@@ -257,11 +257,11 @@ func ImportLibraryPackage(db *sql.DB, raw []byte, o ImportOptions) (ImportResult
 	m := p.Manifest
 	parsed, err := jsonv.Parse(p.Snapshot)
 	if err != nil {
-		return out, fmt.Errorf("%w: snapshot: %v", libpkg.ErrNotPackage, err)
+		return out, fmt.Errorf("%w: snapshot: %w", libpkg.ErrNotPackage, err)
 	}
 	snap, err := core.ParseDocument(parsed)
 	if err != nil {
-		return out, fmt.Errorf("%w: snapshot: %v", libpkg.ErrNotPackage, err)
+		return out, fmt.Errorf("%w: snapshot: %w", libpkg.ErrNotPackage, err)
 	}
 	if snap.Str("id") != m.Library.ID {
 		return out, fmt.Errorf("%w: the snapshot is of %q, the manifest says %q", libpkg.ErrNotPackage, snap.Str("id"), m.Library.ID)
@@ -274,7 +274,7 @@ func ImportLibraryPackage(db *sql.DB, raw []byte, o ImportOptions) (ImportResult
 	}
 	var summary map[string]any
 	if err := json.Unmarshal(p.Summary, &summary); err != nil {
-		return out, fmt.Errorf("%w: summary: %v", libpkg.ErrNotPackage, err)
+		return out, fmt.Errorf("%w: summary: %w", libpkg.ErrNotPackage, err)
 	}
 	source := o.Source
 	if source == "" {
@@ -339,7 +339,7 @@ func ImportLibraryPackage(db *sql.DB, raw []byte, o ImportOptions) (ImportResult
 			}
 			live, err := libraryFromSnapshot(snap, m.Library.Name, core.FirstPage(prev))
 			if err != nil {
-				return out, fmt.Errorf("%w: %v", libpkg.ErrNotPackage, err)
+				return out, fmt.Errorf("%w: %w", libpkg.ErrNotPackage, err)
 			}
 			if err := writeDocument(tx, live, prev, docVersion+1, now, nil); err != nil {
 				return out, err
@@ -365,7 +365,7 @@ func ImportLibraryPackage(db *sql.DB, raw []byte, o ImportOptions) (ImportResult
 	}
 	live, err := libraryFromSnapshot(snap, m.Library.Name, nil)
 	if err != nil {
-		return out, fmt.Errorf("%w: %v", libpkg.ErrNotPackage, err)
+		return out, fmt.Errorf("%w: %w", libpkg.ErrNotPackage, err)
 	}
 	if err := writeDocument(tx, live, nil, 0, now, nil); err != nil {
 		return out, err

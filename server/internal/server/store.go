@@ -110,28 +110,9 @@ func LoadDocument(q querier, id string) (*core.Document, int64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	tokens := jsonv.NewObject()
-	rows, err := q.Query(`SELECT name, value FROM tokens WHERE doc_id = ? ORDER BY ord`, id)
+	tokens, err := loadTokens(q, id)
 	if err != nil {
 		return nil, 0, err
-	}
-	for rows.Next() {
-		var k, v string
-		if err := rows.Scan(&k, &v); err != nil {
-			rows.Close()
-			return nil, 0, err
-		}
-		val, err := jsonv.Parse([]byte(v))
-		if err != nil {
-			rows.Close()
-			return nil, 0, err
-		}
-		tokens.Set(k, val)
-	}
-	rowsErr := rows.Err()
-	rows.Close()
-	if rowsErr != nil {
-		return nil, 0, rowsErr
 	}
 	modes, err := loadModes(q, id)
 	if err != nil {
@@ -177,24 +158,47 @@ func LoadDocument(q querier, id string) (*core.Document, int64, error) {
 
 const parallelNodeRows = 2048
 
+func loadTokens(q querier, id string) (*jsonv.Object, error) {
+	tokens := jsonv.NewObject()
+	rows, err := q.Query(`SELECT name, value FROM tokens WHERE doc_id = ? ORDER BY ord`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		val, err := jsonv.Parse([]byte(v))
+		if err != nil {
+			return nil, err
+		}
+		tokens.Set(k, val)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return tokens, nil
+}
+
 func loadNodes(q querier, id string) (*jsonv.Object, error) {
 	rows, err := q.Query(`SELECT id, data FROM nodes WHERE doc_id = ? ORDER BY ord`, id)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	var ids []string
 	var raw [][]byte
 	for rows.Next() {
 		var nid string
 		var data []byte
 		if err := rows.Scan(&nid, &data); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		ids = append(ids, nid)
 		raw = append(raw, data)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -2060,7 +2064,7 @@ func (s *Store) ReloadIfChanged() (bool, error) {
 	var version int64
 	if err := s.db.QueryRow(`SELECT version FROM documents WHERE id = ?`, s.docID).Scan(&version); err != nil || version == s.version {
 		s.mu.Unlock()
-		return false, nil
+		return false, nil //nolint:nilerr // missing/unchanged row means nothing to reload
 	}
 	if err := s.load(s.docID); err != nil {
 		s.mu.Unlock()

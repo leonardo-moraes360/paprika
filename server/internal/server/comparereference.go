@@ -3,7 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
-	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -275,7 +275,7 @@ func (m *MCP) compareReference(ctx context.Context, a *jsonv.Object, head Worksp
 	}
 	out.NodeCount = len(nodes)
 
-	sum := sha1.Sum(info.data)
+	sum := sha256.Sum256(info.data)
 	now := compareScores{IoU: res.IoU, Missing: res.Missing, Extra: res.Extra, DeltaE: res.Color.DeltaE, Reference: hex.EncodeToString(sum[:6])}
 	if prev, ok := m.store.compare.swap(head.ID+"\x00"+rootID, now); ok {
 		same := prev.Reference == now.Reference

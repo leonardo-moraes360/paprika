@@ -127,7 +127,10 @@ func EnsureVaultIdentity(v KeyVault, legacy, pub string) (VaultResult, error) {
 		default:
 			return res, fmt.Errorf("chave de backup %s: %w", legacy, err)
 		}
-		if err := v.SetKeys(map[string][]byte{VaultKey: []byte(res.Identity.String())}); err != nil {
+		rawID := []byte(res.Identity.String())
+		err = v.SetKeys(map[string][]byte{VaultKey: rawID})
+		clear(rawID)
+		if err != nil {
 			return res, err
 		}
 	}
@@ -176,17 +179,26 @@ func TeamDir(db string) string { return strings.TrimSuffix(db, filepath.Ext(db))
 func ArchiveName(at time.Time) string { return "paprika-" + at.UTC().Format(nameLayout) + Ext }
 
 func LoadIdentity(p string) (*age.HybridIdentity, error) {
-	info, err := os.Stat(p)
+	f, err := os.Open(p)
 	if err != nil {
 		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: não é um arquivo regular", p)
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 		return nil, ErrOpenMode
 	}
-	raw, err := os.ReadFile(p)
+	raw, err := io.ReadAll(io.LimitReader(f, maxHeader))
 	if err != nil {
 		return nil, err
 	}
+	defer clear(raw)
 	id, err := ParseIdentity(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
@@ -332,7 +344,7 @@ func snapshot(ctx context.Context, src Source, stage string) ([]staged, error) {
 		return files, nil
 	}
 	if info, err := os.Stat(src.TeamDir); err != nil || !info.IsDir() {
-		return files, nil
+		return files, nil //nolint:nilerr // team dir is optional
 	}
 	var team []staged
 	err := filepath.WalkDir(src.TeamDir, func(p string, d fs.DirEntry, err error) error {
@@ -550,7 +562,7 @@ func Restore(archive string, id *age.HybridIdentity, dst Target) (Manifest, erro
 	if err != nil {
 		return Manifest{}, fmt.Errorf("backup corrompido: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(dst.DB), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst.DB), 0o750); err != nil {
 		return Manifest{}, err
 	}
 	stage, err := os.MkdirTemp(filepath.Dir(dst.DB), ".paprika-restore-")
