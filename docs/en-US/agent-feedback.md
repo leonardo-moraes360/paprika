@@ -1545,3 +1545,14 @@ Task: draw the board "PAP-A-199 · Atalhos de uma tecla" with `docs/en-US/design
 
 - Seen on the board: in the light theme the "Conectado" and "PT" pills have no visible fill against the panel (check `lib-l-pilula`).
 - Fine: `lint_design` found 0 errors (21 warnings for the non-text contrast of the `line` border, 196 infos for raw colors).
+
+
+## 2026-12-11 · Board for "Connect your agent" panel (local Paprika 1.0.0 over MCP)
+
+Task: draw the light and dark design boards for the "Connect your agent" panel with `docs/en-US/design/draw-connect-agent.mjs` against a local `paprika serve` instance and export screenshots to `docs/en-US/assets/boards/connect-agent/`.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 360 | `hug` column wrapping a `fill`-width multi-line text inside a `row` | The auth notice text column (`w: "fill"`, `h: "hug"`) inside the horizontal notice banner triggered a `layout-overflow` warning because the column measured 37.6 px tall for wrapped 2-line body text | Measure wrapped `fill`-width text height at its resolved row flex width before finalizing parent `hug` height (similar to #358) | P2 |
+
+- Fine: `lint_design` immediately caught a light-mode WCAG contrast error (`#177A87` on `#E0F2F5`, 4.36:1 → fixed to `--color-select-soft-ink` `#167683`) and a horizontal overflow in card 1 before any web code was written; both light and dark boards passed with 0 errors.

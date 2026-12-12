@@ -1,7 +1,8 @@
-import { Bot } from "lucide-react";
+import { Bot, Plug } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AgentStack } from "@/components/ui/agent-stack";
 import { AgentsTrigger } from "@/components/ui/agents-trigger";
+import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { Popover } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -23,6 +24,7 @@ export function Agents({
   open,
   defaultOpen,
   onOpenChange,
+  onConnectAgent,
   className,
 }: AgentsProps) {
   const { t } = useTranslation();
@@ -76,6 +78,22 @@ export function Agents({
           {section(t("frontends.agents.idleTitle"), idle, true)}
         </div>
       </ScrollArea>
+      {onConnectAgent ? (
+        <div className="border-t border-line pt-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="w-full justify-start text-select-ink"
+            onClick={() => {
+              onOpenChange?.(false);
+              onConnectAgent();
+            }}
+          >
+            <Plug aria-hidden="true" />
+            {t("frontends.agents.connectAnother")}
+          </Button>
+        </div>
+      ) : null}
     </Popover>
   );
 }

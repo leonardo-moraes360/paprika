@@ -1,9 +1,12 @@
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ConnectAgentDialog } from "@/components/frontends/connect-agent";
 import { EditorHeader, type EditorHeaderCrumb } from "@/components/frontends/editor-header";
 import { resolvePageId } from "@/adapters/pages";
 import { useLive } from "@/data/live";
+import { authStateQuery, mcpEndpoint } from "@/data/queries/auth";
 import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 import { useThemePreference } from "@/lib/use-theme-preference";
 import { useAssignPresenceTones } from "../collab";
@@ -34,7 +37,14 @@ export function Header() {
   const name = useLive((s) => s.doc?.name ?? "");
   const connected = useLive((s) => s.connected);
   const pageName = usePageName();
-  const { agents, renderAgents } = useAgentsHeader();
+  const [connectAgentOpen, setConnectAgentOpen] = useState(false);
+  const onOpenConnectAgent = useCallback(() => setConnectAgentOpen(true), []);
+  const onOpenAgentTokens = useCallback(() => void navigate({ to: "/settings", search: { section: "agents" } }), [navigate]);
+  const mcpUrl = useMemo(() => mcpEndpoint(), []);
+  const auth = useQuery({ ...authStateQuery(), enabled: connectAgentOpen });
+  const authRequired = auth.data?.login === true;
+  const ownerSignedIn = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated;
+  const { agents, renderAgents } = useAgentsHeader(onOpenConnectAgent);
   const { pins, pinsForYou, onPinsClick } = usePinsHeader();
   const { team, onTeamClick } = useTeamHeader();
   const { library, dialog } = useLibraryHeader();
@@ -79,6 +89,7 @@ export function Header() {
         onPinsClick={onPinsClick}
         agents={connected ? agents : 0}
         renderAgents={renderAgents}
+        onConnectAgent={onOpenConnectAgent}
         library={library}
         team={team}
         onTeamClick={onTeamClick}
@@ -92,6 +103,13 @@ export function Header() {
         onSingleKeyShortcutsChange={setSingleKeyShortcuts}
       />
       {dialog}
+      <ConnectAgentDialog
+        open={connectAgentOpen}
+        onOpenChange={setConnectAgentOpen}
+        mcpUrl={mcpUrl}
+        authRequired={authRequired}
+        onOpenAgentTokens={ownerSignedIn ? onOpenAgentTokens : undefined}
+      />
     </>
   );
 }

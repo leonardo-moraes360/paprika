@@ -66,6 +66,7 @@ function OverviewView({
   onCreateProject,
   onSubmitProject,
   onOpenImport,
+  onOpenConnectAgent,
   onOpenProfile,
   theme,
   onThemeChange,
@@ -288,6 +289,7 @@ function OverviewView({
         onCreateProject={onCreateProject}
         onSubmitProject={onSubmitProject ? (name) => run("project", () => onSubmitProject(name)) : undefined}
         onOpenImport={onOpenImport}
+        onOpenConnectAgent={onOpenConnectAgent}
         onOpenProfile={onOpenProfile}
         theme={theme}
         onThemeChange={onThemeChange}

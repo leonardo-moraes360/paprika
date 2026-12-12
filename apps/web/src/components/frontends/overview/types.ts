@@ -89,6 +89,7 @@ export type OverviewProps = {
   /** Offers the name field of a new project in the sidebar (the "+" opens it); resolves when the project exists, rejects to keep the field open and show the failure. */
   onSubmitProject?: (name: string) => ActionResult;
   onOpenImport?: () => void;
+  onOpenConnectAgent?: () => void;
   onOpenProfile?: () => void;
   /** Theme and language controls in the footer of the sidebar (each pair appears only with its value and callback); the owner applies and persists them. */
   theme?: OverviewTheme;

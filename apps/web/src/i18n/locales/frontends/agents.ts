@@ -1,6 +1,7 @@
 export const agentsEn = {
   none: "No agents",
   title: "Agents in the workspace",
+  connectAnother: "Connect another agent",
   active: "Active",
   idleTitle: "Idle",
   idle: "idle",
@@ -25,6 +26,7 @@ export const agentsEn = {
 export const agentsPtBR = {
   none: "Nenhum agente",
   title: "Agentes no workspace",
+  connectAnother: "Conectar outro agente",
   active: "Ativos",
   idleTitle: "Ociosos",
   idle: "ocioso",

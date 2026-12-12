@@ -29,5 +29,7 @@ export type AgentsProps = {
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Opens the "Connect your agent" panel from the roster footer. */
+  onConnectAgent?: () => void;
   className?: string;
 };

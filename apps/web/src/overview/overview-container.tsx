@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { ConnectAgentDialog } from "@/components/frontends/connect-agent";
 import { Overview, type OverviewView } from "@/components/frontends/overview";
 import { initialsOf } from "@/components/frontends/settings";
 import { BrandPattern } from "@/components/ui/brand-pattern";
@@ -15,7 +16,7 @@ import { useLiveClient, type LiveClient } from "@/data/live";
 import { useLibraries, useLibraryActions } from "@/data/queries/libraries";
 import { openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
 import { useVersion, useVersionActions } from "@/data/queries/version";
-import { useAuthState } from "@/data/queries/auth";
+import { mcpEndpoint, useAuthState } from "@/data/queries/auth";
 import { paprikaRepository } from "@/lib/issue-url";
 import { usePersistedState } from "@/lib/use-persisted-state";
 import { agentParts } from "@/lib/user-agent";
@@ -175,7 +176,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
   const versionInfo = useMemo(() => toVersionInfo(versionQuery.data), [versionQuery.data]);
   const [skipped, setSkipped] = usePersistedState("update.skipped", "", skipCodec);
   const newVersion = shownUpdate(versionInfo, skipped);
-  const [versionDialog, setVersionDialog] = useState<"about" | "update" | "suggest" | null>(null);
+  const [versionDialog, setVersionDialog] = useState<"about" | "update" | "suggest" | "connectAgent" | null>(null);
   const onOpenAbout = useCallback(() => setVersionDialog("about"), []);
   const onOpenNewVersion = useCallback(() => setVersionDialog("update"), []);
   const onAboutChange = useCallback((open: boolean) => {
@@ -188,6 +189,11 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
   const onSuggestionChange = useCallback((open: boolean) => {
     if (!open) setVersionDialog((current) => (current === "suggest" ? null : current));
   }, []);
+  const onOpenConnectAgent = useCallback(() => setVersionDialog("connectAgent"), []);
+  const onConnectAgentChange = useCallback((open: boolean) => {
+    if (!open) setVersionDialog((current) => (current === "connectAgent" ? null : current));
+  }, []);
+  const mcpUrl = useMemo(() => mcpEndpoint(), []);
   const language = i18n.resolvedLanguage ?? "en";
   const auth = useAuthState();
   const owner = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated ? auth.data : null;
@@ -254,6 +260,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
     [federationInfo, publishable, communityActions, onTurnOnFederation, owner?.profile?.name, exploreInfo, exploreCards, exploreQuery.isError, exploreQuery.error, exploreSearch, onTurnOnExplore, t, exploreAnnounced, onAnnounce],
   );
   const onOpenSettings = useCallback(() => void navigate({ to: "/settings" }), [navigate]);
+  const onOpenAgentTokens = useCallback(() => void navigate({ to: "/settings", search: { section: "agents" } }), [navigate]);
   const profile = useMemo(
     () => (owner?.profile ? { name: owner.profile.name, detail: t("app.overview.owner"), initials: initialsOf(owner.profile.name) } : undefined),
     [owner?.profile, t],
@@ -302,6 +309,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           newVersion={newVersion}
           onOpenNewVersion={onOpenNewVersion}
           onOpenSuggestion={onOpenSuggestion}
+          onOpenConnectAgent={onOpenConnectAgent}
           profile={profile}
           onOpenProfile={owner ? onOpenSettings : undefined}
           onOpenSettings={owner ? onOpenSettings : undefined}
@@ -318,6 +326,13 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
       ) : null}
       {versionInfo?.latest ? <UpdateDialog open={versionDialog === "update"} onOpenChange={onUpdateChange} info={versionInfo} onSkip={setSkipped} /> : null}
       <SuggestionDialog open={versionDialog === "suggest"} onOpenChange={onSuggestionChange} repository={paprikaRepository} environment={suggestionEnvironment} />
+      <ConnectAgentDialog
+        open={versionDialog === "connectAgent"}
+        onOpenChange={onConnectAgentChange}
+        mcpUrl={mcpUrl}
+        authRequired={auth.data?.login === true}
+        onOpenAgentTokens={owner ? onOpenAgentTokens : undefined}
+      />
       {consenting && communityQuery.data ? (
         <ConsentDialog
           feature={consenting}
