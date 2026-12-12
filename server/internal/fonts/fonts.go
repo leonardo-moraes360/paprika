@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -161,31 +162,36 @@ func (s *Source) scanLocked() {
 	s.scanned = true
 	s.local = map[string][]localFile{}
 	for _, dir := range s.Dirs {
-		_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				return nil
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			continue
+		}
+		_ = fs.WalkDir(root.FS(), ".", func(rel string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil || d.IsDir() {
+				return nil //nolint:nilerr // best-effort scan skips unreadable local font entries
 			}
-			switch strings.ToLower(filepath.Ext(p)) {
+			switch strings.ToLower(filepath.Ext(rel)) {
 			case ".ttf", ".otf":
 			default:
 				return nil
 			}
-			data, err := os.ReadFile(p)
+			data, err := root.ReadFile(rel)
 			if err != nil {
-				return nil
+				return nil //nolint:nilerr // best-effort scan skips unreadable font files
 			}
 			ld, err := ot.NewLoader(bytes.NewReader(data))
 			if err != nil {
-				return nil
+				return nil //nolint:nilerr // best-effort scan skips malformed font files
 			}
 			desc, _ := font.Describe(ld, nil)
 			name := strings.ToLower(strings.TrimSpace(desc.Family))
 			if name == "" {
 				return nil
 			}
-			s.local[name] = append(s.local[name], localFile{p, int(desc.Aspect.Weight), desc.Aspect.Style == font.StyleItalic})
+			s.local[name] = append(s.local[name], localFile{filepath.Join(dir, filepath.FromSlash(rel)), int(desc.Aspect.Weight), desc.Aspect.Style == font.StyleItalic})
 			return nil
 		})
+		_ = root.Close()
 	}
 }
 
@@ -407,7 +413,7 @@ func (s *Source) store(key string, b []byte) {
 	}
 	p := s.cachePath(key)
 	dir := filepath.Dir(p)
-	if os.MkdirAll(dir, 0o755) != nil {
+	if os.MkdirAll(dir, 0o750) != nil {
 		return
 	}
 	f, err := os.CreateTemp(dir, ".font-*.tmp")

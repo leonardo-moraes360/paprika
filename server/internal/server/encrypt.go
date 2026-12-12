@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"time"
 
@@ -99,6 +100,11 @@ func copyEncrypted(ctx context.Context, path, tmp string, key []byte) (int, erro
 	if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, sqlitedriver.URI(tmp, key)); err != nil {
 		return 0, fmt.Errorf("cópia cifrada (VACUUM INTO): %w", err)
 	}
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(tmp, 0o600); err != nil {
+			return 0, fmt.Errorf("permissões do banco cifrado: %w", err)
+		}
+	}
 	return docs, nil
 }
 
@@ -127,6 +133,12 @@ func verifyEncrypted(tmp string, key []byte, docs int) error {
 
 func keepPlain(path, plain string) error {
 	if err := os.Link(path, plain); err == nil {
+		if runtime.GOOS != "windows" {
+			if cerr := os.Chmod(plain, 0o600); cerr != nil {
+				_ = os.Remove(plain)
+				return cerr
+			}
+		}
 		return nil
 	}
 	in, err := os.Open(path)

@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, SITE } from "./root";
-import { cssToString, escapeHtml, nodeStyle, pathAttrs } from "@paprika/core";
+import { cssToString, escapeHtml, nodeStyle, pathAttrs, safeHref } from "@paprika/core";
+
+function checkedHref(href: string): string {
+  if (!safeHref(href)) throw new Error(`unsafe link href in landing document: ${JSON.stringify(href)}`);
+  return escapeHtml(href);
+}
 
 const doc = JSON.parse(readFileSync(join(SITE, "design/landing.paprika.json"), "utf8"));
 const LINK = /^link:(.+)$/;
@@ -125,14 +130,14 @@ class Page {
         const img = `<img ${attrs} src="${escapeHtml(mediaSrc(src, this.base))}" alt="${alt}"${lazy}${n.decorative ? ' aria-hidden="true"' : ""}>`;
         if (poster) return `<picture style="display:contents"><source media="(prefers-reduced-motion: reduce)" srcset="${escapeHtml(mediaSrc(`$${poster[1]}`, this.base))}">${img}</picture>`;
         if (!link) return img;
-        return `<a href="${escapeHtml(link[1])}"${/^https?:/.test(link[1]) ? ' rel="noopener"' : ""} style="display:inline-flex">${img}</a>`;
+        return `<a href="${checkedHref(link[1])}"${/^https?:/.test(link[1]) ? ' rel="noopener noreferrer"' : ""} style="display:inline-flex">${img}</a>`;
       }
       case "path": {
         const a = pathAttrs(doc, n as never);
         return `<svg ${attrs} aria-hidden="true" xmlns="http://www.w3.org/2000/svg"${attrList(a.svg)}><path${attrList(a.path)}/></svg>`;
       }
     }
-    if (link) return `<a ${attrs} href="${escapeHtml(link[1])}"${/^https?:/.test(link[1]) ? ' rel="noopener"' : ""}>${inner}</a>`;
+    if (link) return `<a ${attrs} href="${checkedHref(link[1])}"${/^https?:/.test(link[1]) ? ' rel="noopener noreferrer"' : ""}>${inner}</a>`;
     if (copy) return `<button type="button" ${attrs} data-copy="${escapeHtml(copy[1])}">${inner}</button>`;
     if (n.type === "text" && HEADING.test(name)) return `<${name} ${attrs}>${inner}</${name}>`;
     return `<div ${attrs}>${inner}</div>`;

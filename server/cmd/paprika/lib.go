@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
@@ -205,7 +206,7 @@ func postPublisherRotate(client *http.Client, base, password, totpCode string) (
 	if err != nil {
 		return 0, body, err
 	}
-	req, err := http.NewRequest(http.MethodPost, base+server.PublisherRotatePath, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, base+server.PublisherRotatePath, bytes.NewReader(payload))
 	if err != nil {
 		return 0, body, err
 	}
@@ -226,7 +227,11 @@ func rotateKeyViaServer(o libRotateOptions, stdin io.Reader, stdout, stderr io.W
 		port = 4777
 	}
 	base := "http://127.0.0.1:" + strconv.Itoa(port)
-	res, err := client.Get(base + "/api/auth/state")
+	stateReq, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+"/api/auth/state", nil)
+	if err != nil {
+		return err
+	}
+	res, err := client.Do(stateReq)
 	if err != nil {
 		return fmt.Errorf("não achei o Paprika em %s: ligue o servidor (serve --login) e destrave no navegador antes de trocar a chave de publicador", base)
 	}

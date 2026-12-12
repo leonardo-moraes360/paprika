@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,7 +46,11 @@ func newSetupLinkCmd(h handlers) *cobra.Command {
 var errNoLogin = errors.New("este Paprika não está com o login ligado (serve --login ou PAPRIKA_LOGIN=1): não há primeira configuração para reservar")
 
 func loginIsOn(client *http.Client, base string) error {
-	res, err := client.Get(base + "/api/auth/state")
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+"/api/auth/state", nil)
+	if err != nil {
+		return err
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("não achei o Paprika em %s: ele está rodando? No Docker, rode este comando dentro do container (docker compose exec paprika /app/paprika setup-link)", base)
 	}
@@ -64,7 +69,7 @@ func runSetupLink(o setupLinkOptions, stdout, stderr io.Writer, client *http.Cli
 	if err := loginIsOn(client, base); err != nil {
 		return err
 	}
-	req, err := http.NewRequest(http.MethodPost, base+server.SetupLinkPath, nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, base+server.SetupLinkPath, nil)
 	if err != nil {
 		return err
 	}

@@ -3,6 +3,7 @@ package server
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"math"
 	"strings"
 )
@@ -20,7 +21,7 @@ const previewLimit = 8
 func previewShapes(db *sql.DB, docID string) ([]PreviewShape, error) {
 	var pageID string
 	err := db.QueryRow(`SELECT id FROM nodes WHERE doc_id = ? AND type = 'page' AND parent_id IS NULL ORDER BY ord LIMIT 1`, docID).Scan(&pageID)
-	if err != nil && err != sql.ErrNoRows {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 	shapes, err := previewQuery(db, docID, pageID)

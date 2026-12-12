@@ -140,7 +140,7 @@ func newRootCmd(h handlers) *cobra.Command {
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.SetUsageTemplate(usageTemplate)
 	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		return fmt.Errorf("%v (veja paprika --help)", err)
+		return fmt.Errorf("%w (veja paprika --help)", err)
 	})
 	root.SetHelpCommand(&cobra.Command{
 		Use:   "help [comando]",

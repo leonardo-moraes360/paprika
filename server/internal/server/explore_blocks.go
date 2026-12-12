@@ -93,7 +93,7 @@ func CheckBlock(b ExploreBlock) error {
 	switch b.Kind {
 	case BlockPublisher:
 		if _, err := libpkg.ParsePublisher(b.Value); err != nil {
-			return fmt.Errorf("%w: %v", ErrBadBlock, err)
+			return fmt.Errorf("%w: %w", ErrBadBlock, err)
 		}
 	case BlockLibrary:
 		pub, lib, ok := strings.Cut(b.Value, "/")
@@ -101,7 +101,7 @@ func CheckBlock(b ExploreBlock) error {
 			return fmt.Errorf("%w: a library block is <publisher>/<library>", ErrBadBlock)
 		}
 		if _, err := libpkg.ParsePublisher(pub); err != nil {
-			return fmt.Errorf("%w: %v", ErrBadBlock, err)
+			return fmt.Errorf("%w: %w", ErrBadBlock, err)
 		}
 	default:
 		return fmt.Errorf("%w: kind %q (publisher or library)", ErrBadBlock, b.Kind)
@@ -193,7 +193,7 @@ func SubscribeBlocklist(db *sql.DB, rawURL, key string, now time.Time) error {
 		return err
 	}
 	if _, err := libpkg.ParsePublisher(key); err != nil {
-		return fmt.Errorf("%w: key: %v", ErrBadBlocklist, err)
+		return fmt.Errorf("%w: key: %w", ErrBadBlocklist, err)
 	}
 	_, err := db.Exec(`INSERT INTO explore_blocklists(url, key, added_at) VALUES (?,?,?)
 		ON CONFLICT(url) DO UPDATE SET key = excluded.key, issued = CASE WHEN explore_blocklists.key = excluded.key THEN explore_blocklists.issued ELSE 0 END`,

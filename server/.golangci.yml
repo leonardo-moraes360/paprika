@@ -9,7 +9,24 @@ linters:
   enable:
     - unconvert
     - modernize
+    - bodyclose
+    - errorlint
+    - gosec
+    - nilerr
+    - noctx
+    - rowserrcheck
+    - sqlclosecheck
   settings:
+    gosec:
+      excludes:
+        # G104 duplicates errcheck (configured below with explicit exclusions).
+        - G104
+        # G115 integer overflow on slice lengths/coords is noisy across rendering/core.
+        - G115
+        # G304 file inclusion via variable is expected for CLI paths and validated loaders.
+        - G304
+        # G306 0644 on user-requested CLI exports (documents, explore, lib) is intentional.
+        - G306
     errcheck:
       # Best-effort cleanup and response writes: there is nothing useful to do with the error.
       exclude-functions:
@@ -41,10 +58,45 @@ linters:
     presets:
       - std-error-handling
     rules:
-      # Tests may ignore errors from setup/teardown helpers.
+      # Local SQLite queries in store/migrations do not propagate HTTP request contexts;
+      # keep noctx strict for HTTP requests, subprocesses, and network listeners.
+      - linters:
+          - noctx
+        text: "database/sql"
+      # RFC 6238 TOTP requires HMAC-SHA1 by specification.
+      - path: internal/totp/
+        linters:
+          - gosec
+        text: "G505"
+      # Sidecar executables are resolved and validated against trusted paths before launch.
+      - path: internal/(render/render|team/sidecar)\.go
+        linters:
+          - gosec
+        text: "G(204|703)"
+      # Redirects pass through safeRedirectTarget (relative path-only, host/scheme stripped).
+      - path: internal/server/(access|login_desktop|login_setuplink)\.go
+        linters:
+          - gosec
+        text: "G710"
+      # login_desktop.go mutates the inbound request's Cookie header (not a Set-Cookie response).
+      - path: internal/server/login_desktop\.go
+        linters:
+          - gosec
+        text: "G124"
+      # CLI sends the user-entered password JSON body to the local server over loopback.
+      - path: cmd/paprika/lib\.go
+        linters:
+          - gosec
+        text: "G117"
+      # Tests may ignore errors, use test HTTP helpers, and construct synthetic payloads.
       - path: _test\.go
         linters:
           - errcheck
+          - bodyclose
+          - noctx
+          - gosec
+          - errorlint
+          - nilerr
 
 formatters:
   enable:

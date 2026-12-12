@@ -246,7 +246,7 @@ func Open(raw []byte) (*Package, error) {
 	}
 	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrNotPackage, err)
+		return nil, fmt.Errorf("%w: %w", ErrNotPackage, err)
 	}
 	files := map[string][]byte{}
 	allowed := append([]string{ManifestName, SigName}, parts...)
@@ -275,21 +275,21 @@ func Open(raw []byte) (*Package, error) {
 	dec := json.NewDecoder(bytes.NewReader(manifest))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&m); err != nil {
-		return nil, fmt.Errorf("%w: %s: %v", ErrNotPackage, ManifestName, err)
+		return nil, fmt.Errorf("%w: %s: %w", ErrNotPackage, ManifestName, err)
 	}
 	if err := m.Check(); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrNotPackage, err)
+		return nil, fmt.Errorf("%w: %w", ErrNotPackage, err)
 	}
 	pub, err := ParsePublisher(m.Publisher)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrNotPackage, err)
+		return nil, fmt.Errorf("%w: %w", ErrNotPackage, err)
 	}
 	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(files[SigName])))
 	if err != nil || !ed25519.Verify(pub, manifest, sig) {
 		return nil, ErrBadSignature
 	}
 	if err := checkChain(m.Rotations, m.Publisher); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrBadSignature, err)
+		return nil, fmt.Errorf("%w: %w", ErrBadSignature, err)
 	}
 	if len(m.Parts) != len(parts) {
 		return nil, fmt.Errorf("%w: manifest lists %d parts, want %d", ErrNotPackage, len(m.Parts), len(parts))
@@ -313,12 +313,12 @@ func readLimited(f *zip.File, limit int64) ([]byte, error) {
 	}
 	rc, err := f.Open()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %v", ErrNotPackage, f.Name, err)
+		return nil, fmt.Errorf("%w: %s: %w", ErrNotPackage, f.Name, err)
 	}
 	defer rc.Close()
 	b, err := io.ReadAll(io.LimitReader(rc, limit+1))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %v", ErrNotPackage, f.Name, err)
+		return nil, fmt.Errorf("%w: %s: %w", ErrNotPackage, f.Name, err)
 	}
 	if int64(len(b)) > limit {
 		return nil, fmt.Errorf("%w: %s is larger than %d bytes", ErrTooLarge, f.Name, limit)

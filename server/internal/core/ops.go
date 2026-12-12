@@ -262,7 +262,7 @@ func renormalizeUpdate(node *Node, props *jsonv.Object, i int) (*jsonv.Object, e
 	}
 	segs, perr := ParsePath(ds)
 	if perr != nil {
-		return props, nil
+		return props, nil //nolint:nilerr // unparseable path is left as-is for downstream validation
 	}
 	moved, origin, b := NormalizePath(segs)
 	out := props.Spread()

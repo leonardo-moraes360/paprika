@@ -244,25 +244,26 @@ func (s *Store) loadConflictPolicy(wsID, libID string) string {
 }
 
 func (s *Store) LoadedLibraries(docID string) ([]LoadedLibrary, error) {
-	rows, err := s.db.Query(`SELECT l.library_id, d.name, l.version FROM library_loads l JOIN documents d ON d.id = l.library_id WHERE l.doc_id = ? ORDER BY d.name, l.library_id`, docID)
-	if err != nil {
-		return nil, err
-	}
 	type row struct {
 		id, name string
 		version  int64
 	}
 	var list []row
-	for rows.Next() {
-		var r row
-		if err := rows.Scan(&r.id, &r.name, &r.version); err != nil {
-			rows.Close()
-			return nil, err
+	if err := func() error {
+		rows, err := s.db.Query(`SELECT l.library_id, d.name, l.version FROM library_loads l JOIN documents d ON d.id = l.library_id WHERE l.doc_id = ? ORDER BY d.name, l.library_id`, docID)
+		if err != nil {
+			return err
 		}
-		list = append(list, r)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var r row
+			if err := rows.Scan(&r.id, &r.name, &r.version); err != nil {
+				return err
+			}
+			list = append(list, r)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return nil, err
 	}
 	out := make([]LoadedLibrary, 0, len(list))

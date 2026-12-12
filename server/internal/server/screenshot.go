@@ -163,7 +163,7 @@ func screenshotDir(dbPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(abs, 0o755); err != nil {
+	if err := os.MkdirAll(abs, 0o750); err != nil { //nolint:gosec // screenshotDir is operator-configured via PAPRIKA_SCREENSHOTS or dbPath
 		return "", err
 	}
 	real, err := filepath.EvalSymlinks(abs)
@@ -186,11 +186,34 @@ func writeScreenshot(dbPath, rel string, png []byte) (string, error) {
 	if !within(dir, abs) {
 		return "", fmt.Errorf("path %q is outside the screenshot directory (%s)", rel, dir)
 	}
-	parent := filepath.Dir(abs)
-	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return "", err
+	relParent := filepath.Dir(clean)
+	cur := dir
+	if relParent != "." {
+		for part := range strings.SplitSeq(relParent, string(filepath.Separator)) {
+			if part == "" || part == "." {
+				continue
+			}
+			next := filepath.Join(cur, part)
+			st, lerr := os.Lstat(next)
+			if lerr == nil {
+				if st.Mode()&os.ModeSymlink != 0 {
+					real, rerr := filepath.EvalSymlinks(next)
+					if rerr != nil || (real != dir && !within(dir, real)) {
+						return "", fmt.Errorf("path %q is outside the screenshot directory (%s)", rel, dir)
+					}
+					next = real
+				}
+			} else if errors.Is(lerr, os.ErrNotExist) {
+				if err := os.Mkdir(next, 0o750); err != nil && !errors.Is(err, os.ErrExist) {
+					return "", err
+				}
+			} else {
+				return "", lerr
+			}
+			cur = next
+		}
 	}
-	realParent, err := filepath.EvalSymlinks(parent)
+	realParent, err := filepath.EvalSymlinks(cur)
 	if err != nil || (realParent != dir && !within(dir, realParent)) {
 		return "", fmt.Errorf("path %q is outside the screenshot directory (%s)", rel, dir)
 	}
@@ -205,7 +228,7 @@ func writeScreenshot(dbPath, rel string, png []byte) (string, error) {
 		}
 		dest = real
 	}
-	if err := os.WriteFile(dest, png, 0o644); err != nil {
+	if err := os.WriteFile(dest, png, 0o600); err != nil { //nolint:gosec // dest is verified within(dir, dest) after symlink resolution
 		return "", err
 	}
 	return dest, nil

@@ -237,81 +237,8 @@ ARG VERSION=dev
 RUN --mount=type=cache,target=/root/.cache/go-build,from=go-deps,source=/root/.cache/go-build \
     v="${VERSION}"; if [ "$v" = dev ]; then v="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' /src/package.json)+src"; fi; \
     go build -ldflags="-s -w -X github.com/paprikaoss/paprika/server/internal/server.Version=${v}" -o /out/paprika ./cmd/paprika \
+ && go build -ldflags="-s -w" -o /out/healthcheck ./cmd/paprika-healthcheck \
  && mkdir -p /out/data /out/import
-
-# `docker` HEALTHCHECK has no curl or shell to call in these images: a 1.2 MB static client of
-# GET /api/health (raw sockets from package syscall), written out and built right here.
-FROM go-base AS healthcheck
-WORKDIR /src
-RUN <<'EOF'
-cat > main.go <<'GO'
-// healthcheck exits 0 when the Paprika server answers GET /api/health with 200.
-// Raw sockets from package syscall only: no net, no fmt, so the binary stays small.
-package main
-
-import (
-	"os"
-	"syscall"
-)
-
-func main() {
-	// Port: first argument, else $PAPRIKA_HEALTH_PORT, else 4777.
-	arg := os.Getenv("PAPRIKA_HEALTH_PORT")
-	if len(os.Args) > 1 {
-		arg = os.Args[1]
-	}
-	port := 4777
-	if arg != "" {
-		port = 0
-		for _, c := range arg {
-			if c < '0' || c > '9' {
-				os.Exit(2)
-			}
-			port = port*10 + int(c-'0')
-			if port > 65535 {
-				os.Exit(2)
-			}
-		}
-	}
-	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
-	if err != nil {
-		os.Exit(1)
-	}
-	tv := syscall.Timeval{Sec: 4}
-	_ = syscall.SetsockoptTimeval(fd, syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &tv)
-	_ = syscall.SetsockoptTimeval(fd, syscall.SOL_SOCKET, syscall.SO_SNDTIMEO, &tv)
-	if syscall.Connect(fd, &syscall.SockaddrInet4{Port: port, Addr: [4]byte{127, 0, 0, 1}}) != nil {
-		os.Exit(1)
-	}
-	// The server accepts only Host: localhost:<its port> (DNS-rebinding protection).
-	req := "GET /api/health HTTP/1.0\r\nHost: localhost:" + itoa(port) + "\r\nConnection: close\r\n\r\n"
-	if _, err := syscall.Write(fd, []byte(req)); err != nil {
-		os.Exit(1)
-	}
-	buf := make([]byte, 12)
-	n, _ := syscall.Read(fd, buf)
-	// "HTTP/1.x 200"
-	if n < 12 || string(buf[:7]) != "HTTP/1." || string(buf[8:12]) != " 200" {
-		os.Exit(1)
-	}
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b [8]byte
-	i := len(b)
-	for ; n > 0; n /= 10 {
-		i--
-		b[i] = byte('0' + n%10)
-	}
-	return string(b[i:])
-}
-GO
-go mod init healthcheck
-go build -ldflags="-s -w" -o /out/healthcheck .
-EOF
 
 # ------------------------------------------------------------------ the image
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS slim
@@ -327,7 +254,7 @@ LABEL org.opencontainers.image.title="Paprika" \
       org.opencontainers.image.created="${CREATED}"
 COPY --link --chmod=0555 --from=sync /out/paprika-sync /app/paprika-sync
 COPY --link --chmod=0555 --from=render /out/paprika-render /app/paprika-render
-COPY --link --chmod=0555 --from=healthcheck /out/healthcheck /app/healthcheck
+COPY --link --chmod=0555 --from=server /out/healthcheck /app/healthcheck
 COPY --link --from=web /src/apps/web/dist/client/ /app/web/
 COPY --link --chmod=0555 --from=server /out/paprika /app/paprika
 COPY --link --from=server --chown=65532:65532 --chmod=0700 /out/data /data

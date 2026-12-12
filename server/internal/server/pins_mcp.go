@@ -23,9 +23,9 @@ func pinMCPError(id string, err error) error {
 	case errors.Is(err, ErrPinForPeople):
 		return fmt.Errorf(`pin "%s" is a comment for people, not a task: read it, use act_on_pin with action "reply" if useful, and leave claiming and resolving to people`, id)
 	case errors.Is(err, ErrPinForAgent):
-		return fmt.Errorf(`pin "%s": %v; leave it to that agent or pick another pin`, id, err)
+		return fmt.Errorf(`pin "%s": %w; leave it to that agent or pick another pin`, id, err)
 	case errors.Is(err, ErrPinClaimed):
-		return fmt.Errorf(`pin "%s": %v; leave it to that agent or pick another pin`, id, err)
+		return fmt.Errorf(`pin "%s": %w; leave it to that agent or pick another pin`, id, err)
 	}
 	return err
 }
