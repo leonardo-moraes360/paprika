@@ -1,0 +1,21 @@
+name: Setup cargo-audit
+description: Installs the checksum-pinned cargo-audit release binary without requiring checks:write or a third-party JS action.
+runs:
+  using: composite
+  steps:
+    - name: Install cargo-audit (checksum-pinned release)
+      shell: bash
+      env:
+        # Official release from https://github.com/rustsec/rustsec/releases/tag/cargo-audit%2Fv0.23.0
+        CARGO_AUDIT_VERSION: 0.23.0
+        CARGO_AUDIT_SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+      run: |
+        name="cargo-audit-x86_64-unknown-linux-musl-v${CARGO_AUDIT_VERSION}"
+        url="https://github.com/rustsec/rustsec/releases/download/cargo-audit/v${CARGO_AUDIT_VERSION}/${name}.tgz"
+        curl -sSfL --proto "=https" --proto-redir "=https" -o "$RUNNER_TEMP/cargo-audit.tgz" "$url"
+        echo "$CARGO_AUDIT_SHA256  $RUNNER_TEMP/cargo-audit.tgz" | sha256sum -c -
+        tar -xzf "$RUNNER_TEMP/cargo-audit.tgz" -C "$RUNNER_TEMP" "$name/cargo-audit"
+        mkdir -p "$RUNNER_TEMP/bin"
+        mv "$RUNNER_TEMP/$name/cargo-audit" "$RUNNER_TEMP/bin/"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        "$RUNNER_TEMP/bin/cargo-audit" --version

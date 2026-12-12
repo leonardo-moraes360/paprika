@@ -52,21 +52,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/setup-cargo-audit
       - name: cargo audit (crates/render)
-        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: crates/render
+        run: cargo-audit audit --file crates/render/Cargo.lock
       - name: cargo audit (crates/sync)
-        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: crates/sync
+        run: cargo-audit audit --file crates/sync/Cargo.lock
       - name: cargo audit (apps/desktop/src-tauri)
-        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: apps/desktop/src-tauri
+        run: cargo-audit audit --file apps/desktop/src-tauri/Cargo.lock
       - uses: ./.github/actions/setup-node-pnpm
       - name: pnpm audit
         run: pnpm audit --audit-level=high
