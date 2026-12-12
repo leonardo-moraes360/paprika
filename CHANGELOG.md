@@ -6,6 +6,8 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **Dotted and rounded dashed borders match Chrome in WASM** (PAP-A-201): dotted borders up to 3 CSS px paint as centered squares per side and from 4 CSS px as round dots, and rounded dashed borders use Chrome's dash lengths aligned to the top-left straight edge (`wasm-strokes` DOM × WASM diff drops from 0.35–1.06 % to ≤ 0.20 % across four zoom levels).
+
 ## 1.0.0 - 2026-12-11
 
 The first stable release. Feature work paused on 2026-12-09 to close the [1.0 gate](docs/en-US/backlog.md#priority-order-10-gate-2026-12-09): nine items about trust, not new features. What it brings:

@@ -400,7 +400,7 @@ describe("displayList outlines", () => {
     expect(box![12]).toBe(0);
     expect(line!.slice(0, 6)).toEqual([0, 7, 7, 46, 26, 7]);
     expect(line!.slice(8, 17)).toEqual([0, 0, 0, 0, 2, 1, 0, 0, 1]);
-    expect(line!.slice(25, 32)).toEqual([7, 7, 7, 2, 6, 5, 0]);
+    expect(line!.slice(25, 32)).toEqual([7, 7, 7, 2, 6, 4, 0]);
   });
 
   it("draws the outline of a frame after its children", () => {
