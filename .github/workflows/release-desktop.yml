@@ -279,6 +279,9 @@ jobs:
         run: node apps/desktop/scripts/prepare.mjs
 
       # mainBinaryName keeps the app's binary apart from the `paprika` sidecar next to it (the volume ignores case).
+      # Disable Spotlight indexing on the ephemeral runner and retry `--bundles app,dmg`:
+      # on `macos-15-intel`, Spotlight (`mds_stores`) frequently races `bundle_dmg.sh` and causes `hdiutil: Resource busy`.
+      # Always pass `app,dmg` together so Tauri keeps `Paprika.app` on disk for the smoke test step.
       - name: Bundle
         working-directory: apps/desktop/src-tauri
         env:
@@ -286,8 +289,22 @@ jobs:
           TRIPLE: ${{ matrix.triple }}
           npm_config_ignore_scripts: "true"
         run: |
-          npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --target "$TRIPLE" --bundles app,dmg \
-            --config "$(jq -nc --arg v "$VERSION" '{version: $v, mainBinaryName: "paprika-desktop", bundle: {macOS: {signingIdentity: "-"}}}')" -- --locked
+          sudo mdutil -a -i off || true
+          cfg="$(jq -nc --arg v "$VERSION" '{version: $v, mainBinaryName: "paprika-desktop", bundle: {macOS: {signingIdentity: "-"}}}')"
+          ok=0
+          for attempt in 1 2 3 4; do
+            if npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --target "$TRIPLE" --bundles app,dmg --config "$cfg" -- --locked; then
+              ok=1
+              break
+            fi
+            echo "::warning::macOS bundle attempt $attempt failed (likely hdiutil/Spotlight busy); detaching volumes and retrying..."
+            for vol in /Volumes/*Paprika* /Volumes/dmg.*; do
+              [ -e "$vol" ] && hdiutil detach -force "$vol" || true
+            done
+            rm -f "target/$TRIPLE/release/bundle/dmg/"*.dmg
+            sleep 5
+          done
+          [ "$ok" = "1" ]
 
       # Start the app, a fresh install waits for the first setup with the release version, and killing the shell leaves no server behind.
       - name: Smoke test

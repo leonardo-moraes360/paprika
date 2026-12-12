@@ -4,12 +4,13 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.1.0 - 2026-12-12
 
+- **"Connect your agent" panel**: open **Connect agent** from the overview sidebar, from the editor header (when no agents are active), or from the footer of the active agents popover to copy the live `/mcp` URL and ready-made configs for Claude Code, Cursor, Codex, VS Code, or any HTTP/stdio MCP client. When login is active, the panel automatically includes the bearer token placeholder and links directly to Settings › Agents to create a scoped token.
 - **Rotate the publisher key with login** (PAP-A-212): `paprika lib rotate-key` now rotates the keystore-held publisher key through the running server (`POST /api/auth/publisher-key/rotate`) after confirming the owner's password (and 2FA code when enabled), keeping the previous key in the keystore and the public rotation chain in `<db>.publisher-key.rotations`.
 - **Dotted and rounded dashed borders match Chrome in WASM** (PAP-A-201): dotted borders up to 3 CSS px paint as centered squares per side and from 4 CSS px as round dots, and rounded dashed borders use Chrome's dash lengths aligned to the top-left straight edge (`wasm-strokes` DOM × WASM diff drops from 0.35–1.06 % to ≤ 0.20 % across four zoom levels).
 - **WASM text baselines match the DOM at fractional zoom** (PAP-A-202): the canvas WASM layer now computes Inter baselines with Chromium's `text-rendering: geometricPrecision` CSS-pixel metrics (`content - ceil(descent)`) and rounds each line baseline in local CSS pixels before applying the camera zoom transform. On `demo` at 148 % zoom, DOM × WASM diff dropped from 0.66 % (up to 2 device px vertical drift on 14 px lines) to 0.09 %.
-- **"Connect your agent" panel**: open **Connect agent** from the overview sidebar, from the editor header (when no agents are active), or from the footer of the active agents popover to copy the live `/mcp` URL and ready-made configs for Claude Code, Cursor, Codex, VS Code, or any HTTP/stdio MCP client. When login is active, the panel automatically includes the bearer token placeholder and links directly to Settings › Agents to create a scoped token.
+- **Security hardening and `paprikaoss` migration**: three post-1.0 hardening waves (#539, #541, #542) tightening auth, XSS and parser defenses, sidecar and desktop isolation, Docker/Compose/CI supply chain, and RustSec dependency updates (`curve25519-dalek`, `serde_json`, `vello_cpu` 0.5); server-side screenshot/export drops the Chromium/chromedp fallback in favor of the pure CSS parser and `paprika-render`; repository, Go module, and published container references moved to `paprikaoss/paprika` (#536).
 
 ## 1.0.0 - 2026-12-11
 

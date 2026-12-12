@@ -4,12 +4,13 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## Unreleased
+## 1.1.0 - 2026-12-12
 
+- **Painel "Conectar seu agente"**: abra **Conectar agente** pela barra lateral da visão geral, pelo cabeçalho do editor (quando nenhum agente está ativo) ou pelo rodapé do popover de agentes ativos para copiar o endereço `/mcp` real e configurações prontas para Claude Code, Cursor, Codex, VS Code ou qualquer cliente MCP HTTP/stdio. Com login ligado, o painel inclui o placeholder do token bearer e leva direto para Configurações › Agentes para criar um token com escopo.
 - **Troca da chave de publicador com login** (PAP-A-212): `paprika lib rotate-key` agora troca a chave de publicador guardada no chaveiro pelo servidor rodando (`POST /api/auth/publisher-key/rotate`) após confirmar a senha do dono (e o código 2FA quando ativo), mantendo a chave anterior no chaveiro e a cadeia pública de rotações em `<db>.publisher-key.rotations`.
 - **Bordas pontilhadas e tracejadas com raio seguem o Chrome no WASM** (PAP-A-201): bordas pontilhadas até 3 px CSS pintam como quadrados centrados por lado e a partir de 4 px CSS como pontos redondos, e bordas tracejadas arredondadas usam o padrão do Chrome alinhado ao início do topo reto (a diferença DOM × WASM em `wasm-strokes` cai de 0,35–1,06 % para ≤ 0,20 % em quatro níveis de zoom).
 - **Linhas de base do texto no WASM batem com o DOM em zoom fracionário** (PAP-A-202): a camada WASM do canvas agora calcula as linhas de base da Inter com as métricas em pixels CSS de `text-rendering: geometricPrecision` do Chromium (`content - ceil(descent)`) e arredonda a linha de base de cada linha em pixels CSS locais antes de aplicar o zoom da câmera. No `demo` a 148 % de zoom, a diferença DOM × WASM caiu de 0,66 % (até 2 px de dispositivo em linhas de 14 px) para 0,09 %.
-- **Painel "Conectar seu agente"**: abra **Conectar agente** pela barra lateral da visão geral, pelo cabeçalho do editor (quando nenhum agente está ativo) ou pelo rodapé do popover de agentes ativos para copiar o endereço `/mcp` real e configurações prontas para Claude Code, Cursor, Codex, VS Code ou qualquer cliente MCP HTTP/stdio. Com login ligado, o painel inclui o placeholder do token bearer e leva direto para Configurações › Agentes para criar um token com escopo.
+- **Hardening de segurança e migração para `paprikaoss`**: três ondas de hardening pós-1.0 (#539, #541, #542) reforçando autenticação, defesas contra XSS e em parsers, isolamento de sidecars e desktop, cadeia de suprimentos de Docker/Compose/CI e atualizações RustSec (`curve25519-dalek`, `serde_json`, `vello_cpu` 0.5); capturas/exports no servidor deixam de depender de Chromium/chromedp em favor do parser CSS puro e do `paprika-render`; repositório, módulo Go e referências de imagem foram migrados para `paprikaoss/paprika` (#536).
 
 ## 1.0.0 - 2026-12-11
 
