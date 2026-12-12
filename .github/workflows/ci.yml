@@ -308,12 +308,11 @@ jobs:
       - name: cargo fmt --check
         if: matrix.task == 'lint'
         run: cargo fmt --check
+      - uses: ./.github/actions/setup-cargo-audit
+        if: matrix.task == 'lint'
       - name: cargo audit (crates/render)
         if: matrix.task == 'lint'
-        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: crates/render
+        run: cargo-audit audit --file Cargo.lock
       - name: clippy (native)
         if: matrix.task == 'lint'
         run: cargo clippy --locked --all-targets -- -D warnings
@@ -379,11 +378,10 @@ jobs:
       - name: cargo fmt --check
         working-directory: crates/sync
         run: cargo fmt --check
+      - uses: ./.github/actions/setup-cargo-audit
       - name: cargo audit (crates/sync)
-        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: crates/sync
+        working-directory: crates/sync
+        run: cargo-audit audit --file Cargo.lock
       - name: clippy
         working-directory: crates/sync
         run: cargo clippy --locked --all-targets -- -D warnings
