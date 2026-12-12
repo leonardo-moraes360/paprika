@@ -2,6 +2,7 @@ package libpkg
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"errors"
 	"os"
 	"path/filepath"
@@ -90,5 +91,67 @@ func TestEnsureVaultKeyRefusesBrokenOrLocked(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("a locked keystore left a file: %v", err)
+	}
+}
+
+func TestRotateVaultKeyUpdatesVaultAndWritesRotationsChain(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.db"+KeySuffix)
+	v := memVault{}
+	if _, _, err := RotateVaultKey(v, path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("rotate without a key: %v", err)
+	}
+
+	first, err := EnsureVaultKey(v, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old1, k2, err := RotateVaultKey(v, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !old1.Equal(first.Key) || k2.Equal(first.Key) {
+		t.Fatal("first rotation did not replace the key")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("vault rotation wrote a key file: %v", err)
+	}
+	if _, err := os.Stat(path + PrevSuffix); !os.IsNotExist(err) {
+		t.Errorf("vault rotation wrote a prev file: %v", err)
+	}
+	gotCur, err := ParseKey(v[VaultKey])
+	if err != nil || !gotCur.Equal(k2) {
+		t.Fatalf("vault current key mismatch: %v", err)
+	}
+	gotPrev, err := ParseKey(v[VaultPrevKey])
+	if err != nil || !gotPrev.Equal(first.Key) {
+		t.Fatalf("vault prev key mismatch: %v", err)
+	}
+
+	old2, k3, err := RotateVaultKey(v, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !old2.Equal(k2) || k3.Equal(k2) {
+		t.Fatal("second rotation did not chain from k2")
+	}
+	rs, err := LoadRotations(path)
+	if err != nil || len(rs) != 2 {
+		t.Fatalf("rotations = %d, %v", len(rs), err)
+	}
+	if err := checkChain(rs, PublisherID(k3.Public().(ed25519.PublicKey))); err != nil {
+		t.Fatalf("rotation chain invalid: %v", err)
+	}
+}
+
+func TestRotateVaultKeyFailsCleanlyWhenLocked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.db"+KeySuffix)
+	if _, _, err := LoadOrCreateKey(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := RotateVaultKey(lockedVault{}, path); err == nil {
+		t.Fatal("locked vault rotated")
+	}
+	if rs, err := LoadRotations(path); err != nil || len(rs) != 0 {
+		t.Fatalf("failed rotation wrote rotations: %v %v", rs, err)
 	}
 }

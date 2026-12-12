@@ -107,7 +107,7 @@ Checked against main `a4fae5f` when the ADR was accepted. Where the implementati
 
 ### Publisher key (ADR 0020)
 
-When this ADR was accepted, the publisher key was still stored as `<db>.publisher-key` (ed25519, 0600), outside both the keystore and backups, so a restore on a new computer lost it (which broke D1). PAP-A-211 fixed this: with login enabled, the key lives in the keystore (an old file is copied in on the first unlock and stays until the person deletes it); without login, it stays a file; every archive now carries it. Rotating the key with login enabled is not possible yet, because only the server writes the keystore (PAP-A-212).
+When this ADR was accepted, the publisher key was still stored as `<db>.publisher-key` (ed25519, 0600), outside both the keystore and backups, so a restore on a new computer lost it (which broke D1). PAP-A-211 fixed this: with login enabled, the key lives in the keystore (an old file is copied in on the first unlock and stays until the person deletes it); without login, it stays a file; every archive now carries it. PAP-A-212 added rotation with login enabled through `POST /api/auth/publisher-key/rotate` and `paprika lib rotate-key` (talking to the running server on loopback), keeping the previous key in the keystore (`publisher.prev`) and the public rotation chain in `<db>.publisher-key.rotations`.
 
 ### HTTP Signatures keys
 

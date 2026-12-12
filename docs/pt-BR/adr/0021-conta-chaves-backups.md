@@ -107,7 +107,7 @@ Conferidas na main `a4fae5f` quando o ADR foi aceito. Nos pontos em que a implem
 
 ### Chave de publicador (ADR 0020)
 
-Quando este ADR foi aceito, a chave de publicador ainda ficava no arquivo `<db>.publisher-key` (ed25519, 0600), fora do keystore e fora dos backups, então um restore em outro computador a perdia (o que violava D1). O PAP-A-211 corrigiu isso: com login ativo, a chave mora no keystore (um arquivo antigo é copiado no primeiro destravamento e fica no disco até a pessoa apagá-lo); sem login, continua como arquivo; todo backup agora a leva. Girar a chave com login ativo ainda não é possível, porque só o servidor grava no keystore (PAP-A-212).
+Quando este ADR foi aceito, a chave de publicador ainda ficava no arquivo `<db>.publisher-key` (ed25519, 0600), fora do keystore e fora dos backups, então um restore em outro computador a perdia (o que violava D1). O PAP-A-211 corrigiu isso: com login ativo, a chave mora no keystore (um arquivo antigo é copiado no primeiro destravamento e fica no disco até a pessoa apagá-lo); sem login, continua como arquivo; todo backup agora a leva. O PAP-A-212 adicionou a rotação com login ativo via `POST /api/auth/publisher-key/rotate` e `paprika lib rotate-key` (falando com o servidor ligado no loopback), mantendo a chave anterior no keystore (`publisher.prev`) e a cadeia pública de rotações em `<db>.publisher-key.rotations`.
 
 ### Chaves de HTTP Signatures
 

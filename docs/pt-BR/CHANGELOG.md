@@ -6,6 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Troca da chave de publicador com login** (PAP-A-212): `paprika lib rotate-key` agora troca a chave de publicador guardada no chaveiro pelo servidor rodando (`POST /api/auth/publisher-key/rotate`) após confirmar a senha do dono (e o código 2FA quando ativo), mantendo a chave anterior no chaveiro e a cadeia pública de rotações em `<db>.publisher-key.rotations`.
 - **Bordas pontilhadas e tracejadas com raio seguem o Chrome no WASM** (PAP-A-201): bordas pontilhadas até 3 px CSS pintam como quadrados centrados por lado e a partir de 4 px CSS como pontos redondos, e bordas tracejadas arredondadas usam o padrão do Chrome alinhado ao início do topo reto (a diferença DOM × WASM em `wasm-strokes` cai de 0,35–1,06 % para ≤ 0,20 % em quatro níveis de zoom).
 
 ## 1.0.0 - 2026-12-11

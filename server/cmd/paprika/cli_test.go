@@ -256,7 +256,12 @@ func TestExistingInvocationsParseToTheSameOptions(t *testing.T) {
 		{
 			name: "lib rotate-key",
 			args: []string{"lib", "rotate-key", "--db", "x.db", "--key", "k"},
-			want: recorded{"lib rotate-key", libRotateOptions{DB: "x.db", Key: "k"}},
+			want: recorded{"lib rotate-key", libRotateOptions{DB: "x.db", Key: "k", Port: 4777}},
+		},
+		{
+			name: "lib rotate-key with port",
+			args: []string{"lib", "rotate-key", "--db", "x.db", "-p", "4888"},
+			want: recorded{"lib rotate-key", libRotateOptions{DB: "x.db", Port: 4888}},
 		},
 		{
 			name: "restore",

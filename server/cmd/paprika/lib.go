@@ -1,16 +1,23 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"crypto/ed25519"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/paprikaoss/paprika/server/internal/keystore"
 	"github.com/paprikaoss/paprika/server/internal/libpkg"
@@ -35,8 +42,9 @@ type libImportOptions struct {
 }
 
 type libRotateOptions struct {
-	DB  string
-	Key string
+	DB   string
+	Key  string
+	Port int
 }
 
 func newLibCmd(h handlers) *cobra.Command {
@@ -116,16 +124,21 @@ func newLibRotateCmd(h handlers) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rotate-key",
 		Short: "Troca a chave de publicador, com a antiga assinando a passagem",
-		Long: "Cria uma chave de publicador nova; a antiga assina a passagem para ela e fica em <chave>" + libpkg.PrevSuffix + ".\n" +
+		Long: "Cria uma chave de publicador nova; a antiga assina a passagem para ela e fica em <chave>" + libpkg.PrevSuffix + " (ou no chaveiro, com login).\n" +
 			"A cadeia de rotações fica em <chave>" + libpkg.RotationsSuffix + " e vai em todo pacote exportado depois,\n" +
-			"então quem já importou suas bibliotecas aceita as versões novas sem perguntar.",
+			"então quem já importou suas bibliotecas aceita as versões novas sem perguntar.\n" +
+			"Com login ligado, pede a senha do dono e faz a troca pelo servidor rodando neste computador.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := validPort(o.Port); err != nil || o.Port == 0 {
+				return usageError{message: fmt.Sprintf("porta inválida: %d", o.Port)}
+			}
 			return h.libRotate(o)
 		},
 	}
 	addDBFlag(cmd, &o.DB)
 	cmd.Flags().StringVar(&o.Key, "key", "", "Chave de publicador (ed25519, PEM); sem ela, <db>"+libpkg.KeySuffix)
+	cmd.Flags().IntVarP(&o.Port, "port", "p", 4777, "Porta do servidor neste computador (usada quando o login está ligado)")
 	return cmd
 }
 
@@ -137,11 +150,9 @@ func publisherKeyPath(db, key string) string {
 	return dbPath + libpkg.KeySuffix
 }
 
-var errRotateWithLogin = errors.New("com login a chave de publicador fica no chaveiro, que só o servidor grava; a troca de chave com login ainda não existe (PAP-A-212). Para trocar uma chave em arquivo, passe --key")
-
-func runLibRotate(o libRotateOptions, stdout, stderr io.Writer) error {
+func runLibRotate(o libRotateOptions, stdin io.Reader, stdout, stderr io.Writer, client *http.Client) error {
 	if o.Key == "" && hasLogin(o.DB) {
-		return errRotateWithLogin
+		return rotateKeyViaServer(o, stdin, stdout, stderr, client)
 	}
 	keyPath := publisherKeyPath(o.DB, o.Key)
 	old, next, err := libpkg.RotateKey(keyPath)
@@ -151,6 +162,119 @@ func runLibRotate(o libRotateOptions, stdout, stderr io.Writer) error {
 	fmt.Fprintf(stderr, "chave %s passou o posto para %s; a antiga ficou em %s\n",
 		libpkg.KeyFingerprint(old.Public().(ed25519.PublicKey)), libpkg.KeyFingerprint(next.Public().(ed25519.PublicKey)), keyPath+libpkg.PrevSuffix)
 	fmt.Fprintln(stdout, libpkg.KeyFingerprint(next.Public().(ed25519.PublicKey)))
+	return nil
+}
+
+func readPromptLine(stdin io.Reader, br **bufio.Reader, stderr io.Writer, prompt string, secret bool) (string, error) {
+	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		fmt.Fprint(stderr, prompt)
+		if secret {
+			raw, err := term.ReadPassword(int(f.Fd()))
+			fmt.Fprintln(stderr)
+			return strings.TrimSpace(string(raw)), err
+		}
+	}
+	if *br == nil {
+		*br = bufio.NewReader(stdin)
+	}
+	line, err := (*br).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	return strings.TrimRight(line, "\r\n"), nil
+}
+
+func postPublisherRotate(client *http.Client, base, password, totpCode string) (int, struct {
+	Old       string `json:"old"`
+	New       string `json:"new"`
+	Rotations string `json:"rotations"`
+	Error     string `json:"error"`
+	TwoFactor bool   `json:"twoFactor"`
+}, error) {
+	var body struct {
+		Old       string `json:"old"`
+		New       string `json:"new"`
+		Rotations string `json:"rotations"`
+		Error     string `json:"error"`
+		TwoFactor bool   `json:"twoFactor"`
+	}
+	payload, err := json.Marshal(struct {
+		Password string `json:"password"`
+		TOTP     string `json:"totp,omitempty"`
+	}{Password: password, TOTP: totpCode})
+	if err != nil {
+		return 0, body, err
+	}
+	req, err := http.NewRequest(http.MethodPost, base+server.PublisherRotatePath, bytes.NewReader(payload))
+	if err != nil {
+		return 0, body, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := client.Do(req)
+	if err != nil {
+		return 0, body, fmt.Errorf("não achei o Paprika em %s: ele está rodando? No Docker, rode este comando dentro do container (docker compose exec paprika /app/paprika lib rotate-key)", base)
+	}
+	defer res.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+	_ = json.Unmarshal(data, &body)
+	return res.StatusCode, body, nil
+}
+
+func rotateKeyViaServer(o libRotateOptions, stdin io.Reader, stdout, stderr io.Writer, client *http.Client) error {
+	port := o.Port
+	if port == 0 {
+		port = 4777
+	}
+	base := "http://127.0.0.1:" + strconv.Itoa(port)
+	res, err := client.Get(base + "/api/auth/state")
+	if err != nil {
+		return fmt.Errorf("não achei o Paprika em %s: ligue o servidor (serve --login) e destrave no navegador antes de trocar a chave de publicador", base)
+	}
+	defer res.Body.Close()
+	var state struct {
+		Login bool   `json:"login"`
+		State string `json:"state"`
+	}
+	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&state) != nil || !state.Login {
+		return fmt.Errorf("o servidor em %s não está com o login ligado (serve --login)", base)
+	}
+	if state.State != server.StateUnlocked {
+		return errors.New("o Paprika está trancado: destrave no navegador com a senha do dono antes de trocar a chave de publicador")
+	}
+	var br *bufio.Reader
+	password, err := readPromptLine(stdin, &br, stderr, "Senha do dono: ", true)
+	if err != nil {
+		return err
+	}
+	if password == "" {
+		return errors.New("nenhuma senha informada no stdin")
+	}
+	status, body, err := postPublisherRotate(client, base, password, "")
+	if err != nil {
+		return err
+	}
+	if status == http.StatusUnauthorized && body.TwoFactor {
+		code, err := readPromptLine(stdin, &br, stderr, "Código de dois fatores (6 dígitos): ", false)
+		if err != nil {
+			return err
+		}
+		if code == "" {
+			return errors.New("nenhum código de dois fatores informado no stdin")
+		}
+		status, body, err = postPublisherRotate(client, base, password, code)
+		if err != nil {
+			return err
+		}
+	}
+	switch {
+	case status == http.StatusOK && body.New != "":
+	case body.Error != "":
+		return fmt.Errorf("o servidor recusou a troca (%d): %s", status, body.Error)
+	default:
+		return fmt.Errorf("resposta inesperada do servidor: %d", status)
+	}
+	fmt.Fprintf(stderr, "chave %s passou o posto para %s; a antiga ficou no chaveiro e a cadeia em %s\n", body.Old, body.New, body.Rotations)
+	fmt.Fprintln(stdout, body.New)
 	return nil
 }
 

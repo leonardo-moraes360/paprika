@@ -26,6 +26,9 @@ const (
 // ErrKeyMode means the publisher key file can be read by other users of the machine.
 var ErrKeyMode = errors.New("the publisher key can be read by other users: chmod 600 it")
 
+// ErrMaxRotations means the rotation chain already holds the maximum number of handovers.
+var ErrMaxRotations = fmt.Errorf("the key was already rotated %d times", maxRotations)
+
 // LoadOrCreateKey reads the ed25519 publisher key at path (PKCS#8 in PEM), or makes one there with mode 0600 when
 // there is none. created says it was made now.
 func LoadOrCreateKey(path string) (key ed25519.PrivateKey, created bool, err error) {
@@ -132,7 +135,7 @@ func RotateKey(keyPath string) (old, next ed25519.PrivateKey, err error) {
 		return nil, nil, err
 	}
 	if len(rs) >= maxRotations {
-		return nil, nil, fmt.Errorf("the key was already rotated %d times", maxRotations)
+		return nil, nil, ErrMaxRotations
 	}
 	if _, err := os.Stat(keyPath + PrevSuffix); err == nil {
 		if err := os.Remove(keyPath + PrevSuffix); err != nil {
@@ -221,4 +224,66 @@ func EnsureVaultKey(v KeyVault, legacy string) (VaultResult, error) {
 	}
 	res.Key = key
 	return res, nil
+}
+
+// RotateVaultKey replaces the publisher key in the keystore with a new one signed over by the previous key.
+// The replaced key is stored under VaultPrevKey inside the keystore, and the public rotation chain is written
+// atomically to <keyPath>.rotations (mode 0600). Neither <keyPath> nor <keyPath>.prev is written to disk.
+func RotateVaultKey(v KeyVault, keyPath string) (old, next ed25519.PrivateKey, err error) {
+	if raw := v.Key(VaultKey); len(raw) > 0 {
+		if old, err = ParseKey(raw); err != nil {
+			return nil, nil, fmt.Errorf("publisher key in the keystore: %w", err)
+		}
+	} else {
+		if old, err = LoadKey(keyPath); err != nil {
+			return nil, nil, err
+		}
+	}
+	rs, err := LoadRotations(keyPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(rs) >= maxRotations {
+		return nil, nil, ErrMaxRotations
+	}
+	_, next, err = ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, nil, err
+	}
+	nextPEM, err := EncodeKey(next)
+	if err != nil {
+		return nil, nil, err
+	}
+	prevPEM, err := EncodeKey(old)
+	if err != nil {
+		return nil, nil, err
+	}
+	rs = append(rs, Rotate(old, next.Public().(ed25519.PublicKey)))
+	chain, err := json.MarshalIndent(rs, "", "  ")
+	if err != nil {
+		return nil, nil, err
+	}
+	rotPath := keyPath + RotationsSuffix
+	tmp := rotPath + ".tmp"
+	if err := os.WriteFile(tmp, chain, 0o600); err != nil {
+		return nil, nil, err
+	}
+	priorPrev := v.Key(VaultPrevKey)
+	if err := v.SetKeys(map[string][]byte{VaultKey: nextPEM, VaultPrevKey: prevPEM}); err != nil {
+		_ = os.Remove(tmp)
+		return nil, nil, err
+	}
+	if err := os.Rename(tmp, rotPath); err != nil {
+		_ = os.Remove(tmp)
+		restore := map[string][]byte{VaultKey: prevPEM}
+		var drop []string
+		if len(priorPrev) > 0 {
+			restore[VaultPrevKey] = priorPrev
+		} else {
+			drop = append(drop, VaultPrevKey)
+		}
+		_ = v.SetKeys(restore, drop...)
+		return nil, nil, err
+	}
+	return old, next, nil
 }
