@@ -2,19 +2,17 @@
 
 # Roadmap
 
-Where Paprika is going, in three horizons. This page is the short version: every line points to the [backlog](docs/en-US/backlog.md), which holds the scope, the slices and the status. Releases are cut by hand, only with the maintainer's ok, so there are no dates here. Last revised on 2026-12-11. The same items are on the [Paprika roadmap project](https://github.com/users/leonardo-moraes360/projects/1), with a Roadmap view.
+Where Paprika is going, in three horizons. This page is the short version: every line points to the [backlog](docs/en-US/backlog.md), which holds the scope, the slices and the status. Releases are cut by hand, only with the maintainer's ok, so there are no dates here. Last revised on 2026-12-12. The same items are on the [Paprika roadmap project](https://github.com/users/leonardo-moraes360/projects/1), with a Roadmap view.
 
-## Now: 1.0.x stabilization (non-breaking)
+## Now: 1.x navigation and quality (non-breaking)
 
-`v1.0.0` shipped on 2026-12-11 after closing the [1.0 gate](docs/en-US/backlog.md#priority-order-10-gate-2026-12-09) (see the [changelog](CHANGELOG.md)). Work continues on 1.x-compatible (non-breaking) slices in the [post-1.0 priority order](docs/en-US/backlog.md#priority-order-post-10-2026-12-11), starting with a short stabilization batch before the larger **Next** tracks:
+`v1.1.0` shipped on 2026-12-12 with the post-1.0 security hardening waves, WASM parity follow-ups (PAP-A-201, PAP-A-202), publisher key rotation with login (PAP-A-212), and the "Connect your agent" panel (see the [changelog](CHANGELOG.md)). Work continues on 1.x-compatible (non-breaking) slices in the [post-1.0 priority order](docs/en-US/backlog.md#priority-order-post-10-2026-12-11):
 
-- **WASM parity follow-ups:** dotted borders and rounded dashed borders matching Chrome (PAP-A-201), and zoomed WASM text baseline alignment (PAP-A-202).
-- **Publisher key rotation with login:** `paprika lib rotate-key` through the running server when the keystore is active (PAP-A-212).
-- **Connect your agent panel:** ready-to-copy client configs directly in the app ([backlog, I](docs/en-US/backlog.md#i-agent-layer-mcp-and-cli)).
+- **Canvas page and layer search:** fast filter/search bar in the editor's left panel covering Pages and Layers (PAP-A-213).
+- **Adversarial visual verification:** prove with numbers that each app screen matches its approved board, in light and dark (PAP-A-150..152).
 
 ## Next (1.x)
 
-- **Adversarial visual verification:** prove with numbers that each app screen matches its approved board, in light and dark (PAP-A-150..152).
 - **Fonts in exports:** fonts as workspace assets, `@font-face` in code exports, embedded subsets in SVG and PDF (PAP-A-154..156).
 - **Chat on the canvas:** a workspace channel shared by people and the agents connected through the MCP; no model or API key inside Paprika (PAP-A-157..159).
 - **Write cost:** what is left of the server write cost that fits within 1.x compatibility (PAP-A-060).
