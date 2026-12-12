@@ -57,13 +57,14 @@ type DisplayList struct {
 }
 
 type DisplayListOptions struct {
-	NoText      bool
-	Hidden      map[string]bool
-	DeviceScale float64
-	Standalone  bool
-	Backdrop    *Node
-	BackdropBox LayoutBox
-	Fonts       FontSet
+	NoText        bool
+	Hidden        map[string]bool
+	DeviceScale   float64
+	GeometricText bool
+	Standalone    bool
+	Backdrop      *Node
+	BackdropBox   LayoutBox
+	Fonts         FontSet
 }
 
 type WASMRule struct {
@@ -986,12 +987,21 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 					outlineItem(n, pb, o)
 					break
 				}
-				run := TextGlyphRunOf(doc, n, b.Width, scale)
+				run := textGlyphRunOf(doc, n, b.Width, scale, opts.GeometricText)
 				if run != nil && len(run.Lines) > 0 && ok && color[3] > 0 {
 					var line strings.Builder
 					line.WriteString(strconv.Itoa(run.Weight) + " " + jsonv.FormatNumber(run.FontSize))
 					for _, l := range run.Lines {
-						line.WriteString("|" + numList(append([]float64{l.Baseline}, l.Glyphs...)))
+						baseline := l.Baseline
+						if opts.GeometricText {
+							if n.Num("rotation") != 0 {
+								baseline = math.Floor(baseline + 0.5)
+							} else {
+								baseline = math.Floor(b.Y+baseline+0.5) - b.Y
+							}
+							baseline = math.Floor(baseline*1e6+0.5) / 1e6
+						}
+						line.WriteString("|" + numList(append([]float64{baseline}, l.Glyphs...)))
 					}
 					texts = append(texts, line.String())
 					out = append(out, kindText, b.X, b.Y, b.Width, b.Height, float64(len(texts)-1), n.Num("rotation"), o, color[0], color[1], color[2], color[3])
@@ -1030,6 +1040,10 @@ type GlyphRun struct {
 }
 
 func TextGlyphRunOf(doc *Document, n *Node, boxWidth, scale float64) *GlyphRun {
+	return textGlyphRunOf(doc, n, boxWidth, scale, false)
+}
+
+func textGlyphRunOf(doc *Document, n *Node, boxWidth, scale float64, geometric bool) *GlyphRun {
 	if scale <= 0 {
 		scale = 1
 	}
@@ -1065,13 +1079,21 @@ func TextGlyphRunOf(doc *Document, n *Node, boxWidth, scale float64) *GlyphRun {
 	w, _ := n.Get("width")
 	hug := w == "hug"
 	_, lines := BreakLines(n.Str("text"), func(int) TextStyleAt { return style }, letterSpacing, boxWidth, !hug, fontSize, true)
-	ascent := math.Round(InterAscent*fontSize*scale) / scale
-	content := ascent + math.Round(InterDescent*fontSize*scale)/scale
+	s := scale
+	if geometric {
+		s = 1
+	}
+	roundedAscent := math.Floor(InterAscent*fontSize*s+0.5) / s
+	content := roundedAscent + math.Floor(InterDescent*fontSize*s+0.5)/s
+	ascent := roundedAscent
+	if geometric {
+		ascent = content - math.Ceil(InterDescent*fontSize)
+	}
 	run := &GlyphRun{Weight: MatchInterWeight(fontWeight), FontSize: fontSize}
 	top := 0.0
 	for _, line := range lines {
-		lh := math.Floor(line.MaxSize*lineHeight*scale*64+1e-6) / (scale * 64)
-		baseline := top + math.Floor((lh-content)/2*scale+1e-6)/scale + ascent
+		lh := math.Floor(line.MaxSize*lineHeight*s*64+1e-6) / (s * 64)
+		baseline := top + math.Floor((lh-content)/2*s+1e-6)/s + ascent
 		offset := 0.0
 		switch n.Str("textAlign") {
 		case "center":

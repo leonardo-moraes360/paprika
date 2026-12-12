@@ -311,6 +311,22 @@ describe("displayList text", () => {
     expect(at(2)).toBe(14.5);
   });
 
+  it("matches Chromium geometricPrecision CSS-pixel baselines and local rounding before zoom (PAP-A-202)", () => {
+    const baselines = (extra: Record<string, unknown>, y: number, deviceScale = 1) =>
+      displayList(textDoc(extra), new Map([["t", { x: 0, y, w: 200, h: 120 }]]), undefined, { deviceScale, geometricText: true })
+        .texts.split("|")
+        .slice(1)
+        .map((l) => Number(l.split(" ")[0]));
+    // 14px / 1.4: geometricPrecision uses ascent = content - ceil(descent) = 17 - 4 = 13 -> baseline 14 (independent of DPR).
+    expect(baselines({ fontSize: 14, lineHeight: 1.4 }, 0, 1)).toEqual([14]);
+    expect(baselines({ fontSize: 14, lineHeight: 1.4 }, 0, 2)).toEqual([14]);
+    // Fractional box.y: Blink rounds each line's (box.y + baseline) in CSS px before the world scale transform.
+    expect(baselines({ fontSize: 14, lineHeight: 1.4 }, 503.171875, 1)).toEqual([517 - 503.171875]);
+    // Multi-line fractional line-height (16px * 1.7 = 27.1875): each line snaps independently in world CSS px.
+    const multi = baselines({ text: "A\nB\nC", fontSize: 16, lineHeight: 1.7 }, 200.4, 1);
+    expect(multi.map((b) => Math.round((200.4 + b) * 1e4) / 1e4)).toEqual([219, 247, 274]);
+  });
+
   it("wraps at the box width, aligns each line and skips hidden or fontless text", () => {
     const doc = textDoc({ width: 40, textAlign: "right" });
     const list = displayList(doc, new Map([["t", { x: 0, y: 0, w: 40, h: 60 }]]));

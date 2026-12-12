@@ -68,7 +68,7 @@ export interface TextGlyphRun {
   lines: { baseline: number; glyphs: number[] }[];
 }
 
-export function textGlyphRun(doc: Document, n: Extract<Node, { type: "text" }>, boxWidth: number, scale = 1): TextGlyphRun | null {
+export function textGlyphRun(doc: Document, n: Extract<Node, { type: "text" }>, boxWidth: number, scale = 1, geometric = false): TextGlyphRun | null {
   const mode = modeOf(doc, n);
   const fs = resolveValue(doc, n.fontSize, mode);
   const fontSize = typeof fs === "number" ? fs : Number.parseFloat(String(fs)) || 16;
@@ -80,13 +80,17 @@ export function textGlyphRun(doc: Document, n: Extract<Node, { type: "text" }>, 
   const letterSpacing = lengthOr(doc, n.letterSpacing, mode, 0);
   const style: TextStyleAt = { face, fontSize };
   const m = breakLines(n.text, () => style, letterSpacing, n.width === "hug" ? undefined : boxWidth, fontSize, true);
-  const ascent = Math.round(INTER_ASCENT * fontSize * scale) / scale;
-  const content = ascent + Math.round(INTER_DESCENT * fontSize * scale) / scale;
+  // Under `text-rendering: geometricPrecision`, Chromium lays out lines in CSS pixels (independent of DPR) and uses
+  // `content - ceil(descent)` as the alphabetic ascent, which is 1 CSS px higher whenever `descent` has a fraction < 0.5.
+  const s = geometric ? 1 : scale;
+  const roundedAscent = Math.round(INTER_ASCENT * fontSize * s) / s;
+  const content = roundedAscent + Math.round(INTER_DESCENT * fontSize * s) / s;
+  const ascent = geometric ? content - Math.ceil(INTER_DESCENT * fontSize) : roundedAscent;
   const lines: TextGlyphRun["lines"] = [];
   let top = 0;
   for (const line of m.lines) {
-    const lh = Math.floor(line.maxSize * lineHeight * scale * 64 + 1e-6) / (scale * 64);
-    const baseline = top + Math.floor(((lh - content) / 2) * scale + 1e-6) / scale + ascent;
+    const lh = Math.floor(line.maxSize * lineHeight * s * 64 + 1e-6) / (s * 64);
+    const baseline = top + Math.floor(((lh - content) / 2) * s + 1e-6) / s + ascent;
     const offset = n.textAlign === "center" ? (boxWidth - line.width) / 2 : n.textAlign === "right" ? boxWidth - line.width : 0;
     const glyphs = line.glyphs ?? [];
     const placed: number[] = [];
